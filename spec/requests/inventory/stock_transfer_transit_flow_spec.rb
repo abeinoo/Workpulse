@@ -182,7 +182,10 @@ end
       expect(doc.css("[data-testid='transfer-history'] tr[data-transfer]")).to be_empty
       get inventory_stock_transfers_path(source_warehouse_id: source.id)
       expect(doc.css("[data-testid='transfer-history'] tr[data-transfer]").size).to eq(2)
-      get inventory_stock_transfers_path(person_id: manager.id, from: Date.current.iso8601, to: Date.current.iso8601)
+      # Transfers carry the BUSINESS day (BusinessDay.current, the business's
+      # timezone), which differs from Date.current near midnight UTC.
+      day = BusinessDay.current(context: business).iso8601
+      get inventory_stock_transfers_path(person_id: manager.id, from: day, to: day)
       expect(doc.css("[data-testid='transfer-history'] tr[data-transfer]").size).to eq(2)
       get inventory_stock_transfers_path(status: "partially_received")
       expect(response).to have_http_status(:ok)
