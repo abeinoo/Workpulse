@@ -31,7 +31,7 @@ RSpec.describe "Purchase Request creation form", type: :request do
   end
 
   def user_with(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -79,8 +79,8 @@ RSpec.describe "Purchase Request creation form", type: :request do
     end
 
     it "asks for ONE required warehouse in the request details, offering only the user's warehouses" do
-      scoped = user_with("view_inventory", "create_purchase_requests")
-      WarehouseAssignment.create!(user: scoped, warehouse: main_wh)
+      scoped = user_with(*inventory_viewer_permissions, "create_purchase_requests")
+      assign_warehouse!(scoped, main_wh)
       sign_in scoped
 
       get new_inventory_purchase_request_path
@@ -132,8 +132,8 @@ RSpec.describe "Purchase Request creation form", type: :request do
     end
 
     it "the Low Stock picker respects the user's warehouse scope" do
-      scoped = user_with("view_inventory", "create_purchase_requests")
-      WarehouseAssignment.create!(user: scoped, warehouse: other_wh)
+      scoped = user_with(*inventory_viewer_permissions, "create_purchase_requests")
+      assign_warehouse!(scoped, other_wh)
       sign_in scoped
 
       get new_inventory_purchase_request_path
@@ -142,7 +142,7 @@ RSpec.describe "Purchase Request creation form", type: :request do
     end
 
     it "is denied to a user without create permission" do
-      sign_in user_with("view_inventory")
+      sign_in user_with(*inventory_viewer_permissions)
       get new_inventory_purchase_request_path
       expect(response).to redirect_to(root_path)
     end
@@ -289,13 +289,13 @@ RSpec.describe "Purchase Request creation form", type: :request do
     end
 
     it "is denied to a user without create permission" do
-      sign_in user_with("view_inventory")
+      sign_in user_with(*inventory_viewer_permissions)
       expect { submit_form([ line(stocked_product, qty: 1) ]) }.not_to change(PurchaseRequest, :count)
       expect(response).to redirect_to(root_path)
     end
 
     it "allows a create_purchase_requests user to request a product regardless of stock level" do
-      sign_in user_with("view_inventory", "create_purchase_requests")
+      sign_in user_with(*inventory_viewer_permissions, "create_purchase_requests")
       expect { submit_form([ line(stocked_product, qty: 1) ]) }.to change(PurchaseRequest, :count).by(1)
     end
   end
@@ -322,8 +322,8 @@ RSpec.describe "Purchase Request creation form", type: :request do
     end
 
     it "rejects a warehouse outside a scoped user's assignments" do
-      scoped = user_with("view_inventory", "create_purchase_requests")
-      WarehouseAssignment.create!(user: scoped, warehouse: main_wh)
+      scoped = user_with(*inventory_viewer_permissions, "create_purchase_requests")
+      assign_warehouse!(scoped, main_wh)
       sign_in scoped
 
       expect { submit_form([ line(stocked_product, qty: 1) ], warehouse: other_wh) }.not_to change(PurchaseRequest, :count)
@@ -340,8 +340,8 @@ RSpec.describe "Purchase Request creation form", type: :request do
     end
 
     it "applies the same guards to the Low Stock review modal's items[] payload" do
-      scoped = user_with("view_inventory", "create_purchase_requests")
-      WarehouseAssignment.create!(user: scoped, warehouse: main_wh)
+      scoped = user_with(*inventory_viewer_permissions, "create_purchase_requests")
+      assign_warehouse!(scoped, main_wh)
       sign_in scoped
 
       expect {
@@ -351,7 +351,7 @@ RSpec.describe "Purchase Request creation form", type: :request do
                      warehouse_id: other_wh.id } ]
         }
       }.not_to change(PurchaseRequest, :count)
-      expect(response).to redirect_to(inventory_root_path)
+      expect(response).to redirect_to(inventory_purchase_requests_path) # back to the referrer; no referrer here
     end
   end
 

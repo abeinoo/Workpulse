@@ -1,0 +1,146 @@
+<%# P6.1 (2026-11-28): the Inventory & Warehouses module of Role Edit — its
+    introduction, a section navigation and seven workflow sections
+    (PermissionRolesHelper::INVENTORY_DISPLAY_SECTIONS). Presentation only:
+    each section is an ordinary permission group (same rows, same form
+    fields, same Stimulus behaviour); the catalogue groups, dependencies,
+    scopes and saving are unchanged and the server stays authoritative.
+    Locals: permission_role. %>
+<% s = "admin.permission_roles.inventory_sections" %>
+<% selections = @warehouse_scope_selections || {} %>
+<% errors_by_perm = role_error_permissions(permission_role) %>
+<section class="permission-inventory-module" data-testid="inventory-module" data-inventory-bulk-scope-target="module">
+  <%= render "admin/permission_roles/inventory_module_intro" %>
+
+  <div class="permission-inventory-layout">
+    <nav class="permission-section-nav" id="inventory-section-nav" aria-label="<%= t("#{s}.nav_label") %>" tabindex="-1"
+         data-permission-role-form-target="sectionNav" data-testid="inventory-section-nav">
+      <ol class="permission-section-nav__list">
+        <% inventory_display_sections.each do |section, perms| %>
+          <% selected = perms.count { |p| permission_role.has_permission?(p) } %>
+          <% missing  = inventory_section_missing_scopes(permission_role, perms, selections) %>
+          <% failed   = perms.any? { errors_by_perm.key?(_1) } %>
+          <li>
+            <a href="#<%= inventory_section_group(section) %>"
+               class="permission-section-nav__link<%= ' permission-section-nav__link--missing' if missing.any? %><%= ' permission-section-nav__link--error' if failed %>"
+               data-permission-role-form-target="sectionLink"
+               data-section="<%= inventory_section_group(section) %>"
+               data-action="click->permission-role-form#jumpToSection"
+               data-testid="section-nav-<%= section %>">
+              <span class="permission-section-nav__name"><%= t("#{s}.titles.#{section}") %></span>
+              <span class="permission-section-nav__count" dir="ltr" data-role="count" data-total="<%= perms.size %>"
+                    data-testid="section-nav-count-<%= section %>"><%= selected %>/<%= perms.size %></span>
+              <span class="permission-section-nav__warning" data-role="warning" data-testid="section-nav-warning-<%= section %>"
+                    title="<%= t("#{s}.missing_scope") %>" <%= "hidden" if missing.empty? %>>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span class="sr-only"><%= t("#{s}.missing_scope") %></span>
+              </span>
+              <% if failed %>
+                <span class="permission-section-nav__error" data-testid="section-nav-error-<%= section %>">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                  <span class="sr-only"><%= t("admin.permission_roles.form_safety.errors_title") %></span>
+                </span>
+              <% end %>
+            </a>
+          </li>
+        <% end %>
+      </ol>
+    </nav>
+
+    <%= render "admin/permission_roles/inventory_live_summary", permission_role: permission_role %>
+    <%= render "admin/permission_roles/inventory_bulk_bar" %>
+
+    <div class="permission-groups permission-groups--inventory">
+      <% inventory_display_sections.each do |section, perms| %>
+        <% granted = perms.count { |p| permission_role.has_permission?(p) } %>
+        <% failed  = perms.any? { errors_by_perm.key?(_1) } %>
+        <details class="permission-group permission-group--inventory<%= ' permission-group--error' if failed %>" id="<%= inventory_section_group(section) %>"
+                 <%= "open" if granted.positive? || failed %>
+                 data-permission-role-form-target="group" data-group="<%= inventory_section_group(section) %>"
+                 data-testid="inventory-section-<%= section %>">
+          <summary class="permission-group__header">
+            <div class="permission-group__header-left">
+              <svg class="permission-group__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              <h3 class="permission-group__title"><%= t("#{s}.titles.#{section}") %></h3>
+              <span class="permission-group__count" data-permission-role-form-target="groupCount"
+                    data-total="<%= perms.size %>" data-testid="group-count-<%= inventory_section_group(section) %>">
+                <%= t("admin.permission_roles.form.group_count", selected: granted, total: perms.size) %>
+              </span>
+            </div>
+            <label class="permission-group__select-all" onclick="event.stopPropagation();">
+              <input type="checkbox"
+                     class="permission-group__toggle"
+                     aria-label="<%= t("admin.permission_roles.form_safety.select_group_named", group: t("#{s}.titles.#{section}")) %>"
+                     data-action="change->permission-role-form#toggleGroup"
+                     data-permission-role-form-target="groupToggle">
+              <span aria-hidden="true"><%= t("admin.permission_roles.form.select_group") %></span>
+            </label>
+          </summary>
+
+          <% note = case section
+                    when :reports
+                      t("#{s}.notes.reports_exports", export_reports: t("admin.permission_roles.permissions.export_reports"),
+                                                      reports_group: t("admin.permission_roles.groups.reports"))
+                    when :counts_adjustments
+                      t("#{s}.notes.adjustments", manage_inventory: t("admin.permission_roles.permissions.manage_inventory"))
+                    end %>
+          <% if note %>
+            <p class="permission-section-note" role="note" data-testid="inventory-section-note-<%= section %>"><%= note %></p>
+          <% end %>
+          <% if section == :stock_transfers %>
+            <%# P6.3: the rule behind each row tag, shown with the very same tags. %>
+            <div class="permission-section-note permission-transfer-rules" role="note" data-testid="inventory-section-note-stock_transfers">
+              <p class="permission-transfer-rules__intro"><%= t("#{s}.transfer_rules.intro") %></p>
+              <ul class="permission-transfer-rules__list">
+                <% %i[both source destination].each do |endpoint| %>
+                  <li data-testid="transfer-rule-<%= endpoint %>">
+                    <%= render "admin/permission_roles/transfer_endpoint_tag", endpoint: endpoint %>
+                    <%= t("#{s}.transfer_rules.#{endpoint}") %>
+                  </li>
+                <% end %>
+              </ul>
+            </div>
+          <% end %>
+
+          <div class="permission-group__perms">
+            <% if section == :access_catalogue %>
+              <%# 2026-11-29: View (read-only) and Manage per catalogue resource. %>
+              <% PermissionRolesHelper::INVENTORY_CATALOGUE_GROUPS.each do |resource, resource_perms| %>
+                <div class="permission-catalogue-group" role="group" aria-labelledby="catalogue-group-<%= resource %>"
+                     data-testid="catalogue-group-<%= resource %>">
+                  <p class="permission-catalogue-group__title" id="catalogue-group-<%= resource %>"><%= t("#{s}.catalogue.#{resource}.title") %></p>
+                  <p class="permission-catalogue-group__hint"><%= t("#{s}.catalogue.#{resource}.hint") %></p>
+                  <% resource_perms.each do |perm| %>
+                    <%= render "admin/permission_roles/permission_card", perm: perm, permission_role: permission_role, inventory: true %>
+                  <% end %>
+                </div>
+              <% end %>
+            <% else %>
+              <% (perms - PermissionRolesHelper::INVENTORY_BROAD_PERMISSIONS).each do |perm| %>
+                <%= render "admin/permission_roles/permission_card", perm: perm, permission_role: permission_role, inventory: true %>
+              <% end %>
+            <% end %>
+            <% broad = perms & PermissionRolesHelper::INVENTORY_BROAD_PERMISSIONS %>
+            <% if broad.any? %>
+              <div class="permission-section-broad" data-testid="inventory-broad-permissions">
+                <p class="permission-section-broad__title"><%= t("#{s}.broad.title") %></p>
+                <p class="permission-section-broad__hint"><%= t("#{s}.broad.hint") %></p>
+                <% broad.each do |perm| %>
+                  <%= render "admin/permission_roles/permission_card", perm: perm, permission_role: permission_role, inventory: true %>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        </details>
+      <% end %>
+    </div>
+  </div>
+
+  <%= render "admin/permission_roles/warehouse_scope_picker", options: @warehouse_scope_options || [] %>
+  <%= render "admin/permission_roles/inventory_bulk_dialog", options: @warehouse_scope_options || [] %>
+
+  <%# P6.6: sticky positioning is inert inside .app-shell (overflow-x), so a
+      small fixed button brings the section bar back once it scrolls away. %>
+  <a href="#inventory-section-nav" class="permission-sections-jump" hidden
+     data-permission-role-form-target="backToSections" data-action="click->permission-role-form#backToSections"
+     data-testid="back-to-sections"><%= t("admin.permission_roles.form_safety.back_to_sections") %></a>
+</section>

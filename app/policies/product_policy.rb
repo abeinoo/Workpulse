@@ -1,5 +1,7 @@
 class ProductPolicy < ApplicationPolicy
-  def index?   = can?(:view_inventory) || can?(:manage_inventory)
+  # view_products: read-only catalogue (2026-11-29); manage_inventory keeps
+  # its reach. Stock value / cost: view_stock_valuation (ProductsController).
+  def index?   = can?(:view_products) || can?(:manage_inventory)
   def show?    = index?
 
   # The product PICKERS (search by name / SKU / barcode, returning only the
@@ -7,7 +9,7 @@ class ProductPolicy < ApplicationPolicy
   # catalogue pages): anyone who may browse the catalogue, and anyone whose
   # operation needs to pick products — Stock Issue creation, Quick Issue,
   # Stock Transfer creation and pending-transfer editing — so those operation
-  # permissions do not have to require view_inventory.
+  # permissions do not have to require a catalogue view.
   def pick? = index? || Inventory::StockIssueAuthorization.permits?(user, :create) ||
               Inventory::StockIssueQuickIssue.permitted?(user) ||
               Inventory::StockTransferAuthorization.permits?(user, :create) ||

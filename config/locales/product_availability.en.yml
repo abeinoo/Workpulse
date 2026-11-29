@@ -217,8 +217,6 @@ en:
       no_alerts: No low-stock alerts or purchasing suggestions for this warehouse, and it is left out of new stock counts while it has no stock here.
       outgoing_allowed: 'Stock already here stays on the books and can still go out: stock issues, transfers out, stock counts, adjustments and voids keep working.'
       history_kept: Movements, valuation and history are never changed. Its low-stock settings are kept and restored if you include it again.
-      reason: Reason for excluding
-      reason_placeholder: Why is this product not used in this warehouse?
       confirm: Exclude from this warehouse
   activerecord:
     errors:

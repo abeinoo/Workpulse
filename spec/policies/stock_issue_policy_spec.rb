@@ -19,7 +19,7 @@ RSpec.describe StockIssuePolicy, type: :policy do
   let(:viewer)    { stock_issue_user(business) } # view_inventory + view_stock_issues only
 
   def user_with(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -36,8 +36,8 @@ RSpec.describe StockIssuePolicy, type: :policy do
     end
 
     it "is not granted by view_inventory alone" do
-      expect(described_class.new(user_with(:view_inventory), StockIssue).index?).to be false
-      expect(described_class.new(user_with(:view_inventory), build_issue).show?).to be false
+      expect(described_class.new(user_with(*inventory_viewer_permissions), StockIssue).index?).to be false
+      expect(described_class.new(user_with(*inventory_viewer_permissions), build_issue).show?).to be false
     end
   end
 
@@ -140,7 +140,7 @@ RSpec.describe StockIssuePolicy, type: :policy do
     end
 
     it "requires quick_issue_stock — independent of the standard permissions" do
-      expect(described_class.new(user_with(:view_inventory, :quick_issue_stock), StockIssue).quick_issue?).to be true
+      expect(described_class.new(user_with(*inventory_viewer_permissions, :quick_issue_stock), StockIssue).quick_issue?).to be true
     end
 
     it "is never derived from create + approve + confirm" do
@@ -149,7 +149,7 @@ RSpec.describe StockIssuePolicy, type: :policy do
     end
 
     it "is refused to everyone but the owner while the company setting is disabled" do
-      quick = user_with(:view_inventory, :quick_issue_stock)
+      quick = user_with(*inventory_viewer_permissions, :quick_issue_stock)
       disable_quick_issue!
       expect(described_class.new(quick.reload, StockIssue).quick_issue?).to be false
       expect(described_class.new(owner.reload, StockIssue).quick_issue?).to be true
@@ -158,7 +158,12 @@ RSpec.describe StockIssuePolicy, type: :policy do
 
   describe "legacy and transitional keys" do
     it "manage_stock_issues grants nothing any more" do
-      legacy = user_with(:view_inventory, :manage_stock_issues)
+      # A role saved before manage_stock_issues was retired (I8): written to the
+      # column, as it can no longer be granted.
+      legacy = user_with(*inventory_viewer_permissions).tap do |user|
+        user.permission_role.update_column(:permissions, user.permission_role.permissions + %w[manage_stock_issues])
+        user.reload
+      end
       issue  = build_issue(status: "draft")
       expect(described_class.new(legacy, StockIssue).create?).to be false
       expect(described_class.new(legacy, issue).update?).to be false
@@ -166,7 +171,7 @@ RSpec.describe StockIssuePolicy, type: :policy do
     end
 
     it "manage_inventory keeps every Stock Issue operation during the transition" do
-      umbrella = user_with(:view_inventory, :manage_inventory)
+      umbrella = user_with(*inventory_viewer_permissions, :manage_inventory)
       expect(described_class.new(umbrella, StockIssue).index?).to be true
       expect(described_class.new(umbrella, StockIssue).create?).to be true
       expect(described_class.new(umbrella, build_issue(status: "pending_approval")).approve?).to be true

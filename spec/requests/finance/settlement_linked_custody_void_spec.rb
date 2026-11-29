@@ -7,7 +7,11 @@ RSpec.describe "Custody account page — settlement-linked transactions", type: 
   let(:product) do
     business.products.create!(name: "Hair Color", sku: "HC-1", initial_cost_price: 0, average_cost_price: 0)
   end
-  let(:ahmed)   { create(:user, business: business) }
+  # Pays / reverses from his own custody: needs approve_ / void_goods_receipts in
+  # the receipt's warehouse (P1, 2026-11-28).
+  let(:ahmed) do
+    grant_inventory_permissions!(create(:user, business: business), :approve_goods_receipts, :void_goods_receipts, warehouses: [ warehouse ])
+  end
   let(:account) { create(:custody_account, business: business, user: ahmed) }
   # Balance manager with full custody rights but NO inventory access.
   let(:balance_manager) do

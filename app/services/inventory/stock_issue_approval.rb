@@ -92,7 +92,7 @@ module Inventory
     def permission_error = Result.new(ok: false, issue: issue, error: StockIssueAuthorization.message)
 
     # Service-level reach (Phase 2) — applies to Quick Issues too.
-    def reachable? = WarehouseReach.permits?(@actor, issue.warehouse_id)
+    def reachable? = WarehouseReach.permits?(@actor, issue.warehouse_id, permissions: WarehousePermissions.issue(@context ? :quick_issue : :approve))
 
     def reach_error = Result.new(ok: false, issue: issue, error: WarehouseReach.message)
 
@@ -101,7 +101,7 @@ module Inventory
 
     def visibility_error = Result.new(ok: false, issue: issue, error: warehouse_reach.not_visible_message)
 
-    def warehouse_reach = @warehouse_reach ||= IssueWarehouseReach.for(@actor)
+    def warehouse_reach = @warehouse_reach ||= IssueWarehouseReach.for(@actor, operation: @context ? :quick_issue : :approve)
 
     def issue
       @issue ||= StockIssue.where(business_id: @actor.business_id).find(@stock_issue_id)

@@ -99,9 +99,9 @@ RSpec.describe "Dashboard inventory reconciliation with stock in transit", type:
     end
 
     it "never shows it to a viewer limited to some warehouses (their total excludes it too)" do
-      scoped = user_with_stock_permissions(business, :view_inventory)
-      WarehouseAssignment.create!(user: scoped, warehouse: main)
-      WarehouseAssignment.create!(user: scoped, warehouse: annex)
+      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions)
+      assign_warehouse!(scoped, main)
+      assign_warehouse!(scoped, annex)
       sign_in scoped
       get inventory_root_path
       expect(Nokogiri::HTML(response.body).at_css("[data-testid='warehouse-summary-transit']")).to be_nil

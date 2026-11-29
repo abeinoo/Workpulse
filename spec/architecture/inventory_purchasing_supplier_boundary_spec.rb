@@ -181,9 +181,9 @@ RSpec.describe "Architecture: Inventory & Purchasing Supplier boundary" do
     expect(unused).to be_empty
   end
 
-  it "the manage_suppliers permission is authorization metadata in the catalogue (requires view_inventory)" do
-    expect(PermissionRole::ALL_PERMISSIONS).to include("manage_suppliers")
-    expect(PermissionRole::PERMISSION_DEPENDENCIES.fetch("manage_suppliers")).to eq(%w[view_inventory])
+  it "the manage_suppliers permission is authorization metadata in the catalogue (requires view_suppliers, 2026-11-29)" do
+    expect(PermissionRole::ALL_PERMISSIONS).to include("manage_suppliers", "view_suppliers")
+    expect(PermissionRole::PERMISSION_DEPENDENCIES.fetch("manage_suppliers")).to eq(%w[view_suppliers])
   end
 
   it "the Organization & Access inverse association stays a lifecycle association only" do

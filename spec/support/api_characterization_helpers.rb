@@ -62,8 +62,7 @@ module ApiCharacterizationHelpers
     user = create(:user, business: business, **attributes)
     return user if permissions.empty?
 
-    role = create(:permission_role, business: business,
-                  permissions: permissions.flatten.map(&:to_s), permission_scopes: scopes)
+    role = inventory_role!(business, permissions: permissions.flatten.map(&:to_s), permission_scopes: scopes)
     user.update_column(:permission_role_id, role.id)
     user.reload
   end

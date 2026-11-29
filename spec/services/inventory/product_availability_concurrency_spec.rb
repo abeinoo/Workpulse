@@ -99,8 +99,9 @@ RSpec.describe "Product availability concurrency (two connections)" do
 
   let!(:business) { create(:business) }
   let!(:owner)    { create(:user, :owner, business: business) }
-  let!(:owner2)   { user_with_stock_permissions(business, :view_inventory, :manage_product_availability, name: "Availability 2") }
   let!(:central)  { business.warehouses.create!(name: "Main Warehouse", kind: "central") }
+  # After central, so its role's Selected Warehouses include it.
+  let!(:owner2)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_warehouses, name: "Availability 2") }
   let!(:shampoo)  { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 5, average_cost_price: 5) }
 
   def manager(actor) = Inventory::ProductAvailabilityManager.new(actor: User.find(actor.id))
@@ -138,6 +139,7 @@ RSpec.describe "Product availability concurrency (two connections)" do
 
   it "the product page's first save of an Included branch and the warehouse tab's add serialize on the warehouse row (one pair)", :aggregate_failures do
     branch_wh = business.warehouses.create!(name: "Nasr City WH", kind: "branch", branch: create(:branch, business: business))
+    select_warehouses!(owner2.permission_role, [ central, branch_wh ]) # reachable once selected
     reached, release = pause_first_audit("availability_add")
 
     from_product = on_other_connection do
@@ -158,9 +160,10 @@ RSpec.describe "Product availability concurrency (two connections)" do
 
   it "an exclusion and a first settings save of the same Included branch never create two rows", :aggregate_failures do
     branch_wh = business.warehouses.create!(name: "Shubra WH", kind: "branch", branch: create(:branch, business: business))
+    select_warehouses!(owner2.permission_role, [ central, branch_wh ]) # reachable once selected
     reached, release = pause_first_audit("availability_deactivate")
 
-    exclusion = on_other_connection { manager(owner).exclude(product_id: shampoo.id, warehouse_id: branch_wh.id, reason: "not sold") }
+    exclusion = on_other_connection { manager(owner).exclude(product_id: shampoo.id, warehouse_id: branch_wh.id) }
     wait_for(reached)
     save = on_other_connection do
       manager(owner2).save_settings(product_id: shampoo.id, warehouse_id: branch_wh.id, low_stock_level: 3, reorder_quantity: 0)

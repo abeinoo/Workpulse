@@ -8,7 +8,7 @@ RSpec.describe Inventory::IncomingAvailabilityGuard, type: :model do
   let(:business)  { create(:business) }
   let(:other)     { create(:business) }
   let!(:owner)    { create(:user, :owner, business: business) }
-  let(:receiver)  { user_with_stock_permissions(business, :view_inventory, :confirm_goods_receipts, name: "Receiver") }
+  let(:receiver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :confirm_goods_receipts, name: "Receiver") }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
   let!(:main)     { business.warehouses.create!(name: "Main Warehouse", kind: "central") }
   let!(:branch_wh) { business.warehouses.create!(name: "Nasr City WH", kind: "central") }
@@ -362,8 +362,8 @@ RSpec.describe Inventory::IncomingAvailabilityGuard, type: :model do
 
     it "10. a stock count of an Inactive pair is approved, including an overage (IN)" do
       deactivate!(shampoo, branch_wh)
-      counter  = user_with_stock_permissions(business, :view_inventory, :manage_stock_counts)
-      approver = user_with_stock_permissions(business, :view_inventory, :post_stock_counts)
+      counter  = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts)
+      approver = user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts)
       count = record_stock_count!(business: business, warehouse: branch_wh, counter: counter,
                                   lines: [ [ shampoo, 12 ] ], complete: true)
 

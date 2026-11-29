@@ -154,6 +154,9 @@ RSpec.describe "Durable audit database guards" do
                               inventory_unit_conversion_lines].map { "#{_1}_operational_warehouse_only" },
                           "inventory_movements_transit_legs",
                           "stock_transfer_receipts_append_only", "stock_transfer_receipt_lines_append_only",
-                          "stock_transfer_resolutions_append_only")
+                          "stock_transfer_resolutions_append_only",
+                          # Role warehouse scopes (20261126120000): never transit, one business.
+                          "permission_role_warehouse_scopes_operational_warehouse_only",
+                          "permission_role_warehouse_scopes_same_business")
   end
 end

@@ -16,11 +16,23 @@ module OrganizationAccess
       PermissionRole::PERMISSION_GROUPS.fetch(name.to_sym)
     end
 
-    # { role_id => role_type } for the given role ids (role_type may be nil) —
-    # a read-only label for reports outside Organization & Access (e.g. the
-    # Inventory warehouse access impact report).
-    def role_types(role_ids)
-      PermissionRole.where(id: role_ids).pluck(:id, :role_type).to_h
+
+    # Whether an inventory permission takes a warehouse scope on the role
+    # (PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS) — for Inventory's
+    # permission_role_warehouse_scopes validation.
+    def warehouse_scopable?(permission)
+      PermissionRole.warehouse_scopable?(permission)
     end
+
+    # The retired permissions (PermissionRole::RETIRED_PERMISSIONS): grant
+    # nothing, never kept on a role — for Inventory, whose selection rows
+    # for them are removed by the retired-permission cleanup.
+    def retired_permissions
+      PermissionRole::RETIRED_PERMISSIONS
+    end
+
+    # Every warehouse-scopable inventory permission, for Inventory's role
+    # warehouse-scope picker.
+    def warehouse_scopable_permissions = PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS
   end
 end

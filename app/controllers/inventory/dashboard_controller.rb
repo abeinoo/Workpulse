@@ -9,6 +9,9 @@
 # Every pending count uses the same policy scope + filter as the list page its
 # card or action links to, so the number always matches what opens.
 class Inventory::DashboardController < Inventory::BaseController
+  # The Overview is built from the inventory reports: view_inventory_reports
+  # only (InventoryReportPolicy), like Inventory::ReportsController.
+  before_action -> { authorize :inventory_report, :access? }
   ActionItem = Struct.new(:key, :level, :count, :path, keyword_init: true)
   PURCHASE_ROWS      = 10
   PERIOD_KEYS        = %w[today 7d 30d month].freeze
@@ -16,7 +19,7 @@ class Inventory::DashboardController < Inventory::BaseController
 
   def index
     business = current_user.business
-    wh_ids   = accessible_warehouse_ids # nil = all warehouses
+    wh_ids   = accessible_warehouse_ids(Inventory::WarehousePermissions::REPORTS) # nil = owner (every warehouse)
 
     @overview   = Inventory::Reports::Overview.new(business, warehouse_ids: wh_ids)
     @period     = Inventory::Reports::Period.new(business, key: params[:period], from: params[:from], to: params[:to],
@@ -33,7 +36,7 @@ class Inventory::DashboardController < Inventory::BaseController
     @suppliers        = business.suppliers.ordered
     load_responsible_options # the review modal's responsible employee
 
-    @warehouses        = accessible_warehouses.to_a
+    @warehouses        = accessible_warehouses(Inventory::WarehousePermissions::REPORTS).to_a
     # Goods in transit belong to the business total of a viewer of every
     # warehouse (Current Stock includes them): shown as their own row.
     transit = Inventory::TransitWarehouse.find_for(business) if wh_ids.nil?

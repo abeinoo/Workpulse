@@ -48,11 +48,9 @@ class Admin::UsersController < Admin::BaseController
     p.delete(:remove_profile_photo)
     p.delete(:remove_national_id_front)
     p.delete(:remove_national_id_back)
-    warehouse_ids = p.delete(:assigned_warehouse_ids)
     account = p.extract!(*OrganizationAccess::Accounts::FIELDS)
     @user.assign_attributes(p.except(:permission_role_id))
     stage_account(@user, account)
-    assign_warehouse_access(@user, warehouse_ids)
 
     if !assign_role(@user, p)
       render :new, status: :unprocessable_entity
@@ -88,11 +86,9 @@ class Admin::UsersController < Admin::BaseController
 
     p = user_params
     removals = p.extract!(:remove_profile_photo, :remove_national_id_front, :remove_national_id_back)
-    warehouse_ids = p.delete(:assigned_warehouse_ids)
     account = p.extract!(*OrganizationAccess::Accounts::FIELDS)
     @user.assign_attributes(p.except(:permission_role_id))
     stage_account(@user, account)
-    assign_warehouse_access(@user, warehouse_ids)
 
     if !assign_role(@user, p)
       render :edit, status: :unprocessable_entity
@@ -244,22 +240,6 @@ class Admin::UsersController < Admin::BaseController
   # interface and saved with the rest of the form (decision D1, §14.2 #7).
   def stage_account(user, account)
     OrganizationAccess::Accounts.stage(actor: current_user, user: user, attributes: account)
-  end
-
-  # Warehouse access (Inventory & Purchasing) goes through the Organization &
-  # Access UserWarehouseAccess contract, at the point the attribute was assigned
-  # before (Batch W): after the other attributes, before the role check and the
-  # save — for a persisted user it applies immediately, as it always has.
-  # Absent from the request (or not permitted by the account tier): untouched.
-  def assign_warehouse_access(user, warehouse_ids)
-    return if warehouse_ids.nil?
-
-    OrganizationAccess::UserWarehouseAccess.assign(user: user, warehouse_ids: warehouse_ids, actor: current_user)
-  rescue OrganizationAccess::UserWarehouseAccess::Refused
-    # Only a crafted request reaches this — the form offers only what the
-    # actor may change (UserPolicy#manage_warehouse_access?, the actor's own
-    # reach). Nothing was written.
-    raise Pundit::NotAuthorizedError
   end
 
   # Stages a requested role change on the (possibly unsaved) user, saved with

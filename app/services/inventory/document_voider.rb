@@ -61,10 +61,12 @@ module Inventory
       end
 
       # Service-level reach (Phase 2): every warehouse the document touches
-      # (both ends of a transfer) — the rule StockTransferPolicy#void? applies.
+      # (both ends of a transfer) — the rule StockTransferPolicy#void? applies —
+      # by ONE void permission (P5.1; for a one-warehouse document this is
+      # the same answer as WarehouseReach.permits?).
       # A void of a document in a now-inactive warehouse stays possible: its
       # compensating "reversal" movements are accepted by the ledger.
-      unless WarehouseReach.permits?(@user, *document_warehouse_ids)
+      unless WarehouseReach.permits_together?(@user, *document_warehouse_ids, permissions: void_permissions)
         @document.errors.add(:base, WarehouseReach.message)
         return failure
       end
@@ -197,6 +199,19 @@ module Inventory
 
     def failure
       Result.new(ok: false, document: @document)
+    end
+
+    # The permissions that authorize voiding this document (the void's
+    # warehouse check is about them — 2026-11-26).
+    def void_permissions
+      return WarehousePermissions::COUNTS[:approve] if @stock_count_reopen
+
+      case @document
+      when GoodsReceipt  then WarehousePermissions::RECEIPTS[:void]
+      when StockIssue    then WarehousePermissions.issue(:void)
+      when StockTransfer then WarehousePermissions.transfer_void
+      else WarehousePermissions::ADJUSTMENTS
+      end
     end
 
     def document_warehouse_ids

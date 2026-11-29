@@ -40,7 +40,7 @@ module Inventory
       unless StockTransferAuthorization.permits?(@actor, :receive)
         return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.message)
       end
-      unless StockTransferWorkflow.reaches_side?(@actor, transfer, :destination)
+      unless StockTransferWorkflow.reaches_side?(@actor, transfer, :destination, :receive)
         return StockTransferWorkflow.failure(transfer, WarehouseReach.message)
       end
       return StockTransferWorkflow.invalid_transition(transfer) unless transfer.in_transit?
@@ -55,7 +55,7 @@ module Inventory
           error = I18n.t("inventory.stock_transfers.errors.invalid_transition")
           raise ActiveRecord::Rollback
         end
-        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer, reach: :destination))
+        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer, operation: :receive, reach: :destination))
           raise ActiveRecord::Rollback
         end
 

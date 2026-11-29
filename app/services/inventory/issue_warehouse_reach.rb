@@ -5,10 +5,10 @@ module Inventory
   # that sets, changes or acts on an issue's warehouse — so a crafted request
   # is refused server-side, never only by the dropdown.
   #
-  # Reach comes from the approved warehouse-access rule (User#inventory_warehouse_ids
-  # through Inventory::WarehouseReach — owners and access_all_warehouses
-  # holders reach every warehouse of their own business; in a fail-closed
-  # business the others reach only what Inventory::WarehouseAccess grants).
+  # Reach comes from the explicit warehouse scope of the operation's own
+  # permissions on the actor's role (User#inventory_warehouse_ids through
+  # Inventory::WarehouseReach); owners reach every warehouse of their own
+  # business.
   # It is independent of the operation permissions (Inventory::StockIssueAuthorization):
   # an action needs both.
   #
@@ -23,11 +23,26 @@ module Inventory
   #
   # Never infers a warehouse from a branch, and never falls back to another
   # warehouse.
+  #
+  # operation: the Inventory::StockIssueAuthorization operation the reach is
+  # for (:create — a new issue or a draft edit; :quick_issue; :approve;
+  # :confirm; ...). A configured warehouse scope of exactly that operation's
+  # permissions decides where (2026-11-26); #sees? uses the view permissions
+  # OR that operation's own (P2).
   class IssueWarehouseReach
-    def self.for(actor) = new(actor)
+    def self.for(actor, operation: :create) = new(actor, operation: operation)
 
-    def initialize(actor)
-      @actor = actor
+    def initialize(actor, operation: :create)
+      @actor       = actor
+      @permissions = WarehousePermissions.issue(operation)
+      # Inside the trusted Quick Issue flow every step — seeing the issue too —
+      # is authorized by quick_issue_stock, so its own scope decides. Anywhere
+      # else an issue is seen for an operation through the stock-issue view
+      # permissions OR that operation's own permissions (P2, D-1 option A,
+      # 2026-11-28 — never their intersection); the operation itself is still
+      # checked against its own scope (#issuable? / #verify_under_lock and the
+      # services' reachable?).
+      @visible_permissions = operation == :quick_issue ? @permissions : (WarehousePermissions.issues_visible + @permissions).uniq
     end
 
     # Active warehouses the actor may issue from, by name.
@@ -35,7 +50,7 @@ module Inventory
       return Warehouse.none if @actor&.business_id.nil?
 
       relation = Warehouse.where(business_id: @actor.business_id).operational.active.ordered
-      ids = @actor.inventory_warehouse_ids
+      ids = @actor.inventory_warehouse_ids(*@permissions)
       ids.nil? ? relation : relation.where(id: ids)
     end
 
@@ -54,14 +69,15 @@ module Inventory
       return false if @actor.nil? || id.blank? || !id.to_s.match?(/\A\d+\z/)
 
       Warehouse.where(business_id: @actor.business_id, id: id.to_i).operational.active.exists? &&
-        WarehouseReach.permits?(@actor, id.to_i)
+        WarehouseReach.permits?(@actor, id.to_i, permissions: @permissions)
     end
 
     # The actor reaches the issue's warehouse (whatever its status).
     def sees?(issue)
       return false if @actor.nil? || issue.nil? || issue.warehouse_id.nil?
 
-      issue.business_id == @actor.business_id && WarehouseReach.permits?(@actor, issue.warehouse_id)
+      issue.business_id == @actor.business_id &&
+        WarehouseReach.permits?(@actor, issue.warehouse_id, permissions: @visible_permissions)
     end
 
     # Re-verifies an issue's STORED warehouse inside the caller's transaction
@@ -74,7 +90,7 @@ module Inventory
       warehouse = Warehouse.where(id: issue.warehouse_id, business_id: issue.business_id).lock("FOR SHARE").first
       return I18n.t("inventory.issue_warehouse.errors.missing") if warehouse.nil?
       return I18n.t("inventory.issue_warehouse.errors.inactive", warehouse: warehouse.name) unless warehouse.active?
-      return WarehouseReach.message unless WarehouseReach.permits?(@actor, warehouse.id)
+      return WarehouseReach.message unless WarehouseReach.permits?(@actor, warehouse.id, permissions: @permissions)
 
       nil
     end

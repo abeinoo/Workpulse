@@ -25,7 +25,7 @@ module Inventory
   # Server-side guards (never trust the picker): every product must be a
   # transactable product of this business, every supplier must belong to this
   # business, every warehouse must belong to this business AND be one the
-  # actor is assigned to (warehouse-scoped users) — and, from the general form,
+  # actor reaches for create_purchase_requests (its warehouse scope) — and, from the general form,
   # must be active — and a product may appear only once per request (a
   # repeated line must be edited, not duplicated, whatever its supplier).
   #
@@ -158,7 +158,7 @@ module Inventory
 
       candidates = @require_active_warehouse ? @business.warehouses.operational.active : @business.warehouses.operational
       allowed = candidates.where(id: ids).pluck(:id).map(&:to_s)
-      scoped  = @actor.inventory_warehouse_ids
+      scoped  = @actor.inventory_warehouse_ids(*WarehousePermissions::PURCHASE_REQUESTS[:create])
       allowed &= scoped.map(&:to_s) if scoped
       (ids - allowed).empty?
     end

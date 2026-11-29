@@ -43,7 +43,7 @@ module Inventory
       unless StockIssueAuthorization.step_permitted?(@actor, :confirm, context: @context)
         return Result.new(ok: false, issue: @issue, error: StockIssueAuthorization.message)
       end
-      unless WarehouseReach.permits?(@actor, @issue.warehouse_id) # service-level reach (Phase 2)
+      unless WarehouseReach.permits?(@actor, @issue.warehouse_id, permissions: WarehousePermissions.issue(@context ? :quick_issue : :confirm)) # service-level reach (Phase 2)
         return Result.new(ok: false, issue: @issue, error: WarehouseReach.message)
       end
 
@@ -55,7 +55,7 @@ module Inventory
         # (warehouse row FOR SHARE): active, and still reached by the actor.
         # Stock is deducted from exactly this warehouse — never re-resolved,
         # never another one. The same check serves the Quick Issue's step.
-        warehouse_error = IssueWarehouseReach.for(@actor).verify_under_lock(@issue)
+        warehouse_error = IssueWarehouseReach.for(@actor, operation: @context ? :quick_issue : :confirm).verify_under_lock(@issue)
         return Result.new(ok: false, issue: @issue, error: warehouse_error) if warehouse_error
 
         poster_result = Inventory::StockIssuePoster.new(@issue).call

@@ -51,7 +51,7 @@ RSpec.describe "Product import — central warehouse settings", type: :request d
   end
 
   it "for a user who cannot manage the central warehouse: names it, imports nothing" do
-    role = business.permission_roles.create!(name: "Importer", permissions: %w[view_inventory manage_inventory], role_type: "area_manager")
+    role = inventory_role!(business, name: "Importer", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory], role_type: "area_manager")
     clerk = create(:user, business: business)
     clerk.update_column(:permission_role_id, role.id)
     sign_in clerk

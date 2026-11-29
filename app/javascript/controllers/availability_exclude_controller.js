@@ -2,11 +2,11 @@ import { Controller } from "@hotwired/stimulus"
 
 // A branch card's "Exclude this product from this branch" checkbox. Ticking
 // (or, on an excluded card, unticking) never writes anything by itself: it
-// reveals the confirmation below — the exclusion reason and dependency
+// reveals the confirmation below — what changes and the dependency
 // summary, or "Include again" — and hides it when the box is put back.
 export default class extends Controller {
   static targets = ["checkbox", "panel"]
-  // true after a refused exclusion: the panel re-opens with the reason kept.
+  // true after a refused exclusion: the panel re-opens with the error.
   static values = { pending: Boolean }
 
   connect() {

@@ -16,9 +16,9 @@ RSpec.describe "Characterization: product category administration", type: :reque
   let!(:category)         { business.product_categories.create!(name: "Beta Category", description: "Soaps") }
   let!(:foreign_category) { other.product_categories.create!(name: "Foreign Category") }
 
-  let(:viewer)       { api_user_with(business, :view_inventory) }
-  let(:manager)      { api_user_with(business, :view_inventory, :manage_inventory) }
-  let(:products_mgr) { api_user_with(business, :view_inventory, :manage_products) }
+  let(:viewer)       { api_user_with(business, *inventory_viewer_permissions) }
+  let(:manager)      { api_user_with(business, *inventory_viewer_permissions, :manage_inventory) }
+  let(:products_mgr) { api_user_with(business, *inventory_viewer_permissions, :view_products, :manage_products) }
   let(:reports_only) { api_user_with(business, :view_inventory_reports) }
   let(:employee)     { create(:user, business: business) }
 
@@ -172,7 +172,7 @@ RSpec.describe "Characterization: product category administration", type: :reque
       expect(category.reload).to have_attributes(name: "Beta Category", active: true)
     end
 
-    it "manage_products (with its view_inventory dependency): full administration" do
+    it "manage_products (with its view permission): full administration" do
       sign_in products_mgr
       post inventory_product_categories_path, params: { product_category: { name: "Gamma Category" } }
       patch inventory_product_category_path(category), params: { product_category: { name: "Beta Renamed" } }

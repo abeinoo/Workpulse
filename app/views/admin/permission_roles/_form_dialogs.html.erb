@@ -1,0 +1,50 @@
+<%# P6.5 (2026-11-29): Role Edit's shared dialogs — rendered once, native
+    <dialog> (modal focus, Escape = cancel). Nothing in them is submitted and
+    nothing in them marks the form changed (data-form-ignore).
+      * confirmation: before enabling Manage Inventory, or ten or more
+        permissions at once (a checkbox, a group / section "All", Select all,
+        a preset), and before discarding unsaved changes;
+      * review: the form's pending changes against the role as saved.
+    The texts come from admin.permission_roles.form_safety; Manage
+    Inventory's own (verified) description explains what it grants. %>
+<% s = "admin.permission_roles.form_safety" %>
+<dialog class="role-dialog" aria-labelledby="role-confirm-title" aria-describedby="role-confirm-body" data-form-ignore
+        data-permission-role-form-target="confirmDialog" data-action="cancel->permission-role-form#confirmCancel"
+        data-testid="role-confirm-dialog">
+  <div class="role-dialog__header">
+    <h2 class="role-dialog__title" id="role-confirm-title" data-permission-role-form-target="confirmTitle"></h2>
+  </div>
+  <div class="role-dialog__body" id="role-confirm-body">
+    <p class="role-dialog__lead" data-permission-role-form-target="confirmLead"></p>
+    <div class="role-dialog__broad" data-permission-role-form-target="confirmBroad" data-testid="role-confirm-broad" hidden>
+      <p class="role-dialog__broad-title"><%= t("#{s}.broad_heading") %></p>
+      <p><%= t("admin.permission_roles.permission_descriptions.manage_inventory") %></p>
+      <p><%= t("#{s}.broad_scope") %></p>
+    </div>
+    <p class="role-dialog__count" data-permission-role-form-target="confirmCount" data-testid="role-confirm-count"></p>
+    <ul class="role-dialog__list" data-permission-role-form-target="confirmList" data-testid="role-confirm-list"></ul>
+  </div>
+  <div class="role-dialog__footer">
+    <button type="button" class="btn btn-secondary" data-action="permission-role-form#confirmCancel" autofocus
+            data-testid="role-confirm-cancel"><%= t("#{s}.cancel") %></button>
+    <button type="button" class="btn btn-primary" data-action="permission-role-form#confirmAccept"
+            data-permission-role-form-target="confirmButton" data-testid="role-confirm-accept"></button>
+  </div>
+</dialog>
+
+<dialog class="role-dialog role-dialog--wide" aria-labelledby="role-review-title" data-form-ignore
+        data-permission-role-review-target="dialog" data-action="cancel->permission-role-review#close"
+        data-testid="role-review-dialog">
+  <div class="role-dialog__header">
+    <h2 class="role-dialog__title" id="role-review-title"><%= t("#{s}.review_title") %></h2>
+    <p class="role-dialog__hint"><%= t("#{s}.review_hint") %></p>
+  </div>
+  <div class="role-dialog__body" data-permission-role-review-target="body" data-testid="role-review-body"></div>
+  <div class="role-dialog__footer">
+    <button type="button" class="btn btn-primary" data-action="permission-role-review#close" autofocus
+            data-testid="role-review-close"><%= t("#{s}.review_close") %></button>
+  </div>
+</dialog>
+
+<%# Bulk scope changes applied in this form (inventory-bulk-scope), for the review. %>
+<ul hidden data-role="bulk-log" data-testid="bulk-log"></ul>

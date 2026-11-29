@@ -29,6 +29,8 @@ module Inventory
   class StockCountReopener
     include StockCountService
 
+    def count_permissions = WarehousePermissions::COUNTS[:approve]
+
     def initialize(stock_count_id:, actor:, reason: nil)
       @stock_count_id = stock_count_id
       @actor          = actor

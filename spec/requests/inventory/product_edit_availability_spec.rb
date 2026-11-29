@@ -3,7 +3,7 @@ require "rails_helper"
 # The product Edit page's inventory section: EVERY active warehouse (sales
 # branches and central warehouses alike) has a card automatically (Included by
 # default — no row needed), settings are
-# edited in place, a checkbox excludes a branch (reason + dependency summary)
+# edited in place, a checkbox excludes a branch (dependency summary, no reason)
 # and "Include again" undoes it. No "Add to warehouses" step exists. Every
 # write goes through Inventory::ProductAvailabilityManager, separately from the
 # product form.
@@ -27,11 +27,17 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
   let(:manager)  { Inventory::ProductAvailabilityManager.new(actor: owner) }
 
   # Edits products and manages availability.
-  let(:editor) { user_with_stock_permissions(business, :view_inventory, :manage_products, :manage_product_availability, name: "Editor") }
+  let(:editor) { user_with_stock_permissions(business, *inventory_viewer_permissions, :view_products, :manage_products, :manage_warehouses, name: "Editor") }
 
   def stock!(warehouse, qty)
     InventoryMovement.create!(business: business, product: product, warehouse: warehouse, direction: :in,
                               quantity: qty, unit_cost: 1, reason: :adjustment, occurred_on: Date.current)
+  end
+
+  # The editor's role selects the warehouses that existed when it was created;
+  # a warehouse an example creates later is selected explicitly.
+  def select_current_warehouses!(user)
+    select_warehouses!(user.permission_role, Warehouse.where(business_id: business.id).where.not(kind: "transit").to_a)
   end
 
   def doc = Nokogiri::HTML(response.body)
@@ -46,8 +52,8 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
     }
   end
 
-  def exclude(warehouse, reason: "Not sold here")
-    post availability_exclusion_inventory_product_path(product), params: { warehouse_id: warehouse.id, return_to: "product_edit", reason: reason }
+  def exclude(warehouse)
+    post availability_exclusion_inventory_product_path(product), params: { warehouse_id: warehouse.id, return_to: "product_edit" }
   end
 
   describe "the section" do
@@ -127,9 +133,10 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
       expect(response.body).not_to include("translation missing")
     end
 
-    it "escapes the excluding user's name and reason" do
+    it "escapes the excluding user's name and a reason kept from before (exclusions take none now)" do
       editor.update_columns(first_name: "<script>alert(1)</script>", last_name: "X")
-      Inventory::ProductAvailabilityManager.new(actor: editor).exclude(product_id: product.id, warehouse_id: nasr.id, reason: "<b>bold</b>")
+      Inventory::ProductAvailabilityManager.new(actor: editor).exclude(product_id: product.id, warehouse_id: nasr.id)
+      ProductWarehouseSetting.sole.update_column(:status_reason, "<b>bold</b>") # a row excluded before 2026-11-29
       get edit_inventory_product_path(product)
       note = card(nasr).at_css("[data-testid='inactive-reason']")
       expect(note.css("script, b")).to be_empty
@@ -142,6 +149,7 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
 
     it "groups the cards by type only — every card has the same controls, and there is no Add action anywhere" do
       second_central = business.warehouses.create!(name: "Old Central", kind: "central")
+      select_current_warehouses!(editor)
       get edit_inventory_product_path(product)
 
       branches = doc.at_css("[data-testid='availability-group-branches']")
@@ -171,9 +179,9 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
     end
 
     it "excludes and includes a central warehouse exactly like a branch" do
-      exclude(central, reason: "Not stocked centrally")
+      exclude(central)
       row = ProductWarehouseSetting.sole
-      expect(row).to have_attributes(warehouse_id: central.id, status: "inactive", status_reason: "Not stocked centrally")
+      expect(row).to have_attributes(warehouse_id: central.id, status: "inactive", status_reason: nil)
       get edit_inventory_product_path(product)
       expect(state(central)).to eq("excluded")
 
@@ -194,6 +202,7 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
 
     it "an inactive warehouse is not included automatically and cannot be configured from the product page" do
       closed = business.warehouses.create!(name: "Closed WH", kind: "central", status: "inactive")
+      select_current_warehouses!(editor)
       get edit_inventory_product_path(product)
       expect(card(closed)).to be_nil
       save(closed, low: "3")
@@ -203,8 +212,8 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
     end
 
     it "a warehouse-scoped user does not see or reach a central warehouse outside their scope" do
-      scoped = user_with_stock_permissions(business, :view_inventory, :manage_product_availability, name: "Scoped")
-      scoped.assigned_warehouses << nasr
+      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_warehouses, name: "Scoped")
+      assign_warehouse!(scoped, nasr)
       sign_in scoped
       get availability_inventory_product_path(product)
       expect(card(central)).to be_nil
@@ -293,17 +302,20 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
       expect(frame.text).to include(I18n.t("product_availability.exclusion.no_incoming"), I18n.t("product_availability.exclusion.outgoing_allowed"),
                                     I18n.t("product_availability.deactivation.receipts_exception"))
       expect(frame.at_css("[data-testid='dependency-summary']").text).to match(/On hand\s*4/)
+      expect(frame.css("textarea, .form-label--required")).to be_empty # no reason field, no required marker
+      expect(frame.text).not_to include("Reason")
       expect(ProductWarehouseSetting.count).to eq(0)
     end
 
-    it "excludes an Included branch with no row: creates it Excluded with the reason, audited" do
-      exclude(nasr, reason: "Not sold in Nasr City")
+    it "excludes an Included branch with no row and no reason: creates it Excluded, audited" do
+      exclude(nasr)
       expect(response).to redirect_to(edit_inventory_product_path(product, anchor: "availability"))
       expect(flash[:availability_notice]).to eq(I18n.t("product_availability.flash.excluded", product: "Shampoo", warehouse: "Nasr City"))
       row = ProductWarehouseSetting.sole
-      expect(row).to have_attributes(status: "inactive", status_reason: "Not sold in Nasr City", status_changed_by_id: editor.id)
+      expect(row).to have_attributes(status: "inactive", status_reason: nil, status_changed_by_id: editor.id)
       audit = AuditLog.where(auditable: row, action: "availability_deactivate", actor: editor).sole
-      expect(audit.metadata).to include("reason" => "Not sold in Nasr City", "included_by_default" => true)
+      expect(audit.metadata).to include("included_by_default" => true)
+      expect(audit.metadata).not_to have_key("reason")
 
       get edit_inventory_product_path(product)
       expect(state(nasr)).to eq("excluded")
@@ -330,29 +342,30 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
       expect(Inventory::StockLevels.new(product).by_warehouse[nasr.id]).to eq(6)
     end
 
-    it "refuses without a reason, keeping the panel open with the dependency summary" do
-      exclude(nasr, reason: " ")
+    it "ignores a reason sent anyway: nothing about a reason is stored or audited" do
+      post availability_exclusion_inventory_product_path(product), params: { warehouse_id: nasr.id, return_to: "product_edit", reason: "typed" }
+      expect(response).to redirect_to(edit_inventory_product_path(product, anchor: "availability"))
+      expect(ProductWarehouseSetting.sole).to have_attributes(status: "inactive", status_reason: nil)
+      expect(AuditLog.find_by!(action: "availability_deactivate").metadata).not_to have_key("reason")
+    end
+
+    it "an audit failure excludes nothing, keeps the panel open with the dependency summary and says why" do
+      allow_any_instance_of(Inventory::ProductAvailabilityManager).to receive(:log_audit!).and_raise(AuditLoggable::AuditWriteFailed, "down")
+      exclude(nasr)
       expect(response).to have_http_status(:unprocessable_entity)
-      expect(doc.at_css("[data-testid='exclusion-error-#{nasr.id}']").text).to eq("Nasr City: #{I18n.t('product_availability.errors.reason_required')}")
+      expect(doc.at_css("[data-testid='exclusion-error-#{nasr.id}']").text).to eq("Nasr City: #{I18n.t('product_availability.errors.audit_failed')}")
       expect(card(nasr).at_css("[data-testid='dependency-summary']")).to be_present
+      expect(card(nasr).at_css("#exclusion-reason-#{nasr.id}")).to be_nil
       expect(doc.at_css("[data-testid='availability-notice']")).to be_nil
       expect(ProductWarehouseSetting.count).to eq(0)
     end
 
-    it "an audit failure excludes nothing, keeps the typed reason and says why" do
-      allow_any_instance_of(Inventory::ProductAvailabilityManager).to receive(:log_audit!).and_raise(AuditLoggable::AuditWriteFailed, "down")
-      exclude(nasr, reason: "Moved to Shubra")
-      expect(doc.at_css("[data-testid='exclusion-error-#{nasr.id}']").text).to eq("Nasr City: #{I18n.t('product_availability.errors.audit_failed')}")
-      expect(card(nasr).at_css("#exclusion-reason-#{nasr.id}").text).to eq("Moved to Shubra")
-      expect(ProductWarehouseSetting.count).to eq(0)
-    end
-
     it "a duplicate exclusion is refused, never reported as success" do
-      exclude(nasr, reason: "first")
-      exclude(nasr, reason: "again")
+      exclude(nasr)
+      exclude(nasr)
       expect(response).to have_http_status(:unprocessable_entity)
       expect(response.body).to include(I18n.t("product_availability.errors.already_inactive"))
-      expect(ProductWarehouseSetting.sole.status_reason).to eq("first")
+      expect(ProductWarehouseSetting.sole).to be_status_inactive
       expect(AuditLog.where(action: "availability_deactivate").count).to eq(1)
     end
   end
@@ -381,7 +394,7 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
 
   describe "authorization" do
     it "a user who edits products but cannot manage availability sees the cards read-only and is refused" do
-      user = user_with_stock_permissions(business, :view_inventory, :manage_products, name: "Products only")
+      user = user_with_stock_permissions(business, *inventory_viewer_permissions, :view_products, :manage_products, name: "Products only")
       sign_in user
       get edit_inventory_product_path(product)
       expect(card(nasr)).to be_present
@@ -395,7 +408,7 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
     end
 
     it "a warehouse-scoped user sees only their branches and cannot reach another" do
-      editor.assigned_warehouses << nasr
+      assign_warehouse!(editor, nasr)
       sign_in editor
       get edit_inventory_product_path(product)
       expect(card(nasr)).to be_present
@@ -418,13 +431,13 @@ RSpec.describe "Product Edit — availability per warehouse (included by default
       patch availability_settings_inventory_product_path(product), params: { warehouse_id: foreign_wh.id, product_warehouse_setting: { low_stock_level: 1 } }
       expect(response).to have_http_status(:not_found)
       sign_in editor
-      post availability_exclusion_inventory_product_path(foreign_product), params: { warehouse_id: nasr.id, reason: "x" }
+      post availability_exclusion_inventory_product_path(foreign_product), params: { warehouse_id: nasr.id }
       expect(response).to have_http_status(:not_found)
       expect(ProductWarehouseSetting.count).to eq(0)
     end
 
     it "an availability manager who cannot edit products manages it on the standalone page" do
-      user = user_with_stock_permissions(business, :view_inventory, :manage_product_availability, name: "Availability only")
+      user = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_warehouses, name: "Availability only")
       sign_in user
       # The product page offers no Manage Availability action (owner decision,
       # Nov 2026); the standalone page itself is unchanged.

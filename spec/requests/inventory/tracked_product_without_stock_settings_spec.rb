@@ -9,8 +9,8 @@ require "rails_helper"
 RSpec.describe "Tracked product without low-stock or reorder settings (chairs, equipment)", type: :request do
   let(:business)  { create(:business) }
   let!(:owner)    { create(:user, :owner, business: business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts) }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts) }
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts) }
   let!(:central)  { business.warehouses.create!(name: "Central WH", kind: "central") }
   let!(:branch_wh) { business.warehouses.create!(name: "Nasr City WH", kind: "branch", branch: create(:branch, business: business)) }
   # Stale values in the retired product columns must not turn it into an alert either.
@@ -141,10 +141,10 @@ RSpec.describe "Tracked product without low-stock or reorder settings (chairs, e
     it "follows warehouse permissions like any product: a user scoped to one warehouse sees only that stock" do
       receive!(central, 3)
       receive!(branch_wh, 7)
-      scoped = user_with_stock_permissions(business, :view_inventory, :view_inventory_reports)
-      scoped.assigned_warehouses << central
+      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions, :view_inventory_reports)
+      assign_warehouse!(scoped, central)
 
-      expect(Inventory::Reports::CurrentStock.new(business, warehouse_ids: scoped.inventory_warehouse_ids)
+      expect(Inventory::Reports::CurrentStock.new(business, warehouse_ids: scoped.inventory_warehouse_ids(*Inventory::WarehousePermissions::REPORTS))
                .rows.find { |r| r.product == chair }&.on_hand).to eq(3)
       sign_in scoped
       get inventory_current_stock_report_path

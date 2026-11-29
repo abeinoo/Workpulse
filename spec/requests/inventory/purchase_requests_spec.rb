@@ -71,7 +71,17 @@ RSpec.describe "Purchase Requests", type: :request do
         }
       }.not_to change(PurchaseRequest, :count)
 
-      expect(response).to redirect_to(inventory_root_path)
+      expect(response).to redirect_to(inventory_purchase_requests_path) # back to the referrer; no referrer here
+      expect(flash[:alert]).to eq(I18n.t("inventory.purchase_requests.errors.missing_warehouse"))
+    end
+
+    it "returns a refused request to the page it came from (the Low Stock report or the Overview)" do
+      sign_in owner
+      post inventory_purchase_requests_path,
+           params: { idempotency_key: SecureRandom.uuid, responsible_employee_id: responsible.id,
+                     items: [ item_params(product_b, supplier_1, qty: 1, price: 100, warehouse: nil) ] },
+           headers: { "HTTP_REFERER" => inventory_low_stock_report_url }
+      expect(response).to redirect_to(inventory_low_stock_report_url)
       expect(flash[:alert]).to eq(I18n.t("inventory.purchase_requests.errors.missing_warehouse"))
     end
 
@@ -94,7 +104,7 @@ RSpec.describe "Purchase Requests", type: :request do
     end
 
     it "denies a user without create_purchase_requests (or manage_inventory) permission" do
-      role = business.permission_roles.create!(name: "Viewer", permissions: %w[view_inventory])
+      role = inventory_role!(business, name: "Viewer", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation])
       viewer = create(:user, business: business)
       viewer.update_column(:permission_role_id, role.id)
       sign_in viewer
@@ -109,7 +119,7 @@ RSpec.describe "Purchase Requests", type: :request do
     end
 
     it "allows a user with the create_purchase_requests permission" do
-      role = business.permission_roles.create!(name: "Buyer", permissions: %w[view_inventory create_purchase_requests])
+      role = inventory_role!(business, name: "Buyer", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_purchase_requests])
       buyer = create(:user, business: business)
       buyer.update_column(:permission_role_id, role.id)
       sign_in buyer

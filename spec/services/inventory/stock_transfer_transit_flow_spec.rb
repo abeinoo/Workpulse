@@ -107,10 +107,10 @@ RSpec.describe "Stock transfer transit flow" do
       transfer = approved
       expect(dispatch(transfer, receiver).error).to eq(I18n.t("inventory.stock_transfers.errors.not_permitted"))
       only_dest = user_with_stock_permissions(business, :view_stock_transfers, :dispatch_stock_transfers)
-      WarehouseAssignment.create!(user: only_dest, warehouse: dest)
+      assign_warehouse!(only_dest, dest)
       expect(dispatch(transfer, only_dest).error).to eq(I18n.t("inventory.errors.warehouse_not_accessible"))
       only_source = user_with_stock_permissions(business, :view_stock_transfers, :dispatch_stock_transfers)
-      WarehouseAssignment.create!(user: only_source, warehouse: source)
+      assign_warehouse!(only_source, source)
       expect(dispatch(transfer, only_source)).to be_ok
     end
 
@@ -187,7 +187,7 @@ RSpec.describe "Stock transfer transit flow" do
       transfer = in_transit
       expect(receive_goods(transfer, { item(transfer).id => 1 }, actor: dispatcher).error).to eq(I18n.t("inventory.stock_transfers.errors.not_permitted"))
       source_only = user_with_stock_permissions(business, :view_stock_transfers, :receive_stock_transfers)
-      WarehouseAssignment.create!(user: source_only, warehouse: source)
+      assign_warehouse!(source_only, source)
       expect(receive_goods(transfer, { item(transfer).id => 1 }, actor: source_only).error).to eq(I18n.t("inventory.errors.warehouse_not_accessible"))
     end
 
@@ -252,7 +252,7 @@ RSpec.describe "Stock transfer transit flow" do
       expect(resolve(transfer, { item(transfer).id => { "write_off" => 1 } }, actor: receiver).error)
         .to eq(I18n.t("inventory.stock_transfers.errors.not_permitted"))
       one_side = user_with_stock_permissions(business, :view_stock_transfers, :resolve_stock_transfer_discrepancies)
-      WarehouseAssignment.create!(user: one_side, warehouse: dest)
+      assign_warehouse!(one_side, dest)
       expect(resolve(transfer, { item(transfer).id => { "write_off" => 1 } }, actor: one_side).error)
         .to eq(I18n.t("inventory.errors.warehouse_not_accessible"))
     end

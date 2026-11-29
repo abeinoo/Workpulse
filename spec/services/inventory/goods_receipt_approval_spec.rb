@@ -3,9 +3,11 @@ require "rails_helper"
 RSpec.describe Inventory::GoodsReceiptApproval, type: :model do
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
-  let(:requester) { create(:user, business: business) }
-  let(:approver)  { create(:user, business: business) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  # Both hold every receipt permission: the self-approval rule is about who
+  # submitted, and some examples have one act as the other.
+  let(:requester) { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_goods_receipts, :approve_goods_receipts, :confirm_goods_receipts, :void_goods_receipts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_goods_receipts, :approve_goods_receipts, :confirm_goods_receipts, :void_goods_receipts) }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Hair Color", sku: "HC-1", initial_cost_price: 0) }
 
   def draft_receipt(created_by: requester)

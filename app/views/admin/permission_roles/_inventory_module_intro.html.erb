@@ -1,0 +1,18 @@
+<%# The Inventory & Warehouses module's introduction on Role Edit: how its
+    permissions and their warehouse scopes work. Text only — the rules are
+    enforced by PermissionRole, the inventory policies and
+    OrganizationAccess::RoleWarehouseScopes. %>
+<% s = "admin.permission_roles.inventory_module" %>
+<section class="permission-module-intro" data-testid="inventory-module-intro" aria-labelledby="inventory-module-title">
+  <h3 class="permission-module-intro__title" id="inventory-module-title"><%= t("#{s}.title") %></h3>
+  <p class="permission-module-intro__lead"><%= t("#{s}.lead") %></p>
+  <ul class="permission-module-intro__rules">
+    <li><strong><%= t("admin.permission_roles.warehouse_scope.options.branch_warehouse") %>:</strong> <%= t("#{s}.branch_warehouse") %></li>
+    <li><strong><%= t("admin.permission_roles.warehouse_scope.options.selected_warehouses") %>:</strong> <%= t("#{s}.selected_warehouses") %></li>
+    <li><%= t("#{s}.independent") %></li>
+    <li><%= t("#{s}.reports") %></li>
+    <% unless current_user.owner? %>
+      <li data-testid="inventory-module-owner-only"><%= t("#{s}.owner_only") %></li>
+    <% end %>
+  </ul>
+</section>

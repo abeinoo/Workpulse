@@ -67,17 +67,43 @@ RSpec.describe "Product availability — default inclusion in every active wareh
       expect(ProductWarehouseSetting.sole).to have_attributes(low_stock_level: 5, receive_low_stock_notification: false)
     end
 
-    it "exclude works with no row in any included warehouse (central too), needs a reason, and refuses archived products" do
-      expect(manager.exclude(product_id: product.id, warehouse_id: nasr.id, reason: "").error).to eq(:reason_required)
-      expect(manager.exclude(product_id: product.id, warehouse_id: central.id, reason: "Not stocked centrally")).to be_ok
-      expect(ProductWarehouseSetting.find_by!(warehouse: central)).to have_attributes(status: "inactive", status_reason: "Not stocked centrally")
+    it "exclude works with no row in any included warehouse (central too), takes no reason, and refuses archived products" do
+      expect(manager.exclude(product_id: product.id, warehouse_id: central.id)).to be_ok
+      expect(ProductWarehouseSetting.find_by!(warehouse: central))
+        .to have_attributes(status: "inactive", status_reason: nil, status_changed_by_id: owner.id, status_changed_at: be_present)
 
-      expect(manager.exclude(product_id: product.id, warehouse_id: nasr.id, reason: "Discontinued")).to be_ok
+      expect(manager.exclude(product_id: product.id, warehouse_id: nasr.id)).to be_ok
       expect(manager.save_settings(product_id: product.id, warehouse_id: nasr.id, low_stock_level: 1, reorder_quantity: 0).error).to eq(:inactive)
 
       archived = business.products.create!(name: "Old", sku: "OLD", initial_cost_price: 1, average_cost_price: 1, active: false)
-      expect(manager.exclude(product_id: archived.id, warehouse_id: nasr.id, reason: "x").error).to eq(:invalid_product)
+      expect(manager.exclude(product_id: archived.id, warehouse_id: nasr.id).error).to eq(:invalid_product)
       expect(manager.save_settings(product_id: archived.id, warehouse_id: nasr.id, low_stock_level: 1, reorder_quantity: 0).error).to eq(:invalid_product)
+    end
+
+    it "excludes and re-includes without any reason, audited, keeping the settings (no reason key in the audit)" do
+      manager.save_settings(product_id: product.id, warehouse_id: nasr.id, low_stock_level: 4, reorder_quantity: 8)
+      row = ProductWarehouseSetting.sole
+
+      result = manager.exclude(product_id: product.id, warehouse_id: nasr.id)
+      expect(result).to be_ok
+      expect(row.reload).to have_attributes(status: "inactive", status_reason: nil, low_stock_level: 4, reorder_quantity: 8)
+      audit = AuditLog.where(auditable: row, action: "availability_deactivate").sole
+      expect(audit.metadata).to include("product_id" => product.id, "warehouse_id" => nasr.id, "dependencies" => be_a(Hash))
+      expect(audit.metadata).not_to have_key("reason")
+
+      expect(manager.reactivate(setting_id: row.id)).to be_ok
+      expect(row.reload).to have_attributes(status: "active", low_stock_level: 4, reorder_quantity: 8)
+      expect(AuditLog.where(auditable: row, action: "availability_reactivate").count).to eq(1)
+    end
+
+    it "a second exclusion is still refused and deactivation still requires its reason" do
+      manager.exclude(product_id: product.id, warehouse_id: nasr.id)
+      expect(manager.exclude(product_id: product.id, warehouse_id: nasr.id).error).to eq(:already_inactive)
+
+      manager.add_many(warehouse_id: central.id, items: [ { product_id: product.id, low_stock_level: 1, reorder_quantity: 1 } ])
+      central_row = ProductWarehouseSetting.find_by!(warehouse: central)
+      expect(manager.deactivate(setting_id: central_row.id, reason: " ").error).to eq(:reason_required)
+      expect(central_row.reload).to be_status_active
     end
 
     it "keeps an existing Active central row's settings and never reactivates an existing Inactive one" do
@@ -91,19 +117,19 @@ RSpec.describe "Product availability — default inclusion in every active wareh
     end
 
     it "refuses a user without the permission or outside their warehouse scope" do
-      viewer = user_with_stock_permissions(business, :view_inventory, :manage_products, name: "No availability")
-      scoped = user_with_stock_permissions(business, :view_inventory, :manage_product_availability, name: "Scoped")
-      scoped.assigned_warehouses << central
+      viewer = user_with_stock_permissions(business, *inventory_viewer_permissions, :view_products, :manage_products, name: "No availability")
+      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_warehouses, name: "Scoped")
+      assign_warehouse!(scoped, central)
       [ viewer, scoped ].each do |actor|
         m = Inventory::ProductAvailabilityManager.new(actor: actor)
-        expect(m.exclude(product_id: product.id, warehouse_id: nasr.id, reason: "x").error).to eq(:not_authorized)
+        expect(m.exclude(product_id: product.id, warehouse_id: nasr.id).error).to eq(:not_authorized)
         expect(m.save_settings(product_id: product.id, warehouse_id: nasr.id, low_stock_level: 1, reorder_quantity: 0).error).to eq(:not_authorized)
       end
       expect(ProductWarehouseSetting.count).to eq(0)
     end
 
     it "an exclusion blocks incoming stock into that branch (the existing guard)" do
-      manager.exclude(product_id: product.id, warehouse_id: nasr.id, reason: "x")
+      manager.exclude(product_id: product.id, warehouse_id: nasr.id)
       receipt = business.goods_receipts.build(warehouse: nasr, received_on: Date.current, funding_source_kind: "supplier_credit")
       receipt.items.build(product: product, quantity: 2, unit_cost: 1)
       expect(Inventory::GoodsReceiptPoster.new(receipt).call).not_to be_ok
@@ -121,7 +147,7 @@ RSpec.describe "Product availability — default inclusion in every active wareh
       # Threshold 0 at the branch: no alert (and no product-level total alert).
       expect(alerts.map { |a| [ a.product.name, a.warehouse_id ] }).to eq([ [ "Mask", nasr.id ] ])
 
-      manager.exclude(product_id: other.id, warehouse_id: nasr.id, reason: "x")
+      manager.exclude(product_id: other.id, warehouse_id: nasr.id)
       expect(described_class.new(business).alerts).to be_empty
     end
 
@@ -138,8 +164,8 @@ RSpec.describe "Product availability — default inclusion in every active wareh
       empty_excluded = business.products.create!(name: "Mask", sku: "MK-1", initial_cost_price: 1, average_cost_price: 1)
       stocked_excluded = business.products.create!(name: "Gel", sku: "GL-1", initial_cost_price: 1, average_cost_price: 1)
       stock!(nasr, 2, item: stocked_excluded)
-      manager.exclude(product_id: empty_excluded.id, warehouse_id: nasr.id, reason: "x")
-      manager.exclude(product_id: stocked_excluded.id, warehouse_id: nasr.id, reason: "x")
+      manager.exclude(product_id: empty_excluded.id, warehouse_id: nasr.id)
+      manager.exclude(product_id: stocked_excluded.id, warehouse_id: nasr.id)
 
       result = described_class.new(actor: owner, warehouse_id: nasr.id, counted_on: Date.current).call
       expect(result).to be_ok

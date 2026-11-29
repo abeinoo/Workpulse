@@ -27,10 +27,10 @@ RSpec.describe "Product warehouse settings — warehouse and business scope", ty
 
   # Can edit products, assigned ONLY to Warehouse A.
   let(:manager_a) do
-    role = business.permission_roles.create!(name: "Product Manager A", permissions: %w[view_inventory manage_products])
+    role = inventory_role!(business, name: "Product Manager A", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_products manage_products])
     user = create(:user, business: business)
     user.update_column(:permission_role_id, role.id)
-    user.assigned_warehouses << wh_a
+    assign_warehouse!(user, wh_a)
     user
   end
 

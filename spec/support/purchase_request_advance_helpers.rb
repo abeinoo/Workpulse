@@ -19,7 +19,7 @@
 module PurchaseRequestAdvanceHelpers
   def purchaser_role_for(business)
     business.permission_roles.find_by(name: "Purchaser (spec)") ||
-      business.permission_roles.create!(name: "Purchaser (spec)", permissions: %w[view_inventory create_purchase_requests])
+      inventory_role!(business, name: "Purchaser (spec)", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_purchase_requests])
   end
 
   def purchaser_with_custody(business, balance: 0, **user_attrs)

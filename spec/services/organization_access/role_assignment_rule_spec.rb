@@ -7,12 +7,12 @@ RSpec.describe OrganizationAccess::RoleAssignmentRule, type: :model do
   let(:target)   { create(:user, business: business) }
 
   def user_with(permissions, scopes: {})
-    role = create(:permission_role, business: business, permissions: permissions, permission_scopes: scopes)
+    role = inventory_role!(business, permissions: permissions, permission_scopes: scopes)
     create(:user, business: business, permission_role: role)
   end
 
   def role_with(permissions, scopes: {}, in_business: business)
-    create(:permission_role, business: in_business, permissions: permissions, permission_scopes: scopes)
+    inventory_role!(in_business, permissions: permissions, permission_scopes: scopes)
   end
 
   def decide(user: target, role_id:, by: actor)

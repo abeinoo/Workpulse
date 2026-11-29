@@ -10,7 +10,7 @@ require "rails_helper"
 RSpec.describe "Security: goods receipt supplier business isolation", type: :request do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
-  let(:receiver) { api_user_with(business, :view_inventory, :create_goods_receipts) }
+  let(:receiver) { api_user_with(business, *inventory_viewer_permissions, :create_goods_receipts) }
   let!(:warehouse)        { business.warehouses.create!(name: "Main") }
   let!(:supplier)         { business.suppliers.create!(name: "Own Supplier") }
   let!(:foreign_supplier) { other.suppliers.create!(name: "Foreign Supplier") }

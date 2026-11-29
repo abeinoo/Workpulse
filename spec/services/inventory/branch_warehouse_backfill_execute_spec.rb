@@ -149,7 +149,7 @@ RSpec.describe Inventory::BranchWarehouseBackfill, "#execute" do
   end
 
   it "refuses an actor without manage_branches" do
-    clerk = user_with_stock_permissions(business, :view_inventory)
+    clerk = user_with_stock_permissions(business, *inventory_viewer_permissions)
 
     outcomes = execute([ shubra.id ], actor: clerk)
     expect(outcomes.sole).to have_attributes(status: "FAILED", reason: "not authorized (manage_branches)")

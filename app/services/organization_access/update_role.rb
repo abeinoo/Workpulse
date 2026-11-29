@@ -3,14 +3,19 @@ module OrganizationAccess
   # of another business raises ActiveRecord::RecordNotFound). The actor must be
   # allowed to manage the role as it stands (PermissionRolePolicy#update?) and
   # may not add permissions or scopes beyond their own (RoleGrantCheck).
-  # Role changes are not audited (plan D1).
+  # Inventory permission changes are audited (RoleWarehouseScopeSave);
+  # other permission changes are not (plan D1).
   class UpdateRole
     Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
 
-    def initialize(role_id, actor:, attributes:)
-      @role_id    = role_id
-      @actor      = actor
-      @attributes = attributes
+    # warehouse_scopes: { permission => [warehouse_id] } for the permissions
+    # whose inventory scope is "selected_warehouses" (Role Edit); saved with
+    # the role, in its transaction, through OrganizationAccess::RoleWarehouseScopes.
+    def initialize(role_id, actor:, attributes:, warehouse_scopes: {})
+      @role_id          = role_id
+      @actor            = actor
+      @attributes       = attributes
+      @warehouse_scopes = warehouse_scopes
     end
 
     def call
@@ -20,7 +25,7 @@ module OrganizationAccess
       previous_permissions = role.permissions.dup
       role.assign_attributes(@attributes)
       return Result.new(ok: false, record: role, error: :invalid) if RoleGrantCheck.violations?(actor: @actor, role: role, previous_permissions: previous_permissions)
-      return Result.new(ok: false, record: role, error: :invalid) unless role.save
+      return Result.new(ok: false, record: role, error: :invalid) unless RoleWarehouseScopeSave.call(role, actor: @actor, selections: @warehouse_scopes)
 
       Result.new(ok: true, record: role)
     end

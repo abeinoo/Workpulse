@@ -5,11 +5,11 @@ RSpec.describe "Inventory::StockCounts", type: :request do
   let(:owner)    { create(:user, :super_admin, business: business) }
 
   let(:counter) do  # can create sessions and edit counts, but NOT approve
-    role = business.permission_roles.create!(name: "Counter", permissions: %w[view_inventory manage_stock_counts])
+    role = inventory_role!(business, name: "Counter", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_stock_counts])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
   let(:approver) do # can approve
-    role = business.permission_roles.create!(name: "Approver", permissions: %w[view_inventory post_stock_counts])
+    role = inventory_role!(business, name: "Approver", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation post_stock_counts])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -566,20 +566,20 @@ RSpec.describe "Inventory::StockCounts", type: :request do
         expect(count.items.find_by!(product: serum)).to have_attributes(quantity_source: "system", counted_quantity: BigDecimal("4.004"))
       end
 
-      it "Save & Complete saves the typed quantities, then completes" do
+      it "Save & Submit for Approval saves the typed quantities, then completes" do
         count = legacy_in_progress_count
         sign_in counter
-        submit_sheet_as_rendered(count, { serum => 3 }, { "save_and_complete" => "Save & Complete" })
+        submit_sheet_as_rendered(count, { serum => 3 }, { "save_and_complete" => "Save & Submit for Approval" })
         expect(response).to redirect_to(inventory_stock_count_path(count))
         expect(flash[:notice]).to eq(I18n.t("inventory.stock_counts.saved_and_completed"))
         expect(count.reload).to be_completed
         expect(count.items.find_by!(product: serum)).to have_attributes(quantity_source: "physical", counted_quantity: 3)
       end
 
-      it "Save & Complete does not complete when saving fails" do
+      it "Save & Submit for Approval does not complete when saving fails" do
         count = legacy_in_progress_count
         sign_in counter
-        submit_sheet_as_rendered(count, { serum => "2.5" }, { "save_and_complete" => "Save & Complete" })
+        submit_sheet_as_rendered(count, { serum => "2.5" }, { "save_and_complete" => "Save & Submit for Approval" })
         expect(response).to have_http_status(:unprocessable_entity)
         expect(response.body).to include("GKM-84978: ")
         expect(count.reload).to be_in_progress

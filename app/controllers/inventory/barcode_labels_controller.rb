@@ -24,4 +24,9 @@ class Inventory::BarcodeLabelsController < Inventory::BaseController
     @quantity   = (params[:quantity].presence || 1).to_i.clamp(1, 20)
     @show_price = params[:show_price] != "0"
   end
+
+  private
+
+  # Read-only label printing for the product catalogue's viewers (2026-11-29).
+  def admitted_without_inventory_view? = policy(Product).index?
 end

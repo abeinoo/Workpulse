@@ -71,7 +71,7 @@ RSpec.describe "Purchase Requests — edit", type: :request do
     # 13. Unauthorized user cannot edit
     it "denies a user without create_purchase_requests (or manage_inventory)" do
       pr = draft_request
-      role = business.permission_roles.create!(name: "Viewer", permissions: %w[view_inventory])
+      role = inventory_role!(business, name: "Viewer", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation])
       viewer = create(:user, business: business)
       viewer.update_column(:permission_role_id, role.id)
       sign_in viewer
@@ -148,7 +148,7 @@ RSpec.describe "Purchase Requests — edit", type: :request do
 
     it "denies an unauthorized user" do
       pr = draft_request
-      role = business.permission_roles.create!(name: "Viewer", permissions: %w[view_inventory])
+      role = inventory_role!(business, name: "Viewer", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation])
       viewer = create(:user, business: business)
       viewer.update_column(:permission_role_id, role.id)
       sign_in viewer
@@ -207,7 +207,7 @@ RSpec.describe "Purchase Requests — edit", type: :request do
 
   describe "requests without a supplier" do
     def no_supplier_request
-      pr = business.purchase_requests.build(source: "low_stock_alert", created_by: owner)
+      pr = business.purchase_requests.build(source: "low_stock_alert", created_by: owner, warehouse: warehouse)
       pr.items.build(product: product_a, quantity: 10, unit_price: 100)
       pr.save!
       pr
@@ -287,7 +287,7 @@ RSpec.describe "Purchase Requests — edit", type: :request do
 
       # Self-approval is blocked; approve as a different user with the
       # approve permission (not a second :super_admin — that steals business.owner).
-      role     = business.permission_roles.create!(name: "Approver", permissions: %w[view_inventory approve_purchase_requests])
+      role     = inventory_role!(business, name: "Approver", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation approve_purchase_requests])
       approver = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
       sign_in approver
       post approve_inventory_purchase_request_path(pr)

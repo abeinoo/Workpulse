@@ -6,7 +6,11 @@ require "rails_helper"
 # service called outside its controller is never a bypass. Each example acts
 # as a user with every inventory permission but reach to OTHER only, on a
 # document in MAIN.
-RSpec.describe "Service-level warehouse reach" do
+# Per-permission warehouse scopes (2026-11-27, the only source of warehouse
+# access): the same examples run for both scopes a role can configure (bottom
+# of this file) — Selected Warehouses and Branch Warehouse, set on every
+# inventory permission — so every service enforces the role's scope.
+RSpec.shared_examples "service-level warehouse reach" do
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :owner, business: business) }
   let!(:branch)  { business.branches.create!(name: "Nasr City", active: true) }
@@ -17,12 +21,11 @@ RSpec.describe "Service-level warehouse reach" do
   end
   let(:denied) { I18n.t("inventory.errors.warehouse_not_accessible") }
 
-  # Every inventory permission, reach limited to OTHER by an explicit
-  # assignment (the legacy rule and the fail-closed rule agree on this).
-  let(:outsider) do
-    user_with_stock_permissions(business, *PermissionRole::PERMISSION_GROUPS.values_at(:inventory, :stock_issues).flatten
-                                            .reject { |p| p == "access_all_warehouses" })
-      .tap { |u| WarehouseAssignment.create!(user: u, warehouse: other_wh) }
+  # Every inventory permission; each including group limits the reach to
+  # OTHER in its own way (`outsider`).
+  let(:every_inventory_permission) do
+    # (+ stock_transfers: manage_stock_transfers requires view_stock_transfers since 2026-11-29)
+    PermissionRole::PERMISSION_GROUPS.values_at(:inventory, :stock_issues, :stock_transfers).flatten
   end
 
   before do
@@ -38,23 +41,32 @@ RSpec.describe "Service-level warehouse reach" do
   end
 
   describe Inventory::WarehouseReach do
+    let(:perms) { InventoryScopeHelpers::INVENTORY_VIEW_PERMISSIONS + %w[manage_inventory] }
+
     it "passes the owner for every warehouse of their business, never another business's" do
       foreign = create(:business).warehouses.create!(name: "Foreign")
-      expect(described_class.permits?(owner, main_wh, other_wh)).to be(true)
-      expect(described_class.permits?(owner, foreign)).to be(false)
+      expect(described_class.permits?(owner, main_wh, other_wh, permissions: perms)).to be(true)
+      expect(described_class.permits?(owner, foreign, permissions: perms)).to be(false)
     end
 
     it "passes a scoped user only inside their reach" do
-      expect(described_class.permits?(outsider, other_wh)).to be(true)
-      expect(described_class.permits?(outsider, main_wh)).to be(false)
-      expect(described_class.permits?(outsider, other_wh, main_wh)).to be(false)
+      expect(described_class.permits?(outsider, other_wh, permissions: perms)).to be(true)
+      expect(described_class.permits?(outsider, main_wh, permissions: perms)).to be(false)
+      expect(described_class.permits?(outsider, other_wh, main_wh, permissions: perms)).to be(false)
     end
 
     it "fails closed with no actor or no warehouse" do
-      expect(described_class.permits?(nil, main_wh)).to be(false)
-      expect(described_class.permits?(owner)).to be(false)
-      expect(described_class.permits?(owner, allow_none: true)).to be(true)
-      expect(described_class.permits?(outsider, allow_none: true)).to be(false)
+      expect(described_class.permits?(nil, main_wh, permissions: perms)).to be(false)
+      expect(described_class.permits?(owner, permissions: perms)).to be(false)
+      expect(described_class.permits?(owner, allow_none: true, permissions: perms)).to be(true)
+      expect(described_class.permits?(outsider, allow_none: true, permissions: perms)).to be(false)
+    end
+
+    # Permission-level warehouse scopes (2026-11-26): every check names the
+    # permission(s) it is about, so a configured scope can never be skipped.
+    it "refuses a check that names no permission" do
+      expect { described_class.permits?(owner, main_wh) }.to raise_error(ArgumentError, /permissions/)
+      expect { described_class.permits?(owner, main_wh, permissions: []) }.to raise_error(ArgumentError, /permission/)
     end
   end
 
@@ -134,20 +146,29 @@ RSpec.describe "Service-level warehouse reach" do
   end
 
   describe "Stock Transfers and Adjustments" do
-    # The transfer workflow (draft, submission, approval, edit, rejection,
-    # cancellation) checks reach to BOTH ends itself; posting happens only
-    # inside approval, never on its own.
+    # The transfer workflow checks reach itself: approval, edit, rejection and
+    # cancellation BOTH ends; a draft / submission the DESTINATION only (the
+    # source any operational warehouse of the business — owner decision
+    # 2026-11-29). Posting happens only inside approval, never on its own.
     it "refuses every transfer workflow step touching an unreachable warehouse" do
-      outsider.permission_role.update!(permissions: outsider.permission_role.permissions +
-                                         PermissionRole::PERMISSION_GROUPS[:stock_transfers])
+      add_inventory_permissions!(outsider, *PermissionRole::PERMISSION_GROUPS[:stock_transfers], warehouses: [ other_wh ])
       result = Inventory::StockTransferDraftService.new(
         actor: outsider,
-        attributes: { source_warehouse_id: main_wh.id, destination_warehouse_id: other_wh.id,
+        attributes: { source_warehouse_id: other_wh.id, destination_warehouse_id: main_wh.id,
                       items_attributes: [ { product_id: product.id, quantity: 1 } ] }
       ).call
       expect(result).not_to be_ok
       expect(result.error).to eq(denied)
       expect(StockTransfer.count).to eq(0)
+
+      # Into a reachable destination, from any warehouse of the business: a draft (no stock moves).
+      into_reach = Inventory::StockTransferDraftService.new(
+        actor: outsider,
+        attributes: { source_warehouse_id: main_wh.id, destination_warehouse_id: other_wh.id,
+                      items_attributes: [ { product_id: product.id, quantity: 1 } ] }
+      ).call
+      expect(into_reach).to be_ok
+      expect(into_reach.transfer).to be_draft
 
       pending = business.stock_transfers.build(source_warehouse: main_wh, destination_warehouse: other_wh, created_by: owner)
       pending.items.build(product: product, quantity: 1)
@@ -210,6 +231,37 @@ RSpec.describe "Service-level warehouse reach" do
       stranger = create(:user, :owner, business: create(:business))
       expect { Inventory::StockIssueSubmission.new(stock_issue_id: draft_issue.id, actor: stranger).call }
         .to raise_error(ActiveRecord::RecordNotFound)
+    end
+  end
+end
+
+RSpec.describe "Service-level warehouse reach" do
+  # Every inventory permission scoped to Selected Warehouses = [OTHER].
+  context "limited by a Selected Warehouses scope" do
+    it_behaves_like "service-level warehouse reach" do
+      let(:outsider) { user_with_stock_permissions(business, *every_inventory_permission, warehouses: [ other_wh ]) }
+    end
+  end
+
+  # Every inventory permission scoped to Branch Warehouse; the holder's shift
+  # is at OTHER's branch.
+  context "limited by a Branch Warehouse scope" do
+    it_behaves_like "service-level warehouse reach" do
+      let!(:other_branch) { business.branches.create!(name: "Other Branch", active: true) }
+      let!(:other_wh)     { branch_warehouse_for(other_branch, name: "Other") }
+      let(:outsider) do
+        permissions = every_inventory_permission + PermissionRole::PERMISSION_GROUPS[:stock_transfers]
+        role = scoped_inventory_role(business, permissions, scope: "branch_warehouse")
+        create(:user, business: business).tap do |u|
+          u.update_column(:permission_role_id, role.id)
+          create(:shift_assignment, user: u, branch: other_branch)
+        end
+      end
+
+      it "reaches exactly today's shift branch warehouse, for each permission on its own" do
+        expect(outsider.inventory_warehouse_ids(*Inventory::WarehousePermissions::RECEIPTS_VISIBLE)).to eq([ other_wh.id ])
+        expect(outsider.inventory_warehouse_ids(:approve_stock_issues)).to eq([ other_wh.id ])
+      end
     end
   end
 end

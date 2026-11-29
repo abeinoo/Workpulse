@@ -1,10 +1,12 @@
 require "rails_helper"
 
 # IP-1 (SaaS audit Phase 1, 2026-10-29): inventory documents take warehouse and
-# product ids straight from form params. A user whose warehouse access is
-# unrestricted — the business owner, or anyone with no warehouse assignments
-# (User#inventory_warehouse_ids returns nil) — skips the only controller check,
-# Inventory::BaseController#ensure_warehouses_accessible!. Every reference must
+# product ids straight from form params. The business owner — since 2026-11-27
+# the only user whose warehouse access is unrestricted
+# (User#inventory_warehouse_ids returns nil) — skips the controller check,
+# Inventory::BaseController#ensure_warehouses_accessible!, so the services must
+# refuse on their own (422). A manager whose role selects every own warehouse
+# may be refused by either layer. Every reference must
 # still belong to the actor's own business: a document naming another
 # business's warehouse or product is refused, nothing is written to either
 # business's stock ledger, and the refusal never reveals the other business's
@@ -16,13 +18,6 @@ RSpec.describe "Inventory cross-business references (IP-1)", type: :request do
   let(:other)    { create(:business) }
 
   let!(:owner) { create(:user, :owner, business: business) }
-  # Full inventory rights, no warehouse assignment → unrestricted warehouse access.
-  let!(:unassigned_manager) do
-    role = business.permission_roles.create!(name: "Inventory manager",
-                                             permissions: %w[view_inventory manage_inventory])
-    create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
-  end
-
   let!(:own_warehouse)   { business.warehouses.create!(name: "Own Main") }
   let!(:own_warehouse_2) { business.warehouses.create!(name: "Own Branch") }
   let!(:own_branch)      { create(:branch, business: business) }
@@ -31,6 +26,13 @@ RSpec.describe "Inventory cross-business references (IP-1)", type: :request do
   let!(:own_branch_wh)   { branch_warehouse_for(own_branch) }
   let!(:own_product) do
     business.products.create!(name: "Own Shampoo", sku: "OWN-1", initial_cost_price: 10, average_cost_price: 10)
+  end
+
+  # Full inventory rights; its role selects every own warehouse (defined after
+  # them, so they exist when the role is created).
+  let!(:scoped_manager) do
+    role = inventory_role!(business, name: "Inventory manager", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory])
+    create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
   let!(:foreign_warehouse) { other.warehouses.create!(name: "Foreign Main") }
@@ -83,7 +85,7 @@ RSpec.describe "Inventory cross-business references (IP-1)", type: :request do
 
       perform_request
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.status).to be_in(refusal_statuses)
       expect(documents_state).to eq(before_documents)
       expect(ledger_state).to eq(before_ledger)
     end
@@ -96,9 +98,13 @@ RSpec.describe "Inventory cross-business references (IP-1)", type: :request do
     end
   end
 
-  { "the owner" => :owner, "a manager with no warehouse assignments" => :unassigned_manager }.each do |label, actor_name|
+  # The owner reaches the services (422); a scoped manager may also be stopped
+  # by the controller's warehouse check (redirect).
+  { "the owner" => [ :owner, [ 422 ] ],
+    "a manager whose role selects every own warehouse" => [ :scoped_manager, [ 302, 422 ] ] }.each do |label, (actor_name, statuses)|
     context "as #{label}" do
       let(:actor) { public_send(actor_name) }
+      let(:refusal_statuses) { statuses }
 
       describe "stock transfers" do
         def transfer(source:, destination:, product:, quantity:)

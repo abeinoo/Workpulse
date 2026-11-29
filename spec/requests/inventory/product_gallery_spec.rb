@@ -7,8 +7,8 @@ require "rails_helper"
 RSpec.describe "Product image gallery", type: :request do
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :owner, business: business) }
-  let(:editor)   { user_with_stock_permissions(business, :view_inventory, :manage_products) }
-  let(:viewer)   { user_with_stock_permissions(business, :view_inventory) }
+  let(:editor)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :view_products, :manage_products) }
+  let(:viewer)   { user_with_stock_permissions(business, *inventory_viewer_permissions) }
   let(:product)  { business.products.create!(name: "Argan Oil", sku: "AO-1", initial_cost_price: 4, average_cost_price: 4) }
 
   def doc = Nokogiri::HTML(response.body)

@@ -141,13 +141,20 @@ module WorkspaceHelper
 
   # ── Inventory ──────────────────────────────────────────────────────────────
   def inventory_workspace_config
-    reports_access = current_user.can?(:view_inventory_reports) ||
-                     current_user.can?(:view_inventory) ||
-                     current_user.can?(:manage_inventory)
+    # The Overview, Stock Movement and Reports links: the controllers' own gate.
+    reports_access = policy(:inventory_report).access?
     {
       # Mirrors Inventory::BaseController#require_inventory_access!
-      access:   reports_access || current_user.can?(:view_stock_issues) || policy(StockIssue).quick_issue? ||
-                policy(StockTransfer).index?,
+      access:   reports_access || current_user.can?(:manage_inventory) ||
+                # Each inventory screen's own View (2026-11-29).
+                %i[view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports
+                   view_stock_valuation].any? { current_user.can?(_1) } ||
+                current_user.can?(:view_stock_issues) || policy(StockIssue).quick_issue? ||
+                policy(StockTransfer).index? ||
+                # Catalogue access (2026-11-29): View Products / Warehouses / Suppliers
+                # (each Manage requires its View; the legacy routes are checked above).
+                current_user.can?(:view_products) || current_user.can?(:view_warehouses) ||
+                current_user.can?(:view_suppliers),
       title:    t("nav.inventory_workspace"),
       subtitle: t("inventory.workspace.subtitle"),
       groups:   { catalog: "inventory.workspace.groups.catalog", purchasing: "inventory.workspace.groups.purchasing",

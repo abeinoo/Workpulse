@@ -5,10 +5,13 @@ class Laundry::LaundryBatchConsumptionsController < Laundry::BaseController
     authorize @laundry_batch, :record_consumption?
 
     product = current_user.business.products.find(params[:product_id])
-    # Only a warehouse the user may reach (WarehousePolicy::Scope — the user's
-    # business, narrowed by User#inventory_warehouse_ids); anything else, another
-    # business's included, is refused before any stock is touched.
-    warehouse = policy_scope(Warehouse).find_by(id: params[:warehouse_id])
+    # Only an operational warehouse of the user's business that they reach for
+    # record_batch_consumption; anything else, another business's included, is
+    # refused before any stock is touched (the service checks it again).
+    reach = current_user.inventory_warehouse_ids(*Inventory::WarehousePermissions::LAUNDRY_CONSUMPTION)
+    warehouses = current_user.business.warehouses.operational
+    warehouses = warehouses.where(id: reach) if reach
+    warehouse = warehouses.find_by(id: params[:warehouse_id])
     raise Pundit::NotAuthorizedError if warehouse.nil?
 
     result = Laundry::LaundryBatchService.new(@laundry_batch)

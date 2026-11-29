@@ -80,7 +80,8 @@ RSpec.describe "System transit warehouse guards" do
       refused(PurchaseRequestItem.new(source_warehouse: transit), :source_warehouse_id)
       refused(business.stock_transfers.build(source_warehouse: transit, destination_warehouse: main), :source_warehouse_id)
       refused(business.stock_transfers.build(source_warehouse: main, destination_warehouse: transit), :destination_warehouse_id)
-      refused(WarehouseAssignment.new(user: owner, warehouse: transit), :warehouse_id)
+      refused(PermissionRoleWarehouseScope.new(business: business, permission_role_id: 0, permission: "view_products", warehouse: transit),
+              :warehouse_id)
       refused(WarehouseBranchSupply.new(warehouse: transit), :warehouse_id)
       refused(ProductWarehouseSetting.new(product: product, warehouse: transit), :warehouse_id)
       refused(StockIssueImportBatch.new(business: business, warehouse: transit), :warehouse_id)

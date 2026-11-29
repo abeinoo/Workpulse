@@ -321,6 +321,7 @@ RSpec.describe "Stock issue reservations", type: :model do
       GoodsReceipt.where(business: business).delete_all
       ProductBarcode.where(product_id: Product.where(business: business).select(:id)).delete_all
       Product.where(business: business).delete_all
+      PermissionRoleWarehouseScope.where(business: business).delete_all # the scope rows stock_issue_user created
       Warehouse.where(business: business).delete_all
       Branch.where(business: business).delete_all
       User.where(business: business).delete_all

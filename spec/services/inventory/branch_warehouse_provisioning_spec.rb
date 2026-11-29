@@ -162,7 +162,7 @@ RSpec.describe Inventory::BranchWarehouseProvisioning do
     end
 
     it "is the only path that creates a branch warehouse — the ordinary creation path refuses one" do
-      creator = user_with_stock_permissions(business, :view_inventory, :manage_inventory, :access_all_warehouses)
+      creator = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory)
       refused = manager(creator).create(kind: "branch", name: "Shubra – المخزن", branch_id: branch.id)
       expect(refused.code).to eq(:branch_warehouse_requires_provisioning)
       expect(Warehouse.where(branch_id: branch.id)).to be_empty

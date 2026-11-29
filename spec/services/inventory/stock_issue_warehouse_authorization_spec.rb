@@ -144,9 +144,9 @@ RSpec.describe "Stock Issue warehouse authorization" do
       expect(approve!.error).to eq(Inventory::WarehouseReach.message)
       expect(issue.reload).to be_pending_approval
 
-      WarehouseAssignment.create!(user: approver, warehouse: annex)
+      assign_warehouse!(approver, annex)
       expect(approve!).to be_ok
-      WarehouseAssignment.where(user: approver, warehouse: annex).delete_all
+      unassign_warehouse!(approver, annex)
       expect(confirm!.error).to eq(Inventory::WarehouseReach.message)
       expect(issue.reload).to be_approved
       expect(issue.inventory_movements).to be_empty

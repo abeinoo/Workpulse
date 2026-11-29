@@ -25,7 +25,7 @@ module Inventory
       unless StockTransferAuthorization.permits?(@actor, :reject)
         return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.message)
       end
-      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer)
+      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer, :reject)
       return StockTransferWorkflow.invalid_transition(transfer) unless transfer.pending_approval?
 
       if @reason.blank?

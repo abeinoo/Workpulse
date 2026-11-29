@@ -52,7 +52,7 @@ module Inventory
     end
 
     def call
-      @purchase_request = PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve.find(@purchase_request_id) # warehouse reach, as PurchaseRequestApproval (Phase 2)
+      @purchase_request = PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[:record_advance]).find(@purchase_request_id) # warehouse reach, as PurchaseRequestApproval (Phase 2)
 
       existing = find_existing
       return Result.new(ok: true, advance: existing) if existing

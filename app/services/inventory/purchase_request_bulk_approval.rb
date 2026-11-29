@@ -36,7 +36,7 @@ module Inventory
         # Business AND warehouse scoped (PurchaseRequestPolicy::Scope, D5): a
         # selected request of a warehouse the actor cannot reach makes the
         # count fall short, so the whole batch is refused as unavailable.
-        requests = PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve
+        requests = PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[:approve])
                                                .where(id: @ids).order(:id).lock.to_a
         raise BatchError, message(:bulk_unavailable) if requests.size != @ids.size
 

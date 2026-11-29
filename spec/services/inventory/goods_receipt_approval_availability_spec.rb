@@ -8,9 +8,9 @@ RSpec.describe Inventory::GoodsReceiptApproval, "and product availability", type
   let(:business)  { create(:business) }
   let(:other)     { create(:business) }
   let!(:owner)    { create(:user, :owner, business: business) }
-  let(:requester) { create(:user, business: business) }
-  let(:approver)  { create(:user, business: business) }
-  let(:receiver)  { user_with_stock_permissions(business, :view_inventory, :confirm_goods_receipts, name: "Receiver") }
+  let(:requester) { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_goods_receipts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :approve_goods_receipts, :confirm_goods_receipts, :void_goods_receipts) }
+  let(:receiver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :confirm_goods_receipts, name: "Receiver") }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
   let!(:main)     { business.warehouses.create!(name: "Main Warehouse", kind: "central") }
   let!(:branch_wh) { business.warehouses.create!(name: "Nasr City WH", kind: "central") }

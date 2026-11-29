@@ -21,8 +21,18 @@ RSpec.describe "Characterization: goods-receipt payment writes (Batch S M1)", ty
   let(:now)       { Time.zone.local(2026, 10, 21, 10, 0, 0) }
   let(:business)  { create(:business) }
   let(:requester) { create(:user, business: business, first_name: "Req") }
-  let(:approver)  { create(:user, business: business, first_name: "App") }
-  let(:payer)     { create(:user, business: business, first_name: "Pay") }
+  # Approval and void need approve_ / void_goods_receipts with an explicit warehouse scope
+  # that reaches the receipt's warehouse (role scopes, 2026-11-27).
+  let(:approver) do
+    role = inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation approve_goods_receipts void_goods_receipts], warehouses: [ warehouse ])
+    create(:user, business: business, first_name: "App").tap { |u| u.update_column(:permission_role_id, role.id) }
+  end
+  # Recording / reversing a settlement needs approve_ / void_goods_receipts in
+  # the receipt's warehouse (P1, 2026-11-28: the services authorize themselves).
+  let(:payer) do
+    grant_inventory_permissions!(create(:user, business: business, first_name: "Pay"), :approve_goods_receipts, :void_goods_receipts,
+                                 warehouses: [ warehouse ])
+  end
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
   let(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product_a) { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 0, average_cost_price: 0) }
@@ -289,7 +299,7 @@ RSpec.describe "Characterization: goods-receipt payment writes (Batch S M1)", ty
 
     it "refuses without writing: invalid kind, non-positive amount, bad date, no own custody, over the remaining, settled" do
       t = ->(key, **opts) { I18n.t("inventory.goods_receipts.settlements.errors.#{key}", **opts) }
-      no_custody_actor = create(:user, business: business)
+      no_custody_actor = grant_inventory_permissions!(create(:user, business: business), :approve_goods_receipts, warehouses: [ warehouse ])
 
       expect(record_settlement(receipt, source_kind: "supplier_credit", amount: "10").error).to eq(t.(:invalid_source_kind))
       expect(record_settlement(receipt, source_kind: "purchase_request_advance", amount: "10").error).to eq(t.(:invalid_source_kind))

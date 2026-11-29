@@ -4,10 +4,12 @@ RSpec.describe Inventory::StockCountApprover, type: :model do
   let(:business)  { create(:business) }
   # Exactly one :owner per business (see spec/support … owner-trait note).
   let(:owner)     { create(:user, :owner, business: business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts) }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
-  let(:outlet)    { business.warehouses.create!(name: "Outlet") }
+  # Segregation of duties is about who counted / submitted, not about the
+  # permission held, so both may run and approve counts (each scoped).
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts, :post_stock_counts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts, :post_stock_counts) }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:outlet)    { business.warehouses.create!(name: "Outlet") }
   let(:p1)        { business.products.create!(name: "A", sku: "A-1", initial_cost_price: 10, average_cost_price: 10) }
   let(:p2)        { business.products.create!(name: "B", sku: "B-1", initial_cost_price: 5, average_cost_price: 5) }
 
@@ -158,7 +160,7 @@ RSpec.describe Inventory::StockCountApprover, type: :model do
       stray = business.stock_adjustments.build(warehouse: warehouse, stock_count: count, adjusted_on: Date.current,
                                                reason: "stock_count", created_by: approver)
       stray.items.build(product: p1, quantity_difference: 1)
-      expect(Inventory::AdjustmentPoster.new(stray).call.ok?).to be(true)
+      expect(Inventory::AdjustmentPoster.new(stray, permissions: Inventory::WarehousePermissions::COUNTS[:approve]).call.ok?).to be(true)
 
       result = approve_stock_count(count, approver)
       expect(result.error).to eq(I18n.t("inventory.stock_counts.errors.already_approved"))

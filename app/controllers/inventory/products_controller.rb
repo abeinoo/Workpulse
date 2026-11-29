@@ -5,14 +5,21 @@ class Inventory::ProductsController < Inventory::BaseController
   # low-stock badge (Inventory::LowStockQuery, per-warehouse thresholds).
   STOCK_STATUSES = %w[in_stock low_stock out_of_stock].freeze
 
+  helper_method :product_valuation_visible?
+
   def index
     authorize Product
     # ── Warehouse context — ONE warehouse id set for every figure on the
     #    page (KPIs, value, stock column, low / out-of-stock, filters, count).
-    #    nil = All warehouses: the viewer's whole reach, as before.
-    @warehouse_options = accessible_warehouses.to_a
-    @warehouse         = selected_warehouse
-    wh_ids             = @warehouse ? [ @warehouse.id ] : accessible_warehouse_ids
+    #    nil = All warehouses: the viewer's whole reach, as before — the
+    #    warehouses of view_products / manage_inventory,
+    #    each in its own scope (2026-11-29).
+    #    A viewer whose reach is ONE branch's warehouse has no choice to
+    #    make: the page is that branch's (no selector, 2026-11-29).
+    @warehouse_options = accessible_warehouses(Inventory::WarehousePermissions::PRODUCT_STOCK).to_a
+    @warehouse_locked  = branch_restricted_warehouse
+    @warehouse         = selected_warehouse || @warehouse_locked
+    wh_ids             = @warehouse ? [ @warehouse.id ] : accessible_warehouse_ids(Inventory::WarehousePermissions::PRODUCT_STOCK)
 
     # ── Status tab (active / archived / all) — default: active ─────────────
     @status_filter = params[:status].presence&.inquiry || "active"
@@ -36,14 +43,10 @@ class Inventory::ProductsController < Inventory::BaseController
       total:        base.count,
       low_stock:    base.where(id: @low_stock_product_ids.to_a).count,
       out_of_stock: base.inventory_tracked.where.not(id: in_stock_ids).count,
-      stock_value:  stock_value(base, @stock_totals)
+      stock_value:  (valuation_stock_value(base) if product_valuation_visible?)
     }
 
     @products = base.ordered.includes(:brand, :product_category, Product::IMAGE_PRELOAD)
-
-    # ── Attribute filters ───────────────────────────────────────────────────
-    @products = @products.where(brand_id: params[:brand_id])               if params[:brand_id].present?
-    @products = @products.where(product_category_id: params[:category_id]) if params[:category_id].present?
 
     # ── Stock status ────────────────────────────────────────────────────────
     @stock_status = params[:stock_status].presence_in(STOCK_STATUSES)
@@ -53,15 +56,7 @@ class Inventory::ProductsController < Inventory::BaseController
     when "out_of_stock" then @products.inventory_tracked.where.not(id: in_stock_ids)
     else                     @products
     end
-
-    # ── Text / barcode search: name, SKU or any barcode ─────────────────────
-    if params[:q].present?
-      @products = @products.where(
-        "LOWER(products.name) LIKE :t OR LOWER(products.sku) LIKE :t OR " \
-        "EXISTS (SELECT 1 FROM product_barcodes pb2 WHERE pb2.product_id = products.id AND LOWER(pb2.barcode) LIKE :t)",
-        t: "%#{ProductBarcode.normalize(params[:q]).to_s.downcase}%"
-      )
-    end
+    @products = catalogue_filters(@products)
 
     @brands     = current_user.business.brands.ordered
     @categories = current_user.business.product_categories.active.ordered
@@ -74,7 +69,8 @@ class Inventory::ProductsController < Inventory::BaseController
                  .includes(:product_barcodes, Product::IMAGE_PRELOAD, images: { file_attachment: :blob })
                  .find(params[:id])
     authorize @product
-    wh_ids      = accessible_warehouse_ids
+    return load_recent_documents unless product_valuation_visible? # view_products alone: the product's own data
+    wh_ids      = accessible_warehouse_ids(Inventory::WarehousePermissions::STOCK_VALUATION)
     # Operational warehouses only: stock in the system transit warehouse is
     # not a warehouse's stock. For a viewer of every warehouse it is shown as
     # "in transit" and stays in the total (the business still owns it).
@@ -201,7 +197,7 @@ class Inventory::ProductsController < Inventory::BaseController
 
   def import
     authorize Product, :create?
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::PRODUCT_IMPORT)
   end
 
   def import_template
@@ -222,13 +218,13 @@ class Inventory::ProductsController < Inventory::BaseController
       redirect_to import_inventory_products_path, alert: t("inventory.imports.no_file") and return
     end
 
-    warehouse = accessible_warehouses.find_by(id: params[:warehouse_id])
+    warehouse = accessible_warehouses(Inventory::WarehousePermissions::PRODUCT_IMPORT).find_by(id: params[:warehouse_id])
     @result = Inventory::Imports::ProductImporter.new(
       current_user.business, file.read, warehouse: warehouse, user: current_user
     ).call
 
     if @result.ok?
-      @warehouses = accessible_warehouses
+      @warehouses = accessible_warehouses(Inventory::WarehousePermissions::PRODUCT_IMPORT)
       render :import_result
     elsif @result.settings_error
       redirect_to import_inventory_products_path,
@@ -251,11 +247,39 @@ class Inventory::ProductsController < Inventory::BaseController
 
   private
 
+  # Catalogue access (2026-11-29): the resource's own View / Manage permission
+  # admits this screen without the inventory gate; each action still authorizes.
+  def admitted_without_inventory_view? = policy(Product).index?
+
+  # Stock value, average cost, and the product page's stock, movements,
+  # availability, purchasing and consumption: view_stock_valuation (or the
+  # manage_inventory umbrella), each in its own warehouse scope —
+  # never view_products, which shows the catalogue and, on the list, available
+  # quantities only (2026-11-29).
+  def product_valuation_visible?
+    return @product_valuation_visible if defined?(@product_valuation_visible)
+
+    @product_valuation_visible = Inventory::WarehousePermissions::STOCK_VALUATION.any? { current_user.can?(_1) }
+  end
+
+  # Brand, category and text / barcode search: name, SKU or any barcode.
+  def catalogue_filters(products)
+    products = products.where(brand_id: params[:brand_id])               if params[:brand_id].present?
+    products = products.where(product_category_id: params[:category_id]) if params[:category_id].present?
+    return products if params[:q].blank?
+
+    products.where(
+      "LOWER(products.name) LIKE :t OR LOWER(products.sku) LIKE :t OR " \
+      "EXISTS (SELECT 1 FROM product_barcodes pb2 WHERE pb2.product_id = products.id AND LOWER(pb2.barcode) LIKE :t)",
+      t: "%#{ProductBarcode.normalize(params[:q]).to_s.downcase}%"
+    )
+  end
+
   def load_purchase_history
     # Single query: all non-voided GR items for this product, newest first —
     # only receipts of warehouses the viewer can reach (D6): the supplier rows,
     # last price and quantities never reveal another warehouse's purchases.
-    wh_ids   = accessible_warehouse_ids
+    wh_ids   = accessible_warehouse_ids(Inventory::WarehousePermissions::STOCK_VALUATION)
     gr_items = GoodsReceiptItem
       .joins(:goods_receipt)
       .includes(goods_receipt: :supplier)
@@ -300,7 +324,7 @@ class Inventory::ProductsController < Inventory::BaseController
       goods_receipts:       policy_scope(GoodsReceipt),
       stock_issues:         policy_scope(StockIssue).excluding_incomplete_imports,
       stock_transfers:      policy_scope(StockTransfer),
-      viewer_warehouse_ids: accessible_warehouse_ids
+      viewer_warehouse_ids: accessible_warehouse_ids(Inventory::WarehousePermissions::STOCK_VALUATION)
     )
     @recent_goods_receipts = policy(GoodsReceipt).index? ? recent.goods_receipts : nil
     @recent_stock_issues   = policy(StockIssue).index?   ? recent.stock_issues   : nil
@@ -313,7 +337,7 @@ class Inventory::ProductsController < Inventory::BaseController
   def load_consumption_stats
     # Net of voided issues — the same ConsumptionLedger Finance uses — limited
     # to the warehouses the viewer can reach (D6), like the stock figures above.
-    wh_ids = accessible_warehouse_ids
+    wh_ids = accessible_warehouse_ids(Inventory::WarehousePermissions::STOCK_VALUATION)
     ledger = lambda do |**window|
       Inventory::ConsumptionLedger.new(@product.business, product_id: @product.id, warehouse_ids: wh_ids, **window)
     end
@@ -361,7 +385,7 @@ class Inventory::ProductsController < Inventory::BaseController
     end
   end
 
-  # { "<warehouse id>" => { "low_stock_level", "reorder_quantity", "excluded", "reason" } } — the
+  # { "<warehouse id>" => { "low_stock_level", "reorder_quantity", "excluded" } } — the
   # warehouse ids are only candidates: Inventory::ProductAvailabilityManager
   # loads and authorizes each one.
   def availability_param
@@ -371,7 +395,7 @@ class Inventory::ProductsController < Inventory::BaseController
     raw.to_unsafe_h.each_with_object({}) do |(warehouse_id, values), acc|
       next unless values.is_a?(Hash)
 
-      acc[warehouse_id.to_s] = values.slice("low_stock_level", "reorder_quantity", "excluded", "reason").transform_values(&:to_s)
+      acc[warehouse_id.to_s] = values.slice("low_stock_level", "reorder_quantity", "excluded").transform_values(&:to_s)
     end
   end
 
@@ -387,9 +411,30 @@ class Inventory::ProductsController < Inventory::BaseController
       raise(Pundit::NotAuthorizedError)
   end
 
+  # The one branch warehouse a branch-restricted viewer reaches — their
+  # page's fixed context — or nil (every warehouse, several, none, or a
+  # single central one: the selector stays). Display only: what the viewer
+  # may see is still accessible_warehouse_ids, and any other id is refused
+  # by selected_warehouse.
+  def branch_restricted_warehouse
+    return if accessible_warehouse_ids(Inventory::WarehousePermissions::PRODUCT_STOCK).nil?
+    return unless @warehouse_options.one?
+
+    warehouse = @warehouse_options.first
+    warehouse if warehouse.kind_branch? && warehouse.branch_id.present?
+  end
+
   # Inventory value of the tab's tracked products in the warehouse context:
   # on-hand × average cost — the Current Stock report's stock value
   # (Inventory::Reports::CurrentStock), over the same totals as the list.
+  # Stock value in the valuation permission's own reach (and the page's
+  # selected warehouse, when it is one of them) — never view_products' scope.
+  def valuation_stock_value(base)
+    ids = accessible_warehouse_ids(Inventory::WarehousePermissions::STOCK_VALUATION)
+    ids = [ @warehouse.id ] & (ids || [ @warehouse.id ]) if @warehouse
+    stock_value(base, Inventory::StockLevels.totals_for(current_user.business, warehouse_ids: ids))
+  end
+
   def stock_value(base, totals)
     base.inventory_tracked.pluck(:id, :average_cost_price).sum(0.to_d) do |id, cost|
       totals[id].to_d * cost.to_d
@@ -490,13 +535,13 @@ class Inventory::ProductsController < Inventory::BaseController
     @categories = cats.where(active: true)
                       .or(cats.where(id: @product&.product_category_id))
                       .ordered
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::PRODUCT_IMPORT)
     @suppliers  = current_user.business.suppliers.ordered
   end
 
   # Availability rows (and their per-warehouse low-stock settings) are written
   # only by Inventory::ProductAvailabilityManager — audited, gated by
-  # manage_product_availability and the warehouse scope — from the product
+  # Manage Warehouses and the warehouse scope — from the product
   # page's Warehouse Availability card and the warehouse Products tab. The
   # product form no longer carries them: a request that still does (crafted,
   # or a form left open from before) is refused before anything is assigned,

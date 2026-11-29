@@ -5,7 +5,7 @@ RSpec.describe "Inventory workspace navigation", type: :request do
   let(:super_admin) { create(:user, :super_admin, business: business) }
 
   def user_with(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 

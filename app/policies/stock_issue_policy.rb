@@ -48,8 +48,12 @@ class StockIssuePolicy < ApplicationPolicy
   # ones included, so their history stays visible). No branch filter: a
   # Stock Issue is authorized by its warehouse.
   class Scope < ApplicationPolicy::Scope
-    def resolve
-      for_accessible_warehouses(scope.for_business(user.business))
+    def resolve = resolve_for(Inventory::WarehousePermissions.issues_visible)
+
+    # The documents `permissions`' own warehouse scopes reach — the lookup of
+    # one action (Inventory::WarehousePermissions.lookup, P2).
+    def resolve_for(permissions)
+      for_accessible_warehouses(scope.for_business(user.business), permissions: permissions)
     end
   end
 

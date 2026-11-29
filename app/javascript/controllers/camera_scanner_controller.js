@@ -416,10 +416,10 @@ export default class extends Controller {
       <div class="cs-not-found-box">
         <p class="cs-not-found-msg">${this.#t("notFound", { code: this.#esc(code) })}</p>
         <div class="cs-not-found-actions">
-          <a class="btn btn-primary btn-sm"
+          ${this.newProductUrlValue ? `<a class="btn btn-primary btn-sm"
              href="${this.#esc(this.newProductUrlValue)}?barcode=${encodeURIComponent(code)}">
             ${this.#t("createProduct")}
-          </a>
+          </a>` : ""}
           <button class="btn btn-ghost btn-sm cs-not-found-dismiss">
             ${this.#t("dismiss")}
           </button>

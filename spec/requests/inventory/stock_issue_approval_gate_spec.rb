@@ -12,11 +12,11 @@ RSpec.describe "Inventory::StockIssues approval gate", type: :request do
     business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 10, average_cost_price: 10)
   end
 
-  let(:creator_role)   { create(:permission_role, business: business, permissions: %w[view_inventory view_stock_issues create_stock_issues]) }
+  let(:creator_role)   { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_stock_issues create_stock_issues]) }
   let(:creator)        { create(:user, business: business, permission_role: creator_role) }
-  let(:approver_role)  { create(:permission_role, business: business, permissions: %w[view_inventory view_stock_issues approve_stock_issues]) }
+  let(:approver_role)  { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_stock_issues approve_stock_issues]) }
   let(:approver)       { create(:user, business: business, permission_role: approver_role) }
-  let(:confirmer_role) { create(:permission_role, business: business, permissions: %w[view_inventory view_stock_issues confirm_stock_issues]) }
+  let(:confirmer_role) { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_stock_issues confirm_stock_issues]) }
   let(:confirmer)      { create(:user, business: business, permission_role: confirmer_role) }
 
   before do

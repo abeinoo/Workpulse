@@ -39,8 +39,12 @@ module StockCountHelpers
     Inventory::StockCountReopener.new(stock_count_id: count.id, actor: actor, reason: reason).call
   end
 
-  def user_with_stock_permissions(business, *permissions, name: "Role #{SecureRandom.hex(3)}")
-    role = business.permission_roles.create!(name: name, permissions: permissions.map(&:to_s))
+  # A non-owner whose role holds exactly these permissions; each warehouse-
+  # scopable one gets an explicit Selected Warehouses scope listing the
+  # business's current operational warehouses (or `warehouses:`) —
+  # InventoryScopeHelpers#scoped_inventory_role.
+  def user_with_stock_permissions(business, *permissions, name: "Role #{SecureRandom.hex(3)}", warehouses: nil)
+    role = scoped_inventory_role(business, permissions, warehouses: warehouses, name: name)
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 end

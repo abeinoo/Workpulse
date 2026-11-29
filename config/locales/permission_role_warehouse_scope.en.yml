@@ -1,0 +1,54 @@
+en:
+  admin:
+    permission_roles:
+      warehouse_scope:
+        hint: "Where this permission applies. Required: there is no default and no access without a scope. A scope never grants the permission."
+        prompt: "Choose a warehouse scope…"
+        label: "Warehouses"
+        options:
+          branch_warehouse: "Branch warehouse"
+          selected_warehouses: "Selected warehouses"
+        list_label: "Warehouses"
+        search_label: "Search warehouses"
+        search_placeholder: "Search by warehouse or branch"
+        no_match: "No warehouses match your search."
+        no_options: "There are no warehouses you can select."
+        branch_owner_only: "Only the business owner can choose Branch warehouse. You can choose Selected warehouses from the warehouses you can use for this permission."
+        inactive: "Inactive"
+        separator: ", "
+        hidden_count:
+          one: "(+%{count} you cannot see)"
+          other: "(+%{count} you cannot see)"
+        # P6.2: the scope chip of a permission row and the shared picker.
+        chip:
+          open: "Warehouse scope of %{permission}"
+          not_granted: "Not granted"
+          missing: "Choose a scope"
+          empty: "No warehouses selected"
+          branch: "Branch warehouse"
+          all: "All grantable warehouses (%{count})"
+          selected: "Selected warehouses: %{count}"
+        picker:
+          title: "Warehouse scope"
+          select_listed: "Select all listed"
+          clear: "Clear selection"
+          explicit_list: "Select all listed ticks the warehouses listed now, as a fixed list. Warehouses added later are not included automatically."
+          count: "%{count} selected"
+          apply: "Apply"
+        details: "Details"
+        business_wide: "Business-wide"
+      errors:
+        warehouse_scope:
+          required: "Choose a warehouse scope (Branch warehouse or Selected warehouses) for: %{permissions}."
+          no_warehouses_selected: "Select at least one warehouse for %{permission}."
+          invalid_warehouse: "One of the warehouses selected for %{permission} is not valid."
+          outside_reach: "You can only select warehouses you can use yourself for %{permission}."
+          branch_warehouse_owner_only: "Only the business owner can give %{permission} the Branch warehouse scope. Choose Selected warehouses instead."
+          audit_failed: "The warehouse scope change could not be recorded in the audit log, so the role was not saved."
+  activerecord:
+    errors:
+      models:
+        permission_role_warehouse_scope:
+          attributes:
+            warehouse_id:
+              different_business: "must belong to the role's business"

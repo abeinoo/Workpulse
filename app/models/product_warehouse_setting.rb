@@ -5,7 +5,8 @@
 #   status "active"    Active — used there; low_stock_level / reorder_quantity /
 #                      receive_low_stock_notification apply to that warehouse only
 #   status "inactive"  Inactive — no longer used there; the settings are kept
-#                      so a reactivation restores them (status_reason / status_changed_*)
+#                      so a reactivation restores them (status_changed_*; status_reason
+#                      when one was given — required to deactivate, never asked to exclude)
 #
 # There is no product-wide default: a warehouse without a row never inherits
 # another warehouse's values (products have no stock settings). A threshold of 0
@@ -32,7 +33,6 @@ class ProductWarehouseSetting < ApplicationRecord
   validates :warehouse_id, uniqueness: { scope: :product_id }
   validates :low_stock_level, :reorder_quantity,
             numericality: { greater_than_or_equal_to: 0 }
-  validates :status_reason, presence: true, if: :status_inactive?
   validate :warehouse_in_same_business
   validate :business_matches_product
   validate :inactive_row_unchanged, on: :update

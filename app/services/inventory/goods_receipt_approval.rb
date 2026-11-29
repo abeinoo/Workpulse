@@ -52,7 +52,7 @@ module Inventory
 
     # draft/rejected → pending_approval
     def submit!
-      return reach_error unless reachable?
+      return reach_error unless reachable?(:create) # the requester's action
 
       transition(from: %w[draft rejected], to: "pending_approval", action: "submit_for_approval") do
         receipt.rejection_reason = nil
@@ -63,7 +63,7 @@ module Inventory
     # + custody transaction inside the transition's transaction — the status
     # change, settlement and ledger row commit together or not at all.
     def approve!
-      return reach_error unless reachable?
+      return reach_error unless reachable?(:approve)
       return self_approval_error if self_approval?
 
       # Row lock (reloads the receipt): a concurrent second approval waits,
@@ -111,7 +111,7 @@ module Inventory
 
     # pending_approval → rejected
     def reject!(reason:)
-      return reach_error unless reachable?
+      return reach_error unless reachable?(:approve)
       return self_approval_error if self_approval?
 
       reason = reason.to_s.strip
@@ -129,9 +129,10 @@ module Inventory
 
     private
 
-    # Service-level reach (Phase 2): the receipt's warehouse must be one the
-    # actor can reach — the same rule as the controller and policy scope.
-    def reachable? = WarehouseReach.permits?(@actor, receipt.warehouse_id)
+    # Service-level reach: the receipt's warehouse must be inside the warehouse
+    # scope of the operation's own permissions (submit: create; approve and
+    # reject: approve — 2026-11-27).
+    def reachable?(operation) = WarehouseReach.permits?(@actor, receipt.warehouse_id, permissions: WarehousePermissions::RECEIPTS.fetch(operation))
 
     def reach_error
       Result.new(ok: false, receipt: receipt, error: WarehouseReach.message)

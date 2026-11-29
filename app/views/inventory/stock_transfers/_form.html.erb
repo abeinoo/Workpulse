@@ -32,10 +32,11 @@
       <% if warehouses_fixed %>
         <p class="td-secondary" data-stock-transfer-form-target="sourceFixed" data-warehouse-id="<%= stock_transfer.source_warehouse_id %>"><%= transfer_warehouse_label(stock_transfer.source_warehouse) %></p>
       <% else %>
-        <%= f.select :source_warehouse_id, transfer_warehouse_options(@warehouses, stock_transfer.source_warehouse_id),
+        <%= f.select :source_warehouse_id, transfer_warehouse_options(@source_warehouses, stock_transfer.source_warehouse_id),
               { include_blank: "— #{t('inventory.stock_transfers.select_warehouse')}" },
               class: "form-control #{'is-error' if stock_transfer.errors[:source_warehouse_id].any?}",
-              data: { stock_transfer_form_target: "source", action: "change->stock-transfer-form#warehousesChanged" } %>
+              data: { testid: "source-select", stock_transfer_form_target: "source", action: "change->stock-transfer-form#warehousesChanged" } %>
+        <p class="form-hint"><%= t("#{scope}.source_hint") %></p>
       <% end %>
     </div>
     <div class="form-group">
@@ -43,10 +44,15 @@
       <% if warehouses_fixed %>
         <p class="td-secondary" data-stock-transfer-form-target="destinationFixed" data-warehouse-id="<%= stock_transfer.destination_warehouse_id %>"><%= transfer_warehouse_label(stock_transfer.destination_warehouse) %></p>
       <% else %>
-        <%= f.select :destination_warehouse_id, transfer_warehouse_options(@warehouses, stock_transfer.destination_warehouse_id),
-              { include_blank: "— #{t('inventory.stock_transfers.select_warehouse')}" },
-              class: "form-control #{'is-error' if stock_transfer.errors[:destination_warehouse_id].any?}",
-              data: { stock_transfer_form_target: "destination", action: "change->stock-transfer-form#warehousesChanged" } %>
+        <% if @destination_warehouses.empty? %>
+          <p class="form-hint text-danger" role="alert" data-testid="no-destination"><%= t("#{scope}.no_destination") %></p>
+        <% else %>
+          <%= f.select :destination_warehouse_id, transfer_warehouse_options(@destination_warehouses, stock_transfer.destination_warehouse_id),
+                { include_blank: (@destination_warehouses.size == 1 ? false : "— #{t('inventory.stock_transfers.select_warehouse')}") },
+                class: "form-control #{'is-error' if stock_transfer.errors[:destination_warehouse_id].any?}",
+                data: { testid: "destination-select", stock_transfer_form_target: "destination", action: "change->stock-transfer-form#warehousesChanged" } %>
+          <p class="form-hint"><%= t("#{scope}.destination_hint") %></p>
+        <% end %>
       <% end %>
       <p class="form-hint" data-stock-transfer-form-target="sameWarehouse" hidden><%= t("#{scope}.same_warehouse") %></p>
     </div>

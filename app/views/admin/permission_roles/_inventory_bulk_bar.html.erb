@@ -1,0 +1,21 @@
+<%# P6.4 (2026-11-29): entry to bulk warehouse scope mode. In the mode each
+    enabled warehouse-scoped permission row shows an "Include" control —
+    separate from the grant checkbox, never a grant and never a form change
+    (data-form-ignore). Nothing changes until a previewed change is applied. %>
+<% s = "admin.permission_roles.inventory_bulk" %>
+<div class="inventory-bulk-bar" data-form-ignore data-testid="inventory-bulk-bar">
+  <button type="button" class="btn btn-ghost btn-sm" data-inventory-bulk-scope-target="startButton"
+          data-action="inventory-bulk-scope#start" data-testid="bulk-start"><%= t("#{s}.start") %></button>
+  <div class="inventory-bulk-bar__active" data-inventory-bulk-scope-target="bar" hidden role="group"
+       aria-label="<%= t("#{s}.title") %>" data-testid="bulk-active-bar">
+    <p class="inventory-bulk-bar__hint" id="inventory-bulk-hint"><%= t("#{s}.bar_hint") %></p>
+    <span class="inventory-bulk-bar__count" aria-live="polite" data-inventory-bulk-scope-target="count" data-testid="bulk-count"></span>
+    <button type="button" class="btn btn-primary btn-sm" data-inventory-bulk-scope-target="chooseButton" aria-haspopup="dialog"
+            aria-describedby="inventory-bulk-hint" data-action="inventory-bulk-scope#choose" data-testid="bulk-choose" disabled>
+      <%= t("#{s}.choose") %></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="inventory-bulk-scope#clearTargets"
+            data-testid="bulk-clear"><%= t("#{s}.clear") %></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="inventory-bulk-scope#exit"
+            data-testid="bulk-exit"><%= t("#{s}.exit") %></button>
+  </div>
+</div>

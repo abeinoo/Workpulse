@@ -21,14 +21,14 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
                        .recent
                        .includes(:supplier, :warehouse)
 
-    @filter_warehouses = accessible_warehouses
+    @filter_warehouses = accessible_warehouses(Inventory::WarehousePermissions::RECEIPTS_VISIBLE)
     @filter_suppliers  = current_user.business.suppliers.ordered
     @active_filters    = @filters.values.any?(&:present?)
     @filtered_count    = @goods_receipts.count
   end
 
   def show
-    @goods_receipt = find_receipt(
+    @goods_receipt = find_receipt(:show,
       includes: [ :funding_source, :custody_transactions, :created_by, :decided_by, :confirmed_by, :voided_by,
                  { purchase_request: [ :supplier, { items: :supplier } ] } ]
     )
@@ -89,14 +89,16 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
     @goods_receipt = current_user.business.goods_receipts.build(receipt_params)
     @goods_receipt.created_by = current_user
     authorize @goods_receipt
-    ensure_warehouses_accessible!(@goods_receipt.warehouse_id)
+    ensure_warehouses_accessible!(@goods_receipt.warehouse_id, permissions: Inventory::WarehousePermissions::RECEIPTS[:create])
 
     # Re-derive from the DB rather than trusting the submitted id alone — the
     # GoodsReceipt model validation (purchase_request_supplier_matches) is the
     # hard guard, this just makes sure @purchase_request is set for re-rendering
     # the "from Purchase Request" banner on a validation failure.
     if @goods_receipt.purchase_request_id.present?
-      @purchase_request = policy_scope(PurchaseRequest).includes(RECEIVING_INCLUDES).find_by(id: @goods_receipt.purchase_request_id)
+      @purchase_request = Pundit::PolicyFinder.new(PurchaseRequest).scope!.new(current_user, PurchaseRequest)
+                                              .resolve_for(Inventory::WarehousePermissions.lookup(:purchase_request, :receive))
+                                              .includes(RECEIVING_INCLUDES).find_by(id: @goods_receipt.purchase_request_id)
       @receipt_supplier_options = receipt_supplier_options(@purchase_request) if @purchase_request
     end
 
@@ -111,16 +113,16 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
   end
 
   def edit
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:create)
     authorize @goods_receipt
     load_options
   end
 
   def update
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:create)
     authorize @goods_receipt
     @goods_receipt.assign_attributes(receipt_params)
-    ensure_warehouses_accessible!(@goods_receipt.warehouse_id)
+    ensure_warehouses_accessible!(@goods_receipt.warehouse_id, permissions: Inventory::WarehousePermissions::RECEIPTS[:create])
 
     result = Inventory::GoodsReceiptDraftService.new(@goods_receipt, actor: current_user).call
     if result.ok?
@@ -132,21 +134,21 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
   end
 
   def submit
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:create)
     authorize @goods_receipt, :submit_for_approval?
     result = Inventory::GoodsReceiptApproval.new(goods_receipt_id: @goods_receipt.id, actor: current_user).submit!
     redirect_with_result(result, ok_message: t("inventory.goods_receipts.submitted"))
   end
 
   def approve
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:approve)
     authorize @goods_receipt, :approve?
     result = Inventory::GoodsReceiptApproval.new(goods_receipt_id: @goods_receipt.id, actor: current_user).approve!
     redirect_with_result(result, ok_message: t("inventory.goods_receipts.approved"))
   end
 
   def reject
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:approve)
     authorize @goods_receipt, :reject?
     result = Inventory::GoodsReceiptApproval.new(goods_receipt_id: @goods_receipt.id, actor: current_user)
                                             .reject!(reason: params[:rejection_reason])
@@ -154,14 +156,14 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
   end
 
   def confirm
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:confirm)
     authorize @goods_receipt, :confirm?
     result = Inventory::GoodsReceiptConfirmationService.new(goods_receipt_id: @goods_receipt.id, actor: current_user).call
     redirect_with_result(result, ok_message: t("inventory.goods_receipts.confirmed"))
   end
 
   def void
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:void)
     authorize @goods_receipt, :void?
     result = Inventory::GoodsReceiptVoider.new(goods_receipt_id: @goods_receipt.id, actor: current_user, reason: params[:void_reason]).call
     if result.ok?
@@ -177,9 +179,10 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
   # (Inventory::GoodsReceiptVoider), just gated by :cancel? instead of :void?
   # and labeled "Cancel Request" in the UI. See GoodsReceiptPolicy#cancel?.
   def cancel
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:create)
     authorize @goods_receipt, :cancel?
-    result = Inventory::GoodsReceiptVoider.new(goods_receipt_id: @goods_receipt.id, actor: current_user, reason: params[:cancellation_reason]).call
+    result = Inventory::GoodsReceiptVoider.new(goods_receipt_id: @goods_receipt.id, actor: current_user, reason: params[:cancellation_reason],
+                                               permissions: Inventory::WarehousePermissions::RECEIPTS[:create]).call
     if result.ok?
       redirect_to inventory_goods_receipt_path(@goods_receipt), notice: t("inventory.goods_receipts.cancelled")
     else
@@ -189,6 +192,10 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
   end
 
   private
+
+  # 2026-11-29: this screen's own View permission admits it; each action
+  # still authorizes.
+  def admitted_without_inventory_view? = policy(GoodsReceipt).index?
 
   def filter_params
     params.permit(:warehouse_id, :supplier_id, :approval_status, :receiving_status, :date_from, :date_to)
@@ -202,8 +209,10 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
     nil
   end
 
-  def find_receipt(includes: [])
-    policy_scope(GoodsReceipt).includes(includes).find(params[:id])
+  # P2: looked up through the view permissions OR `operation`'s own
+  # (Inventory::WarehousePermissions.lookup) — each action names its own.
+  def find_receipt(operation, includes: [])
+    find_inventory_document(GoodsReceipt, :goods_receipt, operation, includes: includes)
   end
 
   # Back to where the action was taken — the Show page, or the index row (with
@@ -214,7 +223,7 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
   end
 
   def load_options
-    @warehouses      = accessible_warehouses
+    @warehouses      = accessible_warehouses(Inventory::WarehousePermissions::RECEIPTS[:create])
     @suppliers       = current_user.business.suppliers.ordered
     # Line pickers search the catalogue on demand; only each line's own product
     # is rendered (request-line rows too — possibly no longer transactable).
@@ -250,7 +259,7 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
   # the business rule that it must still have something outstanding
   # (PurchaseRequestPolicy#create_goods_receipt?).
   def find_receivable_purchase_request(id)
-    purchase_request = policy_scope(PurchaseRequest).includes(RECEIVING_INCLUDES).find(id)
+    purchase_request = find_inventory_document(PurchaseRequest, :purchase_request, :receive, id: id, includes: RECEIVING_INCLUDES)
     authorize purchase_request, :create_goods_receipt?
     purchase_request
   end

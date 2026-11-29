@@ -21,8 +21,8 @@ RSpec.describe Inventory::ProductAvailabilityManager do
   let!(:towel)   { product("Towel", "TW-1", tracked: false) }
 
   let(:manager_user) do
-    user_with_stock_permissions(business, :view_inventory, :manage_product_availability).tap do |u|
-      WarehouseAssignment.create!(user: u, warehouse: central)
+    user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_warehouses).tap do |u|
+      assign_warehouse!(u, central)
     end
   end
 
@@ -123,8 +123,8 @@ RSpec.describe Inventory::ProductAvailabilityManager do
       expect(service(manager_user).add_many(warehouse_id: nasr_wh.id, items: [ item(shampoo) ]).error).to eq(:not_authorized)
     end
 
-    it "manage_products / manage_inventory without manage_product_availability is refused" do
-      user = user_with_stock_permissions(business, :view_inventory, :manage_products, :manage_inventory)
+    it "manage_products / manage_inventory without manage_warehouses is refused" do
+      user = user_with_stock_permissions(business, *inventory_viewer_permissions, :view_products, :manage_products, :manage_inventory)
       expect(service(user).add_many(warehouse_id: central.id, items: [ item(shampoo) ]).error).to eq(:not_authorized)
     end
 
@@ -144,9 +144,8 @@ RSpec.describe Inventory::ProductAvailabilityManager do
       expect(foreign_row.reload).to be_status_active
     end
 
-    it "an unassigned holder reaches nothing once the business is fail-closed" do
-      user = user_with_stock_permissions(business, :view_inventory, :manage_product_availability)
-      store_warehouse_access_fail_closed!(business)
+    it "a holder whose Selected Warehouses list is empty reaches nothing" do
+      user = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_warehouses, warehouses: [])
       expect(service(user).add_many(warehouse_id: central.id, items: [ item(shampoo) ]).error).to eq(:not_authorized)
     end
   end

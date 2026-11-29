@@ -25,7 +25,7 @@ RSpec.describe "Product Edit — availability section follows Track stock quanti
   before do
     expect(manager.save_settings(product_id: product.id, warehouse_id: central.id, low_stock_level: 8, reorder_quantity: 20)).to be_ok
     expect(manager.save_settings(product_id: product.id, warehouse_id: branch_wh.id, low_stock_level: 2, reorder_quantity: 5)).to be_ok
-    expect(manager.exclude(product_id: product.id, warehouse_id: central.id, reason: "not used")).to be_ok
+    expect(manager.exclude(product_id: product.id, warehouse_id: central.id)).to be_ok
     stock_and_back_out!
     sign_in owner
   end

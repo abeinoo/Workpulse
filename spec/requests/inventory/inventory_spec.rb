@@ -5,13 +5,13 @@ RSpec.describe "Inventory", type: :request do
   let(:owner)    { create(:user, :super_admin, business: business) }
 
   let(:manager) do
-    role = business.permission_roles.create!(name: "Inv Manager",
-                                             permissions: %w[view_inventory manage_inventory])
+    role = inventory_role!(business, name: "Inv Manager",
+                                             permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
   let(:accountant) do
-    role = business.permission_roles.create!(name: "Inv Accountant",
+    role = inventory_role!(business, name: "Inv Accountant",
                                              permissions: %w[view_inventory_reports])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
@@ -25,8 +25,14 @@ RSpec.describe "Inventory", type: :request do
       expect(response).to redirect_to(root_path)
     end
 
-    it "allows the inventory manager" do
+    it "refuses the Overview to an inventory manager without view_inventory_reports (2026-11-28)" do
       sign_in manager
+      get inventory_root_path
+      expect(response).to redirect_to(root_path)
+    end
+
+    it "allows the Overview with view_inventory_reports" do
+      sign_in user_with_stock_permissions(business, *inventory_viewer_permissions, :view_inventory_reports)
       get inventory_root_path
       expect(response).to have_http_status(:ok)
     end

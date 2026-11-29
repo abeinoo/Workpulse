@@ -30,7 +30,7 @@ module Inventory
       unless StockTransferAuthorization.permits?(@actor, :cancel)
         return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.message)
       end
-      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer)
+      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer, :cancel)
       return StockTransferWorkflow.invalid_transition(transfer) unless transfer.cancellable?
 
       if @reason.blank?

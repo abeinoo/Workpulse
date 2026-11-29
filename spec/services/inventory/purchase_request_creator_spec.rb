@@ -306,8 +306,7 @@ RSpec.describe Inventory::PurchaseRequestCreator, type: :model do
     end
 
     it "rejects a warehouse the actor is not assigned to" do
-      scoped = create(:user, business: business)
-      WarehouseAssignment.create!(user: scoped, warehouse: warehouse_a)
+      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions, :create_purchase_requests, warehouses: [ warehouse_a ])
 
       denied = described_class.new(business, responsible_employee_id: responsible.id, actor: scoped, items: [
         item(product_a, supplier_1, qty: 1, price: 1, warehouse: warehouse_b)

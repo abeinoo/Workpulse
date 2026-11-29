@@ -9,17 +9,17 @@ RSpec.describe "Purchase Request page — goods receipt actions", type: :request
   let(:business)  { create(:business) }
   let(:admin)     { create(:user, :super_admin, business: business, preferred_locale: "ar") }
   let(:supplier)  { business.suppliers.create!(name: "مورد مستحضرات") }
-  let(:warehouse) { business.warehouses.create!(name: "المستودع الرئيسي") }
+  let!(:warehouse) { business.warehouses.create!(name: "المستودع الرئيسي") }
   let!(:shampoo)  { business.products.create!(name: "شامبو", sku: "SH-1", average_cost_price: 10) }
 
   def user_with(*perms)
-    role = create(:permission_role, business: business, permissions: perms.map(&:to_s))
+    role = inventory_role!(business, permissions: perms.map(&:to_s))
     create(:user, business: business, permission_role: role, preferred_locale: "ar")
   end
 
-  let(:approver)  { user_with(:view_inventory, :approve_goods_receipts) }
-  let(:confirmer) { user_with(:view_inventory, :confirm_goods_receipts) }
-  let(:viewer)    { user_with(:view_inventory) }
+  let(:approver)  { user_with(*inventory_viewer_permissions, :approve_goods_receipts) }
+  let(:confirmer) { user_with(*inventory_viewer_permissions, :confirm_goods_receipts) }
+  let(:viewer)    { user_with(*inventory_viewer_permissions) }
 
   let!(:pr) do
     request = business.purchase_requests.build(supplier: supplier, source: "low_stock_alert", created_by: admin)

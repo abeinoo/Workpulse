@@ -157,7 +157,7 @@ RSpec.describe "Product tracking and retired product-wide fields", type: :reques
     it "an untracked product gets no new availability rows" do
       product.update!(track_inventory: false)
       expect(manager.save_settings(product_id: product.id, warehouse_id: branch_wh.id, low_stock_level: 0, reorder_quantity: 0).error).to eq(:untracked_product)
-      expect(manager.exclude(product_id: product.id, warehouse_id: central.id, reason: "x").error).to eq(:untracked_product)
+      expect(manager.exclude(product_id: product.id, warehouse_id: central.id).error).to eq(:untracked_product)
       expect(manager.add_many(warehouse_id: central.id, items: [ { product_id: product.id } ]).error).to eq(:untracked_product)
       expect(ProductWarehouseSetting.count).to eq(0)
     end
@@ -203,7 +203,7 @@ RSpec.describe "Product tracking and retired product-wide fields", type: :reques
       expect(card.at_css("[data-testid='not-included-#{unclassified.id}']")).to be_present
       expect(manager.save_settings(product_id: product.id, warehouse_id: unclassified.id, low_stock_level: 9, reorder_quantity: 0).error)
         .to eq(:not_included_by_default)
-      expect(manager.exclude(product_id: product.id, warehouse_id: unclassified.id, reason: "x").error).to eq(:not_included_by_default)
+      expect(manager.exclude(product_id: product.id, warehouse_id: unclassified.id).error).to eq(:not_included_by_default)
       expect(ProductWarehouseSetting.find_by!(warehouse: unclassified)).to have_attributes(status: "active", low_stock_level: 3)
     end
   end

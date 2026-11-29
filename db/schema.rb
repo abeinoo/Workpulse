@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_25_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -916,6 +916,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_100000) do
     t.check_constraint "kind::text = ANY (ARRAY['public'::character varying, 'company'::character varying]::text[])", name: "holidays_kind_known"
   end
 
+  create_table "inventory_access_scope_branches", force: :cascade do |t|
+    t.bigint "inventory_access_scope_id", null: false
+    t.bigint "branch_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["branch_id"], name: "index_inventory_access_scope_branches_on_branch_id"
+    t.index ["inventory_access_scope_id", "branch_id"], name: "index_inventory_access_scope_branches_unique", unique: true
+  end
+
+  create_table "inventory_access_scopes", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "user_id", null: false
+    t.string "scope_type", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_inventory_access_scopes_on_business_id"
+    t.index ["user_id"], name: "index_inventory_access_scopes_on_user_id", unique: true
+    t.check_constraint "scope_type::text = ANY (ARRAY['current_shift_branch'::character varying, 'assigned_branches'::character varying, 'selected_warehouses'::character varying, 'all_sales_branches'::character varying]::text[])", name: "inventory_access_scopes_scope_type_valid"
+  end
+
   create_table "inventory_average_cost_changes", force: :cascade do |t|
     t.bigint "business_id", null: false
     t.bigint "product_id", null: false
@@ -1511,6 +1531,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_100000) do
     t.index ["reviewer_id"], name: "index_performance_reviews_on_reviewer_id"
   end
 
+  create_table "permission_role_warehouse_scopes", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "permission_role_id", null: false
+    t.string "permission", null: false
+    t.bigint "warehouse_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_permission_role_warehouse_scopes_on_business_id"
+    t.index ["permission_role_id", "permission", "warehouse_id"], name: "index_permission_role_warehouse_scopes_unique", unique: true
+    t.index ["warehouse_id"], name: "index_permission_role_warehouse_scopes_on_warehouse_id"
+    t.check_constraint "permission::text <> ''::text", name: "permission_role_warehouse_scopes_permission_present"
+  end
+
   create_table "permission_roles", force: :cascade do |t|
     t.string "name", null: false
     t.text "description"
@@ -1695,7 +1728,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_100000) do
     t.index ["product_id"], name: "index_product_warehouse_settings_on_product_id"
     t.index ["warehouse_id"], name: "index_product_warehouse_settings_on_warehouse_id"
     t.check_constraint "low_stock_level >= 0::numeric AND reorder_quantity >= 0::numeric", name: "pws_quantities_non_negative"
-    t.check_constraint "status::text = 'active'::text OR status_reason IS NOT NULL AND status_changed_at IS NOT NULL", name: "pws_inactive_has_reason"
+    t.check_constraint "status::text = 'active'::text OR status_changed_at IS NOT NULL", name: "pws_inactive_has_change_time"
     t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'inactive'::character varying]::text[])", name: "pws_status_known"
   end
 
@@ -3063,6 +3096,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_100000) do
   add_foreign_key "goods_receipts", "warehouses"
   add_foreign_key "holidays", "businesses"
   add_foreign_key "holidays", "users", column: "created_by_id"
+  add_foreign_key "inventory_access_scope_branches", "branches"
+  add_foreign_key "inventory_access_scope_branches", "inventory_access_scopes", on_delete: :cascade
+  add_foreign_key "inventory_access_scopes", "businesses"
+  add_foreign_key "inventory_access_scopes", "users", on_delete: :cascade
   add_foreign_key "inventory_average_cost_changes", "businesses"
   add_foreign_key "inventory_average_cost_changes", "inventory_movements"
   add_foreign_key "inventory_average_cost_changes", "products"
@@ -3148,6 +3185,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_100000) do
   add_foreign_key "performance_reviews", "departments"
   add_foreign_key "performance_reviews", "users", column: "employee_id"
   add_foreign_key "performance_reviews", "users", column: "reviewer_id"
+  add_foreign_key "permission_role_warehouse_scopes", "businesses"
+  add_foreign_key "permission_role_warehouse_scopes", "permission_roles", on_delete: :cascade
+  add_foreign_key "permission_role_warehouse_scopes", "warehouses"
   add_foreign_key "permission_roles", "businesses"
   add_foreign_key "pos_import_ignored_rows", "businesses"
   add_foreign_key "pos_import_ignored_rows", "pos_imports"
@@ -3474,6 +3514,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_100000) do
     $function$
   SQL
   execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.permission_role_warehouse_scopes_same_business()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM permission_roles WHERE id = NEW.permission_role_id AND business_id = NEW.business_id)
+         OR NOT EXISTS (SELECT 1 FROM warehouses WHERE id = NEW.warehouse_id AND business_id = NEW.business_id) THEN
+        RAISE EXCEPTION 'permission_role_warehouse_scopes: role, warehouse and business must be the same business'
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
     CREATE OR REPLACE FUNCTION public.product_packaging_levels_immutable()
      RETURNS trigger
      LANGUAGE plpgsql
@@ -3552,6 +3607,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_100000) do
   SQL
   execute <<~'SQL'
     CREATE TRIGGER pending_audit_events_guard BEFORE DELETE OR UPDATE ON public.pending_audit_events FOR EACH ROW EXECUTE FUNCTION pending_audit_events_guard();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER permission_role_warehouse_scopes_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.permission_role_warehouse_scopes FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER permission_role_warehouse_scopes_same_business BEFORE INSERT OR UPDATE ON public.permission_role_warehouse_scopes FOR EACH ROW EXECUTE FUNCTION permission_role_warehouse_scopes_same_business();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER product_packaging_levels_immutable BEFORE UPDATE ON public.product_packaging_levels FOR EACH ROW EXECUTE FUNCTION product_packaging_levels_immutable();

@@ -22,13 +22,13 @@ RSpec.describe ProductWarehouseSetting, "availability state" do
     expect(row.business_id).to eq(business.id)
   end
 
-  it "an Inactive row requires a reason (model) and keeps its settings" do
+  it "an Inactive row needs no reason (exclusion takes none) and keeps its settings" do
     row = configure(low_stock_level: 7, reorder_quantity: 14)
     row.status = "inactive"
-    expect(row).not_to be_valid
-    expect(row.errors[:status_reason]).to be_present
+    row.status_changed_at = Time.current
+    expect(row).to be_valid
 
-    row.update!(status_reason: "no longer used here", status_changed_at: Time.current)
+    row.save!
     expect(row.reload).to be_status_inactive
     expect([ row.low_stock_level, row.reorder_quantity ]).to eq([ 7, 14 ])
   end
@@ -50,8 +50,13 @@ RSpec.describe ProductWarehouseSetting, "availability state" do
       expect { row.update_columns(status: "archived", status_reason: "x", status_changed_at: Time.current) }.to raise_error(ActiveRecord::StatementInvalid, /pws_status_known/)
     end
 
-    it "refuses an inactive row without a reason and change time" do
-      expect { row.update_column(:status, "inactive") }.to raise_error(ActiveRecord::StatementInvalid, /pws_inactive_has_reason/)
+    it "refuses an inactive row without a change time" do
+      expect { row.update_column(:status, "inactive") }.to raise_error(ActiveRecord::StatementInvalid, /pws_inactive_has_change_time/)
+    end
+
+    it "accepts an inactive row without a reason (exclusion takes none)" do
+      expect { row.update_columns(status: "inactive", status_changed_at: Time.current) }.not_to raise_error
+      expect(row.reload).to have_attributes(status: "inactive", status_reason: nil)
     end
 
     it "refuses a negative threshold" do

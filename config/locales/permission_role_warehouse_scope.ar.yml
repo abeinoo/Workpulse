@@ -1,0 +1,58 @@
+ar:
+  admin:
+    permission_roles:
+      warehouse_scope:
+        hint: "أين تنطبق هذه الصلاحية. إلزامي: لا يوجد خيار افتراضي ولا وصول بدون نطاق. النطاق لا يمنح الصلاحية أبدًا."
+        prompt: "اختر نطاق المستودعات…"
+        label: "المستودعات"
+        options:
+          branch_warehouse: "مستودع الفرع"
+          selected_warehouses: "مستودعات محددة"
+        list_label: "المستودعات"
+        search_label: "البحث عن مستودعات"
+        search_placeholder: "ابحث باسم المستودع أو الفرع"
+        no_match: "لا توجد مستودعات مطابقة لبحثك."
+        no_options: "لا توجد مستودعات يمكنك تحديدها."
+        branch_owner_only: "مالك النشاط فقط يمكنه اختيار مستودع الفرع. يمكنك اختيار مستودعات محددة من المستودعات التي يمكنك استخدامها لهذه الصلاحية."
+        inactive: "غير نشط"
+        separator: "، "
+        hidden_count:
+          zero: "(+%{count} لا يمكنك رؤيتها)"
+          one: "(+%{count} لا يمكنك رؤيته)"
+          two: "(+%{count} لا يمكنك رؤيتهما)"
+          few: "(+%{count} لا يمكنك رؤيتها)"
+          many: "(+%{count} لا يمكنك رؤيتها)"
+          other: "(+%{count} لا يمكنك رؤيتها)"
+        # P6.2: شريحة نطاق الصلاحية ومنتقي المستودعات المشترك.
+        chip:
+          open: "نطاق مستودعات %{permission}"
+          not_granted: "غير ممنوحة"
+          missing: "اختر نطاقًا"
+          empty: "لم تُحدَّد مستودعات"
+          branch: "مستودع الفرع"
+          all: "كل المستودعات المتاحة للمنح (%{count})"
+          selected: "مستودعات محددة: %{count}"
+        picker:
+          title: "نطاق المستودعات"
+          select_listed: "تحديد كل المعروض"
+          clear: "مسح التحديد"
+          explicit_list: "«تحديد كل المعروض» يحدد المستودعات المعروضة الآن كقائمة ثابتة. المستودعات التي تُضاف لاحقًا لا تُضمَّن تلقائيًا."
+          count: "%{count} محددة"
+          apply: "تطبيق"
+        details: "التفاصيل"
+        business_wide: "على مستوى النشاط"
+      errors:
+        warehouse_scope:
+          required: "اختر نطاق المستودعات (مستودع الفرع أو مستودعات محددة) للصلاحيات: %{permissions}."
+          no_warehouses_selected: "حدد مستودعًا واحدًا على الأقل لصلاحية %{permission}."
+          invalid_warehouse: "أحد المستودعات المحددة لصلاحية %{permission} غير صالح."
+          outside_reach: "يمكنك فقط تحديد المستودعات التي يمكنك استخدامها بنفسك لصلاحية %{permission}."
+          branch_warehouse_owner_only: "مالك النشاط فقط يمكنه منح صلاحية %{permission} نطاق مستودع الفرع. اختر مستودعات محددة بدلًا من ذلك."
+          audit_failed: "تعذر تسجيل تغيير نطاق المستودعات في سجل التدقيق، لذلك لم يتم حفظ الدور."
+  activerecord:
+    errors:
+      models:
+        permission_role_warehouse_scope:
+          attributes:
+            warehouse_id:
+              different_business: "يجب أن ينتمي إلى منشأة الدور"

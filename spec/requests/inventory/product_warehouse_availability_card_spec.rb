@@ -82,7 +82,7 @@ RSpec.describe "Product page — Warehouse Availability card", type: :request do
   describe "visibility" do
     it "a viewer sees the card without any action" do
       add!(central)
-      sign_in user_with_stock_permissions(business, :view_inventory, name: "Viewer")
+      sign_in user_with_stock_permissions(business, *inventory_viewer_permissions, name: "Viewer")
       get inventory_product_path(product)
       expect(card_row(central)).to be_present
       expect(response.body).not_to include(%(data-testid="manage-availability"))
@@ -91,8 +91,8 @@ RSpec.describe "Product page — Warehouse Availability card", type: :request do
     it "a warehouse-scoped user sees only their warehouses" do
       add!(central)
       add!(other_wh)
-      user = user_with_stock_permissions(business, :view_inventory, :manage_product_availability, name: "Scoped")
-      user.assigned_warehouses << central
+      user = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_warehouses, name: "Scoped")
+      assign_warehouse!(user, central)
       sign_in user
       get inventory_product_path(product)
       expect(card_row(central)).to be_present

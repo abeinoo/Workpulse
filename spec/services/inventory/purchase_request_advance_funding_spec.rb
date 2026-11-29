@@ -14,14 +14,18 @@ require "rails_helper"
 RSpec.describe "Purchase Request advance funding", type: :model do
   let(:business)  { create(:business) }
   let(:recorder)  { create(:user, :super_admin, business: business) }
-  let(:reverser)  { create(:user, business: business) }
+  let(:reverser)  { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_purchase_request_advances confirm_purchase_request_advances approve_goods_receipts], warehouses: [ warehouse ]).then { |r| create(:user, business: business).tap { |u| u.update_column(:permission_role_id, r.id) } } }
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 1000) }
 
   # The requirement's example: Ahmed (source) 5,000; Mohamed (responsible) 2,000.
-  let(:ahmed)   { purchaser_with_custody(business, first_name: "Ahmed", balance: 5000) }
-  let(:mohamed) { purchaser_with_custody(business, first_name: "Mohamed", balance: 2000) }
+  # Recording an advance needs manage_purchase_request_advances with a scope
+  # reaching the request's warehouse (the purchasers record their own transfers).
+  let(:ahmed)   { recorder_of(purchaser_with_custody(business, first_name: "Ahmed", balance: 5000)) }
+  let(:mohamed) { recorder_of(purchaser_with_custody(business, first_name: "Mohamed", balance: 2000)) }
+
+  def recorder_of(user) = add_inventory_permissions!(user, :manage_purchase_request_advances, warehouses: [ warehouse ])
   let(:ahmed_custody)   { custody_of(ahmed) }
   let(:mohamed_custody) { custody_of(mohamed) }
 

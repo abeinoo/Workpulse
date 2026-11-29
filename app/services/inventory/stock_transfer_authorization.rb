@@ -18,7 +18,7 @@ module Inventory
   # when they hold approve_stock_transfers (no separation-of-duties rule).
   #
   # Existing broad permissions keep exactly what they gave before: viewing
-  # (view_inventory, manage_inventory, manage_stock_transfers) and creating
+  # (manage_inventory, manage_stock_transfers) and creating
   # (manage_inventory, manage_stock_transfers — creating used to post). They
   # NEVER grant approving, editing a pending transfer, rejecting, cancelling,
   # dispatching, receiving or resolving; those need the new permissions,
@@ -28,8 +28,10 @@ module Inventory
   #
   # The owner holds every permission (User#can?). Permissions never grant
   # warehouse access; every operation also needs the warehouses it acts on
-  # (Inventory::WarehouseReach): both ends, except dispatch (the source) and
-  # receipt (the destination).
+  # (Inventory::WarehouseReach): both ends, except dispatch (the source),
+  # receipt (the destination) and creating — the destination only, the source
+  # any operational warehouse of the business (owner decision 2026-11-29,
+  # StockTransferWorkflow.create_reaches?).
   module StockTransferAuthorization
     PERMISSIONS = {
       view:         "view_stock_transfers",
@@ -45,7 +47,7 @@ module Inventory
 
     # Existing permissions honoured for the operation they already covered.
     LEGACY_PERMISSIONS = {
-      view:   %w[view_inventory manage_inventory manage_stock_transfers],
+      view:   %w[manage_inventory manage_stock_transfers],
       create: %w[manage_inventory manage_stock_transfers]
     }.freeze
 

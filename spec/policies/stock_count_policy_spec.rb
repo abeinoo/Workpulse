@@ -6,13 +6,13 @@ RSpec.describe StockCountPolicy do
   let(:product)   { business.products.create!(name: "P", sku: "P-1", initial_cost_price: 1, average_cost_price: 1) }
 
   def user_with(*perms)
-    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms)
+    role = inventory_role!(business, name: "R-#{SecureRandom.hex(3)}", permissions: perms)
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
-  let(:viewer)   { user_with("view_inventory") }
-  let(:counter)  { user_with("view_inventory", "manage_stock_counts") }
-  let(:approver) { user_with("view_inventory", "post_stock_counts") }
+  let(:viewer)   { user_with(*inventory_viewer_permissions) }
+  let(:counter)  { user_with(*inventory_viewer_permissions, "manage_stock_counts") }
+  let(:approver) { user_with(*inventory_viewer_permissions, "post_stock_counts") }
 
   # A session at a given status (count_number assigned on create).
   def count_at(status)

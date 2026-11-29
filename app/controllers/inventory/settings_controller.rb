@@ -6,4 +6,9 @@ class Inventory::SettingsController < Inventory::BaseController
     raise Pundit::NotAuthorizedError unless policy(ProductCategory).index? || policy(Brand).index? ||
                                             policy(WarehouseBranchSupply).index?
   end
+
+  private
+
+  # Product catalogue viewers reach categories and brands from here (2026-11-29).
+  def admitted_without_inventory_view? = policy(ProductCategory).index? || policy(Brand).index?
 end

@@ -166,7 +166,7 @@ module Inventory
     # only reachable one when none was submitted. A submitted warehouse the
     # actor may not use is refused, never swapped for another.
     def authorized_warehouse
-      reach = IssueWarehouseReach.for(@actor)
+      reach = IssueWarehouseReach.for(@actor, operation: :quick_issue)
       if reach.none?
         @warehouse_error = reach.message
         return nil

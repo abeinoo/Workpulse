@@ -56,12 +56,10 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   end
 
   def show
-    @purchase_request = policy_scope(PurchaseRequest)
-                        .includes(:supplier, :warehouse, :responsible_employee, :created_by, :submitted_by, :approved_by,
-                                  :rejected_by, :cancelled_by,
-                                  items: [ { product: Product::IMAGE_PRELOAD }, :supplier, { goods_receipt_items: :goods_receipt } ],
-                                  goods_receipts: :items)
-                        .find(params[:id])
+    @purchase_request = find_inventory_document(PurchaseRequest, :purchase_request, :show, includes: [
+      :supplier, :warehouse, :responsible_employee, :created_by, :submitted_by, :approved_by, :rejected_by, :cancelled_by,
+      { items: [ { product: Product::IMAGE_PRELOAD }, :supplier, { goods_receipt_items: :goods_receipt } ], goods_receipts: :items }
+    ])
     authorize @purchase_request
     load_advances
     load_responsible_options if policy(@purchase_request).assign_responsible_employee?
@@ -93,14 +91,14 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   end
 
   def edit
-    @purchase_request = find_request
+    @purchase_request = find_request(:create)
     authorize @purchase_request, :update?
     @purchase_request.items.build if @purchase_request.items.empty?
     load_options
   end
 
   def update
-    @purchase_request = find_request
+    @purchase_request = find_request(:create)
     authorize @purchase_request, :update?
 
     result = Inventory::PurchaseRequestUpdater.new(
@@ -118,7 +116,7 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   end
 
   def destroy
-    @purchase_request = find_request
+    @purchase_request = find_request(:create)
     authorize @purchase_request
     @purchase_request.destroy
     redirect_to inventory_purchase_requests_path, notice: t("inventory.purchase_requests.deleted")
@@ -127,21 +125,21 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   end
 
   def submit
-    @purchase_request = find_request
+    @purchase_request = find_request(:create)
     authorize @purchase_request, :submit_for_approval?
     result = Inventory::PurchaseRequestApproval.new(purchase_request_id: @purchase_request.id, actor: current_user).submit!
     redirect_with_result(result, ok_message: t("inventory.purchase_requests.submitted"))
   end
 
   def approve
-    @purchase_request = find_request
+    @purchase_request = find_request(:approve)
     authorize @purchase_request, :approve?
     result = Inventory::PurchaseRequestApproval.new(purchase_request_id: @purchase_request.id, actor: current_user).approve!
     redirect_with_result(result, ok_message: t("inventory.purchase_requests.approved"))
   end
 
   def reject
-    @purchase_request = find_request
+    @purchase_request = find_request(:approve)
     authorize @purchase_request, :reject?
     result = Inventory::PurchaseRequestApproval.new(purchase_request_id: @purchase_request.id, actor: current_user)
                                                 .reject!(reason: params[:rejection_reason])
@@ -149,7 +147,7 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   end
 
   def cancel
-    @purchase_request = find_request
+    @purchase_request = find_request(:create)
     authorize @purchase_request, :cancel?
     result = Inventory::PurchaseRequestCancellation.new(purchase_request_id: @purchase_request.id, actor: current_user,
                                                         reason: params[:cancellation_reason]).call
@@ -157,7 +155,7 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   end
 
   def close_remaining
-    @purchase_request = find_request
+    @purchase_request = find_request(:approve)
     authorize @purchase_request, :close_remaining?
     result = Inventory::PurchaseRequestRemainingCloser.new(purchase_request_id: @purchase_request.id, actor: current_user,
                                                            reason: params[:close_remaining_reason]).call
@@ -167,7 +165,7 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   # "تعيين الموظف المسؤول" on an approved / receivable request — every rule is
   # re-checked under lock by the service.
   def assign_responsible_employee
-    @purchase_request = find_request
+    @purchase_request = find_request(:approve)
     authorize @purchase_request, :assign_responsible_employee?
     result = Inventory::PurchaseRequestResponsibleAssigner.new(
       @purchase_request.id, actor: current_user, responsible_employee_id: params[:responsible_employee_id]
@@ -202,6 +200,10 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
 
   private
 
+  # 2026-11-29: this screen's own View permission admits it; each action
+  # still authorizes.
+  def admitted_without_inventory_view? = policy(PurchaseRequest).index?
+
   def bulk_approve_flash(result)
     return { alert: result.error } unless result.ok?
 
@@ -223,7 +225,9 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
       redirect_to inventory_purchase_requests_path(created_ids: result.purchase_requests.map(&:id).join(",")),
                   notice: t("inventory.purchase_requests.created", count: result.purchase_requests.size)
     else
-      redirect_to inventory_root_path, alert: result.error
+      # Back to the page the request came from (the Overview or the Low Stock
+      # report — both need view_inventory_reports, which this action does not).
+      redirect_back fallback_location: inventory_purchase_requests_path, alert: result.error
     end
   end
 
@@ -269,8 +273,10 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   end
   helper_method :created_ids
 
-  def find_request
-    policy_scope(PurchaseRequest).find(params[:id])
+  # P2: looked up through the view permissions OR `operation`'s own
+  # (Inventory::WarehousePermissions.lookup) — each action names its own.
+  def find_request(operation)
+    find_inventory_document(PurchaseRequest, :purchase_request, operation)
   end
 
   def redirect_with_result(result, ok_message:)
@@ -319,7 +325,7 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
     @suppliers  = current_user.business.suppliers.ordered
     # Line pickers search the catalogue on demand; only each line's product is rendered.
     preload_line_products(@purchase_request&.items)
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::PURCHASE_REQUESTS[:create])
     load_responsible_options
   end
 
@@ -350,7 +356,7 @@ class Inventory::PurchaseRequestsController < Inventory::BaseController
   # use — restricted to the warehouses this user may access — never recomputed.
   def load_new_form_options
     load_options
-    @low_stock_rows = Inventory::Reports::LowStock.new(current_user.business, warehouse_ids: accessible_warehouse_ids).rows
+    @low_stock_rows = Inventory::Reports::LowStock.new(current_user.business, warehouse_ids: accessible_warehouse_ids(Inventory::WarehousePermissions::PURCHASE_REQUESTS[:create])).rows
     preload_product_images(@low_stock_rows.map(&:product))
   end
 end

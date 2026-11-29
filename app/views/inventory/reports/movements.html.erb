@@ -7,8 +7,8 @@
 
   <div class="flex items-center justify-between" style="flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3);">
     <p class="td-secondary" style="margin: 0;"><%= t("inventory.reports.results_count", count: @total_count) %></p>
-    <% if @total_count.positive? %>
-      <div class="flex items-center" style="gap: var(--space-2);">
+    <% if @total_count.positive? && policy(:inventory_report).export? %>
+      <div class="flex items-center" style="gap: var(--space-2);" data-testid="report-exports">
         <%= link_to t("inventory.reports.export_xlsx"), inventory_movements_report_export_path(movement_filter_params.merge(file: "xlsx")),
               class: "btn btn-secondary btn-sm", data: { turbo: false } %>
         <%= link_to t("inventory.reports.export_csv"), inventory_movements_report_export_path(movement_filter_params.merge(file: "csv")),

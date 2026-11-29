@@ -2,16 +2,17 @@ require "rails_helper"
 
 RSpec.describe Inventory::PurchaseRequestBulkApproval, type: :model do
   let(:business)  { create(:business) }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:requester) { create(:user, business: business) }
   let(:approver) do
-    role = business.permission_roles.create!(name: "PR Approver", permissions: %w[view_inventory approve_purchase_requests])
+    role = inventory_role!(business, name: "PR Approver", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation approve_purchase_requests])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
   let(:supplier) { business.suppliers.create!(name: "Acme") }
   let(:product)  { business.products.create!(name: "Widget", sku: "W-1", average_cost_price: 1) }
 
   def pending_request(total:, supplier: self.supplier, submitted_by: requester)
-    pr = business.purchase_requests.build(supplier: supplier, created_by: submitted_by)
+    pr = business.purchase_requests.build(supplier: supplier, created_by: submitted_by, warehouse: warehouse)
     pr.items.build(product: product, quantity: 1, unit_price: total)
     pr.save!
     pr.update_columns(status: "pending_approval", submitted_by_id: submitted_by.id, submitted_at: Time.current)

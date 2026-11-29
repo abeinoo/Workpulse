@@ -10,17 +10,17 @@ require "rails_helper"
 RSpec.describe "Purchase Request advance payments (Arabic)", type: :system do
   let(:business)  { create(:business) }
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") } # before any role selects warehouses
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 121) }
 
   def user_with(*permissions, first_name:)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
+    role = inventory_role!(business, permissions: permissions)
     create(:user, business: business, first_name: first_name, preferred_locale: "ar")
       .tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
   # Ahmed records advances from his own custody (500); Mohamed is responsible (200).
-  let!(:recorder) { user_with("view_inventory", "manage_purchase_request_advances", "create_purchase_requests", first_name: "Ahmed") }
+  let!(:recorder) { user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "create_purchase_requests", first_name: "Ahmed") }
   let!(:custody) do
     create(:custody_account, business: business, user: recorder, name: "Ahmed Float").tap do |a|
       a.custody_transactions.create!(business: business, txn_type: "top_up", amount: 500)
@@ -29,7 +29,7 @@ RSpec.describe "Purchase Request advance payments (Arabic)", type: :system do
   end
   let!(:responsible) { purchaser_with_custody(business, first_name: "Mohamed", balance: 200, preferred_locale: "ar") }
   let(:responsible_custody) { custody_of(responsible) }
-  let!(:confirmer) { user_with("view_inventory", "confirm_purchase_request_advances", "approve_goods_receipts", first_name: "Sara") }
+  let!(:confirmer) { user_with(*inventory_viewer_permissions, "confirm_purchase_request_advances", "approve_goods_receipts", first_name: "Sara") }
   let!(:request_record) do
     pr = PurchaseRequest.new(business: business, supplier: supplier, created_by: recorder, responsible_employee: responsible)
     pr.items.build(product: product, quantity: 2, unit_price: 121, source_warehouse: warehouse) # 242

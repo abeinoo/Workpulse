@@ -2,11 +2,13 @@
 
 <div class="admin-page">
   <div class="back-link">
-    <%= link_to inventory_root_path do %>
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
-      <%= t("inventory.dashboard.title") %>
+    <% if policy(:inventory_report).access? %>
+      <%= link_to inventory_root_path do %>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        <%= t("inventory.dashboard.title") %>
+      <% end %>
+      <span aria-hidden="true">/</span>
     <% end %>
-    <span aria-hidden="true">/</span>
     <%= link_to t("inventory.purchase_requests.title"), inventory_purchase_requests_path %>
     <span aria-hidden="true">/</span>
     <span><%= @purchase_request.request_number %></span>

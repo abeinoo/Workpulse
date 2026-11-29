@@ -5,13 +5,22 @@ require "rails_helper"
 RSpec.describe "Inventory::WarehouseClassifications", type: :request do
   let(:business) { create(:business) }
   let(:owner)    { create(:user, :owner, business: business) }
-  let(:company)  { user_with_stock_permissions(business, :view_inventory, :manage_inventory, :access_all_warehouses) }
-  let(:manager)  { user_with_stock_permissions(business, :view_inventory, :manage_inventory) }
-  let(:viewer)   { user_with_stock_permissions(business, :view_inventory) }
+  let(:company)  { user_with_stock_permissions(business, :view_warehouses, :manage_inventory) }
+  let(:manager)  { user_with_stock_permissions(business, :view_warehouses, :manage_inventory) }
+  let(:viewer)   { user_with_stock_permissions(business, :view_warehouses) }
   let(:shubra)   { create(:branch, business: business, name: "Shubra", branch_type: "sales") }
 
   let!(:legacy)  { business.warehouses.create!(name: "المخزن الرئيسي") } # like warehouse #1: kind NULL
   let!(:central) { business.warehouses.create!(name: "Riyadh Central", kind: "central") }
+
+  # manage_inventory whose own warehouse scope excludes the legacy warehouse
+  # (View Inventory still reaches it): classifying is decided by
+  # manage_inventory's scope alone (2026-11-27).
+  def narrow_manager
+    user_with_stock_permissions(business, :view_warehouses, :manage_inventory).tap do |user|
+      select_warehouses!(user.permission_role, [ central ], permissions: %w[manage_inventory])
+    end
+  end
 
   def body = CGI.unescapeHTML(response.body)
   def classify_link(warehouse) = %(href="#{new_inventory_warehouse_classification_path(warehouse)}")
@@ -34,8 +43,8 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
       expect(body).to include(classify_link(legacy))
     end
 
-    it "hides Classify from manage_inventory alone and from viewers" do
-      [ manager, viewer ].each do |user|
+    it "hides Classify from a manager whose manage_inventory scope excludes the warehouse, and from viewers" do
+      [ narrow_manager, viewer ].each do |user|
         sign_in user
         get inventory_warehouses_path
         expect(body).not_to include(classify_link(legacy))
@@ -78,8 +87,8 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
       expect(flash[:alert]).to eq(I18n.t("inventory.warehouses.errors.already_classified"))
     end
 
-    it "refuses the page to manage_inventory alone" do
-      sign_in manager
+    it "refuses the page to a manager whose manage_inventory scope excludes the warehouse" do
+      sign_in narrow_manager
       get new_inventory_warehouse_classification_path(legacy)
       expect(response).to redirect_to(root_path)
     end
@@ -189,7 +198,7 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
     end
 
     it "refuses unauthorized users and other businesses' warehouses" do
-      post_classification(as: manager, kind: "central")
+      post_classification(as: narrow_manager, kind: "central")
       expect(response).to redirect_to(root_path)
       post_classification(as: viewer, kind: "central")
       expect(response).to redirect_to(root_path)

@@ -43,7 +43,7 @@ module Inventory
       unless StockTransferAuthorization.permits?(@actor, :edit_pending)
         return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.message)
       end
-      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer)
+      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer, :edit_pending)
       return StockTransferWorkflow.failure(transfer, I18n.t("inventory.stock_transfers.errors.warehouses_fixed")) if warehouse_change?(transfer)
       return StockTransferWorkflow.invalid_transition(transfer) unless transfer.pending_approval?
 
@@ -53,7 +53,7 @@ module Inventory
         transfer.items.reset
         error = precondition_error(transfer)
         raise ActiveRecord::Rollback if error
-        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer))
+        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer, operation: :edit_pending))
           raise ActiveRecord::Rollback
         end
 

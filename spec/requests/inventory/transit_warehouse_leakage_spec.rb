@@ -71,8 +71,9 @@ RSpec.describe "System transit warehouse is never an operational warehouse", typ
 
   describe "services never accept it from a caller" do
     it "WarehouseReach and IssueWarehouseReach refuse it, even for the owner" do
-      expect(Inventory::WarehouseReach.permits?(owner, transit)).to be(false)
-      expect(Inventory::WarehouseReach.permits?(owner, main, transit)).to be(false)
+      perms = InventoryScopeHelpers::INVENTORY_VIEW_PERMISSIONS + %w[manage_inventory]
+      expect(Inventory::WarehouseReach.permits?(owner, transit, permissions: perms)).to be(false)
+      expect(Inventory::WarehouseReach.permits?(owner, main, transit, permissions: perms)).to be(false)
       reach = Inventory::IssueWarehouseReach.for(owner)
       expect(reach.issuable?(transit.id)).to be(false)
       expect(reach.warehouses).not_to include(transit)
@@ -102,11 +103,13 @@ RSpec.describe "System transit warehouse is never an operational warehouse", typ
       expect(InventoryMovement.where(warehouse: transit)).to be_empty
     end
 
-    it "warehouse assignments refuse it and change nothing" do
-      employee = create(:user, business: business)
-      expect { Inventory::UserWarehouseAssignments.assign(user: employee, warehouse_ids: [ transit.id ], actor: owner) }
-        .to raise_error(ActiveRecord::RecordInvalid)
-      expect(employee.warehouse_assignments).to be_empty
+    it "a role's Selected Warehouses refuse it and change nothing" do
+      role = business.permission_roles.create!(name: "Viewers", permissions: %w[view_goods_receipts],
+                                               permission_scopes: { "view_goods_receipts" => "selected_warehouses" })
+      expect do
+        OrganizationAccess::RoleWarehouseScopes.replace!(role: role, selections: { "view_goods_receipts" => [ transit.id.to_s ] }, actor: owner)
+      end.to raise_error(OrganizationAccess::RoleWarehouseScopes::Refused)
+      expect(PermissionRoleWarehouseScope.where(permission_role_id: role.id)).to be_empty
     end
 
     it "the warehouse policy refuses every instance action on it" do
@@ -115,11 +118,10 @@ RSpec.describe "System transit warehouse is never an operational warehouse", typ
       expect(WarehousePolicy::Scope.new(owner, Warehouse).resolve).not_to include(transit)
     end
 
-    it "fail-closed warehouse access never lists it" do
-      store_warehouse_access_fail_closed!(business)
-      employee = create(:user, business: business)
-      WarehouseAssignment.create!(user: employee, warehouse: main)
-      expect(Inventory::WarehouseAccess.new(employee).warehouse_ids).to eq([ main.id ])
+    it "a Selected Warehouses scope never resolves to it" do
+      employee = user_with_stock_permissions(business, *inventory_viewer_permissions)
+      expect(employee.inventory_warehouse_ids(:view_products)).not_to include(transit.id)
+      expect(employee.inventory_warehouse_ids(:view_products)).to include(main.id)
     end
   end
 end

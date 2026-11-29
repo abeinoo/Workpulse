@@ -12,7 +12,8 @@ module Inventory
   #
   # In one transaction: lock the transfer row, reload its lines and re-check
   # pending_approval (a repeated or concurrent approval sees the new status and
-  # refuses); re-verify both warehouses FOR SHARE (active, reached); lock the
+  # refuses); re-verify both warehouses FOR SHARE (active; the approval ends
+  # reached — StockTransferWorkflow.approval_ends); lock the
   # Product rows FOR UPDATE in id order; re-validate availability against what
   # OTHER documents reserve (this transfer's own reservation excluded) and the
   # destination's availability rows; record approver and time; write the
@@ -23,7 +24,8 @@ module Inventory
   # approver edits (Inventory::StockTransferEditor, same row lock).
   #
   # Enforced here: approve_stock_transfers (legacy broad permissions never
-  # grant it) and reach to BOTH warehouses. Self-approval is allowed.
+  # grant it) and reach to the DESTINATION — both ends for a direct transfer,
+  # whose approval posts (owner decision 2026-11-29). Self-approval is allowed.
   class StockTransferApproval
     include AuditLoggable
 
@@ -37,7 +39,7 @@ module Inventory
       unless StockTransferAuthorization.permits?(@actor, :approve)
         return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.message)
       end
-      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer)
+      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.approves?(@actor, transfer)
       return StockTransferWorkflow.invalid_transition(transfer) unless transfer.pending_approval?
 
       error = nil
@@ -48,7 +50,7 @@ module Inventory
           error = I18n.t("inventory.stock_transfers.errors.invalid_transition")
           raise ActiveRecord::Rollback
         end
-        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer))
+        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer, operation: :approve, reach: :approve))
           raise ActiveRecord::Rollback
         end
 

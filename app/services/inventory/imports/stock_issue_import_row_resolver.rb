@@ -39,7 +39,7 @@ module Inventory
 
       def authorized?
         Inventory::StockIssueAuthorization.permits?(@user, :create) &&
-          Inventory::WarehouseReach.permits?(@user, @row.batch.warehouse_id)
+          Inventory::WarehouseReach.permits?(@user, @row.batch.warehouse_id, permissions: Inventory::WarehousePermissions.issue(:create))
       end
 
       def apply_edits

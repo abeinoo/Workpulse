@@ -12,10 +12,10 @@ RSpec.describe "Stock transfer transit workflow (HTTP)", type: :request do
   let!(:product) { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 10, average_cost_price: 10) }
 
   def role_user(*permissions, warehouses: [], name: "U#{SecureRandom.hex(2)}")
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
     create(:user, business: business, first_name: name).tap do |u|
       u.update_column(:permission_role_id, role.id)
-      warehouses.each { |w| WarehouseAssignment.create!(user: u, warehouse: w) }
+      warehouses.each { |w| assign_warehouse!(u, w) }
     end
   end
 
@@ -108,7 +108,7 @@ RSpec.describe "Stock transfer transit workflow (HTTP)", type: :request do
     patch dispatch_goods_inventory_stock_transfer_path(t)
     expect(response).to redirect_to(root_path)
 
-    sign_in role_user(:view_inventory, :manage_inventory, :manage_stock_transfers)
+    sign_in role_user(*inventory_viewer_permissions, :manage_inventory, :manage_stock_transfers)
     patch dispatch_goods_inventory_stock_transfer_path(t)
     expect(response).to redirect_to(root_path)
     expect(t.reload).to be_awaiting_dispatch
@@ -132,15 +132,27 @@ describe "Transfers in Transit page" do
     expect(doc.css("[data-testid^='workspace-badge-']")).to be_empty
 
     patch dispatch_goods_inventory_stock_transfer_path(t)
-    sign_in role_user(:view_inventory, :view_stock_transfers, :receive_stock_transfers, warehouses: [ dest ])
+    sign_in role_user(*inventory_viewer_permissions, :view_inventory_reports, :view_stock_transfers, :receive_stock_transfers, warehouses: [ dest ])
     get inventory_transfers_in_transit_index_path(tab: "to_receive")
     expect(doc.css("[data-testid='in-transit-list'] tr[data-transfer]").size).to eq(1)
     get inventory_root_path
     expect(doc.css("a").map { |a| a["href"] }).to include(inventory_transfers_in_transit_index_path(tab: "to_receive"))
   end
 
+  it "links the queue from the Stock Transfers list for a dispatcher or receiver without the Overview" do
+    sign_in receiver # no view_inventory_reports: no Overview
+    get inventory_root_path
+    expect(response).to redirect_to(root_path)
+    get inventory_stock_transfers_path
+    expect(doc.at_css("[data-testid='transfers-in-transit-link']")["href"]).to eq(inventory_transfers_in_transit_index_path)
+
+    sign_in role_user(:view_stock_transfers, warehouses: [ dest ]) # sees transfers, works no queue
+    get inventory_stock_transfers_path
+    expect(doc.at_css("[data-testid='transfers-in-transit-link']")).to be_nil
+  end
+
   it "is closed to users who neither dispatch, receive nor resolve (legacy broad permissions included)" do
-    sign_in role_user(:view_inventory, :manage_inventory, :manage_stock_transfers)
+    sign_in role_user(*inventory_viewer_permissions, :manage_inventory, :manage_stock_transfers)
     get inventory_transfers_in_transit_index_path
     expect(response).to redirect_to(root_path)
   end
@@ -166,8 +178,10 @@ end
       expect(doc.css("[data-testid='transfer-history'] tr[data-transfer]").map { |r| r["data-transfer"] }).to eq([ other.transfer_number ])
       get inventory_stock_transfers_path(q: "SH-1")
       expect(doc.css("[data-testid='transfer-history'] tr[data-transfer]").size).to eq(2)
-      get inventory_stock_transfers_path(destination_warehouse_id: source.id)
+      get inventory_stock_transfers_path(source_warehouse_id: dest.id) # the destination filter was removed (2026-11-29)
       expect(doc.css("[data-testid='transfer-history'] tr[data-transfer]")).to be_empty
+      get inventory_stock_transfers_path(source_warehouse_id: source.id)
+      expect(doc.css("[data-testid='transfer-history'] tr[data-transfer]").size).to eq(2)
       get inventory_stock_transfers_path(person_id: manager.id, from: Date.current.iso8601, to: Date.current.iso8601)
       expect(doc.css("[data-testid='transfer-history'] tr[data-transfer]").size).to eq(2)
       get inventory_stock_transfers_path(status: "partially_received")
@@ -192,7 +206,7 @@ end
   it "shows the transfer stages on the inventory dashboard" do
     t = create_and_submit
     patch approve_inventory_stock_transfer_path(t)
-    sign_in role_user(:view_inventory, *everything)
+    sign_in role_user(*inventory_viewer_permissions, :view_inventory_reports, *everything) # the Overview needs view_inventory_reports
     get inventory_root_path
     card = doc.at_css("[data-testid='dashboard-transfers']")
     expect(card.at_css("[data-stage='awaiting_dispatch'] .stat-card__value").text.strip).to eq("1")

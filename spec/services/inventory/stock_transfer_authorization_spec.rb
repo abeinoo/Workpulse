@@ -24,7 +24,7 @@ RSpec.describe "Stock transfer authorization" do
 
   def user(*permissions, warehouses: [])
     user_with_stock_permissions(business, *permissions).tap do |u|
-      warehouses.each { |w| WarehouseAssignment.create!(user: u, warehouse: w) }
+      warehouses.each { |w| assign_warehouse!(u, w) }
     end
   end
 
@@ -47,15 +47,15 @@ RSpec.describe "Stock transfer authorization" do
 
     it "keeps the legacy broad permissions' view/create — and never approval, editing, rejection or cancellation" do
       %w[manage_stock_transfers manage_inventory].each do |legacy|
-        holder = user(:view_inventory, legacy)
+        holder = user(*inventory_viewer_permissions, legacy)
         expect(described_class.permits?(holder, :view)).to be(true)
         expect(described_class.permits?(holder, :create)).to be(true)
         %i[approve edit_pending reject cancel dispatch receive resolve].each do |operation|
           expect(described_class.permits?(holder, operation)).to be(false), "#{legacy} -> #{operation}"
         end
       end
-      expect(described_class.permits?(user(:view_inventory), :view)).to be(true)
-      expect(described_class.permits?(user(:view_inventory), :create)).to be(false)
+      expect(described_class.permits?(user(*inventory_viewer_permissions), :view)).to be(true)
+      expect(described_class.permits?(user(*inventory_viewer_permissions), :create)).to be(false)
     end
 
     it "gives the owner every operation" do
@@ -74,7 +74,9 @@ RSpec.describe "Stock transfer authorization" do
     end
 
     it "lets approval be granted on its own (with only its view dependency)" do
-      role = business.permission_roles.build(name: "Approver only", permissions: %w[view_stock_transfers approve_stock_transfers])
+      role = business.permission_roles.build(name: "Approver only", permissions: %w[view_stock_transfers approve_stock_transfers],
+                                             permission_scopes: { "view_stock_transfers" => "branch_warehouse",
+                                                                  "approve_stock_transfers" => "branch_warehouse" })
       expect(role).to be_valid
     end
   end
@@ -112,7 +114,7 @@ RSpec.describe "Stock transfer authorization" do
       expect(StockTransferPolicy.new(resolver_one_side, short).resolve?).to be(false)
       expect(StockTransferPolicy.new(resolver, on_the_road).resolve?).to be(false)
 
-      legacy = user(:view_inventory, :manage_inventory, :manage_stock_transfers)
+      legacy = user(*inventory_viewer_permissions, :manage_inventory, :manage_stock_transfers)
       expect([ StockTransferPolicy.new(legacy, awaiting).dispatch?, StockTransferPolicy.new(legacy, on_the_road).receive?,
                StockTransferPolicy.new(legacy, short).resolve?, StockTransferPolicy.new(legacy, StockTransfer).receiving? ]).to all(be(false))
       expect(StockTransferPolicy.new(create(:user, :owner, business: business), short).resolve?).to be(true)
@@ -160,7 +162,7 @@ RSpec.describe "Stock transfer authorization" do
 
     it "refuses approval, editing, rejection and cancellation to legacy broad-permission holders" do
       pending = transfer_in(:pending_approval)
-      legacy  = user(:view_inventory, :manage_inventory, :manage_stock_transfers)
+      legacy  = user(*inventory_viewer_permissions, :manage_inventory, :manage_stock_transfers)
       results = [
         Inventory::StockTransferApproval.new(stock_transfer_id: pending.id, actor: legacy).call,
         Inventory::StockTransferEditor.new(stock_transfer_id: pending.id, actor: legacy, attributes: { notes: "x" }).call,
@@ -173,7 +175,7 @@ RSpec.describe "Stock transfer authorization" do
     end
 
     it "lets a legacy holder still create and submit (view/create kept)" do
-      legacy = user(:view_inventory, :manage_stock_transfers)
+      legacy = user(*inventory_viewer_permissions, :manage_stock_transfers)
       result = Inventory::StockTransferDraftService.new(actor: legacy, attributes: {
         source_warehouse_id: source.id, destination_warehouse_id: dest.id,
         items_attributes: { "0" => { product_id: product.id, quantity: 2 } }
@@ -223,7 +225,7 @@ RSpec.describe "Stock transfer authorization" do
       expect(described_class.for(user(:view_stock_transfers, :approve_stock_transfers)).count).to eq(2)
       expect(described_class.for(user(:view_stock_transfers, :approve_stock_transfers, warehouses: [ source, dest ])).count).to eq(1)
       expect(described_class.for(user(:view_stock_transfers, :approve_stock_transfers, warehouses: [ dest ])).count).to eq(0)
-      expect(described_class.for(user(:view_inventory, :manage_inventory, :manage_stock_transfers)).count).to eq(0)
+      expect(described_class.for(user(*inventory_viewer_permissions, :manage_inventory, :manage_stock_transfers)).count).to eq(0)
       expect(described_class.for(user_with_stock_permissions(create(:business), :view_stock_transfers, :approve_stock_transfers)).count).to eq(0)
     end
   end

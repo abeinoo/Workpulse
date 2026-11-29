@@ -10,8 +10,8 @@ RSpec.describe "Product Family removed", type: :request do
   let(:business)  { create(:business) }
   let(:other)     { create(:business) }
   let!(:owner)    { create(:user, :owner, business: business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts) }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts) }
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts) }
   let!(:central)  { business.warehouses.create!(name: "Central WH", kind: "central") }
   let!(:branch_wh) { business.warehouses.create!(name: "Nasr City WH", kind: "branch", branch: create(:branch, business: business)) }
   let!(:former_parent) { business.products.create!(name: "Shampoo Family", sku: "FAM", initial_cost_price: 5, average_cost_price: 5) }

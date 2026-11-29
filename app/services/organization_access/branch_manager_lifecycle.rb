@@ -1,8 +1,7 @@
 module OrganizationAccess
-  # Branch-manager responsibility changes and the warehouse access they end
-  # (Warehouse Access decisions 4–7, Phase 2). Called INSIDE the caller's
-  # transaction, after the branch / account change was saved, so the change,
-  # any revocation and the audit entries commit or roll back together:
+  # Branch-manager responsibility changes, audited. Called INSIDE the
+  # caller's transaction, after the branch / account change was saved, so the
+  # change and its audit entry commit or roll back together:
   #
   #   OrganizationAccess::UpdateBranch      manager assigned / replaced / removed,
   #                                         branch reclassified sales -> non-sales
@@ -10,24 +9,16 @@ module OrganizationAccess
   #   User (account deactivation, set by OrganizationAccess::Accounts)
   #                                         manager's account deactivated
   #
-  # What it revokes: ONLY the affected manager's EXPLICIT assignment to the
-  # affected branch's own (kind "branch") warehouse — through the Organization &
-  # Access contract OrganizationAccess::UserWarehouseAccess.revoke_branch_warehouse
-  # (Inventory & Purchasing implements it and audits the removed assignment).
-  # Every other assignment, every warehouse and every inventory record is left
-  # as it is. Nothing is ever granted here: the new manager reaches the
-  # branch's warehouse only through the automatic rule
-  # (Inventory::WarehouseAccess — current, active, sales branch). A former
-  # manager who still needs the old warehouse must be granted it again
-  # explicitly (decision 7).
+  # Managing a branch gives no inventory warehouse access (that comes only
+  # from the role's explicit warehouse scopes, 2026-11-27), so nothing is
+  # granted or revoked here.
   #
   # Audit: one fail-closed "branch_manager_change" entry per change on the
   # branch (log_audit! — if it cannot be written the whole change rolls back),
   # with changes { branch_manager_id: [previous, new] } for a manager change and
-  # metadata branch_id, branch_name, change_type, previous_manager_id,
-  # new_manager_id and revoked_warehouse_assignment ({ user_id, warehouse_id }
-  # or nil). Branch deactivation and reclassification are recorded only when
-  # the branch has a manager (their own audit entries already exist).
+  # metadata branch_id, branch_name, change_type, previous_manager_id and
+  # new_manager_id. Branch deactivation and reclassification are recorded only
+  # when the branch has a manager (their own audit entries already exist).
   class BranchManagerLifecycle
     include AuditLoggable
 
@@ -60,42 +51,35 @@ module OrganizationAccess
         elsif manager.nil? then "manager_removed"
         else "manager_replaced"
         end
-        record!(branch, type, previous_manager, manager, revoke(previous_manager, branch))
+        record!(branch, type, previous_manager, manager)
       end
 
       if previous[:active] && !branch.active? && manager
-        record!(branch, "branch_deactivated", manager, manager, revoke(manager, branch))
+        record!(branch, "branch_deactivated", manager, manager)
       end
 
       if previous[:branch_type].to_s == "sales" && branch.branch_type.to_s != "sales" && manager
-        record!(branch, "branch_reclassified", manager, manager, revoke(manager, branch),
+        record!(branch, "branch_reclassified", manager, manager,
                 extra: { previous_branch_type: previous[:branch_type].to_s, new_branch_type: branch.branch_type.to_s })
       end
     end
 
-    # Every branch the (now inactive) user manages: their explicit assignment
-    # to its warehouse is revoked. branches.branch_manager_id is not changed —
-    # replacing the manager stays a separate, deliberate branch edit.
+    # Every branch the (now inactive) user manages is recorded.
+    # branches.branch_manager_id is not changed — replacing the manager stays
+    # a separate, deliberate branch edit.
     def manager_deactivated!(user)
       Branch.where(business_id: user.business_id, branch_manager_id: user.id).order(:id).lock.each do |branch|
-        record!(branch, "manager_deactivated", user.id, user.id, revoke(user.id, branch))
+        record!(branch, "manager_deactivated", user.id, user.id)
       end
     end
 
     private
 
-    def revoke(user_id, branch)
-      return nil if user_id.nil?
-
-      UserWarehouseAccess.revoke_branch_warehouse(user_id: user_id, branch_id: branch.id, actor: @actor)
-    end
-
-    def record!(branch, change_type, previous_manager_id, new_manager_id, revoked, extra: {})
+    def record!(branch, change_type, previous_manager_id, new_manager_id, extra: {})
       changes = previous_manager_id == new_manager_id ? {} : { branch_manager_id: [ previous_manager_id, new_manager_id ] }
       log_audit!(actor: @actor, auditable: branch, action: ACTION, changes: changes,
                  metadata: { branch_id: branch.id, branch_name: branch.name, change_type: change_type,
-                             previous_manager_id: previous_manager_id, new_manager_id: new_manager_id,
-                             revoked_warehouse_assignment: revoked }.merge(extra))
+                             previous_manager_id: previous_manager_id, new_manager_id: new_manager_id }.merge(extra))
     end
   end
 end

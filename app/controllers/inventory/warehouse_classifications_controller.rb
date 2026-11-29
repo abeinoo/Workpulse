@@ -31,8 +31,12 @@ class Inventory::WarehouseClassificationsController < Inventory::BaseController
 
   private
 
+  # Catalogue access (2026-11-29): the resource's own View / Manage permission
+  # admits this screen without the inventory gate; each action still authorizes.
+  def admitted_without_inventory_view? = policy(Warehouse).create?
+
   def set_warehouse
-    @warehouse = policy_scope(Warehouse).find(params[:warehouse_id])
+    @warehouse = policy_scope(Warehouse, policy_scope_class: WarehousePolicy::CatalogScope).find(params[:warehouse_id])
     authorize @warehouse, :classify?
   end
 

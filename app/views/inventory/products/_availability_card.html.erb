@@ -57,12 +57,11 @@
           <%= turbo_frame_tag "exclusion_#{warehouse.id}" do %>
             <div class="alert alert-danger" role="alert" data-testid="exclusion-error-<%= warehouse.id %>"><%= refused_exclusion[:message] %></div>
             <%= render "inventory/products/exclusion_panel", product: product, warehouse: warehouse,
-                  dependencies: refused_exclusion[:dependencies], return_to: return_to, reason: refused_exclusion[:reason] %>
+                  dependencies: refused_exclusion[:dependencies], return_to: return_to %>
           <% end %>
         <% else %>
           <%= turbo_frame_tag "exclusion_#{warehouse.id}", loading: :lazy,
-                src: availability_exclusion_inventory_product_path(product, warehouse_id: warehouse.id, return_to: return_to,
-                                                                   reason: (submitted && submitted["reason"].presence)) do %>
+                src: availability_exclusion_inventory_product_path(product, warehouse_id: warehouse.id, return_to: return_to) do %>
             <p class="td-secondary"><%= t("product_availability.section.loading") %></p>
           <% end %>
         <% end %>
@@ -129,7 +128,7 @@
     <p class="td-secondary availability-card__note" data-testid="inactive-reason">
       <%= t(pair.excluded? ? "product_availability.excluded_since_html" : "product_availability.inactive_since_html", date: local_date(setting.status_changed_at),
             user: setting.status_changed_by&.full_name.presence || "—") %>
-      <br><bdi><%= setting.status_reason %></bdi>
+      <% if setting.status_reason.present? %><br><bdi><%= setting.status_reason %></bdi><% end %>
       <br><%= t("product_availability.section.kept_settings") %>
     </p>
   <% end %>

@@ -10,10 +10,10 @@ RSpec.describe "Inventory warehouse → branch supply links", type: :request do
   let(:product)  { business.products.create!(name: "Dye", sku: "D-1", initial_cost_price: 5, average_cost_price: 5) }
 
   def user_with(permissions, warehouses: [])
-    role = business.permission_roles.create!(name: "R#{permissions.join}#{warehouses.size}", permissions: permissions)
+    role = inventory_role!(business, name: "R#{SecureRandom.hex(4)}", permissions: permissions)
     create(:user, business: business).tap do |u|
       u.update_column(:permission_role_id, role.id)
-      warehouses.each { |w| u.assigned_warehouses << w }
+      warehouses.each { |w| assign_warehouse!(u, w) }
     end
   end
 
@@ -82,8 +82,8 @@ RSpec.describe "Inventory warehouse → branch supply links", type: :request do
   end
 
   describe "permissions" do
-    it "view_inventory can see links but not change them" do
-      sign_in user_with(%w[view_inventory])
+    it "View Warehouses can see links but not change them" do
+      sign_in user_with(%w[view_warehouses])
       get inventory_warehouse_supplies_path
       expect(response).to have_http_status(:ok)
       expect(response.body).not_to include(I18n.t("inventory.warehouse_supplies.set"))
@@ -94,7 +94,7 @@ RSpec.describe "Inventory warehouse → branch supply links", type: :request do
 
     it "a warehouse-scoped manager only sees and assigns links involving their warehouses" do
       Inventory::WarehouseSupplyAssigner.new(branch_id: nasr.id, warehouse_id: north.id, active: true, actor: owner).call
-      manager = user_with(%w[view_inventory manage_inventory], warehouses: [ main ])
+      manager = user_with(%w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory], warehouses: [ main ])
       sign_in manager
 
       get inventory_warehouse_supplies_path

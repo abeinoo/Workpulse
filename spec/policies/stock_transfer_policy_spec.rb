@@ -22,8 +22,8 @@ RSpec.describe StockTransferPolicy do
   end
 
   def mover(*warehouses, business: self.business)
-    user_with_stock_permissions(business, :view_inventory, :manage_stock_transfers).tap do |user|
-      warehouses.each { |warehouse| WarehouseAssignment.create!(user: user, warehouse: warehouse) }
+    user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_transfers).tap do |user|
+      warehouses.each { |warehouse| assign_warehouse!(user, warehouse) }
     end
   end
 
@@ -51,13 +51,13 @@ RSpec.describe StockTransferPolicy do
     end
 
     it "denies a transfer of another business, whatever the user's access" do
-      outsider = user_with_stock_permissions(other, :view_inventory, :manage_stock_transfers)
+      outsider = user_with_stock_permissions(other, *inventory_viewer_permissions, :manage_stock_transfers)
       expect(void?(outsider)).to be(false)
     end
 
     it "denies without the transfer permission even with access to both warehouses" do
-      viewer = user_with_stock_permissions(business, :view_inventory).tap do |user|
-        [ source, destination ].each { |warehouse| WarehouseAssignment.create!(user: user, warehouse: warehouse) }
+      viewer = user_with_stock_permissions(business, *inventory_viewer_permissions).tap do |user|
+        [ source, destination ].each { |warehouse| assign_warehouse!(user, warehouse) }
       end
       expect(void?(viewer)).to be(false)
     end

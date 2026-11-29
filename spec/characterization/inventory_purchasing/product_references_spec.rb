@@ -13,7 +13,7 @@ require "rails_helper"
 RSpec.describe "Characterization: product references to business-owned records", type: :request do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
-  let(:manager)  { api_user_with(business, :view_inventory, :manage_inventory) }
+  let(:manager)  { api_user_with(business, *inventory_viewer_permissions, :manage_inventory) }
 
   let!(:brand)            { business.brands.create!(name: "Own Brand") }
   let!(:category)         { business.product_categories.create!(name: "Own Category") }

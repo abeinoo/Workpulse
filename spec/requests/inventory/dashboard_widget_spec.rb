@@ -38,10 +38,10 @@ RSpec.describe "Main dashboard inventory low-stock widget", type: :request do
     Inventory::GoodsReceiptPoster.new(r).call
     ProductWarehouseSetting.create!(product: other_product, warehouse: other_wh, low_stock_level: 5, reorder_quantity: 1)
 
-    role = business.permission_roles.create!(name: "Mgr", permissions: %w[view_inventory])
+    role = inventory_role!(business, name: "Mgr", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation])
     manager = create(:user, business: business)
     manager.update_column(:permission_role_id, role.id)
-    manager.assigned_warehouses << wh
+    assign_warehouse!(manager, wh)
 
     sign_in manager
     get root_path

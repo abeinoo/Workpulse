@@ -4,7 +4,8 @@ module Inventory
   # (Inventory::StockAvailability) — and moves no stock.
   #
   # One transaction: lock the transfer row and re-check it is a draft;
-  # re-verify both warehouses FOR SHARE (active, reached); lock the Product
+  # re-verify both warehouses FOR SHARE (active; the destination reached —
+  # StockTransferWorkflow.create_reaches?); lock the Product
   # rows FOR UPDATE in id order; refuse an Inactive destination pair
   # (IncomingAvailabilityGuard); validate that every product is available
   # after what OTHER documents reserve (approved stock issues, pending
@@ -13,8 +14,9 @@ module Inventory
   # second sees the first's reservation — the last units can't be reserved
   # twice. Any failure leaves the draft exactly as it was.
   #
-  # Enforced here: create_stock_transfers (submitting is part of creating)
-  # and reach to both warehouses.
+  # Enforced here: create_stock_transfers (submitting is part of creating),
+  # the destination inside its create scope and the source an operational
+  # warehouse of the business (2026-11-29).
   #
   # Audit (mandatory, log_audit!): "submit_for_approval" with the ORIGINAL
   # REQUEST snapshot — the lines as submitted — which later approver edits
@@ -32,7 +34,9 @@ module Inventory
       unless StockTransferAuthorization.permits?(@actor, :create)
         return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.message)
       end
-      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer)
+      unless StockTransferWorkflow.create_reaches?(@actor, transfer.source_warehouse_id, transfer.destination_warehouse_id)
+        return StockTransferWorkflow.failure(transfer, WarehouseReach.message)
+      end
       return StockTransferWorkflow.invalid_transition(transfer) unless transfer.draft?
 
       error = nil
@@ -43,7 +47,7 @@ module Inventory
           error = I18n.t("inventory.stock_transfers.errors.invalid_transition")
           raise ActiveRecord::Rollback
         end
-        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer))
+        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer, operation: :create, reach: :create))
           raise ActiveRecord::Rollback
         end
 

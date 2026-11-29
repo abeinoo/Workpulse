@@ -7,7 +7,7 @@ RSpec.describe OrganizationAccess::CreateBranch do
   let(:business)    { create(:business) }
   let(:other)       { create(:business) }
   let(:admin)       { user_with_stock_permissions(business, :manage_branches) }
-  let(:no_rights)   { user_with_stock_permissions(business, :view_inventory) }
+  let(:no_rights)   { user_with_stock_permissions(business, *inventory_viewer_permissions) }
 
   def create_branch(name: "Shubra", type: "sales", actor: admin, rows: nil)
     described_class.new(actor: actor, attributes: { "name" => name, "address" => "St 1", "branch_type" => type },

@@ -37,15 +37,19 @@ module Inventory
 
     # actor: the person posting; defaults to the adjustment's created_by. With
     # neither (a system path) the caller is responsible for authorization.
-    def initialize(adjustment, actor: nil)
-      @adjustment = adjustment
-      @actor      = actor || adjustment.created_by
+    # permissions: the permissions of the workflow posting the adjustment,
+    # whose warehouse scope the actor must reach (2026-11-27) — a manual
+    # adjustment (default), a stock count's approval, a product import.
+    def initialize(adjustment, actor: nil, permissions: WarehousePermissions::ADJUSTMENTS)
+      @adjustment  = adjustment
+      @actor       = actor || adjustment.created_by
+      @permissions = permissions
     end
 
     def call
       return failure if foreign_references?
       # Service-level reach (Phase 2).
-      if @actor && !WarehouseReach.permits?(@actor, @adjustment.warehouse_id)
+      if @actor && !WarehouseReach.permits?(@actor, @adjustment.warehouse_id, permissions: @permissions)
         @adjustment.errors.add(:base, WarehouseReach.message)
         return failure
       end

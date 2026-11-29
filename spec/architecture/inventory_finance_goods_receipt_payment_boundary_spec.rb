@@ -53,7 +53,7 @@ module ArchitectureSpecs
       purchase_request_advance purchase_request_item stock_adjustment stock_adjustment_item stock_count
       stock_count_item stock_issue stock_issue_import_batch stock_issue_import_row stock_issue_item stock_transfer
       stock_transfer_item towel_adjustment towel_ledger_entry towel_transfer towel_transfer_item towel_type warehouse
-      warehouse_assignment warehouse_branch_supply
+      permission_role_warehouse_scope warehouse_branch_supply
     ].freeze
     IP_POLICIES = %w[
       goods_receipt laundry_batch laundry_standard_cost_rate product_category product purchase_request_advance

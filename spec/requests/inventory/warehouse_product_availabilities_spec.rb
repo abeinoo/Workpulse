@@ -29,11 +29,11 @@ RSpec.describe "Warehouse Products tab (product availability)", type: :request d
   def snapshot = ProductWarehouseSetting.order(:id).pluck(:id, :product_id, :warehouse_id, :status, :low_stock_level, :reorder_quantity,
                                                           :receive_low_stock_notification)
 
-  let(:viewer)          { user_with_stock_permissions(business, :view_inventory, name: "Viewer") }
-  let(:avail_manager)   { user_with_stock_permissions(business, :view_inventory, :manage_product_availability, name: "Availability") }
-  # manage_product_availability, assigned to the central warehouse only.
+  let(:viewer)          { user_with_stock_permissions(business, :view_warehouses, name: "Viewer") }
+  let(:avail_manager)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_warehouses, name: "Availability") }
+  # manage_warehouses, assigned to the central warehouse only.
   let(:scoped_manager) do
-    avail_manager.tap { |u| u.assigned_warehouses << central }
+    avail_manager.tap { |u| assign_warehouse!(u, central) }
   end
 
   describe "index (the Products tab)" do
@@ -114,8 +114,7 @@ RSpec.describe "Warehouse Products tab (product availability)", type: :request d
       get new_inventory_warehouse_product_availability_path(central)
       expect(response).to redirect_to(root_path)
       patch availability_settings_inventory_product_path(mask), params: { warehouse_id: central.id, product_warehouse_setting: { low_stock_level: 1 } }
-      expect(response).to have_http_status(:unprocessable_entity)
-      expect(response.body).to include(I18n.t("product_availability.errors.not_authorized"))
+      expect(response).to redirect_to(root_path) # a warehouse viewer may not open the product at all (2026-11-29)
       expect(snapshot).to eq(before)
     end
 
@@ -134,7 +133,7 @@ RSpec.describe "Warehouse Products tab (product availability)", type: :request d
       post deactivate_inventory_warehouse_product_availability_path(central, foreign_row), params: { reason: "x" }
       expect(response).to have_http_status(:not_found)
       sign_in scoped_manager
-      post availability_exclusion_inventory_product_path(mask), params: { warehouse_id: second.id, reason: "x" }
+      post availability_exclusion_inventory_product_path(mask), params: { warehouse_id: second.id }
       expect(response).to have_http_status(:not_found)
       expect(foreign_row.reload).to be_status_active
       expect(ProductWarehouseSetting.where(warehouse: second, product: mask)).to be_empty

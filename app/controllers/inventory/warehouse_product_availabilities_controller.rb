@@ -2,7 +2,7 @@
 # warehouse (Active / Inactive), and the explicit add / edit / deactivate /
 # reactivate actions. Every change goes through
 # Inventory::ProductAvailabilityManager, which loads the ids within the
-# actor's business, authorizes (manage_product_availability + warehouse
+# actor's business, authorizes (manage_warehouses + warehouse
 # scope), locks and audits; this controller only orchestrates and renders.
 #
 # Not Configured products (no row) are never listed as configured: they
@@ -92,7 +92,7 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
   end
 
   # The exclusion confirmation (lazy Turbo Frame in the card): what changes,
-  # the dependency summary and the reason — before anything is written.
+  # and the dependency summary — before anything is written.
   def exclusion_panel
     result = manager.pair_dependencies(product_id: @product.id, warehouse_id: @warehouse.id)
     raise Pundit::NotAuthorizedError unless result.ok?
@@ -102,13 +102,13 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
   end
 
   def exclude_from_product
-    result = manager.exclude(product_id: @product.id, warehouse_id: @warehouse.id, reason: params[:reason])
+    result = manager.exclude(product_id: @product.id, warehouse_id: @warehouse.id)
     if result.ok?
       redirect_after_change(@product.id, notice: t("product_availability.flash.excluded", product: @product.name, warehouse: @warehouse.name))
     else
       dependencies = manager.pair_dependencies(product_id: @product.id, warehouse_id: @warehouse.id).dependencies
       render_product_availability(@product, exclusion_errors: {
-        @warehouse.id => { message: error_message(result.error, @warehouse), reason: params[:reason].to_s, dependencies: dependencies }
+        @warehouse.id => { message: error_message(result.error, @warehouse), dependencies: dependencies }
       })
     end
   end
@@ -201,6 +201,10 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
   end
 
   private
+
+  # 2026-11-29: this screen's own View permission admits it; each action
+  # still authorizes.
+  def admitted_without_inventory_view? = Inventory::WarehousePermissions::AVAILABILITY_VISIBLE.any? { current_user.can?(_1) }
 
   def set_warehouse
     @warehouse = policy_scope(Warehouse).find(params[:warehouse_id])

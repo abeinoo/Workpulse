@@ -37,8 +37,8 @@ RSpec.describe "Product page — branch transfers section", type: :request do
   end
 
   def restricted_to(*warehouses)
-    user_with_stock_permissions(business, :view_inventory).tap do |user|
-      warehouses.each { |w| WarehouseAssignment.create!(user: user, warehouse: w) }
+    user_with_stock_permissions(business, *inventory_viewer_permissions).tap do |user|
+      warehouses.each { |w| assign_warehouse!(user, w) }
     end
   end
 

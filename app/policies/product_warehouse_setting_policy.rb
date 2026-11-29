@@ -6,26 +6,30 @@
 # scope (User#inventory_warehouse_ids — nil = every warehouse of the business,
 # an Array — possibly empty — = exactly those).
 #
-# Changing availability is its own workflow permission,
-# manage_product_availability — manage_products / manage_inventory alone do
-# not grant it (narrow operation permissions). Owners pass every can?.
+# Changing availability is warehouse administration (2026-11-29): Manage
+# Warehouses, in its own warehouse scope. manage_products / manage_inventory
+# never grant it. Owners pass every can?.
 class ProductWarehouseSettingPolicy < ApplicationPolicy
-  def show?        = (can?(:view_inventory) || can?(:manage_inventory)) && reachable?
-  def manage?      = can?(:manage_product_availability) && reachable?
-  def bulk_manage? = can?(:manage_product_availability)
+  AVAILABILITY = Inventory::WarehousePermissions::PRODUCT_AVAILABILITY
+  VISIBLE      = Inventory::WarehousePermissions::AVAILABILITY_VISIBLE
+
+  def show?        = VISIBLE.any? { can?(_1) } && reachable?(VISIBLE)
+  def manage?      = AVAILABILITY.any? { can?(_1) } && reachable?(AVAILABILITY)
+  def bulk_manage? = AVAILABILITY.any? { can?(_1) }
   # The read-only reconciliation report (Phase 2): for the people who decide
   # availability; it lists only the user's reachable warehouses.
-  def reconciliation? = can?(:manage_product_availability)
+  def reconciliation? = AVAILABILITY.any? { can?(_1) }
 
   class Scope < ApplicationPolicy::Scope
     def resolve
-      for_accessible_warehouses(scope.where(business_id: user.business_id))
+      for_accessible_warehouses(scope.where(business_id: user.business_id),
+                                permissions: (VISIBLE + Inventory::WarehousePermissions::STOCK_VALUATION).uniq)
     end
   end
 
   private
 
-  def reachable?
+  def reachable?(permissions)
     warehouse_id, business_id =
       case record
       when ProductWarehouseSetting then [ record.warehouse_id, record.business_id ]
@@ -34,7 +38,7 @@ class ProductWarehouseSettingPolicy < ApplicationPolicy
       end
     return false if business_id.nil? || business_id != user.business_id
 
-    ids = user.inventory_warehouse_ids
+    ids = user.inventory_warehouse_ids(*permissions)
     ids.nil? || ids.include?(warehouse_id)
   end
 end

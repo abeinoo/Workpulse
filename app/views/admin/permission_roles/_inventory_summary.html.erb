@@ -1,0 +1,73 @@
+<%# Inventory access summary on the role page (2026-11-28): what the role can
+    do in inventory, where (each permission's own warehouse scope), whether it
+    can approve, see reports and export, and its restrictions. Built from the
+    role's saved data only (PermissionRolesHelper) — no authorization here.
+    Locals: role, selections, names. %>
+<% s    = "admin.permission_roles.inventory_summary" %>
+<% rows = inventory_access_rows(role, selections: selections, names: names) %>
+<div class="card mb-6" data-testid="inventory-summary">
+  <div class="card__header">
+    <h2 class="card__title"><%= t("#{s}.title") %></h2>
+  </div>
+  <% if rows.empty? %>
+    <p class="td-secondary" data-testid="inventory-summary-none"><%= t("#{s}.none") %></p>
+  <% else %>
+    <% answers = inventory_access_answers(role, rows) %>
+    <dl class="inventory-summary__answers">
+      <div data-testid="inventory-summary-reports">
+        <dt><%= t("#{s}.reports") %></dt>
+        <dd><%= answers[:reports] ? t("#{s}.yes") : t("#{s}.no") %></dd>
+      </div>
+      <div data-testid="inventory-summary-exports">
+        <dt><%= t("#{s}.exports") %></dt>
+        <dd><%= answers[:exports] ? t("#{s}.yes") : t("#{s}.no") %></dd>
+      </div>
+      <div data-testid="inventory-summary-approvals">
+        <dt><%= t("#{s}.approvals") %></dt>
+        <dd><%= answers[:approvals].any? ? answers[:approvals].map { t("admin.permission_roles.permissions.#{_1}") }.join(t("admin.permission_roles.warehouse_scope.separator")) : t("#{s}.no") %></dd>
+      </div>
+      <div data-testid="inventory-summary-operations">
+        <dt><%= t("#{s}.operations") %></dt>
+        <dd><%= t("#{s}.operation_count", count: answers[:operations].size) %></dd>
+      </div>
+    </dl>
+
+    <div class="table-wrap">
+      <table class="inventory-summary__table">
+        <thead>
+          <tr>
+            <th><%= t("#{s}.permission") %></th>
+            <th><%= t("#{s}.kind") %></th>
+            <th><%= t("#{s}.where") %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% rows.each do |row| %>
+            <tr data-testid="inventory-summary-row-<%= row.permission %>">
+              <td><%= t("admin.permission_roles.permissions.#{row.permission}") %></td>
+              <td><span class="permission-capability permission-capability--<%= row.capability %>"><%= t("admin.permission_roles.capabilities.#{row.capability}") %></span></td>
+              <td>
+                <% case row.scope %>
+                <% when "branch_warehouse" %>
+                  <%= t("admin.permission_roles.warehouse_scope.options.branch_warehouse") %> — <span class="td-secondary"><%= t("#{s}.branch_warehouse_hint") %></span>
+                <% when "selected_warehouses" %>
+                  <bdi><%= row.warehouse_names.join(t("admin.permission_roles.warehouse_scope.separator")) %></bdi>
+                  <% if row.hidden_count.positive? %> <span class="td-secondary"><%= t("admin.permission_roles.warehouse_scope.hidden_count", count: row.hidden_count) %></span><% end %>
+                <% else %>
+                  <span class="td-secondary"><%= t("#{s}.no_warehouse") %></span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+
+    <ul class="inventory-summary__restrictions" data-testid="inventory-summary-restrictions">
+      <li><%= t("#{s}.restriction_scopes") %></li>
+      <% if answers[:umbrella] %><li><%= t("#{s}.restriction_umbrella") %></li><% end %>
+      <% unless answers[:reports] %><li><%= t("#{s}.restriction_no_reports") %></li><% end %>
+      <% if answers[:reports] && !answers[:exports] %><li><%= t("#{s}.restriction_no_exports") %></li><% end %>
+    </ul>
+  <% end %>
+</div>

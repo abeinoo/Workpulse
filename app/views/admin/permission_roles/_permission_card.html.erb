@@ -1,0 +1,142 @@
+<%# One permission row of Role Edit. Locals: perm, permission_role,
+    inventory (Boolean: an inventory permission).
+    Inventory rows are compact (P6.2, 2026-11-28): one line with the checkbox,
+    name, capability and tags, and the scope chip (or "Business-wide"); the
+    description and "Required by" sit in a Details disclosure, collapsed by
+    default; "Requires" stays visible. Same checkbox, ids, field names and
+    Stimulus hooks as before. Other rows are unchanged. %>
+<% deps = PermissionRole::PERMISSION_DEPENDENCIES[perm] || [] %>
+<% name = t("admin.permission_roles.permissions.#{perm}") %>
+<%# P6.5: a refused save's messages that name this permission, shown on its row. %>
+<% row_errors = role_error_permissions(permission_role)[perm] || [] %>
+<% checkbox = check_box_tag "permission_role[permissions][]",
+                perm,
+                permission_role.has_permission?(perm),
+                id: "perm_#{perm}",
+                class: "permission-toggle__input",
+                "aria-describedby": ("perm-error-#{perm}" if row_errors.any?),
+                "aria-invalid": (true if row_errors.any?),
+                data: { action: "change->permission-role-form#onPermissionChange",
+                        "permission-role-form-target": "checkbox",
+                        perm: perm, label: name } %>
+<% errors = capture do %>
+  <% if row_errors.any? %>
+    <ul class="permission-card__errors" id="perm-error-<%= perm %>" data-testid="permission-error-<%= perm %>">
+      <% row_errors.each do |message| %><li><%= message %></li><% end %>
+    </ul>
+  <% end %>
+<% end %>
+<% requires = capture do %>
+  <% if deps.any? %>
+    <div class="permission-deps">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+      <%= t("admin.permission_roles.form.requires") %>
+      <% deps.each do |dep| %>
+        <span class="permission-dep-tag"><%= t("admin.permission_roles.permissions.#{dep}") %></span>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
+
+<% if inventory %>
+  <% description = t("admin.permission_roles.permission_descriptions.#{perm}", default: "") %>
+  <% dependents = permission_required_by(perm) %>
+  <div class="permission-card permission-card--compact<%= ' permission-card--error' if row_errors.any? %>" data-perm-name="<%= permission_search_text(perm) %>" data-testid="permission-card-<%= perm %>">
+    <div class="permission-card__line">
+      <label class="permission-card__toggle">
+        <%= checkbox %>
+        <span class="permission-toggle__name">
+          <%= t("admin.permission_roles.permissions.#{perm}") %>
+          <% capability = permission_capability(perm) %>
+          <span class="permission-capability permission-capability--<%= capability %>" data-testid="capability-<%= perm %>">
+            <%= t("admin.permission_roles.capabilities.#{capability}") %>
+          </span>
+          <% inventory_permission_badges(perm).each do |badge| %>
+            <span class="permission-capability permission-badge--<%= badge %>" data-testid="permission-badge-<%= perm %>-<%= badge %>">
+              <%= t("admin.permission_roles.inventory_sections.badges.#{badge}") %>
+            </span>
+          <% end %>
+          <% if (endpoint = inventory_transfer_endpoint(perm)) %>
+            <%= render "admin/permission_roles/transfer_endpoint_tag", endpoint: endpoint, perm: perm %>
+          <% end %>
+        </span>
+      </label>
+      <% if PermissionRole.warehouse_scopable?(perm) %>
+        <%= render "admin/permission_roles/warehouse_scope_row", perm: perm, permission_role: permission_role,
+                   options: @warehouse_scope_options || [],
+                   selected_ids: Array((@warehouse_scope_selections || {})[perm]).map(&:to_i) %>
+        <%# P6.4: bulk-scope "Include" — a separate control, never a grant; shown
+            only in bulk mode, enabled only while the permission is granted. %>
+        <label class="bulk-target" hidden data-inventory-bulk-scope-target="targetLabel" data-form-ignore
+               data-testid="bulk-target-<%= perm %>">
+          <input type="checkbox" form="inventory-scope-picker-detached" data-bulk-perm="<%= perm %>"
+                 aria-label="<%= t("admin.permission_roles.inventory_bulk.include_label", permission: name) %>"
+                 data-inventory-bulk-scope-target="target" data-action="change->inventory-bulk-scope#targetChanged">
+          <span aria-hidden="true"><%= t("admin.permission_roles.inventory_bulk.include") %></span>
+        </label>
+      <% else %>
+        <span class="permission-scope-chip permission-scope-chip--business" data-testid="scope-business-wide-<%= perm %>">
+          <%= t("admin.permission_roles.warehouse_scope.business_wide") %>
+        </span>
+      <% end %>
+    </div>
+    <%= errors %>
+    <%= requires %>
+    <% if description.present? || dependents.any? %>
+      <details class="permission-card__details" data-testid="permission-details-<%= perm %>">
+        <summary class="permission-card__details-toggle"><%= t("admin.permission_roles.warehouse_scope.details") %></summary>
+        <% if description.present? %>
+          <p class="permission-toggle__desc" data-testid="permission-description-<%= perm %>"><%= description %></p>
+        <% end %>
+        <% if dependents.any? %>
+          <div class="permission-deps permission-deps--dependents" data-testid="required-by-<%= perm %>">
+            <%= t("admin.permission_roles.form.required_by") %>
+            <% dependents.each do |dependent| %>
+              <span class="permission-dep-tag"><%= t("admin.permission_roles.permissions.#{dependent}") %></span>
+            <% end %>
+          </div>
+        <% end %>
+      </details>
+    <% end %>
+  </div>
+<% else %>
+  <div class="permission-card<%= ' permission-card--error' if row_errors.any? %>" data-perm-name="<%= permission_search_text(perm) %>" data-testid="permission-card-<%= perm %>">
+    <div class="permission-card__top">
+      <label class="permission-card__toggle">
+        <%= checkbox %>
+        <div class="permission-card__info">
+          <span class="permission-toggle__name">
+            <%= t("admin.permission_roles.permissions.#{perm}") %>
+          </span>
+          <span class="permission-toggle__desc">
+            <%= t("admin.permission_roles.permission_descriptions.#{perm}", default: "") %>
+          </span>
+        </div>
+      </label>
+    </div>
+
+    <%= errors %>
+    <%= requires %>
+
+    <% if PermissionRole.warehouse_scopable?(perm) %>
+      <%= render "admin/permission_roles/warehouse_scope_row", perm: perm, permission_role: permission_role,
+                 options: @warehouse_scope_options || [],
+                 selected_ids: Array((@warehouse_scope_selections || {})[perm]).map(&:to_i) %>
+    <% elsif PermissionRole::SCOPABLE_PERMISSIONS.include?(perm) %>
+      <% scope_choices = PermissionRole.scope_options_for(perm) %>
+      <div class="permission-scope-row"
+           data-permission-role-form-target="scopeRow"
+           data-for-perm="<%= perm %>"
+           style="<%= permission_role.has_permission?(perm) ? '' : 'display:none' %>">
+        <span class="permission-scope-row__label"><%= t("admin.permission_roles.form.scope_label") %></span>
+        <%= select_tag "permission_role[permission_scopes][#{perm}]",
+              options_for_select(
+                scope_choices.map { |s| [t("admin.permission_roles.scopes.#{s}"), s] },
+                permission_role.scope_for(perm)
+              ),
+              class: "form-control form-control--xs permission-scope-select",
+              data: { "permission-role-form-target": "scopeSelect" } %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

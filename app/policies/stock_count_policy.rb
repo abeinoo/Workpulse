@@ -1,5 +1,5 @@
 class StockCountPolicy < ApplicationPolicy
-  def index?   = can?(:view_inventory) || can?(:manage_inventory) || can?(:view_stock_count_reports)
+  def index?   = Inventory::WarehousePermissions::COUNTS_VISIBLE.any? { can?(_1) }
   def show?    = index?
 
   # Creating sessions and editing counts (draft / in_progress only).
@@ -29,8 +29,12 @@ class StockCountPolicy < ApplicationPolicy
   def owner_self_approval? = own_count? && user.owner?
 
   class Scope < ApplicationPolicy::Scope
-    def resolve
-      for_accessible_warehouses(scope.for_business(user.business))
+    def resolve = resolve_for(Inventory::WarehousePermissions::COUNTS_VISIBLE)
+
+    # The documents `permissions`' own warehouse scopes reach — the lookup of
+    # one action (Inventory::WarehousePermissions.lookup, P2).
+    def resolve_for(permissions)
+      for_accessible_warehouses(scope.for_business(user.business), permissions: permissions)
     end
   end
 

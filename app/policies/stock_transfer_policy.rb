@@ -14,18 +14,22 @@ class StockTransferPolicy < ApplicationPolicy
   # Create / edit / submit a draft.
   def create? = permits?(:create)
   def new?    = create?
-  def update? = create? && instance_check { record.draft? && !record.voided? }
+  # Creating (owner decision 2026-11-29): the destination inside the create
+  # scope; the source any operational warehouse of the business.
+  def update? = create? && create_check { record.draft? && !record.voided? }
   def edit?   = update?
   def submit? = update?
 
-  def approve?      = permits?(:approve)      && instance_check { pending? }
-  def edit_pending? = permits?(:edit_pending) && instance_check { pending? }
-  def reject?       = permits?(:reject)       && instance_check { pending? }
-  def cancel?       = permits?(:cancel)       && instance_check { record.cancellable? }
+  # Approval: the destination in the approve scope (both ends for a direct
+  # transfer) — Inventory::StockTransferWorkflow.approval_ends (2026-11-29).
+  def approve?      = permits?(:approve)      && approval_check { pending? }
+  def edit_pending? = permits?(:edit_pending) && instance_check(:edit_pending) { pending? }
+  def reject?       = permits?(:reject)       && instance_check(:reject) { pending? }
+  def cancel?       = permits?(:cancel)       && instance_check(:cancel) { record.cancellable? }
 
-  def dispatch? = permits?(:dispatch) && side_check(:source) { record.awaiting_dispatch? }
-  def receive?  = permits?(:receive)  && side_check(:destination) { record.in_transit? }
-  def resolve?  = permits?(:resolve)  && instance_check { record.discrepancy? }
+  def dispatch? = permits?(:dispatch) && side_check(:source, :dispatch) { record.awaiting_dispatch? }
+  def receive?  = permits?(:receive)  && side_check(:destination, :receive) { record.in_transit? }
+  def resolve?  = permits?(:resolve)  && instance_check(:resolve) { record.discrepancy? }
 
   # The Transfers in Transit / Receiving workspace: anyone who dispatches,
   # receives or resolves (each list there is filtered by its own reach rule).
@@ -53,13 +57,18 @@ class StockTransferPolicy < ApplicationPolicy
     return false unless Inventory::StockTransferAuthorization.permits_void?(user)
     return true unless record.is_a?(StockTransfer)
 
-    record.approved? && both_warehouses_accessible?
+    record.approved? && both_warehouses_accessible?(Inventory::WarehousePermissions.transfer_void)
   end
 
   class Scope < ApplicationPolicy::Scope
-    def resolve
+    def resolve = resolve_for(Inventory::WarehousePermissions.transfers_visible)
+
+    # The transfers with EITHER end inside `permissions`' own warehouse scopes
+    # — the lookup of one action (Inventory::WarehousePermissions.lookup, P2);
+    # the operation's policy then checks the ends it needs.
+    def resolve_for(permissions)
       relation = scope.for_business(user.business)
-      ids = user.inventory_warehouse_ids
+      ids = user.inventory_warehouse_ids(*permissions)
       return relation if ids.nil?
 
       # A scoped user sees a transfer if EITHER endpoint is one of their warehouses.
@@ -73,30 +82,49 @@ class StockTransferPolicy < ApplicationPolicy
 
   def pending? = record.pending_approval? && !record.voided?
 
-  def instance_check
+  # Both ends reached for the operation's own permissions (configured
+  # warehouse scopes of exactly those permissions decide — 2026-11-26).
+  def instance_check(operation)
     return true unless record.is_a?(StockTransfer)
 
-    both_warehouses_accessible? && yield
+    both_warehouses_accessible?(Inventory::WarehousePermissions.transfer(operation)) && yield
   end
 
-  # One end only: :source (dispatch) or :destination (receipt).
-  def side_check(side)
+  def approval_check
+    return true unless record.is_a?(StockTransfer)
+
+    Inventory::StockTransferWorkflow.approves?(user, record) && yield
+  end
+
+  # Draft editing / submitting: StockTransferWorkflow.create_reaches? on the
+  # stored ends (destination reached, source of the business).
+  def create_check
     return true unless record.is_a?(StockTransfer)
     return false unless record.business_id == user.business_id
 
-    ids = user.inventory_warehouse_ids
+    Inventory::StockTransferWorkflow.create_reaches?(user, record.source_warehouse_id, record.destination_warehouse_id) && yield
+  end
+
+  # One end only: :source (dispatch) or :destination (receipt).
+  def side_check(side, operation)
+    return true unless record.is_a?(StockTransfer)
+    return false unless record.business_id == user.business_id
+
+    ids = user.inventory_warehouse_ids(*Inventory::WarehousePermissions.transfer(operation))
     warehouse_id = side == :source ? record.source_warehouse_id : record.destination_warehouse_id
     (ids.nil? || ids.include?(warehouse_id)) && yield
   end
 
-  # nil from inventory_warehouse_ids = every warehouse of the user's business;
-  # otherwise both endpoints must be among the user's ids.
-  def both_warehouses_accessible?
+  # Both endpoints inside the scope of ONE of `permissions` (P5.1, owner
+  # decision 2026-11-28): the scopes of different permissions are never
+  # combined to cover the two ends. nil from inventory_warehouse_ids = the
+  # owner, every warehouse of their business.
+  def both_warehouses_accessible?(permissions)
     return false unless record.business_id == user.business_id
 
-    ids = user.inventory_warehouse_ids
-    return true if ids.nil?
-
-    ids.include?(record.source_warehouse_id) && ids.include?(record.destination_warehouse_id)
+    Array(permissions).uniq.any? do |permission|
+      ids = user.inventory_warehouse_ids(permission)
+      ids.nil? || (ids.include?(record.source_warehouse_id) && ids.include?(record.destination_warehouse_id))
+    end
   end
 end

@@ -12,12 +12,12 @@ RSpec.describe "Characterization: PermissionGrants decisions", type: :model do
   let(:grants)   { OrganizationAccess::PermissionGrants }
 
   def user_with(permissions, scopes: {})
-    role = create(:permission_role, business: business, permissions: permissions, permission_scopes: scopes)
+    role = inventory_role!(business, permissions: permissions, permission_scopes: scopes)
     create(:user, business: business, permission_role: role)
   end
 
   def role_with(permissions, scopes: {})
-    create(:permission_role, business: business, permissions: permissions, permission_scopes: scopes)
+    inventory_role!(business, permissions: permissions, permission_scopes: scopes)
   end
 
   let(:no_role) { create(:user, business: business) }

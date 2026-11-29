@@ -107,7 +107,7 @@ module Inventory
         raise StockIssueAuthorization::Denied, StockIssueAuthorization.message unless StockIssueAuthorization.permits?(@user, :create)
         # The warehouse: active, own business, and one the user may use — the
         # upload form offers only those; anything else is a misuse.
-        reach = IssueWarehouseReach.for(@user)
+        reach = IssueWarehouseReach.for(@user, operation: :create)
         raise WarehouseReach::Denied, reach.message unless @warehouse && reach.issuable?(@warehouse)
 
         rows = build_rows

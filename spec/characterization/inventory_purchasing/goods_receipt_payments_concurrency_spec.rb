@@ -127,10 +127,15 @@ RSpec.describe "Characterization: goods-receipt payment concurrency (two connect
   end
 
   let(:business)  { create(:business) }
-  let(:requester) { create(:user, business: business) }
-  let(:approver)  { create(:user, business: business) }
-  let(:reverser)  { create(:user, business: business) }
-  let(:voider)    { create(:user, business: business) }
+  # Each actor holds every receipt permission, scoped to the warehouse.
+  let(:requester) { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_goods_receipts, :approve_goods_receipts, :confirm_goods_receipts,
+                                         :void_goods_receipts, warehouses: [ warehouse ]) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_goods_receipts, :approve_goods_receipts, :confirm_goods_receipts,
+                                         :void_goods_receipts, warehouses: [ warehouse ]) }
+  let(:reverser)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_goods_receipts, :approve_goods_receipts, :confirm_goods_receipts,
+                                         :void_goods_receipts, warehouses: [ warehouse ]) }
+  let(:voider)    { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_goods_receipts, :approve_goods_receipts, :confirm_goods_receipts,
+                                         :void_goods_receipts, warehouses: [ warehouse ]) }
   let(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 0, average_cost_price: 0) }
   let(:custody) do

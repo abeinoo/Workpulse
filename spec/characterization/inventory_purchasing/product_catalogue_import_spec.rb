@@ -17,7 +17,7 @@ require "rails_helper"
 RSpec.describe "Characterization: product import catalogue resolution", type: :request do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
-  let(:manager)  { api_user_with(business, :view_inventory, :manage_inventory) }
+  let(:manager)  { api_user_with(business, *inventory_viewer_permissions, :manage_inventory) }
 
   let!(:foreign_brand)    { other.brands.create!(name: "Foreign Brand") }
   let!(:foreign_category) { other.product_categories.create!(name: "Foreign Category") }
@@ -158,7 +158,7 @@ RSpec.describe "Characterization: product import catalogue resolution", type: :r
     end
 
     it "a view_inventory-only user cannot import (Product#create? refused), nothing created" do
-      sign_in api_user_with(business, :view_inventory)
+      sign_in api_user_with(business, *inventory_viewer_permissions)
 
       expect { post run_import_inventory_products_path, params: { file: upload(csv([ "Widget", "W-1", "Nova", "Cat" ])) } }
         .not_to change(Brand, :count)

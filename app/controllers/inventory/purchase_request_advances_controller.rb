@@ -47,8 +47,18 @@ class Inventory::PurchaseRequestAdvancesController < Inventory::BaseController
 
   private
 
+  # 2026-11-29: this screen's own View permission admits it; each action
+  # still authorizes.
+  def admitted_without_inventory_view? = policy(PurchaseRequest).index?
+
+  # P2: each action's lookup — the view permissions OR its own advance
+  # operation (Inventory::WarehousePermissions::PURCHASE_REQUESTS).
+  ADVANCE_OPERATIONS = { "new" => :record_advance, "create" => :record_advance,
+                         "cancel" => :cancel_advance, "reverse" => :reverse_advance }.freeze
+
   def set_purchase_request
-    @purchase_request = policy_scope(PurchaseRequest).find(params[:purchase_request_id])
+    @purchase_request = find_inventory_document(PurchaseRequest, :purchase_request, ADVANCE_OPERATIONS.fetch(action_name),
+                                                id: params[:purchase_request_id])
     authorize @purchase_request, :show?
   end
 

@@ -34,20 +34,21 @@ class DashboardController < ApplicationController
                 :show_inventory_section?,
                 :show_team_birthdays?
 
-  # Inventory low-stock summary: anyone who can view inventory. Warehouse-scoped
-  # users only see alerts for their assigned warehouses.
+  # Inventory low-stock summary: the product stock viewers (view_products /
+  # manage_inventory), within each permission's own
+  # warehouse scope (I4; no view_inventory_reports needed).
   def show_inventory_section?
     return @show_inventory_section if defined?(@show_inventory_section)
 
     @show_inventory_section =
-      current_user.can?(:view_inventory) || current_user.can?(:manage_inventory)
+      Inventory::WarehousePermissions::PRODUCT_STOCK.any? { current_user.can?(_1) }
   end
 
   def load_inventory_data
     # A notification surface: only notifiable alerts (a pair whose dashboard
     # alerts were turned off stays off; reports still list every detected one).
     @inventory_low_stock = Inventory::LowStockQuery.new(
-      current_user.business, warehouse_ids: current_user.inventory_warehouse_ids
+      current_user.business, warehouse_ids: current_user.inventory_warehouse_ids(*Inventory::WarehousePermissions::PRODUCT_STOCK)
     ).alerts.select(&:notifiable?).first(8)
     # Product thumbnails read preloaded images only (ProductThumbnailHelper).
     products = @inventory_low_stock.map(&:product).uniq(&:object_id)

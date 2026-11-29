@@ -119,7 +119,8 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/api/v1/sessions_controller\.rb\z}, OA ],
       [ %r{\Aapp/views/(users|profile)/}, OA ],
       [ %r{\Aapp/views/admin/(branches|settings|permission_roles|user_passwords)/}, OA ],
-      [ %r{\Aapp/policies/(branch|permission_role|warehouse_access_mode)_policy\.rb\z}, OA ],
+      [ %r{\Aapp/policies/(branch|permission_role)_policy\.rb\z}, OA ],
+      [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
 
       # Attendance & Payroll (§6) — before Workforce, for services/employee/performance_scorer.rb (§10.1).
       [ %r{\Aapp/services/employee/performance_scorer\.rb\z}, AP ],
@@ -180,7 +181,7 @@ module ArchitectureTools
                SalaryProfile PayrollPeriod PayrollEntry PayrollLineItem PayrollAdjustment PayrollAdjustmentEdit
                PayrollAuditLog PayrollSnapshot PayrollPeriodBranchReview Advance EmployeeObligation ObligationDeduction
                ObligationPostponement SalaryPaymentHold SalaryPaymentWithholding],
-      IP => %w[Warehouse WarehouseAssignment WarehouseBranchSupply Product ProductBarcode ProductImage ProductCategory Brand
+      IP => %w[Warehouse PermissionRoleWarehouseScope WarehouseBranchSupply Product ProductBarcode ProductImage ProductCategory Brand
                InventoryAverageCostChange
                ProductWarehouseSetting InventoryMovement StockIssue StockIssueItem StockIssueImportBatch
                StockIssueImportRow StockTransfer StockTransferItem StockTransferReceipt StockTransferReceiptLine
@@ -234,7 +235,8 @@ module ArchitectureTools
     # Policies whose owner is not the owner of the model named in their prefix.
     POLICY_OWNERS = {
       "OperationsDashboardPolicy" => RP, "PayrollDashboardPolicy" => AP, "DepositVerificationPolicy" => FS,
-      "UserPolicy" => WF # employee management (module-boundaries.md §5 item 9)
+      "UserPolicy" => WF, # employee management (module-boundaries.md §5 item 9)
+      "InventoryReportPolicy" => IP # inventory reports + Overview gate (2026-11-28)
     }.freeze
 
     # ------------------------------------------------------- classification ---
@@ -521,7 +523,11 @@ module ArchitectureTools
       # Retired packaging / unit-conversion history (models removed; tables kept
       # as history; still guarded by Inventory::WarehouseManager::REFERENCES).
       "product_packaging_levels" => IP, "inventory_packaging_entries" => IP,
-      "inventory_unit_conversions" => IP, "inventory_unit_conversion_lines" => IP
+      "inventory_unit_conversions" => IP, "inventory_unit_conversion_lines" => IP,
+      # Retired employee-level warehouse access (2026-11-27): no model, no reader
+      # or writer; the tables are dropped by the prepared migration
+      # db/migrate_pending_approval/20261127100000 once it is approved and applied.
+      "inventory_access_scopes" => IP, "inventory_access_scope_branches" => IP, "warehouse_assignments" => IP
     }.freeze
     INFRA_TABLE_PREFIXES = %w[solid_queue_ solid_cache_ solid_cable_ active_storage_ action_text_ action_mailbox_].freeze
 
