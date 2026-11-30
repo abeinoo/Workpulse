@@ -59,7 +59,7 @@ class Inventory::QuickIssuesController < Inventory::BaseController
   # quick_issue_stock is usable on its own (no view_inventory required).
   def admitted_without_inventory_view? = Inventory::StockIssueQuickIssue.permitted?(current_user)
 
-  def warehouse_reach = @warehouse_reach ||= Inventory::IssueWarehouseReach.for(current_user)
+  def warehouse_reach = @warehouse_reach ||= Inventory::IssueWarehouseReach.for(current_user, operation: :quick_issue)
 
   def find_product(id)
     policy_scope(Product).transactable.includes(:product_barcodes, Product::IMAGE_PRELOAD).find_by(id: id)

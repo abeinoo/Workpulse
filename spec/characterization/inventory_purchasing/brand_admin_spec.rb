@@ -14,9 +14,9 @@ RSpec.describe "Characterization: brand administration", type: :request do
   let!(:brand)         { business.brands.create!(name: "Beta Brand") }
   let!(:foreign_brand) { other.brands.create!(name: "Foreign Brand") }
 
-  let(:viewer)       { api_user_with(business, :view_inventory) }
-  let(:manager)      { api_user_with(business, :view_inventory, :manage_inventory) }
-  let(:products_mgr) { api_user_with(business, :view_inventory, :manage_products) }
+  let(:viewer)       { api_user_with(business, *inventory_viewer_permissions) }
+  let(:manager)      { api_user_with(business, *inventory_viewer_permissions, :manage_inventory) }
+  let(:products_mgr) { api_user_with(business, *inventory_viewer_permissions, :view_products, :manage_products) }
   let(:reports_only) { api_user_with(business, :view_inventory_reports) }
   let(:employee)     { create(:user, business: business) }
 
@@ -151,7 +151,7 @@ RSpec.describe "Characterization: brand administration", type: :request do
       expect(brand.reload.name).to eq("Beta Brand")
     end
 
-    it "manage_products (with its view_inventory dependency): full administration" do
+    it "manage_products (with its view permission): full administration" do
       sign_in products_mgr
       post inventory_brands_path, params: { brand: { name: "Gamma Brand" } }
       patch inventory_brand_path(brand), params: { brand: { name: "Beta Renamed" } }
@@ -162,10 +162,11 @@ RSpec.describe "Characterization: brand administration", type: :request do
       expect(Brand).not_to exist(created.id)
     end
 
-    it "manage_products cannot be granted without view_inventory (permission dependency)" do
+    # 2026-11-29: Manage Products needs View Products (was view_inventory).
+    it "manage_products cannot be newly granted without view_products (permission dependency)" do
       role = business.permission_roles.build(name: "Products only", permissions: %w[manage_products])
       expect(role).not_to be_valid
-      expect(role.errors[:permissions].join).to include("view_inventory")
+      expect(role.errors[:permissions].join).to include("view_products")
     end
 
     it "the owner has full access" do

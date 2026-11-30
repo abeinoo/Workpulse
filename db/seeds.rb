@@ -710,10 +710,8 @@ end
 warehouses = [ w_main, w_jeddah, w_central ]
 puts "Warehouses: #{warehouses.map(&:name).join(', ')}"
 
-# Warehouse scoping demo: the Jeddah manager only sees the Jeddah warehouse.
-# (A user with no assignments sees every warehouse — owners/accountants.)
-WarehouseAssignment.find_or_create_by!(user: mgr_jeddah, warehouse: w_jeddah)
-puts "Warehouse assignments: #{mgr_jeddah.full_name} → #{w_jeddah.name}"
+# Inventory warehouse access comes only from the explicit warehouse scopes on
+# a role's inventory permissions (Role Edit); owners reach every warehouse.
 
 # ---------------------------------------------------------------------------
 # Suppliers
@@ -1066,9 +1064,11 @@ puts "Performance: #{Department.where(business: business).count} departments, " 
       verify_daily_reconciliation edit_session_totals void_till_handover void_till_deposit
       view_finance_dashboard manage_payment_methods
       view_reports export_reports
-      view_inventory manage_inventory view_inventory_reports
-      manage_suppliers manage_products manage_stock_receipts
-      manage_stock_issues manage_stock_transfers
+      manage_inventory view_inventory_reports
+      view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests
+      view_stock_adjustments view_stock_transfers view_stock_valuation
+      manage_suppliers manage_products
+      manage_stock_transfers
       manage_stock_counts post_stock_counts view_stock_count_reports
       view_performance manage_evaluation_templates create_observations
       manage_reviews finalize_reviews
@@ -1085,7 +1085,16 @@ puts "Performance: #{Department.where(business: business).count} departments, " 
       "view_requests"    => "business_wide",
       "approve_requests" => "business_wide",
       "view_shifts"      => "business_wide",
-      "assign_shifts"    => "business_wide"
+      "assign_shifts"    => "business_wide",
+      # Inventory permissions need an explicit warehouse scope (2026-11-27).
+      # View Suppliers / Manage Products / Manage Suppliers are business-wide.
+      "manage_inventory" => "branch_warehouse", "view_products" => "branch_warehouse",
+      "view_warehouses" => "branch_warehouse", "view_goods_receipts" => "branch_warehouse",
+      "view_purchase_requests" => "branch_warehouse", "view_stock_adjustments" => "branch_warehouse",
+      "view_stock_transfers" => "branch_warehouse", "view_stock_valuation" => "branch_warehouse",
+      "view_inventory_reports" => "branch_warehouse", "manage_stock_transfers" => "branch_warehouse",
+      "manage_stock_counts" => "branch_warehouse", "post_stock_counts" => "branch_warehouse",
+      "view_stock_count_reports" => "branch_warehouse"
     }
   },
   {

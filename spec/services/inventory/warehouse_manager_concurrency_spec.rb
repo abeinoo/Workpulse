@@ -102,11 +102,17 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
   # Created eagerly on the main connection: nothing is built lazily inside a
   # worker thread (its own transaction must contain only the operation under test).
   let!(:business)     { create(:business) }
-  # access_all_warehouses: creating a warehouse requires it on top of manage_inventory (PR 5, D4).
-  let!(:actor)        { user_with_stock_permissions(business, :view_inventory, :manage_inventory, :access_all_warehouses, name: "Manager") }
-  let!(:actor2)       { user_with_stock_permissions(business, :view_inventory, :manage_inventory, :access_all_warehouses, name: "Manager 2") }
+  # Creating a warehouse requires manage_inventory (2026-11-27).
+  let!(:actor)        { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory, name: "Manager") }
+  let!(:actor2)       { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory, name: "Manager 2") }
   let!(:sales_branch) { create(:branch, business: business, branch_type: "sales") }
   let!(:product)      { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 5) }
+
+  # A warehouse created in an example is reachable by nobody until selected:
+  # select it for both managers on the main connection, before any thread.
+  def reach_all!
+    [ actor, actor2 ].each { |user| select_warehouses!(user.permission_role, Warehouse.where(business_id: business.id).operational.to_a) }
+  end
 
   def movement!(warehouse)
     InventoryMovement.create!(business: business, product: product, warehouse: warehouse, direction: :in,
@@ -175,6 +181,7 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
 
   it "two simultaneous classifications of one warehouse: the first wins, the second sees it classified", :aggregate_failures do
     legacy_id = business.warehouses.create!(name: "Legacy").id
+    reach_all!
     branch_id = sales_branch.id
     reached, release = pause_first_classification_audit
 
@@ -196,6 +203,7 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
   it "two warehouses classified to the same branch at once: exactly one is linked", :aggregate_failures do
     first_id  = business.warehouses.create!(name: "Legacy A").id
     second_id = business.warehouses.create!(name: "Legacy B").id
+    reach_all!
     branch_id = sales_branch.id
     reached, release = pause_first_classification_audit
 
@@ -214,6 +222,7 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
 
   it "a classification racing branch provisioning for the same branch leaves exactly one branch warehouse", :aggregate_failures do
     legacy_id = business.warehouses.create!(name: "Legacy").id
+    reach_all!
     branch_id = sales_branch.id
     reached, release = pause_first_classification_audit
 
@@ -237,6 +246,7 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
 
   it "a deletion waits for in-flight inventory activity and then refuses", :aggregate_failures do
     warehouse = Inventory::WarehouseManager.new(actor: actor).create(kind: "central", name: "Spare").warehouse
+    reach_all!
     reached, release = handshake
 
     activity = on_other_connection do
@@ -264,6 +274,7 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
 
   it "inventory activity racing a committed deletion fails on the foreign key and leaves nothing behind", :aggregate_failures do
     warehouse = Inventory::WarehouseManager.new(actor: actor).create(kind: "central", name: "Spare").warehouse
+    reach_all!
     warehouse_id = warehouse.id
     reached, release = handshake
     # Pause the deletion after its checks (row locked FOR UPDATE), before the DELETE.

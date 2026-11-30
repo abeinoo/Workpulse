@@ -27,8 +27,14 @@ class Inventory::PurchaseRequestItemsController < Inventory::BaseController
 
   private
 
+  # 2026-11-29: this screen's own View permission admits it; each action
+  # still authorizes.
+  def admitted_without_inventory_view? = policy(PurchaseRequest).index?
+
   def set_purchase_request
-    @purchase_request = policy_scope(PurchaseRequest).find(params[:purchase_request_id])
+    # P2: editing lines is create's (draft) or approve's (pending review) —
+    # PurchaseRequestPolicy#edit_items?; looked up through either's scope.
+    @purchase_request = find_inventory_document(PurchaseRequest, :purchase_request, :create, :approve, id: params[:purchase_request_id])
     authorize @purchase_request, :edit_items?
   end
 

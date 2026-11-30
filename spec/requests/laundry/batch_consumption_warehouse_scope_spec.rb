@@ -1,12 +1,14 @@
 require "rails_helper"
 
 # Laundry batch material consumption posts an OUT inventory movement, so the
-# warehouse it draws from must be one the user may reach
-# (User#inventory_warehouse_ids) — enforced in the controller (policy scope)
-# and again in Laundry::LaundryBatchService#record_consumption before any
-# movement is written. record_batch_consumption is no longer in the permission
-# registry (owners only), but a role saved before its removal still holds it;
-# such a role must not bypass warehouse scope either.
+# warehouse it draws from must be one the user reaches for
+# record_batch_consumption (User#inventory_warehouse_ids) — enforced in the
+# controller (policy scope) and again in Laundry::LaundryBatchService
+# #record_consumption before any movement is written. record_batch_consumption
+# is no longer in the permission registry (owners only) and is not
+# warehouse-scopable (2026-11-27): a role saved before its removal still holds
+# it, but it can carry no warehouse scope, so that role reaches no warehouse —
+# whatever its stored scopes say, and whatever its other permissions reach.
 RSpec.describe "Laundry batch consumption — warehouse scope", type: :request do
   let(:business)       { create(:business) }
   let(:other_business) { create(:business) }
@@ -32,16 +34,16 @@ RSpec.describe "Laundry batch consumption — warehouse scope", type: :request d
     batch.reload.tap { |b| raise "batch not in progress" unless b.in_progress? }
   end
 
-  # A role saved before the laundry batch permissions left the registry.
-  def legacy_laundry_user(assigned_to: nil)
-    role = business.permission_roles.create!(name: "Legacy laundry #{SecureRandom.hex(2)}", permissions: %w[view_towel_balances],
-                                              permission_scopes: { "view_towel_balances" => "business" })
-    role.update_columns(permissions: %w[view_towel_balances manage_laundry_batches record_batch_consumption complete_laundry_batches],
-                        permission_scopes: { "view_towel_balances" => "business", "manage_laundry_batches" => "business" })
-    user = create(:user, business: business)
-    user.update_column(:permission_role_id, role.id)
-    WarehouseAssignment.create!(user: user, warehouse: assigned_to) if assigned_to
-    user
+  # A role saved before the laundry batch permissions left the registry. Its
+  # stored scopes name record_batch_consumption too (written straight to the
+  # column, as no form can), and its view_inventory reaches every warehouse.
+  def legacy_laundry_user
+    role = inventory_role!(business, name: "Legacy laundry #{SecureRandom.hex(2)}", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_towel_balances],
+                                     permission_scopes: { "view_towel_balances" => "business" })
+    role.update_columns(permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_towel_balances manage_laundry_batches record_batch_consumption complete_laundry_batches],
+                        permission_scopes: role.permission_scopes.merge("manage_laundry_batches" => "business",
+                                                                        "record_batch_consumption" => "selected_warehouses"))
+    create(:user, business: business).tap { |user| user.update_column(:permission_role_id, role.id) }
   end
 
   def consume(warehouse_id, quantity: 3)
@@ -57,55 +59,42 @@ RSpec.describe "Laundry batch consumption — warehouse scope", type: :request d
     expect(flash[:notice]).to eq(I18n.t("laundry.batches.consumption_recorded"))
   end
 
-  describe "a legacy laundry role assigned to the Laundry Warehouse only" do
-    let(:user) { legacy_laundry_user(assigned_to: laundry_wh) }
+  describe "a legacy laundry role" do
+    let(:user) { legacy_laundry_user }
 
     before { sign_in user }
 
-    it "consumes from its own warehouse" do
-      expect { consume(laundry_wh.id) }.to change { consumption_movements.where(warehouse: laundry_wh).count }.by(1)
+    it "reaches no warehouse for record_batch_consumption, though view_inventory reaches them all" do
+      expect(user.inventory_warehouse_ids(:view_products)).to include(laundry_wh.id, nasr_wh.id)
+      expect(user.inventory_warehouse_ids(:record_batch_consumption)).to eq([])
     end
 
-    it "is refused another warehouse of the business, with no movement written" do
-      expect { consume(nasr_wh.id) }.not_to change(InventoryMovement, :count)
-      expect(response).to redirect_to(root_path)
-      expect(flash[:alert]).to eq(I18n.t("flash.not_authorized"))
+    it "is refused every warehouse of the business, with no movement written" do
+      [ laundry_wh, nasr_wh ].each do |warehouse|
+        expect { consume(warehouse.id) }.not_to change(InventoryMovement, :count)
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t("flash.not_authorized"))
+      end
     end
 
-    it "is refused another business's warehouse, with no movement written" do
-      expect { consume(foreign_wh.id) }.not_to change(InventoryMovement, :count)
-      expect(response).to redirect_to(root_path)
+    it "is refused another business's warehouse and an unknown id, with no movement written" do
+      [ foreign_wh.id, 0 ].each do |id|
+        expect { consume(id) }.not_to change(InventoryMovement, :count)
+        expect(response).to redirect_to(root_path)
+      end
     end
-
-    it "is refused an unknown warehouse id" do
-      expect { consume(0) }.not_to change(InventoryMovement, :count)
-      expect(response).to redirect_to(root_path)
-    end
-  end
-
-  it "refuses an unassigned legacy laundry role once the business is fail-closed" do
-    user = legacy_laundry_user
-    store_warehouse_access_fail_closed!(business, true)
-    sign_in user
-    expect { consume(laundry_wh.id) }.not_to change(InventoryMovement, :count)
-    expect(response).to redirect_to(root_path)
-  end
-
-  it "keeps the legacy rule for an unassigned legacy laundry role in a legacy business" do
-    sign_in legacy_laundry_user
-    expect { consume(nasr_wh.id) }.to change { consumption_movements.where(warehouse: nasr_wh).count }.by(1)
   end
 
   describe "the service refuses on its own (console / other callers)" do
-    let(:user) { legacy_laundry_user(assigned_to: laundry_wh) }
+    let(:user) { legacy_laundry_user }
 
     def record(actor, warehouse)
       Laundry::LaundryBatchService.new(batch).record_consumption(actor: actor, warehouse: warehouse, product: detergent, quantity: 2)
     end
 
-    it "refuses a warehouse outside the actor's scope before writing any movement" do
+    it "refuses a legacy laundry role before writing any movement" do
       result = nil
-      expect { result = record(user, nasr_wh) }.not_to change(InventoryMovement, :count)
+      expect { result = record(user, laundry_wh) }.not_to change(InventoryMovement, :count)
       expect(result).not_to be_ok
       expect(result.error).to eq(I18n.t("laundry.batches.errors.warehouse_not_accessible"))
     end
@@ -119,8 +108,8 @@ RSpec.describe "Laundry batch consumption — warehouse scope", type: :request d
       expect { record(foreign_owner, laundry_wh) }.not_to change(InventoryMovement, :count)
     end
 
-    it "records consumption from a warehouse in scope" do
-      expect(record(user, laundry_wh)).to be_ok
+    it "records consumption for the owner" do
+      expect(record(owner, laundry_wh)).to be_ok
     end
   end
 end

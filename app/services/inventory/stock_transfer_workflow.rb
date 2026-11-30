@@ -28,9 +28,14 @@ module Inventory
 
     def failure(transfer, error) = Result.new(ok: false, transfer: transfer, error: error)
 
-    def reaches?(actor, transfer)
+    # operation: the Inventory::StockTransferAuthorization operation the
+    # reach is for; a configured warehouse scope of exactly its permissions
+    # decides (2026-11-26). Both ends, unless the caller names a side — and
+    # both ends by ONE of those permissions (P5.1, WarehouseReach.permits_together?).
+    def reaches?(actor, transfer, operation)
       transfer.business_id == actor.business_id &&
-        WarehouseReach.permits?(actor, transfer.source_warehouse_id, transfer.destination_warehouse_id)
+        WarehouseReach.permits_together?(actor, transfer.source_warehouse_id, transfer.destination_warehouse_id,
+                                         permissions: WarehousePermissions.transfer(operation))
     end
 
     # Both STORED warehouses re-verified under the transfer lock (rows FOR
@@ -38,16 +43,64 @@ module Inventory
     # the reservation / posting that follows): the ends the operation acts on
     # (reach: :both, :source or :destination) are of the transfer's business,
     # ACTIVE, and still reached by the actor. nil when fine, else the message.
-    def verify_warehouses_under_lock(actor, transfer, reach: :both)
-      ids = reach_ids(transfer, reach)
+    # reach: :create (owner decision 2026-11-29) locks and checks BOTH ends
+    # (of the business, active) but requires the actor's reach to the
+    # destination only — see #create_reaches?. reach: :approve does the same
+    # with the approval ends — see #approval_ends.
+    def verify_warehouses_under_lock(actor, transfer, operation:, reach: :both)
+      ids = reach_ids(transfer, %i[create approve].include?(reach) ? :both : reach)
       rows = Warehouse.where(id: ids, business_id: transfer.business_id).order(:id).lock("FOR SHARE").to_a
       return I18n.t("inventory.stock_transfers.errors.warehouse_missing") if rows.size != ids.uniq.size
 
       inactive = rows.find { |w| !w.active? }
       return I18n.t("inventory.stock_transfers.errors.warehouse_inactive", warehouse: inactive.name) if inactive
-      return WarehouseReach.message unless WarehouseReach.permits?(actor, *ids)
+      if reach == :create
+        return create_reaches?(actor, transfer.source_warehouse_id, transfer.destination_warehouse_id) ? nil : WarehouseReach.message
+      end
+      return (approves?(actor, transfer) ? nil : WarehouseReach.message) if reach == :approve
+      # One permission must reach every end checked (P5.1) — never two combined.
+      return WarehouseReach.message unless WarehouseReach.permits_together?(actor, *ids, permissions: WarehousePermissions.transfer(operation))
 
       nil
+    end
+
+    # Creating / editing a draft / submitting it (owner decision 2026-11-29,
+    # replacing P5.1's both-ends rule for this operation only): the
+    # DESTINATION must be inside the actor's create scope; the SOURCE may be
+    # any operational warehouse of the actor's business (never another
+    # business's, never the system transit warehouse). Approval still needs
+    # both ends, dispatch the source and receipt the destination, so no stock
+    # leaves a warehouse without that side's own permission. A missing end is
+    # left to the model's presence validation.
+    def create_reaches?(actor, source_id, destination_id)
+      return false if actor.nil?
+      return false if source_id.present? && !business_warehouse?(actor, source_id)
+      return true if destination_id.blank?
+
+      WarehouseReach.permits?(actor, destination_id, permissions: WarehousePermissions.transfer(:create))
+    end
+
+    # Approving (owner decision 2026-11-29, replacing P5.1's both-ends rule for
+    # this operation, every scope type): a via-transit approval is a decision
+    # only — nothing moves until the SOURCE side dispatches (dispatch scope) —
+    # so the approve scope must reach the DESTINATION. A direct (legacy, D11)
+    # transfer posts both legs at approval, with no dispatch step, so it keeps
+    # needing BOTH ends. A Branch Warehouse scope (one warehouse) can thus
+    # approve what comes into its branch.
+    def approval_ends(transfer)
+      transfer.via_transit? ? [ transfer.destination_warehouse_id ] : [ transfer.source_warehouse_id, transfer.destination_warehouse_id ]
+    end
+
+    def approves?(actor, transfer)
+      actor.present? && transfer.business_id == actor.business_id &&
+        WarehouseReach.permits_together?(actor, *approval_ends(transfer), permissions: WarehousePermissions.transfer(:approve))
+    end
+
+    # An operational warehouse (never the transit one) of the actor's business.
+    def business_warehouse?(actor, warehouse_id)
+      Warehouse.operational.where(business_id: actor.business_id, id: Integer(warehouse_id.to_s)).exists?
+    rescue ArgumentError, TypeError
+      false
     end
 
     # The ends an operation needs the actor to reach: approval / editing /
@@ -60,8 +113,9 @@ module Inventory
       end
     end
 
-    def reaches_side?(actor, transfer, reach)
-      transfer.business_id == actor.business_id && WarehouseReach.permits?(actor, *reach_ids(transfer, reach))
+    def reaches_side?(actor, transfer, reach, operation)
+      transfer.business_id == actor.business_id &&
+        WarehouseReach.permits_together?(actor, *reach_ids(transfer, reach), permissions: WarehousePermissions.transfer(operation))
     end
 
     def invalid_transition(transfer)

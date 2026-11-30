@@ -8,7 +8,7 @@ require "rails_helper"
 RSpec.describe "Security: product brand business isolation", type: :request do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
-  let(:manager)  { api_user_with(business, :view_inventory, :manage_inventory) }
+  let(:manager)  { api_user_with(business, *inventory_viewer_permissions, :manage_inventory) }
   let!(:brand)         { business.brands.create!(name: "Own Brand") }
   let!(:foreign_brand) { other.brands.create!(name: "Foreign Brand Secret") }
 

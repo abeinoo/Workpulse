@@ -37,7 +37,7 @@ module Inventory
       unless StockTransferAuthorization.permits?(@actor, :resolve)
         return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.message)
       end
-      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer)
+      return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer, :resolve)
       return StockTransferWorkflow.invalid_transition(transfer) unless transfer.discrepancy?
       return StockTransferWorkflow.failure(transfer, error_text(:resolution_reason_required)) if @reason.blank?
       return StockTransferWorkflow.failure(transfer, error_text(:invalid_quantity)) if @entries.nil?
@@ -51,10 +51,10 @@ module Inventory
           raise ActiveRecord::Rollback
         end
         returning = @entries.values.any? { |kinds| kinds["return_to_source"].to_d.positive? }
-        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer, reach: returning ? :both : :destination))
+        if (error = StockTransferWorkflow.verify_warehouses_under_lock(@actor, transfer, operation: :resolve, reach: returning ? :both : :destination))
           raise ActiveRecord::Rollback
         end
-        unless StockTransferWorkflow.reaches?(@actor, transfer)
+        unless StockTransferWorkflow.reaches?(@actor, transfer, :resolve)
           error = WarehouseReach.message
           raise ActiveRecord::Rollback
         end

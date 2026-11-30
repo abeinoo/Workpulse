@@ -2,6 +2,9 @@
 <% scope           = "inventory.products.index" %>
 <% can_manage      = policy(Product).update? %>
 <% can_quick_issue = policy(StockIssue).quick_issue? %>
+<%# view_products (2026-11-29): available quantities in its own warehouse
+    scope, never stock value or average cost — product_valuation_visible?. %>
+<% valuation_visible = product_valuation_visible? %>
 
 <div class="admin-page products-index" data-controller="product-select"
      data-product-select-selected-template-value="<%= t("#{scope}.selected_count") %>"
@@ -44,21 +47,28 @@
        column, low / out-of-stock, filters, count) is for this warehouse —
        or, for All warehouses, for every warehouse the viewer can reach.
        Changing it keeps the tab, search and filters. %>
-  <%= form_with url: inventory_products_path, method: :get, class: "products-context",
-        data: { controller: "auto-submit", testid: "warehouse-context" } do |f| %>
-    <% products_index_query(warehouse_id: nil).each do |key, value| %>
-      <%= hidden_field_tag key, value, id: nil %>
+  <% if @warehouse_locked %>
+    <%# A branch-restricted viewer: their branch's page — nothing to choose. %>
+    <p class="products-context products-context__hint" data-testid="warehouse-context-fixed" dir="auto">
+      <%= t("#{scope}.warehouse_context.showing_one", warehouse: @warehouse.name) %>
+    </p>
+  <% else %>
+    <%= form_with url: inventory_products_path, method: :get, class: "products-context",
+          data: { controller: "auto-submit", testid: "warehouse-context" } do |f| %>
+      <% products_index_query(warehouse_id: nil).each do |key, value| %>
+        <%= hidden_field_tag key, value, id: nil %>
+      <% end %>
+      <%= f.label :warehouse_id, t("#{scope}.warehouse_context.label"), class: "products-context__label" %>
+      <%= f.select :warehouse_id,
+            options_for_select([ [ t("#{scope}.warehouse_context.all"), "" ] ] + @warehouse_options.map { |w| [ w.name, w.id ] },
+                               @warehouse&.id),
+            {}, class: "form-control products-context__select",
+            data: { action: "change->auto-submit#submit", testid: "warehouse-select" } %>
+      <span class="products-context__hint" data-testid="warehouse-context-hint" dir="auto">
+        <%= @warehouse ? t("#{scope}.warehouse_context.showing_one", warehouse: @warehouse.name) : t("#{scope}.warehouse_context.showing_all") %>
+      </span>
+      <noscript><%= f.submit t("common.search"), class: "btn btn-secondary btn-sm", name: nil %></noscript>
     <% end %>
-    <%= f.label :warehouse_id, t("#{scope}.warehouse_context.label"), class: "products-context__label" %>
-    <%= f.select :warehouse_id,
-          options_for_select([ [ t("#{scope}.warehouse_context.all"), "" ] ] + @warehouse_options.map { |w| [ w.name, w.id ] },
-                             @warehouse&.id),
-          {}, class: "form-control products-context__select",
-          data: { action: "change->auto-submit#submit", testid: "warehouse-select" } %>
-    <span class="products-context__hint" data-testid="warehouse-context-hint" dir="auto">
-      <%= @warehouse ? t("#{scope}.warehouse_context.showing_one", warehouse: @warehouse.name) : t("#{scope}.warehouse_context.showing_all") %>
-    </span>
-    <noscript><%= f.submit t("common.search"), class: "btn btn-secondary btn-sm", name: nil %></noscript>
   <% end %>
 
   <%# ── Summary (tab's whole catalogue, before search/filters) — each card
@@ -81,10 +91,12 @@
       <span class="products-summary__label"><%= t("#{scope}.summary.out_of_stock") %></span>
       <span class="products-summary__value" dir="ltr"><%= @summary[:out_of_stock] %></span>
     <% end %>
+    <% if valuation_visible %>
     <div class="products-summary__card products-summary__card--static" data-testid="summary-stock-value">
       <span class="products-summary__label"><%= t("#{scope}.summary.stock_value") %></span>
       <span class="products-summary__value" dir="ltr"><%= format_currency(@summary[:stock_value]) %></span>
     </div>
+    <% end %>
   </div>
 
   <%# ── Status tabs ──────────────────────────────────────────────────────── %>
@@ -103,7 +115,7 @@
        data-camera-scanner-mode-value="lookup"
        data-camera-scanner-lookup-url-value="<%= inventory_barcode_lookup_path %>"
        data-camera-scanner-product-base-url-value="<%= inventory_products_path %>"
-       data-camera-scanner-new-product-url-value="<%= new_inventory_product_path %>"
+       data-camera-scanner-new-product-url-value="<%= new_inventory_product_path if can_manage %>"
        data-camera-scanner-i18n-title="<%= t('inventory.camera_scanner.title') %>"
        data-camera-scanner-i18n-close="<%= t('inventory.camera_scanner.close') %>"
        data-camera-scanner-i18n-hint="<%= t('inventory.camera_scanner.hint') %>"
@@ -118,7 +130,7 @@
     <%= form_with url: inventory_products_path, method: :get, class: "products-filters", role: "search",
           data: { testid: "products-filters" } do |f| %>
       <%= f.hidden_field :status, value: @status_filter %>
-      <%= f.hidden_field :warehouse_id, value: @warehouse&.id if @warehouse %>
+      <%= f.hidden_field :warehouse_id, value: @warehouse&.id if @warehouse && !@warehouse_locked %>
       <div class="barcode-input-group products-filters__search">
         <%= f.label :q, t("#{scope}.search_label"), class: "visually-hidden" %>
         <%= f.search_field :q, value: params[:q], placeholder: t("inventory.products.search_placeholder"),
@@ -208,7 +220,9 @@
           </th>
           <th><%= t("inventory.products.name") %></th>
           <th class="products-table__num"><%= t("#{scope}.stock_on_hand") %></th>
-          <th class="products-table__num products-table__cost"><%= t("inventory.products.avg_cost") %></th>
+          <% if valuation_visible %>
+            <th class="products-table__num products-table__cost"><%= t("inventory.products.avg_cost") %></th>
+          <% end %>
           <th class="products-table__actions"><span class="visually-hidden"><%= t("inventory.quick_issue.row_actions") %></span></th>
         </tr></thead>
         <tbody>
@@ -255,7 +269,9 @@
               </td>
               <%= render "inventory/products/stock_cell", product: product, stock: display_stock,
                                                           low_stock: @low_stock_product_ids.include?(product.id) %>
-              <td class="products-table__num products-table__cost" dir="ltr"><%= format_currency(product.average_cost_price) %></td>
+              <% if valuation_visible %>
+                <td class="products-table__num products-table__cost" dir="ltr"><%= format_currency(product.average_cost_price) %></td>
+              <% end %>
               <td class="td-actions products-table__actions">
                 <%= render "inventory/products/row_actions", product: product, can_manage: can_manage,
                                                              can_quick_issue: can_quick_issue %>

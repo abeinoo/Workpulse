@@ -10,9 +10,9 @@ require "rails_helper"
 # Quantities are never rounded: 4.004 stays BigDecimal("4.004").
 RSpec.describe "Stock count fractional and system-derived quantities", type: :model do
   let(:business)  { create(:business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts) }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts) }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:serum)     { business.products.create!(name: "Serum", sku: "GKM-84978", initial_cost_price: 50, average_cost_price: 50) }
   let(:wax)       { business.products.create!(name: "Wax", sku: "WX-1", initial_cost_price: 2, average_cost_price: 2) }
   let(:gel)       { business.products.create!(name: "Gel", sku: "GL-1", initial_cost_price: 3, average_cost_price: 3) }

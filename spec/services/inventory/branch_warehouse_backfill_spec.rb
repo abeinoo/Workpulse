@@ -94,7 +94,7 @@ RSpec.describe Inventory::BranchWarehouseBackfill do
     end
 
     it "refuses an actor who does not manage branches" do
-      clerk = user_with_stock_permissions(business, :view_inventory)
+      clerk = user_with_stock_permissions(business, *inventory_viewer_permissions)
       expect { plan(actor: clerk) }.to raise_error(described_class::Refused, I18n.t("inventory.warehouses.backfill.errors.not_authorized"))
     end
   end

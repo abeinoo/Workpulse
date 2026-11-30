@@ -33,7 +33,7 @@ module Inventory
     def call
       # Service-level reach (Phase 2) when a person posts; an actor-less call
       # is a system/backfill path whose caller authorizes it.
-      if @actor && !WarehouseReach.permits?(@actor, @receipt.warehouse_id)
+      if @actor && !WarehouseReach.permits?(@actor, @receipt.warehouse_id, permissions: WarehousePermissions::RECEIPTS[:confirm])
         @receipt.errors.add(:base, WarehouseReach.message)
         return Result.new(ok: false, receipt: @receipt)
       end

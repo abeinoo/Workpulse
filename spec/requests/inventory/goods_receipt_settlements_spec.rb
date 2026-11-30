@@ -10,12 +10,11 @@ RSpec.describe "Inventory::GoodsReceiptSettlements", type: :request do
   let(:admin)    { create(:user, :super_admin, business: business) }
   let(:approver) do
     create(:user, business: business,
-                  permission_role: create(:permission_role, business: business,
-                                                            permissions: %w[view_inventory approve_goods_receipts]))
+                  permission_role: inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation approve_goods_receipts]))
   end
   let(:viewer) do
     create(:user, business: business,
-                  permission_role: create(:permission_role, business: business, permissions: %w[view_inventory]))
+                  permission_role: inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation]))
   end
   # Employee Custody is always the recording user's own account: the approver's.
   let(:account)  { create(:custody_account, business: business, user: approver, name: "Approver Float") }

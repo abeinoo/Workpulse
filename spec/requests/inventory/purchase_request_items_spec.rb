@@ -5,13 +5,13 @@ require "rails_helper"
 # Inventory::PurchaseRequestUpdater.
 RSpec.describe "Purchase Request items (HTTP)", type: :request do
   let(:business)  { create(:business) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:acme)      { business.suppliers.create!(name: "Acme") }
   let(:shampoo)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 10, default_supplier: acme) }
   let(:dye)       { business.products.create!(name: "Dye", sku: "DY-1", average_cost_price: 30) }
 
   def user_with(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: [ "view_inventory", *permissions ])
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: [ *inventory_viewer_permissions, *permissions ])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 

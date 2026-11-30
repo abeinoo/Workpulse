@@ -20,7 +20,7 @@ module Inventory
     def call
       issue = StockIssue.where(business_id: @actor.business_id).find(@stock_issue_id)
       return failure(issue, StockIssueAuthorization.message) unless StockIssueAuthorization.permits?(@actor, :create)
-      return failure(issue, WarehouseReach.message) unless WarehouseReach.permits?(@actor, issue.warehouse_id)
+      return failure(issue, WarehouseReach.message) unless WarehouseReach.permits?(@actor, issue.warehouse_id, permissions: WarehousePermissions.issue(:create))
 
       issue.with_lock do
         return failure(issue, I18n.t("inventory.stock_issues.errors.cannot_delete")) unless issue.draft? && !issue.voided?

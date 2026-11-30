@@ -60,10 +60,10 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
   end
 
   def user_with(*perms, warehouses: [], scopes: {})
-    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms, permission_scopes: scopes)
+    role = inventory_role!(business, name: "R-#{SecureRandom.hex(3)}", permissions: perms, permission_scopes: scopes)
     create(:user, business: business).tap do |u|
       u.update_column(:permission_role_id, role.id)
-      warehouses.each { |wh| u.assigned_warehouses << wh }
+      warehouses.each { |wh| assign_warehouse!(u, wh) }
     end
   end
 
@@ -273,7 +273,7 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
     end
 
     it "shows a warehouse-A user only A's details, with the aggregate and a withheld notice" do
-      sign_in user_with("view_laundry_cost_reports", "view_inventory", "view_stock_issues", warehouses: [ wh_a ])
+      sign_in user_with("view_laundry_cost_reports", *inventory_viewer_permissions, "view_stock_issues", warehouses: [ wh_a ])
       get_report
 
       expect(response.body).to include(issue_a.issue_number, inventory_stock_issue_path(issue_a), "Alpha Soap",
@@ -285,7 +285,7 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
     end
 
     it "shows a view_inventory-only user no stock-issue details (Stock Issue view is its own permission)" do
-      sign_in user_with("view_laundry_cost_reports", "view_inventory")
+      sign_in user_with("view_laundry_cost_reports", *inventory_viewer_permissions)
       get_report
 
       expect(response.body).not_to include(inventory_stock_issue_path(issue_a))
@@ -314,9 +314,7 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
     end
 
     it "shows a warehouse-A manage_inventory user only A's details" do
-      # manage_inventory requires view_inventory (PermissionRole dependency), so
-      # this is the supported way to hold it.
-      sign_in user_with("view_laundry_cost_reports", "view_inventory", "manage_inventory", warehouses: [ wh_a ])
+      sign_in user_with("view_laundry_cost_reports", *inventory_viewer_permissions, "manage_inventory", warehouses: [ wh_a ])
       get_report
 
       expect(response.body).to include(issue_a.issue_number, inventory_stock_issue_path(issue_a), "Alpha Soap",
@@ -327,11 +325,14 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
       expect(response.body).to include("143.00", t_cost("material_details.withheld"))
     end
 
-    it "lets manage_inventory alone (a role saved without its view_inventory dependency) reach A's details only" do
-      # Validation refuses this combination; written past it to prove the
+    it "lets manage_inventory alone (no inventory View permission) reach A's details only" do
+      # Written with update_columns to prove the
       # manage_inventory branch of StockIssuePolicy#index? is what grants access.
       viewer = user_with("view_laundry_cost_reports", warehouses: [ wh_a ])
-      viewer.permission_role.update_column(:permissions, %w[view_laundry_cost_reports manage_inventory])
+      role = viewer.permission_role
+      role.update_columns(permissions: %w[view_laundry_cost_reports manage_inventory],
+                          permission_scopes: role.permission_scopes.merge("manage_inventory" => "selected_warehouses"))
+      select_warehouses!(role, [ wh_a ], permissions: %w[manage_inventory]) # manage_inventory's own scope
       expect(viewer.reload.can?(:view_inventory)).to be(false)
       sign_in viewer
       get_report
@@ -342,7 +343,7 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
     end
 
     it "shows an unrestricted view_stock_issues user every line and no withheld notice" do
-      sign_in user_with("view_laundry_cost_reports", "view_inventory", "view_stock_issues")
+      sign_in user_with("view_laundry_cost_reports", *inventory_viewer_permissions, "view_stock_issues")
       get_report
 
       expect(response.body).to include(issue_a.issue_number, issue_b.issue_number, "Alpha Soap", "Bravo Bleach")

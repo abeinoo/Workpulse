@@ -14,10 +14,10 @@ RSpec.describe "Inventory::StockTransferApprovals", type: :request do
   let(:requester) { user_with(:view_stock_transfers, :create_stock_transfers, name: "Requester") }
 
   def user_with(*permissions, warehouses: [], name: "Role #{SecureRandom.hex(3)}")
-    role = business.permission_roles.create!(name: name, permissions: permissions.map(&:to_s))
+    role = inventory_role!(business, name: name, permissions: permissions.map(&:to_s))
     create(:user, business: business, first_name: name).tap do |u|
       u.update_column(:permission_role_id, role.id)
-      warehouses.each { |w| WarehouseAssignment.create!(user: u, warehouse: w) }
+      warehouses.each { |w| assign_warehouse!(u, w) }
     end
   end
 
@@ -108,10 +108,10 @@ RSpec.describe "Inventory::StockTransferApprovals", type: :request do
     before { transfer(:pending_approval) }
 
     {
-      "no transfer permission"           => %i[view_inventory],
+      "no transfer permission"           => %i[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation],
       "transfer view only"               => %i[view_stock_transfers],
-      "legacy manage_stock_transfers"    => %i[view_inventory manage_stock_transfers],
-      "legacy manage_inventory"          => %i[view_inventory manage_inventory],
+      "legacy manage_stock_transfers"    => %i[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_stock_transfers],
+      "legacy manage_inventory"          => %i[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory],
       "every other transfer permission"  => %i[view_stock_transfers create_stock_transfers edit_pending_stock_transfers
                                                reject_stock_transfers cancel_stock_transfers]
     }.each do |description, permissions|
@@ -131,7 +131,7 @@ RSpec.describe "Inventory::StockTransferApprovals", type: :request do
 
     it "never shows another business's transfers" do
       foreign = create(:business)
-      role = foreign.permission_roles.create!(name: "A", permissions: %w[view_stock_transfers approve_stock_transfers])
+      role = inventory_role!(foreign, name: "A", permissions: %w[view_stock_transfers approve_stock_transfers])
       sign_in create(:user, business: foreign).tap { |u| u.update_column(:permission_role_id, role.id) }
       get inventory_stock_transfer_approvals_path
       expect(queue_count).to eq(0)
@@ -156,7 +156,7 @@ RSpec.describe "Inventory::StockTransferApprovals", type: :request do
 
     it "keeps the dashboard's links to the queue and the history" do
       transfer(:pending_approval)
-      sign_in user_with(:view_inventory, :view_stock_transfers, :approve_stock_transfers)
+      sign_in user_with(*inventory_viewer_permissions, :view_inventory_reports, :view_stock_transfers, :approve_stock_transfers)
       get inventory_root_path
       expect(response).to have_http_status(:ok)
       expect(approvals_links("a").size).to be >= 1
@@ -166,7 +166,7 @@ RSpec.describe "Inventory::StockTransferApprovals", type: :request do
 
     it "runs no count query for users without approve_stock_transfers" do
       transfer(:pending_approval)
-      sign_in user_with(:view_inventory, :manage_inventory, :manage_stock_transfers)
+      sign_in user_with(*inventory_viewer_permissions, :manage_inventory, :manage_stock_transfers)
       queries = pending_count_queries { get inventory_stock_transfers_path }
 
       expect(response).to have_http_status(:ok)
@@ -176,7 +176,7 @@ RSpec.describe "Inventory::StockTransferApprovals", type: :request do
 
     it "counts once per request" do
       transfer(:pending_approval)
-      sign_in user_with(:view_inventory, :view_stock_transfers, :approve_stock_transfers) # may open the dashboard too
+      sign_in user_with(*inventory_viewer_permissions, :view_inventory_reports, :view_stock_transfers, :approve_stock_transfers) # may open the dashboard too
       expect(pending_count_queries { get inventory_root_path }.size).to eq(1)
       expect(response).to have_http_status(:ok)
       expect(pending_count_queries { get inventory_stock_transfers_path }.size).to eq(1)

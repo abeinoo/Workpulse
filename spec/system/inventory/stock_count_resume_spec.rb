@@ -6,7 +6,7 @@ require "rails_helper"
 #   * the sheet shows the last entered quantity (3), not the system stock;
 #   * saving untouched keeps the row unverified (Complete then adopts 4.004);
 #   * retyping 3 records a fresh physical count that Complete keeps;
-#   * "Save & Complete" warns how many products were not physically counted,
+#   * "Save & Submit for Approval" warns how many products were not physically counted,
 #     saves, then completes.
 RSpec.describe "Stock count — resuming and completing (browser)", type: :system do
   let(:business)  { create(:business) }
@@ -64,7 +64,7 @@ RSpec.describe "Stock count — resuming and completing (browser)", type: :syste
     expect(item(wax)).to have_attributes(quantity_source: "system", counted_quantity: 7, difference: 0)
   end
 
-  it "Save & Complete warns about uncounted products, saves the typed quantity, then completes" do
+  it "Save & Submit for Approval warns about uncounted products, saves the typed quantity, then completes" do
     visit edit_inventory_stock_count_path(count)
     quantity_field("GKM-84978").fill_in(with: "3")
 

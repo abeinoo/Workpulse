@@ -2,13 +2,16 @@
 # the services) and warehouse access (Inventory::IssueWarehouseReach).
 module StockIssueAccessHelpers
   # The prerequisites of the Stock Issue permissions (PermissionRole::PERMISSION_DEPENDENCIES).
-  STOCK_ISSUE_BASE = %w[view_inventory view_stock_issues].freeze
+  STOCK_ISSUE_BASE = %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_stock_issues].freeze
 
   # A non-owner with exactly these permissions (plus the Stock Issue
   # prerequisites, so the role is valid).
-  def stock_issue_user(business, *permissions)
-    role = business.permission_roles.create!(name: "Stock issue role #{SecureRandom.hex(4)}",
-                                             permissions: (STOCK_ISSUE_BASE + permissions.map(&:to_s)).uniq)
+  # Each warehouse-scopable permission gets an explicit Selected Warehouses
+  # scope listing the business's current operational warehouses (or
+  # `warehouses:`); restrict_to_warehouses! narrows it.
+  def stock_issue_user(business, *permissions, warehouses: nil)
+    role = scoped_inventory_role(business, (STOCK_ISSUE_BASE + permissions.map(&:to_s)).uniq,
+                                 warehouses: warehouses, name: "Stock issue role #{SecureRandom.hex(4)}")
     create(:user, business: business).tap { |user| user.update_column(:permission_role_id, role.id) }
   end
 
@@ -18,13 +21,6 @@ module StockIssueAccessHelpers
   def branch_warehouse_for(branch, name: nil)
     branch.business.warehouses.find_by(kind: "branch", branch_id: branch.id) ||
       branch.business.warehouses.create!(name: name || "#{branch.name} – WH", kind: "branch", branch: branch)
-  end
-
-  # Restricts a user to exactly these warehouses (explicit assignments — in a
-  # legacy-mode business a user without any assignment reaches every warehouse).
-  def restrict_to_warehouses!(user, *warehouses)
-    warehouses.flatten.each { |warehouse| WarehouseAssignment.create!(user: user, warehouse: warehouse) }
-    user.reload
   end
 
   # Every Stock Issue operation permission.

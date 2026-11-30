@@ -115,10 +115,10 @@ RSpec.describe "Stock count concurrency (two connections)" do
   end
 
   let(:business)  { create(:business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts, name: "Counter") }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts, name: "Approver") }
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts, name: "Counter") }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts, name: "Approver") }
   let(:approver2) do
-    user_with_stock_permissions(business, :view_inventory, :post_stock_counts, :view_stock_issues, :confirm_stock_issues,
+    user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts, :view_stock_issues, :confirm_stock_issues,
                                 name: "Approver 2")
   end
   let(:main)      { business.warehouses.create!(name: "Main") }

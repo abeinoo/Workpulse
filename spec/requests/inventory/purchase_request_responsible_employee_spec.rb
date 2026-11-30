@@ -12,7 +12,7 @@ RSpec.describe "Purchase Request responsible employee (HTTP)", type: :request do
   let!(:rami) { purchaser_with_custody(business, first_name: "Rami", last_name: "Saad") }
 
   def user_with(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -101,7 +101,7 @@ RSpec.describe "Purchase Request responsible employee (HTTP)", type: :request do
   describe "POST assign_responsible_employee" do
     it "assigns it on an approved legacy request for an approver, audited" do
       legacy = approved_request
-      sign_in user_with("view_inventory", "approve_purchase_requests")
+      sign_in user_with(*inventory_viewer_permissions, "approve_purchase_requests")
 
       post assign_responsible_employee_inventory_purchase_request_path(legacy), params: { responsible_employee_id: rami.id }
       expect(response).to redirect_to(inventory_purchase_request_path(legacy))
@@ -112,7 +112,7 @@ RSpec.describe "Purchase Request responsible employee (HTTP)", type: :request do
 
     it "is denied without approve_purchase_requests / manage_inventory" do
       legacy = approved_request
-      sign_in user_with("view_inventory", "create_purchase_requests")
+      sign_in user_with(*inventory_viewer_permissions, "create_purchase_requests")
 
       post assign_responsible_employee_inventory_purchase_request_path(legacy), params: { responsible_employee_id: rami.id }
       expect(legacy.reload.responsible_employee).to be_nil
@@ -159,7 +159,7 @@ RSpec.describe "Purchase Request responsible employee (HTTP)", type: :request do
   end
 
   describe "advances need a responsible employee" do
-    let(:recorder) { user_with("view_inventory", "manage_purchase_request_advances") }
+    let(:recorder) { user_with(*inventory_viewer_permissions, "manage_purchase_request_advances") }
 
     def post_advance(request)
       post inventory_purchase_request_advances_path(request), params: {

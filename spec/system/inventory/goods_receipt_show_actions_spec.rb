@@ -8,13 +8,13 @@ require "rails_helper"
 RSpec.describe "Goods receipt show — top action bar (browser, Arabic)", type: :system do
   let(:business)  { create(:business) }
   let(:admin)     { create(:user, :super_admin, business: business, preferred_locale: "ar") }
-  let(:warehouse) { business.warehouses.create!(name: "المستودع الرئيسي") }
+  let!(:warehouse) { business.warehouses.create!(name: "المستودع الرئيسي") } # before any role selects warehouses
   let(:product) do
     business.products.create!(name: "صبغة شعر احترافية طويلة الاسم", sku: "HC-1", initial_cost_price: 0, average_cost_price: 0)
   end
 
   def user_with(*perms)
-    role = create(:permission_role, business: business, permissions: perms.map(&:to_s))
+    role = inventory_role!(business, permissions: perms.map(&:to_s))
     create(:user, business: business, permission_role: role, preferred_locale: "ar")
   end
 
@@ -102,7 +102,7 @@ RSpec.describe "Goods receipt show — top action bar (browser, Arabic)", type: 
 
     it "shows no Approve/Reject to a user without approval permission" do
       receipt = build_receipt
-      sign_in user_with(:view_inventory)
+      sign_in user_with(*inventory_viewer_permissions)
       visit inventory_goods_receipt_path(receipt)
 
       expect(page).to have_css("h1", text: receipt.receipt_number)

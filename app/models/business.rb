@@ -86,11 +86,11 @@ class Business < ApplicationRecord
 
   # settings is ONE serialized column, so a save writes the whole hash from this
   # object's copy. Without these, a copy read before a concurrent change (another
-  # admin's save, or the warehouse access mode switch) would silently put back
-  # the old values of keys it never touched. See #merge_settings_onto_stored.
-  before_create :drop_unauthorized_warehouse_access_mode
+  # admin's save, or a Stock Issue workflow settings change) would silently put
+  # back the old values of keys it never touched. See #merge_settings_onto_stored.
+  before_create :drop_unauthorized_workflow_settings
   before_update :merge_settings_onto_stored, if: :will_save_change_to_settings?
-  after_save    :finish_warehouse_access_mode_write
+  after_save    :finish_workflow_settings_write
 
   validates :name,                presence: true
   validates :timezone,            presence: true
@@ -227,34 +227,10 @@ class Business < ApplicationRecord
     self.settings = (settings || {}).merge("attendance_critical_duration_hours" => val.to_i)
   end
 
-  # ── Warehouse access mode (JSON settings column) ─────────────────────────
-  # Per-business switch from the legacy warehouse access rule (a non-owner with
-  # no warehouse assignment reaches every warehouse) to fail-closed resolution
-  # through OrganizationAccess::WarehouseAccessProvider (User#inventory_warehouse_ids).
-  # Only a stored JSON `true` turns it on: absent, false or any other value keeps
-  # the legacy rule. No attribute setter: the one writer is the audited
-  # OrganizationAccess::WarehouseAccessMode service, through
-  # #assign_warehouse_access_mode (pinned by the architecture spec). Every other
-  # save — however the hash was edited, however stale the copy — keeps the
-  # stored value (#merge_settings_onto_stored).
-  WAREHOUSE_ACCESS_FAIL_CLOSED_SETTING = "warehouse_access_fail_closed".freeze
-
-  def warehouse_access_fail_closed?
-    (settings || {})[WAREHOUSE_ACCESS_FAIL_CLOSED_SETTING] == true
-  end
-
-  # For OrganizationAccess::WarehouseAccessMode only: stage the mode for the
-  # next save (which that service performs under the business row lock).
-  def assign_warehouse_access_mode(fail_closed)
-    @warehouse_access_mode_write = true
-    key = WAREHOUSE_ACCESS_FAIL_CLOSED_SETTING
-    self.settings = (settings || {}).merge(key => fail_closed)
-  end
-
   # ── Stock Issue workflow settings (JSON settings column) ─────────────────
-  # Independent per workflow (never one global self-approval setting). Like
-  # the warehouse access mode, these keys have no attribute setter and are
-  # kept from the stored hash on every other save (#merge_settings_onto_stored);
+  # Independent per workflow (never one global self-approval setting). These
+  # keys have no attribute setter and are kept from the stored hash on every
+  # other save (#merge_settings_onto_stored);
   # the one writer is the audited, owner-only
   # OrganizationAccess::StockIssueWorkflowSettings.
   #
@@ -290,9 +266,8 @@ private
 
 # Applies only the settings keys THIS copy changed onto the stored hash, read
 # under a row lock inside the save's transaction — so a concurrent save of
-# other keys is kept, and a concurrent mode switch (which takes the same lock)
-# is either seen here or waits for this save. The warehouse access mode always
-# comes from the stored hash unless #assign_warehouse_access_mode staged it.
+# other keys is kept, and a concurrent workflow settings change (which takes
+# the same lock) is either seen here or waits for this save.
 def merge_settings_onto_stored
   original = attribute_in_database(:settings) || {}
   desired  = settings || {}
@@ -301,10 +276,6 @@ def merge_settings_onto_stored
   stored   = self.class.lock.where(id: id).pick(:settings) || {}
 
   merged = stored.merge(changed).except(*removed)
-  unless @warehouse_access_mode_write
-    key = WAREHOUSE_ACCESS_FAIL_CLOSED_SETTING
-    stored.key?(key) ? merged[key] = stored[key] : merged.delete(key)
-  end
   unless @stock_issue_workflow_write
     STOCK_ISSUE_WORKFLOW_SETTINGS.each do |key|
       stored.key?(key) ? merged[key] = stored[key] : merged.delete(key)
@@ -313,20 +284,16 @@ def merge_settings_onto_stored
   self.settings = merged
 end
 
-# A new business never starts fail-closed except through the mode service,
-# and never starts with Stock Issue workflow settings except through theirs.
-def drop_unauthorized_warehouse_access_mode
-  return if settings.blank?
+# A new business never starts with Stock Issue workflow settings except
+# through their audited service.
+def drop_unauthorized_workflow_settings
+  return if settings.blank? || @stock_issue_workflow_write
 
-  dropped = []
-  dropped << WAREHOUSE_ACCESS_FAIL_CLOSED_SETTING unless @warehouse_access_mode_write
-  dropped.concat(STOCK_ISSUE_WORKFLOW_SETTINGS) unless @stock_issue_workflow_write
-  self.settings = settings.except(*dropped)
+  self.settings = settings.except(*STOCK_ISSUE_WORKFLOW_SETTINGS)
 end
 
-def finish_warehouse_access_mode_write
-  @warehouse_access_mode_write = false
-  @stock_issue_workflow_write  = false
+def finish_workflow_settings_write
+  @stock_issue_workflow_write = false
 end
 
 def attendance_setting(key)

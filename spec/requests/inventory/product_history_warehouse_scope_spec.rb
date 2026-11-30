@@ -32,8 +32,8 @@ RSpec.describe "Inventory::Products#show — history scoped by warehouse", type:
   end
 
   def restricted_to(*warehouses)
-    user_with_stock_permissions(business, :view_inventory).tap do |user|
-      warehouses.each { |w| WarehouseAssignment.create!(user: user, warehouse: w) }
+    user_with_stock_permissions(business, *inventory_viewer_permissions).tap do |user|
+      warehouses.each { |w| assign_warehouse!(user, w) }
     end
   end
 
@@ -79,8 +79,8 @@ RSpec.describe "Inventory::Products#show — history scoped by warehouse", type:
     expect(detail(body, "consumed_this_month")).to eq("53")
   end
 
-  it "keeps the whole business for an access_all_warehouses holder" do
-    body = page_for(user_with_stock_permissions(business, :view_inventory, :access_all_warehouses))
+  it "keeps the whole business for an holder" do
+    body = page_for(user_with_stock_permissions(business, *inventory_viewer_permissions))
 
     expect(body).to include("Alpha Supplies", "Beta Traders")
     expect(detail(body, "consumed_this_month")).to eq("53")

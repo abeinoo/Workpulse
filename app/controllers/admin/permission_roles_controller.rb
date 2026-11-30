@@ -17,17 +17,26 @@ class Admin::PermissionRolesController < Admin::BaseController
                                    .where(permission_role_id: [ nil, @permission_role.id ])
                                    .where.not(id: current_user.business.owner_id)
                                    .order(:first_name, :last_name)
+    @warehouse_scope_selections = OrganizationAccess::RoleWarehouseScopes.selections_for(role: @permission_role)
+    # Names only of warehouses the viewer reaches themselves.
+    @warehouse_scope_names = if @warehouse_scope_selections.any?
+                               OrganizationAccess::RoleWarehouseScopes.options_for(actor: current_user).to_h { [ _1[:id], _1[:name] ] }
+    else
+                               {}
+    end
   end
 
   def new
     @permission_role = current_user.business.permission_roles.new
     authorize @permission_role
+    load_warehouse_scope_form
   end
 
   def create
     authorize PermissionRole
 
-    result = OrganizationAccess::CreateRole.new(actor: current_user, attributes: permission_role_params).call
+    result = OrganizationAccess::CreateRole.new(actor: current_user, attributes: permission_role_params,
+                                                warehouse_scopes: warehouse_scope_params).call
     raise Pundit::NotAuthorizedError if result.error == :not_authorized
 
     @permission_role = result.record
@@ -36,19 +45,22 @@ class Admin::PermissionRolesController < Admin::BaseController
       redirect_to admin_permission_role_path(@permission_role),
                   notice: t("flash.permission_role_created")
     else
+      load_warehouse_scope_form(submitted: warehouse_scope_params)
       render :new, status: :unprocessable_entity
     end
   end
 
   def edit
     authorize @permission_role
+    load_warehouse_scope_form
   end
 
   def update
     authorize @permission_role
 
     result = OrganizationAccess::UpdateRole.new(@permission_role.id, actor: current_user,
-                                                attributes: permission_role_params).call
+                                                attributes: permission_role_params,
+                                                warehouse_scopes: warehouse_scope_params).call
     raise Pundit::NotAuthorizedError if result.error == :not_authorized
 
     @permission_role = result.record
@@ -57,6 +69,7 @@ class Admin::PermissionRolesController < Admin::BaseController
       redirect_to admin_permission_role_path(@permission_role),
                   notice: t("flash.permission_role_updated")
     else
+      load_warehouse_scope_form(submitted: warehouse_scope_params)
       render :edit, status: :unprocessable_entity
     end
   end
@@ -106,6 +119,28 @@ class Admin::PermissionRolesController < Admin::BaseController
   def permission_role_params
     params.require(:permission_role)
           .permit(:name, :description, :role_type, :workspace, permissions: [], permission_scopes: {})
+  end
+
+  # The Selected Warehouses picker: the warehouses this editor may offer, and
+  # the stored (or just submitted) selection of each permission.
+  # Also the role AS SAVED, for Role Edit's Review changes / Discard (a refused
+  # save re-renders the submitted values; the stored ones are read again).
+  def load_warehouse_scope_form(submitted: nil)
+    stored = OrganizationAccess::RoleWarehouseScopes.selections_for(role: @permission_role)
+    @warehouse_scope_options    = OrganizationAccess::RoleWarehouseScopes.options_for(actor: current_user)
+    @warehouse_scope_selections = submitted || stored
+    @saved_permission_role = if @permission_role.persisted?
+                               submitted ? current_user.business.permission_roles.find(@permission_role.id) : @permission_role
+    end
+    @saved_warehouse_scope_selections = stored
+  end
+
+  # { permission => [warehouse_id] } — the Selected Warehouses lists of the
+  # inventory warehouse scopes; validated and saved by the role service.
+  def warehouse_scope_params
+    allowed = PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS.index_with { [] }
+    permitted = params[:permission_role].is_a?(ActionController::Parameters) ? params[:permission_role].permit(warehouse_scopes: allowed) : {}
+    permitted[:warehouse_scopes]&.to_h || {}
   end
 
   def require_roles_management_access!

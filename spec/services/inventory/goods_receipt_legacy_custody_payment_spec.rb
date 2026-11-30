@@ -13,9 +13,9 @@ require "rails_helper"
 RSpec.describe "Goods Receipt custody payment on historical Purchase Requests", type: :model do
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
-  let(:approver)  { create(:user, business: business) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :approve_goods_receipts, :confirm_goods_receipts, :void_goods_receipts) }
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 100) }
   let(:holder) { purchaser_with_custody(business, first_name: "Hana", balance: 1000) } # drafted the receipt
   let!(:other) { purchaser_with_custody(business, first_name: "Omar", balance: 1000) }

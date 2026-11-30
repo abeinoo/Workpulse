@@ -2,7 +2,7 @@
 <section id="recent-stock-issues" aria-labelledby="recent-stock-issues-title">
   <div style="display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;">
     <h2 class="section-title" id="recent-stock-issues-title"><%= t("inventory.products.recent_stock_issues") %></h2>
-    <% if rows.any? %>
+    <% if rows.any? && policy(:inventory_report).access? %>
       <%= link_to t("inventory.products.view_all_stock_issue_movements"),
             inventory_movements_report_path(product_id: product.id, reason: "stock_issue"),
             class: "link", id: "recent-stock-issues-view-all", style: "padding: var(--space-1) 0;" %>

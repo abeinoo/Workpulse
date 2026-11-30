@@ -11,7 +11,7 @@ require "rails_helper"
 RSpec.describe "Purchase Request with several suppliers → Goods Receipts", type: :request do
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
-  let(:approver)  { create(:user, business: business) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :approve_goods_receipts, :confirm_goods_receipts, :void_goods_receipts) }
   let!(:acme)     { business.suppliers.create!(name: "Acme") }
   let!(:beta)     { business.suppliers.create!(name: "Beta") }
   let!(:warehouse) { business.warehouses.create!(name: "Main") }

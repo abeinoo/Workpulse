@@ -56,7 +56,7 @@ module Inventory
       # cost attribution, derived from its warehouse — StockIssue#assign_cost_attribution_branch).
       @attributes = (@attributes.respond_to?(:to_h) ? @attributes.to_h : @attributes).with_indifferent_access.except(:branch_id)
       # Access to the issue's CURRENT warehouse first (visibility).
-      reach = IssueWarehouseReach.for(@actor)
+      reach = IssueWarehouseReach.for(@actor, operation: :create)
       unless reach.sees?(@issue)
         return Result.new(ok: false, issue: @issue, error: WarehouseReach.message, reopened: false)
       end

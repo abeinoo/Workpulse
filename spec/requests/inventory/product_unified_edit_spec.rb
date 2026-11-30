@@ -14,7 +14,7 @@ RSpec.describe "Product Edit — one Save for product and warehouses", type: :re
   let!(:nasr)    { sales_warehouse("Nasr City") }
   let!(:shubra)  { sales_warehouse("Shubra") }
   let!(:product) { business.products.create!(name: "Gloves", sku: "GLV-1", initial_cost_price: 10, average_cost_price: 10) }
-  let(:editor)   { user_with_stock_permissions(business, :view_inventory, :manage_products, :manage_product_availability, name: "Editor") }
+  let(:editor)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :view_products, :manage_products, :manage_warehouses, name: "Editor") }
 
   def doc = Nokogiri::HTML(response.body)
 
@@ -77,11 +77,12 @@ RSpec.describe "Product Edit — one Save for product and warehouses", type: :re
       expect(InventoryMovement.count).to eq(0)
     end
 
-    it "excludes a warehouse (reason required) and includes it again, each with the rest of the page" do
-      save_all(availability: { nasr.id.to_s => { excluded: "1", reason: "Not sold here" } })
+    it "excludes a warehouse without any reason and includes it again, each with the rest of the page" do
+      save_all(product_attrs: { name: "Hand cream" }, availability: { nasr.id.to_s => { excluded: "1" } })
       expect(response).to redirect_to(inventory_product_path(product))
+      expect(product.reload.name).to eq("Hand cream")
       row = ProductWarehouseSetting.sole
-      expect([ row.warehouse_id, row.status, row.status_reason ]).to eq([ nasr.id, "inactive", "Not sold here" ])
+      expect([ row.warehouse_id, row.status, row.status_reason ]).to eq([ nasr.id, "inactive", nil ])
 
       save_all(availability: { nasr.id.to_s => { excluded: "0" } })
       expect(row.reload.status).to eq("active")
@@ -117,14 +118,15 @@ RSpec.describe "Product Edit — one Save for product and warehouses", type: :re
       expect(doc.at_css("#product_name")["class"]).to include("is-error")
     end
 
-    it "an exclusion without a reason is refused with its panel and the rest rolled back" do
+    it "a refused exclusion keeps its panel (with no reason field) and rolls the rest back" do
       before = snapshot
-      save_all(product_attrs: { name: "Changed" }, availability: { nasr.id.to_s => { excluded: "1", reason: "" } })
+      fail_audit_writes!("availability_deactivate")
+      save_all(product_attrs: { name: "Changed" }, availability: { nasr.id.to_s => { excluded: "1" } })
 
       expect(response).to have_http_status(:unprocessable_entity)
       expect(snapshot).to eq(before)
       expect(doc.at_css("[data-testid='exclusion-error-#{nasr.id}']")).to be_present
-      expect(doc.at_css("#exclusion-reason-#{nasr.id}")["form"]).to eq("product-form")
+      expect(doc.at_css("#exclusion-reason-#{nasr.id}")).to be_nil
     end
 
     it "an audit failure in any section saves nothing" do
@@ -138,7 +140,7 @@ RSpec.describe "Product Edit — one Save for product and warehouses", type: :re
 
   describe "authorization and inventory rules" do
     it "a warehouse the user may not manage is refused and nothing is saved" do
-      editor.assigned_warehouses << nasr
+      assign_warehouse!(editor, nasr)
       sign_in editor
       before = snapshot
       save_all(product_attrs: { name: "Changed" },
@@ -149,7 +151,7 @@ RSpec.describe "Product Edit — one Save for product and warehouses", type: :re
     end
 
     it "a user who edits products but cannot manage availability cannot change a warehouse through the one Save" do
-      sign_in user_with_stock_permissions(business, :view_inventory, :manage_products, name: "Products only")
+      sign_in user_with_stock_permissions(business, *inventory_viewer_permissions, :view_products, :manage_products, name: "Products only")
       before = snapshot
       save_all(product_attrs: { name: "Changed" }, availability: { nasr.id.to_s => { low_stock_level: "3", reorder_quantity: "0" } })
       expect(response).to have_http_status(:unprocessable_entity)
@@ -167,7 +169,7 @@ RSpec.describe "Product Edit — one Save for product and warehouses", type: :re
     end
 
     it "a viewer cannot save the page at all" do
-      sign_in user_with_stock_permissions(business, :view_inventory, name: "Viewer")
+      sign_in user_with_stock_permissions(business, *inventory_viewer_permissions, name: "Viewer")
       before = snapshot
       save_all(product_attrs: { name: "Changed", unit_of_measure: "ml", measure_amount: "355" })
       expect(response).not_to have_http_status(:success)

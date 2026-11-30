@@ -22,8 +22,8 @@ RSpec.describe "Inventory::StockTransfers#void — warehouse access", type: :req
   end
 
   def mover(*warehouses, business: self.business)
-    user_with_stock_permissions(business, :view_inventory, :manage_stock_transfers).tap do |user|
-      warehouses.each { |warehouse| WarehouseAssignment.create!(user: user, warehouse: warehouse) }
+    user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_transfers).tap do |user|
+      warehouses.each { |warehouse| assign_warehouse!(user, warehouse) }
     end
   end
 
@@ -69,7 +69,7 @@ RSpec.describe "Inventory::StockTransfers#void — warehouse access", type: :req
   end
 
   it "refuses a user of another business" do
-    void_as(user_with_stock_permissions(other, :view_inventory, :manage_stock_transfers))
+    void_as(user_with_stock_permissions(other, *inventory_viewer_permissions, :manage_stock_transfers))
 
     expect(response).to have_http_status(:not_found)
     expect(transfer.reload.voided_at).to be_nil

@@ -7,8 +7,8 @@ require "rails_helper"
 RSpec.describe "Inventory::Warehouses — manual creation is central", type: :request do
   let(:business)     { create(:business) }
   let(:owner)        { create(:user, :owner, business: business) }
-  let(:company)      { user_with_stock_permissions(business, :view_inventory, :manage_inventory, :access_all_warehouses) }
-  let(:manager)      { user_with_stock_permissions(business, :view_inventory, :manage_inventory) }
+  let(:company)      { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory) }
+  let(:viewer)       { user_with_stock_permissions(business, *inventory_viewer_permissions) }
   let(:sales_branch) { create(:branch, business: business, name: "Shubra", branch_type: "sales") }
 
   def post_warehouse(as:, **attrs)
@@ -30,7 +30,7 @@ RSpec.describe "Inventory::Warehouses — manual creation is central", type: :re
                                            name: "Riyadh Central", description: "Bulk stock", status: "inactive")
     end
 
-    it "creates a central warehouse for an access_all_warehouses holder" do
+    it "creates a central warehouse for a manage_inventory holder" do
       expect { post_warehouse(as: company) }.to change(Warehouse, :count).by(1)
       expect(Warehouse.order(:id).last).to have_attributes(kind: "central", branch_id: nil)
     end
@@ -104,8 +104,8 @@ RSpec.describe "Inventory::Warehouses — manual creation is central", type: :re
       expect(CGI.unescapeHTML(response.body)).to include(I18n.t("inventory.warehouses.errors.status_invalid"))
     end
 
-    it "still refuses manage_inventory alone — no warehouse, no audit entry" do
-      expect { post_warehouse(as: manager) }.not_to change(Warehouse, :count)
+    it "refuses a user without manage_inventory — no warehouse, no audit entry" do
+      expect { post_warehouse(as: viewer) }.not_to change(Warehouse, :count)
       expect(response).to redirect_to(root_path)
       expect(flash[:alert]).to eq(I18n.t("flash.not_authorized"))
       expect(warehouse_audits).to be_empty

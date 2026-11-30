@@ -9,8 +9,8 @@ module Inventory
   #                reorder quantity. A sales branch pair with no row is Included
   #                by default — its first save creates the row; anything else
   #                must already be Active
-  #   exclude      the product page's branch card: Included -> Excluded, reason
-  #                required. In a sales branch warehouse, Excluded IS the
+  #   exclude      the product page's branch card: Included -> Excluded, no
+  #                reason asked. In a sales branch warehouse, Excluded IS the
   #                Inactive state (same row, same rules); without a row one is
   #                created Inactive. Undone with reactivate (settings kept)
   #   update       an Active pair's low-stock settings
@@ -21,7 +21,7 @@ module Inventory
   #   dependencies read-only dependency summary of a pair
   #
   # Every call takes ids, loads them within the actor's business, authorizes
-  # through ProductWarehouseSettingPolicy (manage_product_availability + the
+  # through ProductWarehouseSettingPolicy (manage_warehouses + the
   # actor's warehouse scope), locks what it changes, and writes a fail-closed
   # audit entry (log_audit!) per changed pair in the same transaction: if any
   # entry cannot be written, nothing changes.
@@ -188,26 +188,24 @@ module Inventory
     # Allowed with stock or open documents (decision N5): the dependency
     # summary is returned and audited; stock stays on the ledger and can still
     # go out, nothing is cancelled. Incoming stock is refused from then on.
-    def exclude(product_id:, warehouse_id:, reason:)
-      reason = reason.to_s.strip.presence
-      return failure(:reason_required) unless reason
-
+    # No reason is asked: the row records who excluded it and when.
+    def exclude(product_id:, warehouse_id:)
       with_pair(product_id, warehouse_id) do |product, warehouse, row|
         if row
           return failure(:already_inactive, warehouse) unless row.status_active?
 
-          deactivate_row!(row, reason)
+          deactivate_row!(row, nil)
         else
           return failure(:not_included_by_default, warehouse) unless warehouse.availability_included_by_default?
           return failure(:untracked_product, warehouse) unless product.track_inventory?
 
           summary = dependency_summary_for(product.id, warehouse.id)
           row = ProductWarehouseSetting.create!(product: product, warehouse: warehouse, status: "inactive",
-                                                status_reason: reason, status_changed_at: Time.current,
+                                                status_changed_at: Time.current,
                                                 status_changed_by: @actor, created_by: @actor, updated_by: @actor)
           log_audit!(actor: @actor, auditable: row, action: "availability_deactivate",
                      changes: { "status" => [ nil, "inactive" ] },
-                     metadata: { product_id: product.id, warehouse_id: warehouse.id, reason: reason,
+                     metadata: { product_id: product.id, warehouse_id: warehouse.id,
                                  dependencies: summary, included_by_default: true })
           Result.new(ok: true, record: row, dependencies: summary)
         end
@@ -280,6 +278,7 @@ module Inventory
       failure(error_code(e))
     end
 
+    # reason: required by #deactivate; nil from #exclude (no reason key audited).
     def deactivate_row!(row, reason)
       summary = dependency_summary(row)
       row.update!(status: "inactive", status_reason: reason, status_changed_at: Time.current,
@@ -287,7 +286,7 @@ module Inventory
       log_audit!(actor: @actor, auditable: row, action: "availability_deactivate",
                  changes: { "status" => %w[active inactive] },
                  metadata: { product_id: row.product_id, warehouse_id: row.warehouse_id, reason: reason,
-                             dependencies: summary })
+                             dependencies: summary }.compact)
       Result.new(ok: true, record: row, dependencies: summary)
     end
 

@@ -5,7 +5,7 @@ RSpec.describe "Inventory::Reports", type: :request do
   let(:business) { create(:business) }
   let(:owner)    { create(:user, :super_admin, business: business) }
   let(:accountant) do
-    role = business.permission_roles.create!(name: "Acct", permissions: %w[view_inventory_reports])
+    role = inventory_role!(business, name: "Acct", permissions: %w[view_inventory_reports])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -163,9 +163,9 @@ RSpec.describe "Inventory::Reports", type: :request do
 
     it "a warehouse-scoped user's export excludes other warehouses" do
       manager = create(:user, business: business)
-      role = business.permission_roles.create!(name: "WhMgr", permissions: %w[view_inventory view_inventory_reports])
+      role = inventory_role!(business, name: "WhMgr", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_inventory_reports export_reports]) # exports need export_reports (I3)
       manager.update_column(:permission_role_id, role.id)
-      manager.assigned_warehouses << wh_b
+      assign_warehouse!(manager, wh_b)
       sign_in manager
       get inventory_movements_report_export_path, params: { file: "csv" }
       rows = CSV.parse(response.body.delete_prefix("\uFEFF"))
@@ -235,9 +235,9 @@ RSpec.describe "Inventory::Reports", type: :request do
 
     it "a warehouse-scoped user sees only their warehouse and the branches it supplies" do
       manager = create(:user, business: business)
-      role = business.permission_roles.create!(name: "WhMgr2", permissions: %w[view_inventory view_inventory_reports])
+      role = inventory_role!(business, name: "WhMgr2", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_inventory_reports])
       manager.update_column(:permission_role_id, role.id)
-      manager.assigned_warehouses << wh_b
+      assign_warehouse!(manager, wh_b)
       sign_in manager
 
       get inventory_branch_comparison_report_path, params: filters
@@ -281,10 +281,10 @@ RSpec.describe "Inventory::Reports", type: :request do
 
   describe "warehouse-scoped manager" do
     let(:manager) do
-      role = business.permission_roles.create!(name: "Mgr", permissions: %w[view_inventory view_inventory_reports])
+      role = inventory_role!(business, name: "Mgr", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_inventory_reports])
       u = create(:user, business: business)
       u.update_column(:permission_role_id, role.id)
-      u.assigned_warehouses << wh_a
+      assign_warehouse!(u, wh_a)
       u
     end
 

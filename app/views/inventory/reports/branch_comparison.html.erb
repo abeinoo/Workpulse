@@ -20,12 +20,14 @@
         <%= product_thumbnail(@report.product, size: :xs) %> <strong><%= @report.product.name %></strong> · <%= @report.product.sku %> ·
         <%= t("#{bc}.period", from: local_date(@report.from), to: local_date(@report.to), days: @report.period_days) %>
       </p>
-      <div class="flex items-center" style="gap: var(--space-2);">
-        <%= link_to t("inventory.reports.export_xlsx"), inventory_branch_comparison_report_export_path(comparison_filter_params.merge(file: "xlsx")),
-              class: "btn btn-secondary btn-sm", data: { turbo: false } %>
-        <%= link_to t("inventory.reports.export_csv"), inventory_branch_comparison_report_export_path(comparison_filter_params.merge(file: "csv")),
-              class: "btn btn-ghost btn-sm", data: { turbo: false } %>
-      </div>
+      <% if policy(:inventory_report).export? %>
+        <div class="flex items-center" style="gap: var(--space-2);" data-testid="report-exports">
+          <%= link_to t("inventory.reports.export_xlsx"), inventory_branch_comparison_report_export_path(comparison_filter_params.merge(file: "xlsx")),
+                class: "btn btn-secondary btn-sm", data: { turbo: false } %>
+          <%= link_to t("inventory.reports.export_csv"), inventory_branch_comparison_report_export_path(comparison_filter_params.merge(file: "csv")),
+                class: "btn btn-ghost btn-sm", data: { turbo: false } %>
+        </div>
+      <% end %>
     </div>
 
     <%# ── Summary ─────────────────────────────────────────────────────── %>
@@ -252,10 +254,12 @@
           <p class="td-secondary" style="margin: 0;"><%= t("inventory.reports.results_count", count: @drill_total) %></p>
           <% drill_filters = { product_id: @report.product.id, branch_id: @drill_branch.id, from: @report.from.iso8601, to: @report.to.iso8601,
                                warehouse_id: params[:warehouse_id] }.compact_blank %>
-          <span class="report-card__exports">
-            <%= link_to t("inventory.reports.export_xlsx"), inventory_movements_report_export_path(drill_filters.merge(file: "xlsx")), data: { turbo: false } %>
-            <%= link_to t("inventory.reports.export_csv"),  inventory_movements_report_export_path(drill_filters.merge(file: "csv")),  data: { turbo: false } %>
-          </span>
+          <% if policy(:inventory_report).export? %>
+            <span class="report-card__exports" data-testid="report-exports">
+              <%= link_to t("inventory.reports.export_xlsx"), inventory_movements_report_export_path(drill_filters.merge(file: "xlsx")), data: { turbo: false } %>
+              <%= link_to t("inventory.reports.export_csv"),  inventory_movements_report_export_path(drill_filters.merge(file: "csv")),  data: { turbo: false } %>
+            </span>
+          <% end %>
         </div>
 
         <% if @drill_rows.empty? %>

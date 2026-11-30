@@ -198,7 +198,7 @@ RSpec.describe "Stock transfer workflow" do
       transfer = pending_transfer({ product => 60 })
       adjustment = business.stock_adjustments.build(warehouse: source, adjusted_on: Date.current, reason: "damaged")
       adjustment.items.build(product: product, quantity_difference: -40) # takes only unreserved stock
-      adjuster = user_with_stock_permissions(business, :view_inventory, :manage_inventory, name: "Adjuster")
+      adjuster = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory, name: "Adjuster")
       expect(Inventory::AdjustmentPoster.new(adjustment, actor: adjuster).call).to be_ok
       expect(approve(transfer)).to be_ok # 60 on hand, 60 reserved by itself
       expect(available).to eq(0)

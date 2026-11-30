@@ -34,7 +34,7 @@ module Inventory
       unless StockIssueAuthorization.permits?(@actor, :cancel)
         return Result.new(ok: false, issue: issue, error: StockIssueAuthorization.message)
       end
-      unless WarehouseReach.permits?(@actor, issue.warehouse_id) # service-level reach (Phase 2)
+      unless WarehouseReach.permits?(@actor, issue.warehouse_id, permissions: WarehousePermissions.issue(:cancel)) # service-level reach (Phase 2)
         return Result.new(ok: false, issue: issue, error: WarehouseReach.message)
       end
 

@@ -11,9 +11,9 @@ require "rails_helper"
 RSpec.describe "Goods Receipt approval / confirmation query cost" do
   let(:business)  { create(:business) }
   let(:creator)   { create(:user, :super_admin, business: business) }
-  let(:actor)     { create(:user, business: business) }
+  let(:actor)     { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_goods_receipts, :approve_goods_receipts, :confirm_goods_receipts, :void_goods_receipts) }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
 
   def request_with(lines, tag)
     pr = business.purchase_requests.build(warehouse: warehouse, created_by: creator)

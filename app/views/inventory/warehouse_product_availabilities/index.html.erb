@@ -81,7 +81,7 @@
                   <div class="td-secondary" style="margin-top: var(--space-1);" data-testid="inactive-reason">
                     <%= t("product_availability.inactive_since_html", date: local_date(setting.status_changed_at),
                           user: setting.status_changed_by&.full_name.presence || "—") %>
-                    <br><bdi><%= setting.status_reason %></bdi>
+                    <% if setting.status_reason.present? %><br><bdi><%= setting.status_reason %></bdi><% end %>
                   </div>
                 <% end %>
               </td>

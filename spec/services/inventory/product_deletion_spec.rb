@@ -82,7 +82,7 @@ RSpec.describe Inventory::ProductDeletion do
 
   it "refuses another business's product and an actor without the permission" do
     foreign = other.products.create!(name: "F", sku: "F-1", initial_cost_price: 1, average_cost_price: 1)
-    viewer  = user_with_stock_permissions(business, :view_inventory)
+    viewer  = user_with_stock_permissions(business, *inventory_viewer_permissions)
     expect(delete(foreign).error).to eq(:not_authorized)
     expect(delete(bare_product, actor: viewer).error).to eq(:not_authorized)
   end

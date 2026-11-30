@@ -5,11 +5,11 @@ module Inventory
   #   status       any stored status, or "partially_received" (derived: in
   #                transit with at least one receipt)
   #   q            transfer number, or a product name / SKU on any line
-  #   source_warehouse_id / destination_warehouse_id
+  #   source_warehouse_id (the destination filter was removed, 2026-11-29)
   #   person_id    requester, approver, dispatcher or a receiver
   #   from / to    the transfer date (the dispatch / posting day once moved)
   class StockTransferHistory
-    FILTERS = %i[status q source_warehouse_id destination_warehouse_id person_id from to].freeze
+    FILTERS = %i[status q source_warehouse_id person_id from to].freeze
     STATUS_FILTERS = (StockTransfer.statuses.keys + %w[partially_received]).freeze
 
     def initialize(scope, filters)
@@ -25,7 +25,6 @@ module Inventory
       rel = @scope
       rel = status_filter(rel)
       rel = rel.where(source_warehouse_id: @filters[:source_warehouse_id]) if @filters[:source_warehouse_id]
-      rel = rel.where(destination_warehouse_id: @filters[:destination_warehouse_id]) if @filters[:destination_warehouse_id]
       rel = person_filter(rel) if @filters[:person_id]
       rel = rel.where(transferred_on: date(:from)..) if date(:from)
       rel = rel.where(transferred_on: ..date(:to)) if date(:to)

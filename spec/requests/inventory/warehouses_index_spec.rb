@@ -129,7 +129,7 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
 
   describe "access scope" do
     let(:assigned) do
-      user_with_stock_permissions(business, :view_inventory).tap { |u| u.assigned_warehouses << shubra_wh }
+      user_with_stock_permissions(business, :view_warehouses).tap { |u| assign_warehouse!(u, shubra_wh) }
     end
 
     it "lists and counts only the user's accessible warehouses, under every filter" do
@@ -168,22 +168,21 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
   end
 
   describe "authorization (unchanged)" do
-    it "still refuses a user without view_inventory or manage_inventory" do
+    it "still refuses a user without view_warehouses or manage_inventory" do
       sign_in user_with_stock_permissions(business, :view_employee_balances)
       get inventory_warehouses_path(kind: "branch")
       expect(response).to redirect_to(root_path)
     end
 
     it "shows Add only to those who may create, and Edit only with manage_inventory" do
-      viewer = user_with_stock_permissions(business, :view_inventory)
+      viewer = user_with_stock_permissions(business, :view_warehouses)
       visit_index(as: viewer)
       expect(body).not_to include(%(href="#{new_inventory_warehouse_path}"))
       expect(body).not_to include(edit_inventory_warehouse_path(central))
 
-      manager = user_with_stock_permissions(business, :view_inventory, :manage_inventory)
+      manager = user_with_stock_permissions(business, :view_warehouses, :manage_inventory)
       visit_index(as: manager)
-      expect(body).not_to include(%(href="#{new_inventory_warehouse_path}"))
-      expect(body).to include(edit_inventory_warehouse_path(central))
+      expect(body).to include(%(href="#{new_inventory_warehouse_path}"), edit_inventory_warehouse_path(central)) # 2026-11-27
 
       visit_index(as: owner)
       expect(body).to include(%(href="#{new_inventory_warehouse_path}"), edit_inventory_warehouse_path(central))

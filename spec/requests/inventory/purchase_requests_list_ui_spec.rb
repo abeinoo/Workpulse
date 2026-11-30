@@ -4,7 +4,7 @@ RSpec.describe "Purchase Requests — navigation, list UI, and management", type
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let!(:product_a) { business.products.create!(name: "Product A", sku: "A-1", average_cost_price: 100) }
 
   def build_request(status: "draft", quantity: 10, created_by: owner)

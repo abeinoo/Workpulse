@@ -5,8 +5,10 @@ module Inventory
   # (Inventory::StockTransferApproval).
   #
   # Enforced here, whoever the caller: create_stock_transfers (or a legacy
-  # permission that already allowed creating — StockTransferAuthorization) and
-  # reach to BOTH warehouses; each warehouse id comes from the caller and is
+  # permission that already allowed creating — StockTransferAuthorization),
+  # the DESTINATION inside its create scope and the SOURCE any operational
+  # warehouse of the business (StockTransferWorkflow.create_reaches?,
+  # 2026-11-29); each warehouse id comes from the caller and is
   # re-checked, never trusted. The model refuses inactive warehouses, the same
   # warehouse twice, and warehouses or products of another business.
   #
@@ -75,7 +77,10 @@ module Inventory
     def update_draft
       transfer = StockTransferWorkflow.find(@actor, @stock_transfer_id)
       return refuse(transfer, StockTransferAuthorization.message) unless StockTransferAuthorization.permits?(@actor, :create)
-      return refuse(transfer, WarehouseReach.message) unless StockTransferWorkflow.reaches?(@actor, transfer)
+      unless transfer.business_id == @actor.business_id &&
+             StockTransferWorkflow.create_reaches?(@actor, transfer.source_warehouse_id, transfer.destination_warehouse_id)
+        return refuse(transfer, WarehouseReach.message)
+      end
 
       error = nil
       ActiveRecord::Base.transaction do
@@ -115,12 +120,13 @@ module Inventory
       I18n.t("inventory.stock_transfers.errors.stale_edit")
     end
 
-    # Both requested ends (as far as given) must be warehouses of the actor's
-    # business that the actor reaches. Missing ends are left to the model's
-    # presence validation.
+    # The requested ends (as far as given): the destination inside the
+    # actor's create scope, the source any operational warehouse of the
+    # actor's business (owner decision 2026-11-29 —
+    # StockTransferWorkflow.create_reaches?). Missing ends are left to the
+    # model's presence validation.
     def requested_warehouses_reachable?(transfer)
-      ids = [ transfer.source_warehouse_id, transfer.destination_warehouse_id ].compact
-      ids.empty? || WarehouseReach.permits?(@actor, *ids)
+      StockTransferWorkflow.create_reaches?(@actor, transfer.source_warehouse_id, transfer.destination_warehouse_id)
     end
 
     def header(transfer)

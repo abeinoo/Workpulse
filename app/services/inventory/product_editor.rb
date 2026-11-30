@@ -18,10 +18,10 @@ module Inventory
   # entries included. Stock, costs and movements are never touched.
   #
   # availability: { "<warehouse id>" => { low_stock_level:, reorder_quantity:,
-  #                                       excluded: "0" | "1", reason: } }
+  #                                       excluded: "0" | "1" } }
   # Only what differs from the stored state is applied: settings that equal
   # the stored ones (or the 0 / 0 default of a pair with no row) write nothing,
-  # a ticked Exclude on an included pair excludes it (reason required), an
+  # a ticked Exclude on an included pair excludes it (no reason is asked), an
   # unticked one on an excluded pair includes it again.
   class ProductEditor
     Result = Struct.new(:ok, :product, :availability_errors, :exclusion_errors, keyword_init: true) do
@@ -108,7 +108,7 @@ module Inventory
 
       if exclude && !excluded_now
         section do
-          result = manager.exclude(product_id: @product.id, warehouse_id: warehouse.id, reason: input[:reason])
+          result = manager.exclude(product_id: @product.id, warehouse_id: warehouse.id)
           refused_exclusion(manager, warehouse, input, result) unless result.ok?
           result.ok?
         end
@@ -130,7 +130,7 @@ module Inventory
     end
 
     def refused_exclusion(manager, warehouse, input, result)
-      @exclusion_errors[warehouse.id] = { message: ProductAvailabilityManager.message(result.error, warehouse), reason: input[:reason].to_s,
+      @exclusion_errors[warehouse.id] = { message: ProductAvailabilityManager.message(result.error, warehouse),
                                           dependencies: -> { manager.pair_dependencies(product_id: @product.id, warehouse_id: warehouse.id).dependencies } }
     end
 

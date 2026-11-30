@@ -8,7 +8,7 @@ require "rails_helper"
 RSpec.describe "Security: product default supplier business isolation", type: :request do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
-  let(:manager)  { api_user_with(business, :view_inventory, :manage_inventory) }
+  let(:manager)  { api_user_with(business, *inventory_viewer_permissions, :manage_inventory) }
   let!(:supplier)         { business.suppliers.create!(name: "Own Supplier") }
   let!(:foreign_supplier) { other.suppliers.create!(name: "Foreign Supplier Secret") }
 

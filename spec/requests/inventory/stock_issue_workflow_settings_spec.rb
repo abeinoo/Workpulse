@@ -19,7 +19,7 @@ RSpec.describe "Stock Issue workflow settings", type: :request do
 
   it "is refused to non-owners, whatever their permissions" do
     admin = create(:user, business: business)
-    role  = business.permission_roles.create!(name: "Admin", permissions: %w[manage_settings view_inventory manage_inventory])
+    role  = inventory_role!(business, name: "Admin", permissions: %w[manage_settings view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory])
     admin.update_column(:permission_role_id, role.id)
     sign_in admin
 

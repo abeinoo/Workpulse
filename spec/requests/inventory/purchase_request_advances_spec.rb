@@ -7,7 +7,7 @@ RSpec.describe "Purchase Request advance payments (HTTP)", type: :request do
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 121) }
 
   let(:request_record) do
@@ -19,14 +19,14 @@ RSpec.describe "Purchase Request advance payments (HTTP)", type: :request do
   end
 
   def user_with(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
   let(:responsible) { purchaser_with_custody(business, first_name: "Rami") }
-  let(:recorder)  { user_with("view_inventory", "manage_purchase_request_advances", "create_purchase_requests") }
-  let(:confirmer) { user_with("view_inventory", "confirm_purchase_request_advances") }
-  let(:pr_only)   { user_with("view_inventory", "create_purchase_requests", "approve_purchase_requests") }
+  let(:recorder)  { user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "create_purchase_requests") }
+  let(:confirmer) { user_with(*inventory_viewer_permissions, "confirm_purchase_request_advances", "approve_goods_receipts") }
+  let(:pr_only)   { user_with(*inventory_viewer_permissions, "create_purchase_requests", "approve_purchase_requests") }
 
   def post_advance(amount: 100, source_kind: "company_cash", custody_account_id: nil, key: SecureRandom.uuid)
     post inventory_purchase_request_advances_path(request_record), params: {
@@ -41,8 +41,8 @@ RSpec.describe "Purchase Request advance payments (HTTP)", type: :request do
 
   # An employee with the purchasing permission (eligible custody holder).
   def purchaser(**attrs)
-    @purchaser_role ||= business.permission_roles.create!(name: "Purchaser",
-                                                          permissions: %w[view_inventory create_purchase_requests])
+    @purchaser_role ||= inventory_role!(business, name: "Purchaser",
+                                                          permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_purchase_requests])
     create(:user, business: business, **attrs).tap { |u| u.update_column(:permission_role_id, @purchaser_role.id) }
   end
 
@@ -142,9 +142,8 @@ RSpec.describe "Purchase Request advance payments (HTTP)", type: :request do
     context "with a balances manager choosing the employee" do
       # Business-wide custody visibility (the existing per-permission scope).
       let(:manager) do
-        role = business.permission_roles.create!(
-          name: "Balances manager",
-          permissions: %w[view_inventory manage_purchase_request_advances confirm_purchase_request_advances
+        role = inventory_role!(business, name: "Balances manager",
+          permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_purchase_request_advances confirm_purchase_request_advances
                           view_employee_balances manage_employee_balances],
           permission_scopes: { "view_employee_balances" => "business" }
         )
@@ -224,7 +223,7 @@ RSpec.describe "Purchase Request advance payments (HTTP)", type: :request do
     end
 
     it "the responsible employee cannot record on their own request (blocking state, and the POST is refused)" do
-      responsible.permission_role.update!(permissions: responsible.permission_role.permissions + %w[manage_purchase_request_advances])
+      add_inventory_permissions!(responsible, :manage_purchase_request_advances, warehouses: [ warehouse ])
       sign_in responsible
 
       get inventory_purchase_request_path(request_record)
@@ -352,7 +351,7 @@ RSpec.describe "Purchase Request advance payments (HTTP)", type: :request do
       receipt.items.build(product: product, quantity: 2, unit_cost: 121, purchase_request_item: request_record.items.first)
       receipt.save!
       receipt.update_column(:approval_status, "pending_approval")
-      approver = user_with("view_inventory", "approve_goods_receipts")
+      approver = user_with(*inventory_viewer_permissions, "approve_goods_receipts")
       approver.update!(preferred_locale: "ar")
       sign_in approver
 

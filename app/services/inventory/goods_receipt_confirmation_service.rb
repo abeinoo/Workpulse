@@ -19,7 +19,7 @@ module Inventory
 
     def call
       @receipt = GoodsReceipt.where(business_id: @actor.business_id).find(@goods_receipt_id)
-      unless WarehouseReach.permits?(@actor, @receipt.warehouse_id) # service-level reach (Phase 2)
+      unless WarehouseReach.permits?(@actor, @receipt.warehouse_id, permissions: WarehousePermissions::RECEIPTS[:confirm]) # service-level reach (Phase 2)
         return Result.new(ok: false, receipt: @receipt, error: WarehouseReach.message)
       end
 

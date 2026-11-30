@@ -4,7 +4,7 @@ RSpec.describe Inventory::ProductGalleryUpdater do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
   let(:owner)    { create(:user, :owner, business: business) }
-  let(:viewer)   { user_with_stock_permissions(business, :view_inventory) }
+  let(:viewer)   { user_with_stock_permissions(business, *inventory_viewer_permissions) }
   let(:product)  { business.products.create!(name: "Argan Oil", sku: "AO-1", initial_cost_price: 1, average_cost_price: 1) }
 
   def upload(file = ProductImageHelpers::TEST_IMAGE, type: "image/png")

@@ -6,8 +6,8 @@ RSpec.describe "Inventory product deletion", type: :request do
   let!(:central) { business.warehouses.create!(name: "Main Warehouse", kind: "central") }
   let!(:nasr_wh) { business.warehouses.create!(name: "Nasr City WH", kind: "central") }
   let(:manager_a) do
-    user_with_stock_permissions(business, :view_inventory, :manage_products).tap do |u|
-      WarehouseAssignment.create!(user: u, warehouse: central)
+    user_with_stock_permissions(business, *inventory_viewer_permissions, :view_products, :manage_products).tap do |u|
+      assign_warehouse!(u, central)
     end
   end
 

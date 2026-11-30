@@ -15,4 +15,4 @@ en:
       include_on_save: "Untick to include the product in this warehouse again (with its previous settings) when you save all changes."
       unsaved_until_save: "Changed — saved with “Save all changes”"
     exclusion:
-      applied_on_save: "The exclusion is applied when you save all changes. A reason is required."
+      applied_on_save: "The exclusion is applied when you save all changes."

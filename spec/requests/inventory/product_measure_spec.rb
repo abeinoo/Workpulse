@@ -119,7 +119,7 @@ RSpec.describe "Product measure", type: :request do
       get inventory_product_path(shampoo)
       expect(doc.text.squish).not_to include("230 ml")
 
-      counter = user_with_stock_permissions(business, :view_inventory, :manage_stock_counts)
+      counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts)
       count = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [])
       sign_in counter
       get edit_inventory_stock_count_path(count)

@@ -12,11 +12,8 @@ require "rails_helper"
 RSpec.describe "Stock count — confirming an unverified quantity (browser, SC-000008)", type: :system do
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :owner, business: business) }
-  let(:approver) do
-    role = business.permission_roles.create!(name: "Approver", permissions: %w[view_inventory post_stock_counts])
-    create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
-  end
-  let(:warehouse) { business.warehouses.create!(name: "المخزن الرئيسي") }
+  let!(:warehouse) { business.warehouses.create!(name: "المخزن الرئيسي") } # before the approver's role selects it
+  let(:approver) { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts, name: "Approver") }
   let!(:serum)    { business.products.create!(name: "سيروم - دودج", sku: "GKM-84978", initial_cost_price: 50, average_cost_price: 50) }
   let!(:wax)      { business.products.create!(name: "Wax", sku: "WX-1", initial_cost_price: 2, average_cost_price: 2) }
 
@@ -58,7 +55,7 @@ RSpec.describe "Stock count — confirming an unverified quantity (browser, SC-0
   # .badge text is upper-cased by CSS.
   def status_text(key) = /#{Regexp.escape(I18n.t("inventory.stock_counts.sources.#{key}"))}/i
 
-  it "typing 3 then Save & Complete records a physical 3 that completion keeps and approval posts as −1.004" do
+  it "typing 3 then Save & Submit for Approval records a physical 3 that completion keeps and approval posts as −1.004" do
     visit inventory_stock_count_path(count)
     click_link I18n.t("inventory.stock_counts.continue_counting")
 

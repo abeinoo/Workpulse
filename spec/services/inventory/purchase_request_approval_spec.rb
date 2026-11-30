@@ -3,13 +3,16 @@ require "rails_helper"
 RSpec.describe Inventory::PurchaseRequestApproval, type: :model do
   let(:business)   { create(:business) }
   let(:owner)      { create(:user, :super_admin, business: business) }
-  let(:requester)  { create(:user, business: business) }
-  let(:approver)   { create(:user, business: business) }
+  # The request's warehouse, and actors holding their action's permission
+  # scoped to it (role warehouse scopes are the only source of access).
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
+  let(:requester)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :create_purchase_requests) }
+  let(:approver)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :approve_purchase_requests) }
   let(:supplier)   { business.suppliers.create!(name: "Acme") }
   let(:product)    { business.products.create!(name: "Widget", sku: "W-1", average_cost_price: 100) }
 
   def draft_request(created_by: requester)
-    pr = business.purchase_requests.build(supplier: supplier, source: "low_stock_alert", created_by: created_by)
+    pr = business.purchase_requests.build(supplier: supplier, source: "low_stock_alert", created_by: created_by, warehouse: warehouse)
     pr.items.build(product: product, quantity: 10, unit_price: 100)
     pr.save!
     pr
@@ -43,7 +46,7 @@ RSpec.describe Inventory::PurchaseRequestApproval, type: :model do
 
   describe "requests without a supplier (supplier is optional at every stage)" do
     def no_supplier_draft
-      pr = business.purchase_requests.build(source: "low_stock_alert", created_by: requester)
+      pr = business.purchase_requests.build(source: "low_stock_alert", created_by: requester, warehouse: warehouse)
       pr.items.build(product: product, quantity: 10, unit_price: 100)
       pr.save!
       pr
@@ -84,6 +87,7 @@ RSpec.describe Inventory::PurchaseRequestApproval, type: :model do
     end
 
     it "still enforces the non-supplier rules: self-approval and state" do
+      add_inventory_permissions!(requester, :approve_purchase_requests, warehouses: [ warehouse ]) # reaches the self-approval rule
       request = no_supplier_draft
       approval_for(request, actor: requester).submit!
 
@@ -114,6 +118,7 @@ RSpec.describe Inventory::PurchaseRequestApproval, type: :model do
     end
 
     it "blocks the submitter from approving their own request" do
+      add_inventory_permissions!(requester, :approve_purchase_requests, warehouses: [ warehouse ]) # reaches the self-approval rule
       request = draft_request
       request.update_columns(status: "pending_approval", submitted_by_id: requester.id)
 

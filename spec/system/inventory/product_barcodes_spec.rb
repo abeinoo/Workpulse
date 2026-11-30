@@ -96,7 +96,7 @@ RSpec.describe "Product barcodes (browser)", type: :system do
 
   it "scanning an additional barcode on the counting screen focuses the product's row instead of adding one" do
     warehouse = business.warehouses.create!(name: "Main")
-    counter = user_with_stock_permissions(business, :view_inventory, :manage_stock_counts)
+    counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts)
     count = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [])
     sign_in counter
     visit edit_inventory_stock_count_path(count)

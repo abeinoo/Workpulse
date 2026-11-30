@@ -51,8 +51,8 @@ RSpec.describe "Availability reconciliation report", type: :request do
     expect(response.body).to include(%(data-testid="availability-reconciliation-link"))
   end
 
-  it "is refused without manage_product_availability" do
-    viewer = user_with_stock_permissions(business, :view_inventory, :manage_inventory, name: "Inventory")
+  it "is refused without Manage Warehouses (manage_inventory does not manage availability)" do
+    viewer = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory, name: "Inventory")
     sign_in viewer
     get inventory_warehouses_path
     expect(response.body).not_to include(%(data-testid="availability-reconciliation-link"))

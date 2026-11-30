@@ -1,5 +1,6 @@
 class SupplierPolicy < ApplicationPolicy
-  def index?   = can?(:view_inventory) || can?(:manage_inventory)
+  # view_suppliers: read-only (2026-11-29); manage_inventory keeps its reach.
+  def index?   = can?(:view_suppliers) || can?(:manage_inventory)
   def show?    = index?
   def create?  = can?(:manage_inventory) || can?(:manage_suppliers)
   def update?  = create?

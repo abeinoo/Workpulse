@@ -6,7 +6,7 @@ module Inventory
   # authoritative baseline is captured per product when it is counted — see
   # Inventory::StockCountRecorder). Audited as "create".
   #
-  # The caller authorizes the warehouse (policy + warehouse assignment); the
+  # The caller authorizes the warehouse (policy + the permission's warehouse scope); the
   # model refuses another business's warehouse, and its on-hand is never read.
   class StockCountCreator
     include StockCountService
@@ -19,7 +19,7 @@ module Inventory
     end
 
     def call
-      return refuse_unreachable_warehouse unless WarehouseReach.permits?(@actor, @warehouse_id) # Phase 2 reach
+      return refuse_unreachable_warehouse unless WarehouseReach.permits?(@actor, @warehouse_id, permissions: WarehousePermissions::COUNTS[:manage]) # Phase 2 reach
 
       @count = @actor.business.stock_counts.build(
         warehouse_id: @warehouse_id, counted_on: @counted_on, notes: @notes, created_by: @actor

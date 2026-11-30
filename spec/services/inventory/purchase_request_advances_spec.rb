@@ -11,10 +11,12 @@ RSpec.describe "Purchase Request legacy advance payments", type: :model do
   let(:business)  { create(:business) }
   let(:requester) { create(:user, business: business, first_name: "Ahmed") }
   let(:recorder)  { create(:user, :super_admin, business: business) }
-  let(:confirmer) { create(:user, business: business) }
-  let(:approver)  { create(:user, business: business) }
+  # Each actor holds the permission its action needs, scoped to the warehouse
+  # (role warehouse scopes are the only source of warehouse access).
+  let(:confirmer) { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_purchase_request_advances confirm_purchase_request_advances], warehouses: [ warehouse ]).then { |r| create(:user, business: business).tap { |u| u.update_column(:permission_role_id, r.id) } } }
+  let(:approver)  { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation approve_purchase_requests approve_goods_receipts confirm_goods_receipts void_goods_receipts], warehouses: [ warehouse ]).then { |r| create(:user, business: business).tap { |u| u.update_column(:permission_role_id, r.id) } } }
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product_a) { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 100) }
   let(:product_b) { business.products.create!(name: "Conditioner", sku: "CO-1", average_cost_price: 42) }
 

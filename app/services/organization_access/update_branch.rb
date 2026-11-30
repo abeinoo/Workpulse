@@ -49,9 +49,9 @@ module OrganizationAccess
         end
 
         BranchProvisioning.provision!(branch: branch, actor: @actor) if branch.branch_type_sales? && !was_sales
-        # Manager replaced / removed / assigned, or sales -> non-sales: audited,
-        # and the affected manager's explicit branch-warehouse assignment
-        # revoked — in this transaction (any failure rolls the edit back).
+        # Manager replaced / removed / assigned, or sales -> non-sales: audited
+        # in this transaction (any failure rolls the edit back). Managing a
+        # branch grants no warehouse access, so nothing is revoked.
         BranchManagerLifecycle.branch_changed!(branch: branch, actor: @actor, previous: previous)
         outcome = Result.new(ok: true, record: branch)
       end

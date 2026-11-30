@@ -22,26 +22,26 @@ module Inventory
     def to_dispatch
       return StockTransfer.none unless permits?(:dispatch)
 
-      reach(base.awaiting_dispatch, source: true)
+      reach(base.awaiting_dispatch, :dispatch, source: true)
     end
 
     def to_receive
       return StockTransfer.none unless permits?(:receive)
 
-      reach(base.in_transit, destination: true)
+      reach(base.in_transit, :receive, destination: true)
     end
 
     def discrepancies
       return StockTransfer.none unless permits?(:resolve)
 
-      reach(base.discrepancy, source: true, destination: true)
+      reach(base.discrepancy, :resolve, source: true, destination: true)
     end
 
     def in_transit_visible
       return StockTransfer.none unless permits?(:view)
 
       scope = base.open_in_transit
-      ids = @user.inventory_warehouse_ids
+      ids = @user.inventory_warehouse_ids(*WarehousePermissions.transfers_visible)
       ids.nil? ? scope : scope.where(source_warehouse_id: ids).or(scope.where(destination_warehouse_id: ids))
     end
 
@@ -51,8 +51,10 @@ module Inventory
 
     def base = StockTransfer.where(business_id: @user.business_id).via_transit.active
 
-    def reach(scope, source: false, destination: false)
-      ids = @user.inventory_warehouse_ids
+    # The queue's own operation decides the reach (configured warehouse scope
+    # of its permissions — 2026-11-26).
+    def reach(scope, operation, source: false, destination: false)
+      ids = @user.inventory_warehouse_ids(*WarehousePermissions.transfer(operation))
       return scope if ids.nil?
 
       scope = scope.where(source_warehouse_id: ids) if source

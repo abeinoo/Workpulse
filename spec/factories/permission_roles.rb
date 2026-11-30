@@ -5,9 +5,23 @@ FactoryBot.define do
     description     { nil }
     permissions     { [] }
 
+    # Every permission; every warehouse-scopable inventory permission gets an
+    # explicit Selected Warehouses scope listing the business's operational
+    # warehouses at creation (a warehouse created later is not reachable until
+    # it is selected — as in the application).
     trait :full_access do
-      name        { "Full Access" }
-      permissions { PermissionRole::ALL_PERMISSIONS }
+      name              { "Full Access" }
+      permissions       { PermissionRole::ALL_PERMISSIONS }
+      permission_scopes { PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS.index_with { "selected_warehouses" } }
+
+      after(:create) do |role|
+        Warehouse.where(business_id: role.business_id).operational.find_each do |warehouse|
+          PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS.each do |permission|
+            PermissionRoleWarehouseScope.create!(business_id: role.business_id, permission_role_id: role.id,
+                                                 permission: permission, warehouse: warehouse)
+          end
+        end
+      end
     end
 
     trait :view_only do

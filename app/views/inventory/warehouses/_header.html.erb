@@ -13,7 +13,7 @@
       <%= t("inventory.warehouses.statuses.#{warehouse.status}") %>
     </span>
   </h1>
-  <% if active_tab == "overview" && current_user.can?(:manage_inventory) %>
+  <% if active_tab == "overview" && policy(warehouse).update? %>
     <%= link_to t("common.edit"), edit_inventory_warehouse_path(warehouse), class: "btn btn-secondary btn-sm" %>
   <% end %>
 </div>
@@ -22,8 +22,12 @@
   <%= link_to t("product_availability.tabs.overview"), inventory_warehouse_path(warehouse),
         class: "filter-tab #{'filter-tab--active' if active_tab == 'overview'}",
         aria: { current: (active_tab == "overview" ? "page" : nil) } %>
-  <%= link_to t("product_availability.tabs.products"), inventory_warehouse_product_availabilities_path(warehouse),
-        class: "filter-tab #{'filter-tab--active' if active_tab == 'products'}",
-        aria: { current: (active_tab == "products" ? "page" : nil) },
-        data: { testid: "warehouse-products-tab" } %>
+  <%# The availability tab only for those it admits (its own gate — never
+      view_warehouses / manage_warehouses, which are the catalogue). %>
+  <% if ProductWarehouseSettingPolicy.new(current_user, warehouse).show? %>
+    <%= link_to t("product_availability.tabs.products"), inventory_warehouse_product_availabilities_path(warehouse),
+          class: "filter-tab #{'filter-tab--active' if active_tab == 'products'}",
+          aria: { current: (active_tab == "products" ? "page" : nil) },
+          data: { testid: "warehouse-products-tab" } %>
+  <% end %>
 </nav>

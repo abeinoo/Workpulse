@@ -19,7 +19,7 @@ class Inventory::StockIssuesController < Inventory::BaseController
     @stock_issues = @stock_issues.active if params[:status] == "active"
     @stock_issues = @stock_issues.voided if params[:status] == "voided"
 
-    @filter_warehouses   = accessible_warehouses
+    @filter_warehouses   = accessible_warehouses(Inventory::WarehousePermissions.issues_visible)
     # Cost-attribution branches of the issues this user can see.
     @filter_branches     = current_user.business.branches.where(id: base.select(:branch_id)).order(:name)
     @filter_creators     = User.where(
@@ -58,7 +58,7 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def show
-    @stock_issue = find_issue(includes: [ :submitted_by, :approved_by, :rejected_by, :issued_by, :cancelled_by, :voided_by,
+    @stock_issue = find_issue(:show, includes: [ :submitted_by, :approved_by, :rejected_by, :issued_by, :cancelled_by, :voided_by,
                                           { items: { product: Product::IMAGE_PRELOAD } } ])
     authorize @stock_issue
     @items           = @stock_issue.items
@@ -105,7 +105,7 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def edit
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:create)
     authorize @stock_issue
     load_options
   end
@@ -114,9 +114,9 @@ class Inventory::StockIssuesController < Inventory::BaseController
   # withdraws it to draft for resubmission, and saving an approved one also
   # revokes its approval and reservation — see Inventory::StockIssueEditor.
   def update
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:create)
     authorize @stock_issue
-    ensure_warehouses_accessible!(@stock_issue.warehouse_id)
+    ensure_warehouses_accessible!(@stock_issue.warehouse_id, permissions: Inventory::WarehousePermissions.issue(:create))
 
     result = Inventory::StockIssueEditor.new(stock_issue_id: @stock_issue.id, actor: current_user,
                                              attributes: issue_params, lock_token: params[:lock_token]).call
@@ -137,21 +137,21 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def submit
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:create)
     authorize @stock_issue, :submit?
     result = Inventory::StockIssueSubmission.new(stock_issue_id: @stock_issue.id, actor: current_user).call
     redirect_with_result(result, ok_message: t("inventory.stock_issues.submitted"))
   end
 
   def approve
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:approve)
     authorize @stock_issue, :approve?
     result = Inventory::StockIssueApproval.new(stock_issue_id: @stock_issue.id, actor: current_user).approve!
     redirect_with_result(result, ok_message: t("inventory.stock_issues.approved"))
   end
 
   def reject
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:approve)
     authorize @stock_issue, :reject?
     result = Inventory::StockIssueApproval.new(stock_issue_id: @stock_issue.id, actor: current_user)
                                           .reject!(reason: params[:rejection_reason])
@@ -159,14 +159,14 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def confirm
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:confirm)
     authorize @stock_issue, :confirm?
     result = Inventory::StockIssueConfirmationService.new(stock_issue_id: @stock_issue.id, actor: current_user).call
     redirect_with_result(result, ok_message: t("inventory.stock_issues.confirmed"))
   end
 
   def cancel
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:cancel)
     authorize @stock_issue, :cancel?
     result = Inventory::StockIssueCancellation.new(stock_issue_id: @stock_issue.id, actor: current_user,
                                                    reason: params[:cancellation_reason]).call
@@ -176,7 +176,7 @@ class Inventory::StockIssuesController < Inventory::BaseController
   # Draft deletion (create_stock_issues) through its service — no reason, no
   # extra audit entry.
   def destroy
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:create)
     authorize @stock_issue
     result = Inventory::StockIssueDraftDeletion.new(stock_issue_id: @stock_issue.id, actor: current_user).call
     if result.ok?
@@ -187,7 +187,7 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def void
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:void)
     authorize @stock_issue, :void?
     result = Inventory::DocumentVoider.new(@stock_issue, user: current_user, reason: params[:void_reason]).call
     if result.ok?
@@ -279,8 +279,10 @@ class Inventory::StockIssuesController < Inventory::BaseController
 
   def issue_warehouse_reach = @issue_warehouse_reach ||= Inventory::IssueWarehouseReach.for(current_user)
 
-  def find_issue(includes: [])
-    policy_scope(StockIssue).includes(includes).find(params[:id])
+  # P2: looked up through the view permissions OR `operation`'s own
+  # (Inventory::WarehousePermissions.lookup) — each action names its own.
+  def find_issue(operation, includes: [])
+    find_inventory_document(StockIssue, :stock_issue, operation, includes: includes)
   end
 
   def redirect_with_result(result, ok_message:)

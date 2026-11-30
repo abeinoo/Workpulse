@@ -14,10 +14,10 @@ RSpec.describe "Inventory::StockTransfers#index (redesign)", type: :request do
   let!(:product) { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 10, average_cost_price: 10) }
 
   def role_user(*permissions, warehouses: [], name: "U#{SecureRandom.hex(2)}")
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
     create(:user, business: business, first_name: name).tap do |u|
       u.update_column(:permission_role_id, role.id)
-      warehouses.each { |w| WarehouseAssignment.create!(user: u, warehouse: w) }
+      warehouses.each { |w| assign_warehouse!(u, w) }
     end
   end
 
@@ -130,16 +130,33 @@ RSpec.describe "Inventory::StockTransfers#index (redesign)", type: :request do
   end
 
   describe "filters" do
-    it "combines search, route, requester and dates" do
-      mine   = fixture(:draft, from: source, to: dest, by: viewer, on: Date.current)
-      fixture(:draft, from: source, to: far, by: viewer, on: Date.current)
+    it "combines search, source, requester and dates" do
+      mine     = fixture(:draft, from: source, to: dest, by: viewer, on: Date.current)
+      also     = fixture(:draft, from: source, to: far, by: viewer, on: Date.current)
+      fixture(:draft, from: dest, to: far, by: viewer, on: Date.current)
       fixture(:draft, from: source, to: dest, by: manager, on: Date.current)
       fixture(:draft, from: source, to: dest, by: viewer, on: Date.current - 10)
       sign_in manager
 
-      get inventory_stock_transfers_path(q: "SH-1", source_warehouse_id: source.id, destination_warehouse_id: dest.id,
-                                         person_id: viewer.id, from: (Date.current - 1).iso8601, to: Date.current.iso8601)
-      expect(numbers).to eq([ mine.transfer_number ])
+      get inventory_stock_transfers_path(q: "SH-1", source_warehouse_id: source.id, person_id: viewer.id,
+                                         from: (Date.current - 1).iso8601, to: Date.current.iso8601)
+      expect(numbers).to contain_exactly(mine.transfer_number, also.transfer_number)
+    end
+
+    # 2026-11-29: the destination filter was removed from the listing.
+    it "offers no destination filter, and ignores a destination parameter" do
+      mine = fixture(:draft, from: source, to: dest, by: viewer)
+      far_one = fixture(:draft, from: source, to: far, by: viewer)
+      sign_in manager
+      get inventory_stock_transfers_path
+      filters = doc.at_css("[data-testid='history-filters']")
+      expect(filters.at_css("select[name='source_warehouse_id']")).to be_present
+      expect(filters.at_css("[name='destination_warehouse_id']")).to be_nil
+      expect(response.body).not_to include("Any destination warehouse")
+
+      get inventory_stock_transfers_path(destination_warehouse_id: dest.id)
+      expect(numbers).to include(mine.transfer_number, far_one.transfer_number)
+      expect(doc.at_css("[data-testid='reset-filters']")).to be_nil # not an active filter
     end
 
     it "opens More filters only when one of its filters is set" do

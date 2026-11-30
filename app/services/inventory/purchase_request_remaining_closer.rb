@@ -70,7 +70,7 @@ module Inventory
     private
 
     def request
-      @request ||= PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve.find(@purchase_request_id) # warehouse reach, as PurchaseRequestApproval (Phase 2)
+      @request ||= PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[:approve]).find(@purchase_request_id) # warehouse reach, as PurchaseRequestApproval (Phase 2)
     end
 
     def not_partially_received_error

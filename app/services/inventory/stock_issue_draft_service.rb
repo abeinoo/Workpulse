@@ -31,7 +31,7 @@ module Inventory
       new_record = @issue.new_record?
       return refuse(StockIssueAuthorization.message) unless StockIssueAuthorization.step_permitted?(@actor, :create, context: @context)
 
-      reach = IssueWarehouseReach.for(@actor)
+      reach = IssueWarehouseReach.for(@actor, operation: @context ? :quick_issue : :create)
       return refuse(reach.message) unless reach.issuable?(@issue.warehouse_id)
 
       @issue.warehouse_source = "selected" if new_record

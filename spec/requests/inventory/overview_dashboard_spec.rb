@@ -149,8 +149,8 @@ RSpec.describe "Inventory overview dashboard", type: :request do
     end
 
     it "a warehouse-scoped user only sees their warehouse's numbers and gets the compact summary" do
-      role = business.permission_roles.create!(name: "Scoped", permissions: %w[view_inventory])
-      scoped = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id); u.assigned_warehouses << main }
+      role = inventory_role!(business, name: "Scoped", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_inventory_reports])
+      scoped = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id); assign_warehouse!(u, main) }
       sign_in scoped
       get inventory_root_path
       text = body_text
@@ -164,7 +164,7 @@ RSpec.describe "Inventory overview dashboard", type: :request do
 
   describe "permissions" do
     it "a view-only user sees no create actions and no KPIs for documents they can't list" do
-      role = business.permission_roles.create!(name: "ReportsOnly", permissions: %w[view_inventory_reports])
+      role = inventory_role!(business, name: "ReportsOnly", permissions: %w[view_inventory_reports])
       viewer = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
       sign_in viewer
       get inventory_root_path

@@ -68,7 +68,7 @@
                     <%= link_to t("inventory.warehouses.classification.action"),
                           new_inventory_warehouse_classification_path(warehouse), class: "link" %>
                   <% end %>
-                  <% if current_user.can?(:manage_inventory) %>
+                  <% if policy(warehouse).update? %>
                     <%= link_to t("common.edit"), edit_inventory_warehouse_path(warehouse), class: "link-muted" %>
                   <% end %>
                 </td>

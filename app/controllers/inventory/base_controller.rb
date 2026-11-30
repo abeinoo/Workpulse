@@ -6,8 +6,7 @@ class Inventory::BaseController < ApplicationController
 
   def require_inventory_access!
     return if admitted_without_inventory_view?
-    return if current_user.can?(:view_inventory)    ||
-              current_user.can?(:manage_inventory)   ||
+    return if current_user.can?(:manage_inventory)   ||
               current_user.can?(:view_inventory_reports)
 
     redirect_to root_path, alert: t("flash.not_authorized")
@@ -40,28 +39,44 @@ class Inventory::BaseController < ApplicationController
   end
   helper_method :pending_stock_transfer_approvals_count
 
-  # Active warehouses the current user may use — all of them, or only the ones
-  # they're assigned to. Used to populate every warehouse dropdown.
-  def accessible_warehouses
+  # Active warehouses the current user may use for `permissions` (an
+  # Inventory::WarehousePermissions list — the form's or screen's own) — all
+  # of them, or only the ones their warehouse rule / configured permission
+  # scope allows. Used to populate every warehouse dropdown.
+  def accessible_warehouses(permissions)
     relation = current_user.business.warehouses.operational.active.ordered
-    ids = current_user.inventory_warehouse_ids
+    ids = accessible_warehouse_ids(permissions)
     ids ? relation.where(id: ids) : relation
   end
   helper_method :accessible_warehouses
 
-  # nil = all warehouses; otherwise the restricted id set.
-  def accessible_warehouse_ids
-    current_user.inventory_warehouse_ids
+  # nil only for the business owner (every warehouse of their business);
+  # otherwise the ids `permissions`' own warehouse scopes allow (possibly none).
+  def accessible_warehouse_ids(permissions)
+    raise ArgumentError, "name the permission(s) this warehouse check is about" if Array(permissions).empty?
+
+    current_user.inventory_warehouse_ids(*Array(permissions))
   end
   helper_method :accessible_warehouse_ids
+
+  # One inventory document, looked up for `operations` (P2, D-1 option A):
+  # within the user's business, through the document's view permissions OR
+  # those operations' own permissions, each with its own warehouse scope
+  # (Inventory::WarehousePermissions.lookup). 404 otherwise. Finding it
+  # authorizes nothing — the caller still authorizes the action, and the
+  # workflow service re-checks the operation and its scope.
+  def find_inventory_document(model, document, *operations, id: params[:id], includes: [])
+    permissions = Inventory::WarehousePermissions.lookup(document, *operations)
+    Pundit::PolicyFinder.new(model).scope!.new(current_user, model).resolve_for(permissions).includes(includes).find(id)
+  end
 
   # (Product pickers search on demand — Inventory::ProductPickerSearch — so no
   # page builds the whole catalogue as <option>s any more.)
 
-  # Refuses a write whose warehouse the scoped user isn't assigned to. Pass every
+  # Refuses a write whose warehouse is outside `permissions`' scope. Pass every
   # warehouse id the document touches (e.g. both ends of a transfer).
-  def ensure_warehouses_accessible!(*warehouse_ids)
-    allowed = accessible_warehouse_ids
+  def ensure_warehouses_accessible!(*warehouse_ids, permissions:)
+    allowed = accessible_warehouse_ids(permissions)
     return if allowed.nil?
 
     allowed = allowed.map(&:to_s)

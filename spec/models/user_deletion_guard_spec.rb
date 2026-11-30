@@ -34,15 +34,12 @@ RSpec.describe User, "deletion guard (F-A5)" do
     expect(ShiftAssignment.exists?(assignment_id)).to be(true)
   end
 
-  it "still destroys a user without history, with their operational rows (shift and warehouse assignments)" do
+  it "still destroys a user without history, with their operational rows (shift assignments)" do
     assignment = create(:shift_assignment, user: employee, branch: create(:branch, business: business),
                                            shift: create(:shift, :fixed_time, business: business))
-    warehouse  = Warehouse.create!(business: business, name: "WH #{SecureRandom.hex(3)}")
-    employee.assigned_warehouses << warehouse
 
     expect(employee.destroy).to be_truthy
     expect(User.exists?(employee.id)).to be(false)
     expect(ShiftAssignment.exists?(assignment.id)).to be(false)
-    expect(WarehouseAssignment.where(user_id: employee.id)).to be_empty
   end
 end

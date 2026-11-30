@@ -215,7 +215,7 @@ RSpec.describe "Inventory::StockIssueImportBatches", type: :request do
 
   describe "access control" do
     let(:viewer) do
-      role = business.permission_roles.create!(name: "Viewer", permissions: %w[view_inventory])
+      role = inventory_role!(business, name: "Viewer", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation])
       create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
     end
 

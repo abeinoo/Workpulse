@@ -42,9 +42,10 @@ module Inventory
       purchase_requests:          ->(id) { PurchaseRequest.where(warehouse_id: id) },
       purchase_request_items:     ->(id) { PurchaseRequestItem.where(source_warehouse_id: id) },
       product_warehouse_settings: ->(id) { ProductWarehouseSetting.where(warehouse_id: id) },
-      # Access configuration still blocks: removing a user's only assignment
-      # would widen them to every warehouse (User#inventory_warehouse_ids).
-      warehouse_assignments:      ->(id) { WarehouseAssignment.where(warehouse_id: id) },
+      # Retired employee warehouse assignments (no model since 2026-11-27): the
+      # table and its foreign key stay until the prepared drop migration is
+      # applied, so a warehouse it still references is not deletable.
+      warehouse_assignments:      ->(id) { retained_history("warehouse_assignments", id) },
       warehouse_branch_supplies:  ->(id) { WarehouseBranchSupply.where(warehouse_id: id) },
       # Retired packaging / unit-conversion history: the tables (and their
       # foreign keys to warehouses) are kept as history with no model, so they
@@ -52,6 +53,10 @@ module Inventory
       inventory_packaging_entries:     ->(id) { retained_history("inventory_packaging_entries", id) },
       inventory_unit_conversion_lines: ->(id) { retained_history("inventory_unit_conversion_lines", id) }
     }.freeze
+
+    # Referencing tables that a deletion clears instead of being blocked by:
+    # a role's Selected Warehouses row (removing it only narrows that scope).
+    CLEARED_ON_DELETE = %w[permission_role_warehouse_scopes].freeze
 
     # Rows of a model-less history table that reference warehouse `id`.
     def self.retained_history(table_name, id)
@@ -270,8 +275,16 @@ module Inventory
         blockers = blockers_for(warehouse.id)
         next in_use(warehouse, blockers) if blockers.any?
 
+        # A deleted warehouse leaves every role's Selected Warehouses list it was
+        # on (2026-11-27): that only narrows those scopes — a list it emptied
+        # reaches nothing — and the removed (role, permission) pairs are kept
+        # in this audit entry.
+        selections = PermissionRoleWarehouseScope.where(warehouse_id: warehouse.id)
+        removed    = selections.order(:permission_role_id, :permission).pluck(:permission_role_id, :permission)
         snapshot = identity(warehouse).merge(name: warehouse.name, description: warehouse.description,
-                                             status: warehouse.status, reason: reason)
+                                             status: warehouse.status, reason: reason,
+                                             removed_role_warehouse_scopes: removed.map { |role_id, permission| { role_id: role_id, permission: permission } })
+        selections.delete_all
         warehouse.destroy!
         log_audit!(actor: @actor, auditable: warehouse, action: "destroy", metadata: snapshot)
         Result.new(ok: true, warehouse: warehouse)
@@ -294,8 +307,10 @@ module Inventory
 
     private
 
+    # The warehouses the actor reaches as catalogue (VIEW_WAREHOUSES); each
+    # change then checks its own WarehousePolicy rule (manage permission + scope).
     def scoped
-      WarehousePolicy::Scope.new(@actor, Warehouse).resolve
+      WarehousePolicy::CatalogScope.new(@actor, Warehouse).resolve
     end
 
     def stock_on_hand?(warehouse_id)

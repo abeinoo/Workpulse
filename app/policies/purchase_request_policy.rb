@@ -1,5 +1,6 @@
 class PurchaseRequestPolicy < ApplicationPolicy
-  def index?   = can?(:view_inventory) || can?(:manage_inventory)
+  # view_purchase_requests (2026-11-29) or the manage_inventory umbrella.
+  def index?   = Inventory::WarehousePermissions::PURCHASE_REQUESTS_VISIBLE.any? { can?(_1) }
   def show?    = index?
   def create?  = can?(:manage_inventory) || can?(:create_purchase_requests)
   def destroy? = create? &&
@@ -27,7 +28,7 @@ class PurchaseRequestPolicy < ApplicationPolicy
   # A request of a warehouse the user cannot reach is never approved or
   # rejected by them (D5) — checked against Scope, the one definition.
   def approve? = (can?(:manage_inventory) || can?(:approve_purchase_requests)) &&
-                 (!record.is_a?(PurchaseRequest) || (record.pending_approval? && reachable?))
+                 (!record.is_a?(PurchaseRequest) || (record.pending_approval? && reachable?(:approve)))
   def reject?  = approve?
 
   # Class-level gate for "اعتماد الطلبات المحددة" — the same permission as a
@@ -63,9 +64,12 @@ class PurchaseRequestPolicy < ApplicationPolicy
 
   def reviewer? = can?(:manage_inventory) || can?(:approve_purchase_requests)
 
-  # The persisted request is within the user's Scope (business + warehouses).
-  def reachable?
-    record.persisted? && Scope.new(user, PurchaseRequest).resolve.exists?(id: record.id)
+  # The persisted request is within the user's Scope (business + warehouses)
+  # for that operation's permissions (Inventory::WarehousePermissions).
+  def reachable?(operation)
+    record.persisted? &&
+      Scope.new(user, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS.fetch(operation))
+           .exists?(id: record.id)
   end
 
   public
@@ -80,9 +84,13 @@ class PurchaseRequestPolicy < ApplicationPolicy
   # when it has lines and EVERY line's source warehouse is reachable — a line
   # with no warehouse at all fails closed.
   class Scope < ApplicationPolicy::Scope
-    def resolve
+    def resolve = resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS_VISIBLE)
+
+    # The requests of the warehouses `permissions` reach (configured warehouse
+    # scopes of exactly those permissions decide — 2026-11-26).
+    def resolve_for(permissions)
       relation = scope.for_business(user.business)
-      ids = user.inventory_warehouse_ids
+      ids = user.inventory_warehouse_ids(*permissions)
       return relation if ids.nil?
       return relation.none if ids.empty?
 

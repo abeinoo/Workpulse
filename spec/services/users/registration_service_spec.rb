@@ -53,10 +53,8 @@ RSpec.describe Users::RegistrationService do
     end
 
     it "changes only the password (business, role, access and profile untouched)" do
-      role      = create(:permission_role, business: business, permissions: %w[view_attendance])
-      warehouse = Warehouse.create!(business: business, name: "WH #{SecureRandom.hex(3)}")
+      role      = inventory_role!(business, permissions: %w[view_attendance])
       user.update_column(:permission_role_id, role.id)
-      user.assigned_warehouses << warehouse
       create(:shift_assignment, user: user)
       ignored = %w[encrypted_password updated_at]
       before  = user.reload.attributes.except(*ignored)
@@ -64,7 +62,6 @@ RSpec.describe Users::RegistrationService do
       expect(result).to be_success
       user.reload
       expect(user.attributes.except(*ignored)).to eq(before)
-      expect(user.assigned_warehouses).to eq([ warehouse ])
       expect(user.shift_assignments.count).to eq(1)
       expect(user.permission_role).to eq(role)
       expect(user.can?(:manage_settings)).to be(false)

@@ -15,7 +15,7 @@
   locals: product, availability (Inventory::ProductAvailabilityOverview),
           return_to ("product_edit" | "product_availability"),
           row_errors / row_values (optional: { warehouse id => message / typed values }),
-          exclusion_errors (optional: { warehouse id => { message:, reason:, dependencies: } })
+          exclusion_errors (optional: { warehouse id => { message:, dependencies: } })
 %>
 <% row_errors       = local_assigns[:row_errors] || {} %>
 <% row_values       = local_assigns[:row_values] || {} %>

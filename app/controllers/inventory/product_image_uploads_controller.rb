@@ -15,4 +15,9 @@ class Inventory::ProductImageUploadsController < Inventory::BaseController
              status: :unprocessable_entity
     end
   end
+
+  private
+
+  # Product editors (manage_products) upload without the inventory gate (2026-11-29).
+  def admitted_without_inventory_view? = policy(Product).manage_images?
 end

@@ -8,12 +8,12 @@ RSpec.describe "Inventory::StockTransfers", type: :request do
   let(:owner)    { create(:user, :super_admin, business: business) }
 
   def role_user(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
-  let(:transfer_only) { role_user(:view_inventory, :manage_stock_transfers) }
-  let(:viewer)        { role_user(:view_inventory) }
+  let(:transfer_only) { role_user(*inventory_viewer_permissions, :manage_stock_transfers) }
+  let(:viewer)        { role_user(*inventory_viewer_permissions) }
   let(:requester)     { role_user(:view_stock_transfers, :create_stock_transfers) }
   let(:approver) do
     role_user(:view_stock_transfers, :approve_stock_transfers, :edit_pending_stock_transfers,
@@ -180,7 +180,7 @@ RSpec.describe "Inventory::StockTransfers", type: :request do
     end
 
     it "denies availability for a warehouse outside the user's reach" do
-      scoped = requester.tap { |u| WarehouseAssignment.create!(user: u, warehouse: source) }
+      scoped = requester.tap { |u| assign_warehouse!(u, source) }
       sign_in scoped
       get availability_inventory_stock_transfers_path(source_warehouse_id: source.id, destination_warehouse_id: dest.id,
                                                        product_ids: [ product.id ])

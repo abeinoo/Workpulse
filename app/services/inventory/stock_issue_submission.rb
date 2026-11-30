@@ -24,7 +24,7 @@ module Inventory
       unless StockIssueAuthorization.step_permitted?(@actor, :create, context: @context)
         return Result.new(ok: false, issue: issue, error: StockIssueAuthorization.message)
       end
-      unless WarehouseReach.permits?(@actor, issue.warehouse_id) # service-level reach (Phase 2)
+      unless WarehouseReach.permits?(@actor, issue.warehouse_id, permissions: WarehousePermissions.issue(@context ? :quick_issue : :create)) # service-level reach (Phase 2)
         return Result.new(ok: false, issue: issue, error: WarehouseReach.message)
       end
       unless issue.draft?

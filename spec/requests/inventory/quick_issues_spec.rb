@@ -18,7 +18,7 @@ RSpec.describe "Quick Issue", type: :request do
   let!(:towels)  { business.products.create!(name: "Towels", sku: "TW-1", initial_cost_price: 4, average_cost_price: 4) }
 
   let(:quick_user) do
-    role = business.permission_roles.create!(name: "Quick", permissions: %w[view_inventory quick_issue_stock])
+    role = inventory_role!(business, name: "Quick", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation quick_issue_stock])
     create(:user, business: business).tap do |u|
       u.update_column(:permission_role_id, role.id)
       restrict_to_warehouses!(u, main, maadi_wh) # two authorized warehouses → a selector
@@ -26,7 +26,7 @@ RSpec.describe "Quick Issue", type: :request do
   end
 
   let(:solo_user) do
-    role = business.permission_roles.create!(name: "Solo", permissions: %w[view_inventory quick_issue_stock])
+    role = inventory_role!(business, name: "Solo", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation quick_issue_stock])
     create(:user, business: business).tap do |u|
       u.update_column(:permission_role_id, role.id)
       restrict_to_warehouses!(u, main) # one authorized warehouse → used automatically
@@ -225,7 +225,7 @@ RSpec.describe "Quick Issue", type: :request do
     end
 
     it "opens the posted issue, with its reason, for someone who may view Stock Issues" do
-      quick_user.permission_role.update!(permissions: %w[view_inventory quick_issue_stock view_stock_issues])
+      add_inventory_permissions!(quick_user, :view_stock_issues, warehouses: [ main, maadi_wh ])
       post_quick_issue(reason: "damaged")
       issue = StockIssue.order(:id).last
       expect(html.at_css("turbo-stream[action='visit']")["url"]).to eq(inventory_stock_issue_path(issue))
@@ -335,7 +335,7 @@ RSpec.describe "Quick Issue", type: :request do
       end
 
       it "shows an Other reason's text once on the issue page (with the reason, not repeated as Notes)" do
-        quick_user.permission_role.update!(permissions: %w[view_inventory quick_issue_stock view_stock_issues])
+        add_inventory_permissions!(quick_user, :view_stock_issues, warehouses: [ main, maadi_wh ])
         post_quick_issue(reason: "other", notes: "Display sample")
         get inventory_stock_issue_path(StockIssue.order(:id).last)
         expect(html.at_css("[data-testid='stock-issue-reason']").text).to include("Display sample")
@@ -351,7 +351,7 @@ RSpec.describe "Quick Issue", type: :request do
 
   describe "access" do
     it "works with quick_issue_stock alone — no view_inventory — including the product picker" do
-      role = business.permission_roles.create!(name: "Quick only", permissions: %w[quick_issue_stock])
+      role = inventory_role!(business, name: "Quick only", permissions: %w[quick_issue_stock])
       only = create(:user, business: business).tap do |u|
         u.update_column(:permission_role_id, role.id)
         restrict_to_warehouses!(u, main)

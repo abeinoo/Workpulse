@@ -21,13 +21,13 @@ class Inventory::StockTransfersController < Inventory::BaseController
     @stock_transfers = filtered.limit(PER_PAGE).offset((@page - 1) * PER_PAGE)
                                .includes({ source_warehouse: :branch }, { destination_warehouse: :branch },
                                          :created_by, :approved_by, :dispatched_by, :items, :receipts)
-    @filter_warehouses = accessible_warehouses
+    @filter_warehouses = accessible_warehouses(Inventory::WarehousePermissions.transfers_visible)
     @filter_people     = current_user.business.users.where(id: people_ids(scope)).order(:first_name, :last_name)
     pending_stock_transfer_approvals_count # shared with the workspace badge: one count per request
   end
 
   def show
-    @stock_transfer = find_transfer
+    @stock_transfer = find_transfer(:show)
     authorize @stock_transfer
     @items = @stock_transfer.items.includes(product: [ :product_barcodes, Product::IMAGE_PRELOAD ]).sort_by(&:id)
     @receipts    = @stock_transfer.receipts.includes(:received_by, lines: { stock_transfer_item: :product }).order(:received_at, :id).to_a
@@ -55,12 +55,14 @@ class Inventory::StockTransfersController < Inventory::BaseController
     @stock_transfer.items.build
     authorize @stock_transfer
     load_options
+    # One destination the user may transfer into: it is the only choice — preselected.
+    @stock_transfer.destination_warehouse_id = @destination_warehouses.first.id if @destination_warehouses.size == 1
   end
 
   def create
     authorize StockTransfer, :create?
-    # Same controller-level guard as before the workflow (the service re-checks).
-    ensure_warehouses_accessible!(transfer_params[:source_warehouse_id], transfer_params[:destination_warehouse_id])
+    # Controller-level guard (the service re-checks): destination in the create scope, source of the business.
+    ensure_create_ends!(transfer_params[:source_warehouse_id], transfer_params[:destination_warehouse_id])
     result = Inventory::StockTransferDraftService.new(actor: current_user, attributes: transfer_params).call
     if result.ok?
       if params[:submit_after_save].present? && policy(result.transfer).submit?
@@ -79,21 +81,22 @@ class Inventory::StockTransfersController < Inventory::BaseController
   end
 
   def edit
-    @stock_transfer = find_transfer
+    @stock_transfer = find_transfer(:create, :edit_pending)
     authorize @stock_transfer, editing_permission(@stock_transfer)
     load_options
   end
 
   def update
-    @stock_transfer = find_transfer
+    @stock_transfer = find_transfer(:create, :edit_pending)
     authorize @stock_transfer, editing_permission(@stock_transfer)
     result =
       if @stock_transfer.pending_approval?
         Inventory::StockTransferEditor.new(stock_transfer_id: @stock_transfer.id, actor: current_user,
                                            attributes: pending_params, lock_token: params[:lock_token]).call
       else
-        ensure_warehouses_accessible!(transfer_params[:source_warehouse_id] || @stock_transfer.source_warehouse_id,
-                                      transfer_params[:destination_warehouse_id] || @stock_transfer.destination_warehouse_id)
+        ends = [ transfer_params[:source_warehouse_id] || @stock_transfer.source_warehouse_id,
+                 transfer_params[:destination_warehouse_id] || @stock_transfer.destination_warehouse_id ]
+        ensure_create_ends!(*ends)
         Inventory::StockTransferDraftService.new(stock_transfer_id: @stock_transfer.id, actor: current_user,
                                                  attributes: transfer_params, lock_token: params[:lock_token]).call
       end
@@ -162,7 +165,7 @@ class Inventory::StockTransfersController < Inventory::BaseController
   end
 
   def void
-    @stock_transfer = find_transfer
+    @stock_transfer = find_transfer(:void)
     authorize @stock_transfer, :void?
     result = Inventory::DocumentVoider.new(@stock_transfer, user: current_user, reason: params[:void_reason]).call
     if result.ok?
@@ -175,22 +178,49 @@ class Inventory::StockTransfersController < Inventory::BaseController
 
   # Live figures for the transfer form / a pending transfer: per product,
   # source on hand / reserved (by OTHER documents) / available, destination
-  # on hand and incoming. Read-only; both warehouses must be reachable.
+  # on hand and incoming. Read-only. Both ends: warehouses of the business
+  # (never another business's, never the transit warehouse); the destination
+  # (when given) reachable. The source's figures are returned in full when
+  #   * the user is CREATING a transfer (owner approval 2026-11-29): any source
+  #     of the business, for a destination the create scope reaches
+  #     (StockTransferWorkflow.create_reaches?) — whatever their warehouse scope;
+  #   * or ONE of the screens' permissions reaches both ends (the pending-edit
+  #     and approval screens — unchanged).
+  # Otherwise they are withheld (source_hidden).
   def availability
     authorize StockTransfer, :availability?
-    source_id, destination_id = reachable_ends!
+    source_id      = params.require(:source_warehouse_id)
+    destination_id = params[:destination_warehouse_id].presence
+    [ source_id, destination_id ].compact.each do |id|
+      raise Pundit::NotAuthorizedError unless Inventory::StockTransferWorkflow.business_warehouse?(current_user, id)
+    end
+    ensure_warehouses_accessible!(destination_id, permissions: availability_permissions) if destination_id
+    source_visible = creating_from?(source_id, destination_id) ||
+                     Inventory::WarehouseReach.permits_together?(current_user, *[ source_id, destination_id ].compact,
+                                                                 permissions: availability_permissions)
     product_ids = current_user.business.products.where(id: Array(params[:product_ids])).pluck(:id)
-    excluding   = (find_transfer(params[:stock_transfer_id]).id if params[:stock_transfer_id].present?)
-    render json: { products: availability_rows(source_id, destination_id, product_ids, excluding) }
+    excluding   = (find_transfer(:create, :edit_pending, :approve, id: params[:stock_transfer_id]).id if params[:stock_transfer_id].present?)
+    rows = availability_rows(source_id.to_i, destination_id&.to_i, product_ids, excluding)
+    rows.each { |row| row.merge!(source_on_hand: nil, source_reserved: nil, source_available: nil) } unless source_visible
+    render json: { products: rows, source_hidden: !source_visible }
   end
 
   # "Get Low-Stock Products": the destination's replenishment suggestions,
   # capped by the source's available stock (Inventory::TransferReplenishment).
   # Rendered as the modal's body; nothing is created.
+  # Create-only (I5): exactly the rule of creating the transfer
+  # (StockTransferWorkflow.create_reaches?, 2026-11-29) — the destination
+  # inside the CREATE permission's scope, the source any warehouse of the
+  # business (never another business's, never transit) — so an approve or
+  # edit-pending scope never widens it.
   def replenishment
     authorize StockTransfer, :create?
-    source_id, destination_id = reachable_ends!
+    source_id      = params.require(:source_warehouse_id)
+    destination_id = params[:destination_warehouse_id].presence
     raise ActionController::ParameterMissing, :destination_warehouse_id if destination_id.nil?
+    raise Pundit::NotAuthorizedError unless Inventory::StockTransferWorkflow.create_reaches?(current_user, source_id, destination_id)
+
+    source_id, destination_id = source_id.to_i, destination_id.to_i
 
     @suggestions = Inventory::TransferReplenishment.new(business: current_user.business, source_warehouse_id: source_id,
                                                          destination_warehouse_id: destination_id).suggestions
@@ -200,9 +230,30 @@ class Inventory::StockTransfersController < Inventory::BaseController
 
   private
 
-  def find_transfer(id = params[:id])
-    policy_scope(StockTransfer).find(id)
+  # P2: looked up through the view permissions OR the operations' own (either
+  # end inside their scope — Inventory::WarehousePermissions.lookup); the
+  # operation's policy then checks the end(s) it needs.
+  def find_transfer(*operations, id: params[:id])
+    find_inventory_document(StockTransfer, :stock_transfer, *operations, id: id)
   end
+
+  # Creating / editing a draft (owner decision 2026-11-29): the destination
+  # inside the create scope, the source any operational warehouse of the
+  # business — never another business's or the transit warehouse, whatever
+  # the form sends (StockTransferWorkflow.create_reaches?, which the services
+  # re-apply). Missing ends: the model's presence validation answers. Like
+  # ensure_warehouses_accessible!, it does not apply to the owner (nil reach):
+  # their requests reach the services, which refuse on their own (422).
+  def ensure_create_ends!(source_id, destination_id)
+    return if source_id.blank? && destination_id.blank?
+    return if accessible_warehouse_ids(Inventory::WarehousePermissions.transfer(:create)).nil?
+
+    raise Pundit::NotAuthorizedError unless Inventory::StockTransferWorkflow.create_reaches?(current_user, source_id.presence, destination_id.presence)
+  end
+
+  # Each workflow step's lookup: the operation its policy method checks.
+  TRANSITION_OPERATIONS = { submit?: :create, approve?: :approve, reject?: :reject, cancel?: :cancel,
+                            dispatch?: :dispatch, receive?: :receive, resolve?: :resolve }.freeze
 
   # Operation-permission screens: any transfer permission admits the user
   # without the inventory view; each action still authorizes itself.
@@ -210,19 +261,22 @@ class Inventory::StockTransfersController < Inventory::BaseController
 
   def editing_permission(transfer) = transfer.pending_approval? ? :edit_pending? : :update?
 
-  # Both ends from the request, checked like any warehouse choice: of the
-  # user's business, operational (never the transit warehouse) and reached.
-  def reachable_ends!
-    source_id      = params.require(:source_warehouse_id)
-    destination_id = params[:destination_warehouse_id].presence
-    ensure_warehouses_accessible!(source_id, destination_id)
-    raise Pundit::NotAuthorizedError unless Inventory::WarehouseReach.permits?(current_user, *[ source_id, destination_id ].compact)
+  # The availability lookup — and ONLY it — serves the create, edit-pending
+  # and approve screens (StockTransferPolicy#availability?), so it reads the
+  # warehouses of any of those three permissions: read-only figures for a
+  # screen the user may open. Replenishment does not use this list (I5).
+  def availability_permissions = (Inventory::WarehousePermissions.transfer(:create) + Inventory::WarehousePermissions.transfer(:edit_pending) + Inventory::WarehousePermissions.transfer(:approve)).uniq
 
-    [ source_id.to_i, destination_id&.to_i ]
+  # The availability lookup made while creating a transfer (owner approval
+  # 2026-11-29): the user may create, and the ends pass the create rule — any
+  # source of the business, a destination (when chosen) in the create scope.
+  def creating_from?(source_id, destination_id)
+    Inventory::StockTransferAuthorization.permits?(current_user, :create) &&
+      Inventory::StockTransferWorkflow.create_reaches?(current_user, source_id, destination_id)
   end
 
   def transition(permission, notice)
-    @stock_transfer = find_transfer
+    @stock_transfer = find_transfer(TRANSITION_OPERATIONS.fetch(permission))
     authorize @stock_transfer, permission
     result = yield(@stock_transfer)
     if result.ok?
@@ -282,8 +336,12 @@ class Inventory::StockTransfersController < Inventory::BaseController
     ids.compact.uniq
   end
 
+  # Source: every active operational warehouse of the business, with its full
+  # stock figures (2026-11-29; the server still decides — ensure_create_ends!).
+  # Destination: only the warehouses the create scope reaches.
   def load_options
-    @warehouses = accessible_warehouses.includes(:branch)
+    @source_warehouses      = current_user.business.warehouses.operational.active.ordered.includes(:branch)
+    @destination_warehouses = accessible_warehouses(Inventory::WarehousePermissions.transfer(:create)).includes(:branch).to_a
     # Line pickers search the catalogue on demand; only each line's product is rendered.
     preload_line_products(@stock_transfer&.items)
   end

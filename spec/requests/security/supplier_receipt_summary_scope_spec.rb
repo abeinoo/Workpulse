@@ -25,8 +25,8 @@ RSpec.describe "Security: supplier receipt summary scope", type: :request do
   end
 
   it "a warehouse-restricted user sees only receipts from their warehouses" do
-    restricted = api_user_with(business, :view_inventory)
-    WarehouseAssignment.create!(user: restricted, warehouse: own_wh)
+    restricted = api_user_with(business, *inventory_viewer_permissions)
+    assign_warehouse!(restricted, own_wh)
     sign_in restricted
 
     get inventory_supplier_path(supplier)
@@ -37,7 +37,7 @@ RSpec.describe "Security: supplier receipt summary scope", type: :request do
   end
 
   it "a user without warehouse restrictions still sees every receipt of the supplier" do
-    sign_in api_user_with(business, :view_inventory)
+    sign_in api_user_with(business, *inventory_viewer_permissions)
 
     get inventory_supplier_path(supplier)
 
@@ -51,7 +51,7 @@ RSpec.describe "Security: supplier receipt summary scope", type: :request do
     foreign.items.build(product: other_product, quantity: 1, unit_cost: 1)
     Inventory::GoodsReceiptPoster.new(foreign).call
     foreign.reload.update_column(:supplier_id, supplier.id)
-    sign_in api_user_with(business, :view_inventory)
+    sign_in api_user_with(business, *inventory_viewer_permissions)
 
     get inventory_supplier_path(supplier)
 

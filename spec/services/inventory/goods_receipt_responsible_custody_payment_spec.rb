@@ -9,12 +9,17 @@ require "rails_helper"
 RSpec.describe "Goods Receipt custody payment by the responsible employee", type: :model do
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
-  let(:approver)  { create(:user, business: business) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :approve_goods_receipts, :confirm_goods_receipts, :void_goods_receipts) }
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 100) }
-  let(:rami)  { purchaser_with_custody(business, first_name: "Rami", balance: 1000) }
-  let(:other) { purchaser_with_custody(business, first_name: "Omar", balance: 1000) }
+  # Recording a receipt needs create_goods_receipts with a scope reaching its warehouse.
+  let(:rami)  { receipt_recorder(purchaser_with_custody(business, first_name: "Rami", balance: 1000)) }
+  let(:other) { receipt_recorder(purchaser_with_custody(business, first_name: "Omar", balance: 1000)) }
+
+  # create_goods_receipts for the receipts; approve_goods_receipts for the
+  # later payments (P1, 2026-11-28: the settlement service authorizes itself).
+  def receipt_recorder(user) = add_inventory_permissions!(user, :create_goods_receipts, :approve_goods_receipts, warehouses: [ warehouse ])
 
   let(:request) do
     pr = business.purchase_requests.build(warehouse: warehouse, created_by: owner, responsible_employee: rami)

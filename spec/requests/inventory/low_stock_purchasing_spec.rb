@@ -57,7 +57,7 @@ RSpec.describe "Inventory dashboard low-stock purchasing table", type: :request 
   end
 
   it "hides the Create Purchase Request button from a user without permission" do
-    role = business.permission_roles.create!(name: "Viewer", permissions: %w[view_inventory])
+    role = inventory_role!(business, name: "Viewer", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation])
     viewer = create(:user, business: business)
     viewer.update_column(:permission_role_id, role.id)
 

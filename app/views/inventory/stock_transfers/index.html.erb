@@ -18,6 +18,12 @@
           <%= t("#{scope}.pending_approval_count", count: @pending_stock_transfer_approvals_count) %>
         <% end %>
       <% end %>
+      <%# The dispatch / receive / discrepancy queue — also linked from the Overview,
+          which needs view_inventory_reports; here for every user the queue admits. %>
+      <% if policy(StockTransfer).receiving? %>
+        <%= link_to t("inventory.transfers_in_transit.title"), inventory_transfers_in_transit_index_path,
+              class: "btn btn-secondary btn-sm", data: { testid: "transfers-in-transit-link" } %>
+      <% end %>
       <% if policy(StockTransfer).create? %>
         <%= link_to new_inventory_stock_transfer_path, class: "btn btn-primary btn-sm", data: { testid: "new-transfer" } do %>
           <span aria-hidden="true">+</span><span><%= t("#{iscope}.new_transfer") %></span>
@@ -84,11 +90,6 @@
         <%= f.label :source_warehouse_id, t("#{scope}.source_warehouse"), class: "visually-hidden" %>
         <%= f.select :source_warehouse_id, transfer_warehouse_options(@filter_warehouses, filters[:source_warehouse_id]),
               { include_blank: t("#{iscope}.any_source") }, class: "form-control" %>
-      </div>
-      <div class="stt-filters__field">
-        <%= f.label :destination_warehouse_id, t("#{scope}.destination_warehouse"), class: "visually-hidden" %>
-        <%= f.select :destination_warehouse_id, transfer_warehouse_options(@filter_warehouses, filters[:destination_warehouse_id]),
-              { include_blank: t("#{iscope}.any_destination") }, class: "form-control" %>
       </div>
       <div class="stt-filters__buttons">
         <%= f.submit t("#{scope}.history.apply"), class: "btn btn-primary btn-sm", name: nil,

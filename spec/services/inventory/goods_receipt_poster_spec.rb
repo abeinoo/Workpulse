@@ -120,6 +120,7 @@ RSpec.describe Inventory::GoodsReceiptPoster, type: :model do
       PurchaseRequest.where(business: business).delete_all
       ProductBarcode.where(product_id: Product.where(business: business).select(:id)).delete_all
       Product.where(business: business).delete_all
+      PermissionRoleWarehouseScope.where(business: business).delete_all
       Warehouse.where(business: business).delete_all
       Supplier.where(business: business).delete_all
       User.where(business: business).delete_all

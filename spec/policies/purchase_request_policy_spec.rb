@@ -3,21 +3,24 @@ require "rails_helper"
 RSpec.describe PurchaseRequestPolicy, type: :policy do
   let(:business) { create(:business) }
 
-  let(:creator_role) { create(:permission_role, business: business, permissions: %w[view_inventory create_purchase_requests]) }
+  # First, so the roles below select it; a request without a warehouse is
+  # reachable only by the owner.
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
+  let(:creator_role) { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_purchase_requests]) }
   let(:creator)       { create(:user, business: business, permission_role: creator_role) }
-  let(:viewer_role)  { create(:permission_role, business: business, permissions: %w[view_inventory]) }
+  let(:viewer_role)  { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation]) }
   let(:viewer)       { create(:user, business: business, permission_role: viewer_role) }
-  let(:manager_role) { create(:permission_role, business: business, permissions: %w[view_inventory manage_inventory]) }
+  let(:manager_role) { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory]) }
   let(:manager)       { create(:user, business: business, permission_role: manager_role) }
-  let(:approver_role) { create(:permission_role, business: business, permissions: %w[view_inventory approve_purchase_requests]) }
+  let(:approver_role) { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation approve_purchase_requests]) }
   let(:approver)       { create(:user, business: business, permission_role: approver_role) }
-  let(:receiver_role) { create(:permission_role, business: business, permissions: %w[view_inventory create_goods_receipts]) }
+  let(:receiver_role) { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_goods_receipts]) }
   let(:receiver)       { create(:user, business: business, permission_role: receiver_role) }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
   let(:product)   { business.products.create!(name: "Widget", sku: "W-1", average_cost_price: 100) }
 
   def request_with(status:)
-    pr = business.purchase_requests.build(supplier: supplier, source: "low_stock_alert")
+    pr = business.purchase_requests.build(supplier: supplier, source: "low_stock_alert", warehouse: warehouse)
     pr.items.build(product: product, quantity: 10, unit_price: 100)
     pr.save!
     pr.update_column(:status, status)

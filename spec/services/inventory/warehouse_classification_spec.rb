@@ -7,7 +7,7 @@ require "rails_helper"
 RSpec.describe Inventory::WarehouseManager, "#classify" do
   let(:business)       { create(:business) }
   let(:other_business) { create(:business) }
-  let(:actor)          { user_with_stock_permissions(business, :view_inventory, :manage_inventory, :access_all_warehouses) }
+  let(:actor)          { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory) }
   let(:manager)        { described_class.new(actor: actor) }
   let(:shubra)         { create(:branch, business: business, name: "Shubra", branch_type: "sales") }
   let!(:legacy)        { business.warehouses.create!(name: "المخزن الرئيسي", description: "HQ") } # like warehouse #1
@@ -119,6 +119,7 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
       central = business.warehouses.create!(name: "Central", kind: "central")
       branch_wh = Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: shubra, actor: actor) }
       other = create(:branch, business: business, branch_type: "sales")
+      select_warehouses!(actor.permission_role, [ legacy, central, branch_wh ]) # created after the actor's role
 
       expect(classify("branch", branch_id: other.id, warehouse: central).code).to eq(:already_classified)
       expect(classify("central", warehouse: branch_wh).code).to eq(:already_classified)
@@ -141,7 +142,7 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
 
     it "refuses a warehouse outside the actor's warehouse access as not found" do
       reachable = business.warehouses.create!(name: "Reachable")
-      actor.assigned_warehouses << reachable
+      assign_warehouse!(actor, reachable)
 
       expect_refused(classify("central"), :not_found)
     end
@@ -184,13 +185,20 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
   end
 
   describe "authorization" do
-    it "refuses manage_inventory alone (classification is company-wide structure, like creation)" do
-      by = described_class.new(actor: user_with_stock_permissions(business, :view_inventory, :manage_inventory))
-      expect_refused(classify("central", by: by), :not_authorized)
+    it "refuses manage_inventory whose own scope does not include the warehouse, even when view_inventory's does" do
+      elsewhere = business.warehouses.create!(name: "Elsewhere")
+      narrow = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory)
+      select_warehouses!(narrow.permission_role, [ elsewhere ], permissions: %w[manage_inventory])
+      expect(narrow.inventory_warehouse_ids(:view_products)).to include(legacy.id)
+
+      result = classify("central", by: described_class.new(actor: narrow))
+      expect(result).not_to be_ok
+      expect(legacy.reload).to have_attributes(kind: nil, branch_id: nil)
+      expect(audits).to be_empty
     end
 
     it "refuses a viewer" do
-      by = described_class.new(actor: user_with_stock_permissions(business, :view_inventory))
+      by = described_class.new(actor: user_with_stock_permissions(business, *inventory_viewer_permissions))
       expect_refused(classify("branch", branch_id: shubra.id, by: by), :not_authorized)
     end
 

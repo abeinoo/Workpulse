@@ -8,10 +8,10 @@ require "rails_helper"
 # D7–D9 (legacy, unverified quantities).
 RSpec.describe "Stock count lifecycle", type: :model do
   let(:business)  { create(:business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts) }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
-  let(:other_warehouse) { business.warehouses.create!(name: "Annex") }
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts) }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:other_warehouse) { business.warehouses.create!(name: "Annex") }
   let(:shampoo)   { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 3, average_cost_price: 3) }
   let(:wax)       { business.products.create!(name: "Wax", sku: "WX-1", initial_cost_price: 2, average_cost_price: 2) }
   let(:branch)    { business.branches.create!(name: "Branch", active: true) }

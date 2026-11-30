@@ -8,9 +8,11 @@ class Inventory::ReportsController < Inventory::BaseController
   MOVEMENT_FILTERS = %i[warehouse_id product_id branch_id from to reason direction document_number].freeze
 
   before_action :require_reports_access!
+  # Exports also need export_reports (I3) — the same predicate shows their links.
+  before_action -> { authorize :inventory_report, :export? }, only: %i[export_movements export_branch_comparison]
 
   def index
-    @overview = Inventory::Reports::Overview.new(current_user.business, warehouse_ids: accessible_warehouse_ids)
+    @overview = Inventory::Reports::Overview.new(current_user.business, warehouse_ids: accessible_warehouse_ids(Inventory::WarehousePermissions::REPORTS))
   end
 
   def current_stock
@@ -19,7 +21,7 @@ class Inventory::ReportsController < Inventory::BaseController
                                                    stock_status:  params[:stock_status])
     @rows       = @report.rows
     preload_product_images(@rows.map(&:product))
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
   end
 
   # Optional ?branch_id narrows to the warehouses that supply that branch
@@ -30,7 +32,7 @@ class Inventory::ReportsController < Inventory::BaseController
     @report     = Inventory::Reports::LowStock.new(current_user.business, warehouse_ids: low_stock_warehouse_ids)
     @rows       = @report.rows
     preload_product_images(@rows.map(&:product))
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
     @suppliers  = current_user.business.suppliers.ordered
     load_responsible_options # the review modal's responsible employee
   end
@@ -40,7 +42,7 @@ class Inventory::ReportsController < Inventory::BaseController
                                                      warehouse_ids: effective_warehouse_ids, days: params[:days])
     @rows       = @report.rows
     preload_product_images(@rows.map(&:product))
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
   end
 
   # One product across the branches it is consumed in (consumption, from
@@ -54,7 +56,7 @@ class Inventory::ReportsController < Inventory::BaseController
     # and carry it into export / drill-down links.
     params[:from] = @report.from.iso8601 if params[:from].blank?
     params[:to]   = @report.to.iso8601   if params[:to].blank?
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
     @branches   = @report.selectable_branches
     load_filter_product
     return unless @report.ready? && params[:drill_branch_id].present?
@@ -91,7 +93,7 @@ class Inventory::ReportsController < Inventory::BaseController
     @page        = params[:page].to_i.clamp(1, @total_pages)
     @rows        = @report.page(@page, @per_page)
     preload_product_images(@rows.map(&:product))
-    @warehouses  = accessible_warehouses
+    @warehouses  = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
     load_filter_product
     @branches    = report_branches
   end
@@ -112,7 +114,7 @@ class Inventory::ReportsController < Inventory::BaseController
   # (treated as a custom period). A branch outside the user's list is ignored.
   def consumption
     @branches   = report_branches
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
     load_filter_product
     period_key  = params[:period].presence || (params[:from].present? || params[:to].present? ? "custom" : nil)
     @period     = Inventory::Reports::Period.new(current_user.business, key: period_key, from: params[:from], to: params[:to],
@@ -141,7 +143,7 @@ class Inventory::ReportsController < Inventory::BaseController
     )
     @rows       = @report.rows
     preload_product_images(@rows.map(&:product))
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
     load_filter_product
   end
 
@@ -156,7 +158,7 @@ class Inventory::ReportsController < Inventory::BaseController
     )
     @rows       = @report.rows
     preload_product_images(@rows.map(&:product))
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
     load_filter_product
   end
 
@@ -169,7 +171,7 @@ class Inventory::ReportsController < Inventory::BaseController
       to:            params[:to]
     )
     @rows       = @report.rows
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
     @suppliers  = current_user.business.suppliers.ordered
   end
 
@@ -182,7 +184,7 @@ class Inventory::ReportsController < Inventory::BaseController
       to:            params[:to]
     )
     @rows       = @report.rows
-    @warehouses = accessible_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
     @suppliers  = current_user.business.suppliers.ordered
   end
 
@@ -218,7 +220,7 @@ class Inventory::ReportsController < Inventory::BaseController
   end
 
   def supply_map
-    @supply_map ||= Inventory::BranchSupplyMap.new(current_user.business, warehouse_ids: accessible_warehouse_ids)
+    @supply_map ||= Inventory::BranchSupplyMap.new(current_user.business, warehouse_ids: accessible_warehouse_ids(Inventory::WarehousePermissions::REPORTS))
   end
 
   def low_stock_warehouse_ids
@@ -250,19 +252,17 @@ class Inventory::ReportsController < Inventory::BaseController
   end
   helper_method :movement_filter_params
 
+  # view_inventory_reports only (InventoryReportPolicy) — the same predicate
+  # the inventory menu shows these links by.
   def require_reports_access!
-    return if current_user.can?(:view_inventory_reports) ||
-              current_user.can?(:view_inventory) ||
-              current_user.can?(:manage_inventory)
-
-    redirect_to root_path, alert: t("flash.not_authorized")
+    authorize :inventory_report, :access?
   end
 
   # The accessible warehouses narrowed by an optional ?warehouse_id filter.
-  # nil means "all accessible warehouses"; an empty array means the filter chose
+  # nil only for the owner (every warehouse); an empty array means the filter chose
   # a warehouse the user can't see (so they get no data).
   def effective_warehouse_ids
-    allowed  = accessible_warehouse_ids   # nil = all
+    allowed  = accessible_warehouse_ids(Inventory::WarehousePermissions::REPORTS)   # nil = owner
     selected = params[:warehouse_id].presence
     return allowed unless selected
 

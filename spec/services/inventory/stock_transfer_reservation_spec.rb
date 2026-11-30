@@ -252,7 +252,7 @@ RSpec.describe "Stock transfer reservations" do
     end
 
     it "stock-count approval cannot shrink stock below the reservation" do
-      counter = user_with_stock_permissions(business, :view_inventory, :manage_stock_counts, name: "Counter")
+      counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts, name: "Counter")
       count = record_stock_count!(business: business, warehouse: source, counter: counter,
                                   lines: [ [ product, 50 ], [ soap, 20 ] ], complete: true)
       result = approve_stock_count(count, owner)

@@ -28,11 +28,17 @@ module Inventory
 
     def call
       @receipt = GoodsReceipt.where(business_id: @actor.business_id).find(@goods_receipt_id)
+      # P1 (2026-11-28): the actor's own authorization, whoever calls — a void
+      # permission AND the receipt's warehouse inside its own scope.
+      refusal = authorization_refusal
+      return err(refusal) if refusal
       return err(t("errors.reason_required")) if @reason.blank?
 
       reversal = nil
       ActiveRecord::Base.transaction do
         @receipt.lock!
+        refusal = authorization_refusal # re-checked under the lock
+        return err(refusal) if refusal
         return err(t("errors.receipt_voided")) if @receipt.voided?
 
         # Finance & Sales finds the settlement under a row lock (after the
@@ -62,6 +68,14 @@ module Inventory
     end
 
     private
+
+    def authorization_refusal
+      permissions = WarehousePermissions::RECEIPTS[:void]
+      return I18n.t("flash.not_authorized") unless permissions.any? { |permission| @actor.can?(permission) }
+      return WarehouseReach.message unless WarehouseReach.permits?(@actor, @receipt.warehouse_id, permissions: permissions)
+
+      nil
+    end
 
     def t(key, **)
       I18n.t("inventory.goods_receipts.settlements.#{key}", **)

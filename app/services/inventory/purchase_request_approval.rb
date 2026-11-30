@@ -18,10 +18,12 @@ module Inventory
     def initialize(purchase_request_id:, actor:)
       @purchase_request_id = purchase_request_id
       @actor                = actor
+      @operation            = :approve # approve! / reject!
     end
 
     # draft -> pending_approval
     def submit!
+      @operation = :create # the requester's action: create_purchase_requests' own scope
       return invalid_transition_error unless request.draft?
 
       ActiveRecord::Base.transaction do
@@ -71,7 +73,7 @@ module Inventory
     # Within the actor's business AND warehouses (PurchaseRequestPolicy::Scope,
     # D5): a request of a warehouse the actor cannot reach is not found.
     def request
-      @request ||= PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve.find(@purchase_request_id)
+      @request ||= PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[@operation]).find(@purchase_request_id)
     end
 
     # The business owner is exempt; anyone else may not approve a request

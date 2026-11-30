@@ -3,7 +3,7 @@ require "rails_helper"
 # The product Edit page's inventory section in a real browser: every active
 # sales branch has a card automatically; values are edited in place (unsaved
 # state shown) and saved with everything else by the page's ONE Save; a
-# checkbox excludes a branch with a reason (applied on that Save), unticking an
+# checkbox excludes a branch, no reason asked (applied on that Save), unticking an
 # excluded one includes it again — at phone, tablet and desktop widths, in
 # English (LTR) and Arabic (RTL), with many branches and long Arabic names.
 RSpec.describe "Product Edit — availability per warehouse (browser)", type: :system do
@@ -43,7 +43,7 @@ RSpec.describe "Product Edit — availability per warehouse (browser)", type: :s
       it "shows every sales branch as a card without horizontal overflow (#{locale}, #{width}px)" do
         6.times { |i| sales_warehouse("Branch #{i + 1} #{'— فرع طويل الاسم' * 2}") }
         manager.save_settings(product_id: product.id, warehouse_id: nasr.id, low_stock_level: 12_500.5, reorder_quantity: 1_000_000)
-        manager.exclude(product_id: product.id, warehouse_id: shubra.id, reason: "لم يعد هذا المنتج مستخدمًا في هذا الفرع")
+        manager.exclude(product_id: product.id, warehouse_id: shubra.id)
         as(locale, width)
         visit edit_inventory_product_path(product)
 
@@ -96,7 +96,7 @@ RSpec.describe "Product Edit — availability per warehouse (browser)", type: :s
     expect(product.reload.name).not_to eq("Typed name")
   end
 
-  it "excludes a branch with its checkbox and a reason on Save, then includes it again" do
+  it "excludes a branch with its checkbox on Save without any reason, then includes it again" do
     as("en", 1440)
     visit edit_inventory_product_path(product)
 
@@ -105,21 +105,16 @@ RSpec.describe "Product Edit — availability per warehouse (browser)", type: :s
       expect(page).to have_css("[data-testid='dependency-summary']")
       expect(page).to have_text(I18n.t("product_availability.exclusion.no_incoming"))
       expect(page).to have_no_button("Exclude from this warehouse")         # applied by the one Save
+      expect(page).to have_no_field("Reason for excluding")                 # no reason field, no required marker
+      expect(page).to have_no_css("textarea, .form-label--required")
       uncheck "Exclude this product from this warehouse"                    # changing your mind writes nothing
       expect(page).not_to have_css("[data-testid='dependency-summary']", visible: true)
       check "Exclude this product from this warehouse"
     end
-    save_all                                                                 # no reason: refused, nothing saved
-    expect(page).to have_css("[data-testid='exclusion-error-#{nasr.id}']")
-    expect(ProductWarehouseSetting.count).to eq(0)
-    within(card(nasr)) do
-      expect(find("[data-testid='exclude-#{nasr.id}']")).to be_checked
-      fill_in "Reason for excluding", with: "Not sold in Nasr City"
-    end
     save_all
     expect(page).to have_text(I18n.t("inventory.products.all_saved"))
     row = ProductWarehouseSetting.sole
-    expect(row).to have_attributes(status: "inactive", status_reason: "Not sold in Nasr City")
+    expect(row).to have_attributes(status: "inactive", status_reason: nil)
 
     visit edit_inventory_product_path(product)
     expect(card(nasr)["data-availability-card-state"]).to eq("excluded")
@@ -150,23 +145,21 @@ RSpec.describe "Product Edit — availability per warehouse (browser)", type: :s
     within("[data-testid='availability-card-#{central.id}']") do
       check "Exclude this product from this warehouse"
       expect(page).to have_css("[data-testid='dependency-summary']")
-      fill_in "Reason for excluding", with: "Not stocked centrally"
     end
     save_all
     expect(page).to have_text(I18n.t("inventory.products.all_saved"))
     expect(row.reload).to be_status_inactive
   end
 
-  { "en" => [ "Exclude this product from this warehouse", "Reason for excluding" ],
-    "ar" => [ "استبعاد المنتج من هذا المستودع", "سبب الاستبعاد" ] }.each do |locale, (exclude_label, reason_label)|
-    it "a refusal elsewhere keeps the open exclusion panel, its typed reason and other cards' typing; nothing is saved (#{locale})" do
+  { "en" => "Exclude this product from this warehouse",
+    "ar" => "استبعاد المنتج من هذا المستودع" }.each do |locale, exclude_label|
+    it "a refusal elsewhere keeps the open exclusion panel and other cards' typing; nothing is saved (#{locale})" do
       as(locale, 1440)
       visit edit_inventory_product_path(product)
 
       within(card(nasr)) do
         check exclude_label
         expect(page).to have_css("[data-testid='dependency-summary']")
-        fill_in reason_label, with: "Moved to Shubra"
       end
       fill_in "pws-#{long.id}-low", with: "9"
       fill_in "product[name]", with: ""                                     # the product section is refused
@@ -175,8 +168,7 @@ RSpec.describe "Product Edit — availability per warehouse (browser)", type: :s
       expect(page).to have_text(I18n.t("inventory.products.nothing_saved", locale: locale))
       within(card(nasr)) do
         expect(find("[data-testid='exclude-#{nasr.id}']")).to be_checked
-        expect(page).to have_css("[data-testid='dependency-summary']")
-        expect(page).to have_field(reason_label, with: "Moved to Shubra")   # waits for the panel's frame
+        expect(page).to have_css("[data-testid='dependency-summary']")      # waits for the panel's frame
       end
       expect(find_field("pws-#{long.id}-low").value).to eq("9")
       expect(ProductWarehouseSetting.count).to eq(0)

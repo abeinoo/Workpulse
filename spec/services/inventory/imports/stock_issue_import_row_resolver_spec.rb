@@ -116,7 +116,7 @@ RSpec.describe Inventory::Imports::StockIssueImportRowResolver do
     expect(described_class.new(business, row.id, user: viewer, product_id: product.id).call).not_to be_ok
 
     outsider = stock_issue_user(business, :create_stock_issues)
-    WarehouseAssignment.create!(user: outsider, warehouse: business.warehouses.create!(name: "Elsewhere"))
+    assign_warehouse!(outsider, business.warehouses.create!(name: "Elsewhere"))
     expect(described_class.new(business, row.id, user: outsider, product_id: product.id).call).not_to be_ok
     expect(stock_issue.items.reload).to be_empty
   end

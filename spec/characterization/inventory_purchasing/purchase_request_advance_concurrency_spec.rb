@@ -123,8 +123,10 @@ RSpec.describe "Characterization: Purchase Request advance concurrency (two conn
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
   let(:recorder)  { create(:user, :super_admin, business: business) }
-  let(:confirmer) { create(:user, business: business) }
-  let(:other)     { create(:user, business: business) }
+  let(:confirmer) { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_purchase_request_advances, :confirm_purchase_request_advances,
+                                         :approve_goods_receipts, warehouses: [ warehouse ]) }
+  let(:other)     { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_purchase_request_advances, :confirm_purchase_request_advances,
+                                         :approve_goods_receipts, warehouses: [ warehouse ]) }
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
   let(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 121) }

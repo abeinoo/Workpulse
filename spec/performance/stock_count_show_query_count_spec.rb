@@ -102,10 +102,7 @@ RSpec.describe "Stock count show — query count and figures", type: :request do
     products = add_products(6)
     receive_ten_of_each(products)
     count = stock_count(products)
-    approver = create(:user, business: business).tap do |u|
-      role = business.permission_roles.create!(name: "Approver", permissions: %w[view_inventory post_stock_counts])
-      u.update_column(:permission_role_id, role.id)
-    end
+    approver = user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts, name: "Approver")
     expect(Inventory::StockCountApprover.new(stock_count_id: count.id, actor: approver).call.ok?).to be(true)
     adjustment = count.reload.active_stock_adjustment
 
@@ -133,13 +130,9 @@ RSpec.describe "Stock count show — query count and figures", type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
-    it "hides a count in a warehouse the user is not assigned to" do
+    it "hides a count in a warehouse outside the viewer's view_inventory scope" do
       count = stock_count(add_products(2), warehouse: warehouse2)
-      scoped = create(:user, business: business).tap do |u|
-        role = business.permission_roles.create!(name: "Viewer", permissions: %w[view_inventory])
-        u.update_column(:permission_role_id, role.id)
-        u.warehouse_assignments.create!(warehouse: warehouse)
-      end
+      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions, name: "Viewer", warehouses: [ warehouse ])
       sign_in scoped
 
       get inventory_stock_count_path(count)

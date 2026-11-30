@@ -119,8 +119,7 @@ RSpec.describe Inventory::PurchaseRequestUpdater, type: :model do
       expect(update(pr, warehouse_id: foreign_wh.id)).not_to be_ok
       expect(update(pr, warehouse_id: warehouse_b.id)).not_to be_ok
 
-      scoped = create(:user, business: business)
-      WarehouseAssignment.create!(user: scoped, warehouse: warehouse_a)
+      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions, :create_purchase_requests, warehouses: [ warehouse_a ])
       other = business.warehouses.create!(name: "WH C")
       denied = described_class.new(pr.id, actor: scoped, attributes: { warehouse_id: other.id }).call
       expect(denied.error).to eq(I18n.t("inventory.purchase_requests.errors.unauthorized_warehouse"))

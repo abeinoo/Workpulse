@@ -126,8 +126,10 @@ RSpec.describe "Inventory::DocumentVoider concurrency (two connections, BUG-017)
   let(:business)    { create(:business) }
   # Two voiders with explicit permissions (a stock issue's void needs
   # void_stock_issues; only one user of a business can be its owner).
-  let(:first_user)  { stock_issue_user(business, :void_stock_issues) }
-  let(:second_user) { stock_issue_user(business, :void_stock_issues) }
+  # Voiding a transfer or an adjustment is manage_inventory /
+  # manage_stock_transfers; every void permission is scoped to both warehouses.
+  let(:first_user)  { stock_issue_user(business, :void_stock_issues, :manage_inventory, :manage_stock_transfers, warehouses: [ main, branch ]) }
+  let(:second_user) { stock_issue_user(business, :void_stock_issues, :manage_inventory, :manage_stock_transfers, warehouses: [ main, branch ]) }
   let(:main)        { business.warehouses.create!(name: "Main") }
   let(:branch)      { business.warehouses.create!(name: "Branch") }
   let(:product) do

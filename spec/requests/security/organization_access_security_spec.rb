@@ -10,9 +10,9 @@ RSpec.describe "Organization & Access security", type: :request do
   let!(:owner_a) { create(:user, :owner, business: business_a, email: "owner-a@example.com") }
   let!(:owner_b) { create(:user, :owner, business: business_b) }
 
-  let(:full_role_a) { create(:permission_role, business: business_a, name: "Full A", permissions: PermissionRole::ALL_PERMISSIONS) }
-  let(:full_role_b) { create(:permission_role, business: business_b, name: "Full B", permissions: PermissionRole::ALL_PERMISSIONS) }
-  let(:cashier_role) { create(:permission_role, business: business_a, name: "Cashier", permissions: %w[view_attendance]) }
+  let(:full_role_a) { inventory_role!(business_a, name: "Full A", permissions: PermissionRole::ALL_PERMISSIONS) }
+  let(:full_role_b) { inventory_role!(business_b, name: "Full B", permissions: PermissionRole::ALL_PERMISSIONS) }
+  let(:cashier_role) { inventory_role!(business_a, name: "Cashier", permissions: %w[view_attendance]) }
 
   # Admin-area access with a single low permission.
   let(:low_user) { api_user_with(business_a, :view_attendance) }
@@ -44,7 +44,6 @@ RSpec.describe "Organization & Access security", type: :request do
                             admin_notes: "promoted myself", employee_code: "HACK-1")
       low_user.reload
       expect(low_user.active).to be(true)
-      expect(low_user.assigned_warehouses).to be_empty
       expect(low_user.allow_mobile_attendance).to be(true)
       expect(low_user.admin_notes).to be_blank
       expect(low_user.employee_code).not_to eq("HACK-1")
@@ -244,7 +243,10 @@ RSpec.describe "Organization & Access security", type: :request do
 
     it "the owner keeps full role management" do
       sign_in owner_a
-      post admin_permission_roles_path, params: { permission_role: { name: "All", permissions: PermissionRole::ALL_PERMISSIONS } }
+      # Every warehouse-scopable permission needs its own explicit scope.
+      warehouse_scopes = PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS.index_with { "branch_warehouse" }
+      post admin_permission_roles_path, params: { permission_role: { name: "All", permissions: PermissionRole::ALL_PERMISSIONS,
+                                                                     permission_scopes: warehouse_scopes } }
       new_role = PermissionRole.find_by!(business: business_a, name: "All")
       update_user(employee, permission_role_id: new_role.id)
       expect(employee.reload.permission_role).to eq(new_role)
@@ -330,7 +332,7 @@ RSpec.describe "Organization & Access security", type: :request do
   # spec/requests/users/registrations_spec.rb.
   describe "OA-S6 account claim (phone-only, accepted risk)" do
     let!(:pending) { create(:user, :phone_only, :unregistered, business: business_a, phone_number: "+966507777777") }
-    let(:cashier_role_b) { create(:permission_role, business: business_b, name: "Cashier B", permissions: %w[view_attendance]) }
+    let(:cashier_role_b) { inventory_role!(business_b, name: "Cashier B", permissions: %w[view_attendance]) }
 
     def claim(phone:, password: "claim12345")
       post user_registration_path,

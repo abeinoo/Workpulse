@@ -48,6 +48,10 @@ class Inventory::ProductCategoriesController < Inventory::BaseController
 
   private
 
+  # Catalogue access (2026-11-29): the resource's own View / Manage permission
+  # admits this screen without the inventory gate; each action still authorizes.
+  def admitted_without_inventory_view? = policy(ProductCategory).index?
+
   def find_category
     policy_scope(ProductCategory).find(params[:id])
   end

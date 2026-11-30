@@ -40,7 +40,7 @@ class Inventory::StockIssueImportRowsController < Inventory::BaseController
   def find_batch
     authorize StockIssue, :create?
     batch = current_user.business.stock_issue_import_batches.find(params[:stock_issue_import_batch_id])
-    ensure_warehouses_accessible!(batch.warehouse_id)
+    ensure_warehouses_accessible!(batch.warehouse_id, permissions: Inventory::WarehousePermissions.issue(:create))
     batch
   end
 end

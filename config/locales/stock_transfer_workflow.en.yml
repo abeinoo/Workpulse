@@ -8,7 +8,7 @@ en:
       permissions:
         view_stock_transfers: View Stock Transfers
         create_stock_transfers: Create Stock Transfers
-        approve_stock_transfers: Approve Stock Transfers (Post Stock Movement)
+        approve_stock_transfers: "Approve Stock Transfers"
         edit_pending_stock_transfers: Edit Pending Stock Transfers
         reject_stock_transfers: Reject Stock Transfers
         cancel_stock_transfers: Cancel Stock Transfers
@@ -16,15 +16,15 @@ en:
         receive_stock_transfers: Receive Stock Transfers
         resolve_stock_transfer_discrepancies: Resolve Transfer Discrepancies
       permission_descriptions:
-        view_stock_transfers: View stock transfers and their history, within the warehouses you can access
-        create_stock_transfers: Create and edit draft transfers and submit them for approval — submitting reserves the requested stock in the source warehouse; nothing moves until approval
-        approve_stock_transfers: Approve a pending transfer — posts the stock movement out of the source and into the destination. You may approve your own requests. Needs access to both warehouses
-        edit_pending_stock_transfers: Change the products, quantities and notes of a pending transfer — its reservation is updated with the edit
-        reject_stock_transfers: Reject a pending transfer, releasing its reservation — a reason is required
-        cancel_stock_transfers: Cancel a draft or pending transfer, releasing any reservation — a reason is required. Posted transfers are voided instead
-        dispatch_stock_transfers: Hand an approved transfer over for delivery — moves its stock out of the source warehouse into transit. Needs access to the source warehouse
-        receive_stock_transfers: Confirm the quantities that actually arrived (partial receipts allowed) — moves them from transit into the destination warehouse. Needs access to the destination warehouse
-        resolve_stock_transfer_discrepancies: 'Settle quantities reported as not received: return them to the source warehouse or write them off as lost — a reason is required. Needs access to both warehouses'
+        view_stock_transfers: "View stock transfers and their history when either of their warehouses is in this permission's own scope. Transfers can also be visible through Manage Inventory or Manage Stock Transfers, each in its own scope"
+        create_stock_transfers: "Create and edit draft transfers and submit them for approval — submitting reserves the requested stock in the source warehouse; nothing moves until the transfer is dispatched. Both warehouses must be in this permission's own scope, or both in the scope of one other permission that can create transfers (Manage Inventory, Manage Stock Transfers) — the warehouses of two different permissions are never combined."
+        approve_stock_transfers: "Approve a pending transfer, releasing it for dispatch — no stock moves until it is dispatched and received (an older transfer created before the transit workflow is still posted at approval). You may approve your own requests. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
+        edit_pending_stock_transfers: "Change the products, quantities and notes of a pending transfer — its reservation is updated with the edit. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
+        reject_stock_transfers: "Reject a pending transfer, releasing its reservation — a reason is required. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
+        cancel_stock_transfers: "Cancel a draft, pending, or approved but not yet dispatched transfer, releasing any reservation — a reason is required. Dispatched transfers cannot be cancelled; older posted transfers are voided instead. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
+        dispatch_stock_transfers: "Hand an approved transfer over for delivery — moves its stock out of the source warehouse into transit. The source warehouse must be in this permission's own scope"
+        receive_stock_transfers: "Confirm the quantities that actually arrived (partial receipts allowed) — moves them from transit into the destination warehouse. The destination warehouse must be in this permission's own scope"
+        resolve_stock_transfer_discrepancies: "Settle quantities reported as not received: return them to the source warehouse or write them off as lost — a reason is required. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
   activerecord:
     attributes:
       stock_transfer:
@@ -128,7 +128,6 @@ en:
         route: Route
         to: to
         any_source: Any source warehouse
-        any_destination: Any destination warehouse
         more_filters: More filters
         reset: Reset filters
         applying: Applying…
@@ -217,6 +216,9 @@ en:
         loading: Loading…
         merged_duplicate: This product was already on the transfer — the quantities were merged into one line.
         same_warehouse: Choose two different warehouses.
+        source_hint: Any warehouse of your business.
+        destination_hint: Only the warehouses you may transfer stock into.
+        no_destination: You can't transfer stock into any warehouse. Ask an administrator to add a warehouse to your Create Stock Transfers scope.
         date_hint: 'Set automatically: the transfer is dated on the day it is dispatched.'
         low_stock_button: Get Low-Stock Products
         availability_hint: 'Figures are the source warehouse''s: on hand, reserved by other documents and available. Scan a barcode again to add one more.'

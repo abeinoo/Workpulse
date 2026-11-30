@@ -26,7 +26,7 @@ RSpec.describe "Characterization: Purchase Request advance payments (S2 M1)", ty
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
   let(:supplier)  { business.suppliers.create!(name: "Nile Beauty") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 121) }
 
   # 2 × 121 = 242
@@ -39,24 +39,24 @@ RSpec.describe "Characterization: Purchase Request advance payments (S2 M1)", ty
   end
 
   def user_with(*permissions, first_name: nil, scopes: {})
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions,
-                                             permission_scopes: scopes)
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions,
+                                             permission_scopes: scopes, warehouses: [ warehouse ])
     attrs = { business: business }
     attrs[:first_name] = first_name if first_name
     create(:user, **attrs).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
-  let(:recorder)  { user_with("view_inventory", "manage_purchase_request_advances", "create_purchase_requests", first_name: "Rana") }
-  let(:confirmer) { user_with("view_inventory", "confirm_purchase_request_advances") }
+  let(:recorder)  { user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "create_purchase_requests", first_name: "Rana") }
+  let(:confirmer) { user_with(*inventory_viewer_permissions, "confirm_purchase_request_advances", "approve_goods_receipts") }
   let(:manager) do
-    user_with("view_inventory", "manage_purchase_request_advances", "confirm_purchase_request_advances",
+    user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "confirm_purchase_request_advances",
               "view_employee_balances", "manage_employee_balances",
               scopes: { "view_employee_balances" => "business" })
   end
 
   def purchaser(**attrs)
-    @purchaser_role ||= business.permission_roles.create!(name: "Purchaser",
-                                                          permissions: %w[view_inventory create_purchase_requests])
+    @purchaser_role ||= inventory_role!(business, name: "Purchaser",
+                                                          permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_purchase_requests])
     create(:user, business: business, **attrs).tap { |u| u.update_column(:permission_role_id, @purchaser_role.id) }
   end
 

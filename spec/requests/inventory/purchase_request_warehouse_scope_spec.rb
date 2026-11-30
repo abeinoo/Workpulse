@@ -1,7 +1,7 @@
 require "rails_helper"
 
-# Warehouse Architecture PR 5 (D5): purchase requests are scoped by warehouse
-# access — viewing (index, show, nested pages) and approving (single and bulk).
+# Purchase requests are scoped by the explicit warehouse scope of the
+# permission behind each action (role scopes, 2026-11-27) — viewing (index, show, nested pages) and approving (single and bulk).
 RSpec.describe "Purchase Requests — warehouse scoping", type: :request do
   let(:business)  { create(:business) }
   let(:other)     { create(:business) }
@@ -11,11 +11,11 @@ RSpec.describe "Purchase Requests — warehouse scoping", type: :request do
   let(:product) { business.products.create!(name: "Widget", sku: "W-1", average_cost_price: 1) }
 
   def approver(*extra)
-    user_with_stock_permissions(business, :view_inventory, :approve_purchase_requests, *extra)
+    user_with_stock_permissions(business, *inventory_viewer_permissions, :approve_purchase_requests, *extra)
   end
 
   def restricted_to(*warehouses)
-    approver.tap { |u| warehouses.each { |w| WarehouseAssignment.create!(user: u, warehouse: w) } }
+    approver.tap { |u| warehouses.each { |w| assign_warehouse!(u, w) } }
   end
 
   def pending_request(warehouse: nil, line_warehouses: [ nil ], business: self.business, product: self.product)
@@ -43,8 +43,10 @@ RSpec.describe "Purchase Requests — warehouse scoping", type: :request do
       expect(scope_for(create(:user, :owner, business: business)).size).to eq(5)
     end
 
-    it "keeps the whole business for an access_all_warehouses holder (central purchasing)" do
-      expect(scope_for(approver(:access_all_warehouses)).size).to eq(5)
+    it "keeps the whole business for central purchasing (every warehouse selected on the role)" do
+      # Every request with a warehouse; the legacy request naming no warehouse
+      # at all is reachable by the owner only (fail-closed).
+      expect(scope_for(approver)).to contain_exactly(pr_assigned, pr_unassigned, legacy_inside, legacy_mixed)
     end
 
     it "shows nothing — never the whole business — for an empty access set" do
@@ -58,7 +60,7 @@ RSpec.describe "Purchase Requests — warehouse scoping", type: :request do
       foreign_pr = pending_request(business: other, warehouse: other.warehouses.create!(name: "F"), product: foreign_product)
 
       expect(scope_for(create(:user, :owner, business: business))).not_to include(foreign_pr)
-      expect(scope_for(approver(:access_all_warehouses))).not_to include(foreign_pr)
+      expect(scope_for(approver)).not_to include(foreign_pr)
     end
   end
 
@@ -122,8 +124,8 @@ RSpec.describe "Purchase Requests — warehouse scoping", type: :request do
       expect([ pr_assigned.reload, pr_unassigned.reload ]).to all(be_pending_approval)
     end
 
-    it "lets central purchasing (access_all_warehouses) approve across the business" do
-      sign_in approver(:access_all_warehouses)
+    it "lets central purchasing (every warehouse selected) approve across the business" do
+      sign_in approver
       post bulk_approve_inventory_purchase_requests_path,
            params: { purchase_request_ids: [ pr_assigned.id, pr_unassigned.id ] },
            headers: { "HTTP_REFERER" => inventory_purchase_requests_url }
@@ -134,8 +136,8 @@ RSpec.describe "Purchase Requests — warehouse scoping", type: :request do
 
   describe "creation and update (already warehouse-checked, unchanged)" do
     it "refuses creating a request for an unassigned warehouse" do
-      creator = user_with_stock_permissions(business, :view_inventory, :create_purchase_requests)
-      WarehouseAssignment.create!(user: creator, warehouse: assigned_wh)
+      creator = user_with_stock_permissions(business, *inventory_viewer_permissions, :create_purchase_requests)
+      assign_warehouse!(creator, assigned_wh)
 
       result = Inventory::PurchaseRequestCreator.new(
         business, actor: creator, items: [ { product_id: product.id, quantity: 1, warehouse_id: unassigned_wh.id } ]

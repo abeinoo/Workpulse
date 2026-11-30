@@ -11,6 +11,10 @@
 <% sl = "inventory.products.show_layout" %>
 <% lk = "inventory.products.layout" %>
 <% can_manage = current_user.can?(:manage_inventory) || current_user.can?(:manage_products) %>
+<%# Catalogue-only viewers (view_products, 2026-11-29): the product's own data —
+    details, pricing, gallery, documents they may open — never stock, value,
+    average cost, availability, purchasing, consumption or movements. %>
+<% stock_visible = product_valuation_visible? %>
 <% all_barcodes = @product.product_barcodes.loaded? ? @product.product_barcodes.to_a : @product.product_barcodes.ordered.to_a %>
 <% header_barcode = all_barcodes.find(&:is_primary?) || all_barcodes.first %>
 
@@ -114,6 +118,7 @@
 
     <div class="pshow-col pshow-col--summary">
       <%# Key inventory figures (the same four as before). %>
+      <% if stock_visible %>
       <div class="pshow-stats" data-testid="product-show-stats">
         <div class="stat-card <%= 'stat-card--warning' if @low_stock_warehouse %>">
           <span class="stat-card__label"><%= t("inventory.products.current_stock") %></span>
@@ -135,6 +140,7 @@
           <span class="stat-card__value"><%= format_currency(@display_stock_value) %></span>
         </div>
       </div>
+      <% end %>
 
       <section class="pe-card pshow-card" aria-labelledby="pshow-details-title" data-testid="product-show-details">
         <h2 class="section-title" id="pshow-details-title"><%= t("#{sl}.section_details") %></h2>
@@ -197,6 +203,7 @@
     </div>
   </div>
 
+  <% if stock_visible %>
   <%# ── Inventory ───────────────────────────────────────────── %>
   <section class="pshow-group" aria-labelledby="pshow-group-inventory">
     <p class="pshow-group__label" id="pshow-group-inventory"><%= t("#{sl}.group_inventory") %></p>
@@ -322,6 +329,7 @@
       </div>
     <% end %>
   </section>
+  <% end %>
 
   <%# ── Branch transfers (only for users who may list stock transfers) ── %>
   <% unless @recent_stock_transfers.nil? %>
@@ -347,6 +355,7 @@
       </div>
     <% end %>
 
+    <% if stock_visible %>
     <div class="pe-card pshow-card">
       <h2 class="section-title"><%= t("inventory.products.recent_movements") %></h2>
       <% if @recent_movements.empty? %>
@@ -381,5 +390,6 @@
         </div>
       <% end %>
     </div>
+    <% end %>
   </section>
 </div>

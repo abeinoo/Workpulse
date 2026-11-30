@@ -11,13 +11,14 @@ RSpec.describe "Purchase Request item editing before approval", type: :model do
   let(:owner)     { create(:user, :super_admin, business: business) }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
   let(:beta)      { business.suppliers.create!(name: "Beta") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:shampoo)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 10, default_supplier: supplier) }
   let(:gel)       { business.products.create!(name: "Gel", sku: "GE-1", average_cost_price: 20, default_supplier: beta) }
   let(:dye)       { business.products.create!(name: "Dye", sku: "DY-1", average_cost_price: 30) }
 
   def user_with(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: [ "view_inventory", *permissions ])
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: [ *inventory_viewer_permissions, *permissions ],
+                                     warehouses: [ warehouse ])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 

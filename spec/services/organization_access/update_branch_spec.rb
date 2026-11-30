@@ -118,7 +118,7 @@ RSpec.describe OrganizationAccess::UpdateBranch do
 
   it "refuses an actor without manage_branches" do
     laundry = create(:branch, business: business, branch_type: "laundry")
-    result = update(laundry, actor: user_with_stock_permissions(business, :view_inventory), branch_type: "sales")
+    result = update(laundry, actor: user_with_stock_permissions(business, *inventory_viewer_permissions), branch_type: "sales")
 
     expect(result.error).to eq(:not_authorized)
     expect(laundry.reload).to be_branch_type_laundry

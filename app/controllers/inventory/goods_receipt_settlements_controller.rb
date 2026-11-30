@@ -1,13 +1,13 @@
 class Inventory::GoodsReceiptSettlementsController < Inventory::BaseController
   def new
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:approve)
     authorize @goods_receipt, :settle?
     @settlement_params = { source_kind: "company_cash", payment_date: Date.current }
     load_options
   end
 
   def create
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:approve)
     authorize @goods_receipt, :settle?
 
     result = Inventory::GoodsReceiptSettlementRecorder.new(
@@ -25,7 +25,7 @@ class Inventory::GoodsReceiptSettlementsController < Inventory::BaseController
   end
 
   def reverse
-    @goods_receipt = find_receipt
+    @goods_receipt = find_receipt(:void)
     authorize @goods_receipt, :reverse_settlement?
 
     result = Inventory::GoodsReceiptSettlementReverser.new(
@@ -42,8 +42,14 @@ class Inventory::GoodsReceiptSettlementsController < Inventory::BaseController
 
   private
 
-  def find_receipt
-    policy_scope(GoodsReceipt).includes(:supplier, :warehouse).find(params[:goods_receipt_id])
+  # 2026-11-29: this screen's own View permission admits it; each action
+  # still authorizes.
+  def admitted_without_inventory_view? = policy(GoodsReceipt).index?
+
+  # P2: recording looks the receipt up through the view permissions OR the
+  # approve permissions; reversing, OR the void permissions.
+  def find_receipt(operation)
+    find_inventory_document(GoodsReceipt, :goods_receipt, operation, id: params[:goods_receipt_id], includes: %i[supplier warehouse])
   end
 
   # Employee Custody is always the CURRENT user's own custody account (same

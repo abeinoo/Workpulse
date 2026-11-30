@@ -15,14 +15,15 @@ RSpec.describe Finance::PurchaseRequestAdvanceEffects do
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 121) }
 
   def user_with(*permissions, scopes: {})
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions,
-                                             permission_scopes: scopes)
+    # Inventory permissions get an explicit Selected Warehouses scope (the
+    # business's current warehouses), as every role must have.
+    role = inventory_role!(business, permissions: permissions, permission_scopes: scopes)
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
-  let(:plain)   { user_with("view_inventory", "manage_purchase_request_advances", "create_purchase_requests") }
+  let(:plain)   { user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "create_purchase_requests") }
   let(:manager) do
-    user_with("view_inventory", "manage_purchase_request_advances", "view_employee_balances", "manage_employee_balances",
+    user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "view_employee_balances", "manage_employee_balances",
               scopes: { "view_employee_balances" => "business" })
   end
   let(:ahmed)  { purchaser_with_custody(business, first_name: "Ahmed", last_name: "Fathy", balance: 500) }

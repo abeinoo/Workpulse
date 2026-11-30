@@ -74,7 +74,7 @@ RSpec.describe "Product search by any barcode", type: :request do
 
   describe "stocktaking (scan-to-count)" do
     it "every row carries all of its product's barcodes, loaded in bulk" do
-      counter = user_with_stock_permissions(business, :view_inventory, :manage_stock_counts)
+      counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts)
       count = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [])
       2.times { |i| business.products.create!(name: "Extra #{i}", sku: "EX-#{i}", initial_cost_price: 1, average_cost_price: 1) }
       sign_in counter

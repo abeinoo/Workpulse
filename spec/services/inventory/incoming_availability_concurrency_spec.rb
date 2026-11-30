@@ -100,9 +100,9 @@ RSpec.describe "Incoming stock vs deactivation (two connections)" do
 
   let!(:business) { create(:business) }
   let!(:owner)    { create(:user, :owner, business: business) }
-  let!(:receiver) { user_with_stock_permissions(business, :view_inventory, :confirm_goods_receipts, name: "Receiver") }
   let!(:main)     { business.warehouses.create!(name: "Main Warehouse", kind: "central") }
   let!(:nasr_wh)  { business.warehouses.create!(name: "Nasr City WH", kind: "central") }
+  let!(:receiver) { user_with_stock_permissions(business, *inventory_viewer_permissions, :confirm_goods_receipts, name: "Receiver") }
   let!(:shampoo)  { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 5, average_cost_price: 5) }
 
   def manager = Inventory::ProductAvailabilityManager.new(actor: User.find(owner.id))

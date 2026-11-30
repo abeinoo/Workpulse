@@ -63,7 +63,7 @@ module Inventory
     private
 
     def request
-      @request ||= PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve.find(@purchase_request_id) # warehouse reach, as PurchaseRequestApproval (Phase 2)
+      @request ||= PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[:create] + Inventory::WarehousePermissions::PURCHASE_REQUESTS[:approve]).find(@purchase_request_id) # warehouse reach, as PurchaseRequestApproval (Phase 2)
     end
 
     def not_editable_error
@@ -103,13 +103,14 @@ module Inventory
     end
 
     # Same rule as the create form: an active warehouse of this business the
-    # actor is assigned to. Checked when it changes (including a legacy draft
+    # actor reaches for the operation. Checked when it changes (including a legacy draft
     # getting its first one), so an untouched warehouse never blocks an edit.
     def warehouse_allowed?
       return true unless request.will_save_change_to_warehouse_id?
 
       candidates = request.business.warehouses.operational.active.where(id: request.warehouse_id)
-      scoped     = @actor.inventory_warehouse_ids
+      # drafters and reviewers both edit through here
+      scoped     = @actor.inventory_warehouse_ids(*(WarehousePermissions::PURCHASE_REQUESTS[:create] + WarehousePermissions::PURCHASE_REQUESTS[:approve]))
       candidates = candidates.where(id: scoped) if scoped
       candidates.exists?
     end

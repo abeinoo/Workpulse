@@ -23,9 +23,9 @@ module OrganizationAccess
   # adds the account-level invariants every caller relies on — the same business,
   # only account fields, never the owner's status — and raises instead of
   # writing when one is broken. The status change itself is not audited (none
-  # was before); deactivating a branch manager is — with the revocation of their
-  # explicit branch-warehouse access (OrganizationAccess::BranchManagerLifecycle,
-  # run by User#account_actor's callback in the same save).
+  # was before); deactivating a branch manager is recorded on their branches
+  # (OrganizationAccess::BranchManagerLifecycle, run by User#account_actor's
+  # callback in the same save).
   module Accounts
     # users columns this interface owns (module-boundaries.md §3.2, OA rows).
     STATUS_FIELDS = %w[active].freeze

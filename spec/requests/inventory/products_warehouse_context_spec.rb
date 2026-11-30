@@ -31,8 +31,8 @@ RSpec.describe "Inventory::Products#index — warehouse context", type: :request
   end
 
   def restricted_to(*warehouses)
-    user_with_stock_permissions(business, :view_inventory).tap do |user|
-      warehouses.each { |w| WarehouseAssignment.create!(user: user, warehouse: w) }
+    user_with_stock_permissions(business, *inventory_viewer_permissions).tap do |user|
+      warehouses.each { |w| assign_warehouse!(user, w) }
     end
   end
 
@@ -143,6 +143,99 @@ RSpec.describe "Inventory::Products#index — warehouse context", type: :request
 
       expect(doc.at_css("[data-testid='clear-filters']")).to be_nil
       expect(doc.at_css("[data-testid='filter-chips']")).to be_nil
+    end
+  end
+
+  # A viewer whose reach is ONE branch's warehouse: the page is that branch's
+  # — no selector, label or "All warehouses" — while the server still decides
+  # what they see and refuses any other warehouse.
+  describe "a branch-restricted viewer" do
+    let(:branch_wh) { business.warehouses.create!(name: "Nasr Branch", kind: "branch", branch: branch) }
+
+    # Nasr Branch: soap 3 (threshold 5 -> low), towel none (out of stock).
+    before do
+      stock!(soap, branch_wh, 3)
+      ProductWarehouseSetting.create!(product: soap, warehouse: branch_wh, low_stock_level: 5, reorder_quantity: 10)
+    end
+
+    def branch_scoped_viewer
+      role = scoped_inventory_role(business, inventory_viewer_permissions, scope: "branch_warehouse")
+      create(:user, business: business).tap do |user|
+        user.update_column(:permission_role_id, role.id)
+        create(:shift_assignment, user: user, branch: branch)
+      end
+    end
+
+    def expect_no_selector(doc)
+      expect(doc.at_css("[data-testid='warehouse-context']")).to be_nil
+      expect(doc.at_css("[data-testid='warehouse-select'], select[name=warehouse_id]")).to be_nil
+      expect(doc.at_css("label[for=warehouse_id]")).to be_nil
+      expect(doc.text).not_to include("All warehouses")
+      expect(doc.at_css("[data-testid='warehouse-context-fixed']").text).to include("Nasr Branch")
+    end
+
+    {
+      "Selected Warehouses listing only their branch's warehouse" => -> { restricted_to(branch_wh) },
+      "the Branch Warehouse scope (their shift's branch)"         => -> { branch_scoped_viewer }
+    }.each do |label, viewer|
+      it "shows no warehouse selector, only their branch's figures (#{label})" do
+        doc = index_for(instance_exec(&viewer))
+
+        expect_no_selector(doc)
+        expect(listed(doc)).to contain_exactly("Soap", "Towel")
+        expect(stock_qty(doc, soap)).to start_with("3")
+        expect(stock_state(doc, soap)).to eq("low")
+        expect(stock_state(doc, towel)).to eq("out")
+        expect(card(doc, "summary-total")).to eq("2")
+        expect(card(doc, "summary-low-stock")).to eq("1")
+        expect(card(doc, "summary-out-of-stock")).to eq("1")
+        expect(doc.to_html).not_to include("North Store", "South Store")
+      end
+    end
+
+    it "keeps the branch scope through filters and search, without a warehouse parameter" do
+      viewer = restricted_to(branch_wh)
+      expect(listed(index_for(viewer, stock_status: "low_stock"))).to eq([ "Soap" ])
+      expect(listed(index_for(viewer, stock_status: "in_stock"))).to eq([ "Soap" ])
+
+      doc = index_for(viewer, q: "towel")
+      expect(listed(doc)).to eq([ "Towel" ])
+      expect(stock_state(doc, towel)).to eq("out")
+      expect(doc.at_css("[data-testid='products-filters'] input[name=warehouse_id]")).to be_nil
+      expect_no_selector(doc)
+    end
+
+    it "accepts its own warehouse id and still shows no selector" do
+      doc = index_for(restricted_to(branch_wh), warehouse_id: branch_wh.id)
+      expect_no_selector(doc)
+      expect(stock_qty(doc, soap)).to start_with("3")
+    end
+
+    it "refuses another branch's, a central and another business's warehouse on the server" do
+      other_branch = create(:branch, business: business, branch_type: "sales")
+      other_wh     = business.warehouses.create!(name: "Other Branch", kind: "branch", branch: other_branch)
+      foreign      = create(:business).warehouses.create!(name: "Elsewhere")
+      sign_in restricted_to(branch_wh)
+
+      [ other_wh, north, foreign ].each do |warehouse|
+        get inventory_products_path(warehouse_id: warehouse.id)
+        expect(response).to redirect_to(root_path)
+      end
+    end
+
+    it "keeps the selector for a viewer who reaches their branch and another warehouse" do
+      doc = index_for(restricted_to(branch_wh, north))
+
+      expect(doc.css("[data-testid='warehouse-select'] option").map(&:text)).to eq([ "All warehouses", "Nasr Branch", "North Store" ])
+      expect(doc.at_css("[data-testid='warehouse-context-fixed']")).to be_nil
+      expect(stock_qty(doc, soap)).to start_with("13")
+    end
+
+    it "keeps the selector for every-warehouse access (owner)" do
+      doc = index_for(owner)
+
+      expect(doc.css("[data-testid='warehouse-select'] option").map(&:text)).to include("All warehouses", "Nasr Branch", "North Store", "South Store")
+      expect(doc.at_css("[data-testid='warehouse-context-fixed']")).to be_nil
     end
   end
 

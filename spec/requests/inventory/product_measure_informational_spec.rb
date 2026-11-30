@@ -95,8 +95,8 @@ RSpec.describe "Product Unit of Measure and Amount are informational only", type
       transfer!(3)
       expect([ product.stock_in(main), product.stock_in(annex), product.reload.average_cost_price ]).to eq([ 8, 3, 7 ])
 
-      counter  = user_with_stock_permissions(business, :view_inventory, :manage_stock_counts)
-      approver = user_with_stock_permissions(business, :view_inventory, :post_stock_counts)
+      counter  = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts)
+      approver = user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts)
       count = record_stock_count!(business: business, warehouse: main, counter: counter, lines: [ [ product, 6 ] ], complete: true)
       expect(approve_stock_count(count, approver)).to be_ok
       expect([ product.stock_in(main), product.reload.current_stock ]).to eq([ 6, 9 ])
@@ -147,8 +147,8 @@ RSpec.describe "Product Unit of Measure and Amount are informational only", type
       transfer!(2)
       expect([ product.stock_in(main), product.stock_in(annex) ]).to eq([ 5, 2 ])
 
-      counter  = user_with_stock_permissions(business, :view_inventory, :manage_stock_counts)
-      approver = user_with_stock_permissions(business, :view_inventory, :post_stock_counts)
+      counter  = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts)
+      approver = user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts)
       count = record_stock_count!(business: business, warehouse: main, counter: counter, lines: [ [ product, 5 ] ], complete: true)
       expect(approve_stock_count(count, approver)).to be_ok             # 5 bottles counted = 5 on hand: no difference
       expect(count.reload.stock_adjustments).to be_empty

@@ -61,7 +61,8 @@ RSpec.describe "Characterization: Supplier in purchasing" do
       expect(request.items.map(&:supplier)).to contain_exactly(supplier, second_supplier)
 
       missing = Inventory::PurchaseRequestCreator.new(
-        business, actor: create(:user, business: business), responsible_employee_id: purchaser_with_custody(business).id,
+        business, actor: user_with_stock_permissions(business, *inventory_viewer_permissions, :create_purchase_requests),
+        responsible_employee_id: purchaser_with_custody(business).id,
         items: [ { product_id: product.id, quantity: 1, unit_price: 1, supplier_id: nil, warehouse_id: wh_a.id } ]
       ).call
       expect(missing).to be_ok

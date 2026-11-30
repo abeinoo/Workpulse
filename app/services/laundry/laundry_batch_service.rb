@@ -153,14 +153,14 @@ module Laundry
     private
 
     # Material may only be taken from a warehouse of the batch's business that
-    # the actor may reach (User#inventory_warehouse_ids: nil = every warehouse,
-    # an Array — possibly empty — = exactly those). Checked before
+    # the actor reaches for record_batch_consumption (its explicit warehouse
+    # scope; owners reach every warehouse). Checked before
     # BatchMaterialConsumer writes any movement, whatever the caller.
     def warehouse_accessible?(actor, warehouse)
       return false if actor.nil? || warehouse.nil?
       return false unless warehouse.business_id == @batch.business_id && actor.business_id == @batch.business_id
 
-      ids = actor.inventory_warehouse_ids
+      ids = actor.inventory_warehouse_ids(*Inventory::WarehousePermissions::LAUNDRY_CONSUMPTION)
       ids.nil? || ids.include?(warehouse.id)
     end
 

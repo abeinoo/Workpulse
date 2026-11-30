@@ -123,11 +123,12 @@ RSpec.describe "Stock Issue service-level authorization" do
     end
 
     it "manage_stock_issues grants nothing; manage_inventory is still honoured (transition)" do
-      legacy = business.permission_roles.create!(name: "Legacy", permissions: %w[view_inventory manage_stock_issues])
+      legacy = inventory_role!(business, name: "Legacy", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation]) # + the retired key, as saved before I8
+      legacy.update_column(:permissions, legacy.permissions + %w[manage_stock_issues])
       legacy_user = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, legacy.id) }
       expect(Inventory::StockIssueDraftService.new(new_issue, actor: legacy_user).call).not_to be_ok
 
-      umbrella = business.permission_roles.create!(name: "Umbrella", permissions: %w[view_inventory manage_inventory])
+      umbrella = inventory_role!(business, name: "Umbrella", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory])
       umbrella_user = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, umbrella.id) }
       expect(Inventory::StockIssueDraftService.new(new_issue, actor: umbrella_user).call).to be_ok
     end
@@ -225,7 +226,7 @@ RSpec.describe "Stock Issue service-level authorization" do
 
   describe "warehouse access (independent of permissions)" do
     it "refuses an unreachable warehouse even with every permission" do
-      WarehouseAssignment.create!(user: creator, warehouse: other_wh)
+      assign_warehouse!(creator, other_wh)
       issue = new_issue(warehouse: main)
       expect(Inventory::StockIssueDraftService.new(issue, actor: creator).call).not_to be_ok
       expect(issue.errors[:base]).to include(I18n.t("inventory.issue_warehouse.errors.not_allowed"))
@@ -242,7 +243,7 @@ RSpec.describe "Stock Issue service-level authorization" do
     end
 
     it "refuses an import to a warehouse outside the importer's reach" do
-      WarehouseAssignment.create!(user: creator, warehouse: other_wh)
+      assign_warehouse!(creator, other_wh)
       importer = Inventory::Imports::StockIssueImporter.new(business, [], warehouse: far_wh, user: creator)
       expect { importer.call }.to raise_error(Inventory::WarehouseReach::Denied)
     end

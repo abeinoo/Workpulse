@@ -226,9 +226,11 @@ RSpec.describe "Architecture: Inventory & Purchasing product catalogue boundary"
     expect(boundary.matches_in(path, /\b(?:save|update|destroy|delete|update_columns?|update_all|touch)\b[!(]?/)).to be_empty
   end
 
-  it "the permissions gating the catalogue are authorization metadata in the catalogue (manage_products requires view_inventory)" do
-    expect(PermissionRole::ALL_PERMISSIONS).to include("view_inventory", "manage_inventory", "manage_products")
-    expect(PermissionRole::PERMISSION_DEPENDENCIES.fetch("manage_products")).to eq(%w[view_inventory])
+  it "the permissions gating the catalogue are authorization metadata in the catalogue (manage_products requires view_products, 2026-11-29)" do
+    expect(PermissionRole::ALL_PERMISSIONS).to include("manage_inventory", "view_products", "manage_products")
+    expect(PermissionRole::RETIRED_PERMISSIONS).to include("view_inventory") # retired 2026-11-29, recognized nowhere
+    expect(PermissionRole::ALL_PERMISSIONS).not_to include("view_inventory")
+    expect(PermissionRole::PERMISSION_DEPENDENCIES.fetch("manage_products")).to eq(%w[view_products])
   end
 
   it "the Organization & Access inverse associations stay lifecycle associations only" do

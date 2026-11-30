@@ -5,8 +5,8 @@ require "rails_helper"
 RSpec.describe "Inventory::Reports dashboard services", type: :model do
   let(:business) { create(:business) }
   let(:user)     { create(:user, :super_admin, business: business) }
-  let(:main)     { business.warehouses.create!(name: "Main") }
-  let(:outlet)   { business.warehouses.create!(name: "Outlet") }
+  let!(:main)     { business.warehouses.create!(name: "Main") }
+  let!(:outlet)   { business.warehouses.create!(name: "Outlet") }
   let(:branch)   { business.branches.create!(name: "Nasr City", active: true) }
   let(:supplier) { business.suppliers.create!(name: "Acme") }
   let(:product) do
@@ -203,7 +203,7 @@ RSpec.describe "Inventory::Reports dashboard services", type: :model do
     it "includes approved stock counts and filters by reason" do
       receive(qty: 10)
       adjust(diff: 2, reason: "manual_correction")
-      counter = create(:user, :super_admin, business: business)
+      counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) # :super_admin would replace the owner
       count = record_stock_count!(business: business, warehouse: main, counter: counter, counted_on: today,
                                   lines: [ [ product, 9 ] ], complete: true)
       expect(approve_stock_count(count, user).ok?).to be(true)

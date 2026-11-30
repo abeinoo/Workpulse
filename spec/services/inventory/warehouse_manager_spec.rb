@@ -5,9 +5,9 @@ require "rails_helper"
 RSpec.describe Inventory::WarehouseManager do
   let(:business)       { create(:business) }
   let(:other_business) { create(:business) }
-  # access_all_warehouses: creating a warehouse requires it on top of manage_inventory (PR 5, D4).
-  let(:manager_user)   { user_with_stock_permissions(business, :view_inventory, :manage_inventory, :access_all_warehouses) }
-  let(:viewer)         { user_with_stock_permissions(business, :view_inventory) }
+  # Creating a warehouse requires manage_inventory (2026-11-27).
+  let(:manager_user)   { user_with_stock_permissions(business, :view_warehouses, :manage_inventory) }
+  let(:viewer)         { user_with_stock_permissions(business, :view_warehouses) }
   let(:manager)        { described_class.new(actor: manager_user) }
   let(:sales_branch)   { create(:branch, business: business, branch_type: "sales") }
   let(:product)        { business.products.create!(name: "Shampoo", sku: "SH-#{SecureRandom.hex(2)}", average_cost_price: 5) }
@@ -107,13 +107,14 @@ RSpec.describe Inventory::WarehouseManager do
       expect(Warehouse.count).to eq(0)
     end
 
-    it "refuses manage_inventory alone — creation needs access_all_warehouses too (D4)" do
-      manage_only = user_with_stock_permissions(business, :view_inventory, :manage_inventory)
+    # 2026-11-27: manage_inventory is enough — and the new warehouse is
+    # reachable by nobody but the owner until it is selected on a role.
+    it "lets manage_inventory create a warehouse that grants its creator no access" do
+      manage_only = user_with_stock_permissions(business, :view_warehouses, :manage_inventory)
       result = described_class.new(actor: manage_only).create(kind: "central", name: "X")
 
-      expect(result.code).to eq(:not_authorized)
-      expect(Warehouse.count).to eq(0)
-      expect(AuditLog.where(auditable_type: "Warehouse")).to be_empty
+      expect(result).to be_ok
+      expect(User.find(manage_only.id).inventory_warehouse_ids(:view_warehouses, :manage_inventory)).not_to include(result.warehouse.id)
     end
 
     it "writes nothing when the audit entry cannot be recorded" do
@@ -128,6 +129,8 @@ RSpec.describe Inventory::WarehouseManager do
   describe "#update" do
     let!(:central)  { manager.create(kind: "central", name: "Central", description: "old").warehouse }
     let!(:owned)    { provisioned(sales_branch) }
+    # A new warehouse is reachable by nobody until selected — not even its creator.
+    before { select_warehouses!(manager_user.permission_role, [ central, owned ]) }
 
     it "updates the permitted attributes and audits before/after values" do
       result = manager.update(warehouse_id: central.id, name: "Central (renamed)", description: "new", status: "inactive")
@@ -183,8 +186,8 @@ RSpec.describe Inventory::WarehouseManager do
     end
 
     it "keeps a warehouse-scoped user to their assigned warehouses" do
-      scoped_user = user_with_stock_permissions(business, :view_inventory, :manage_inventory)
-      WarehouseAssignment.create!(user: scoped_user, warehouse: owned)
+      scoped_user = user_with_stock_permissions(business, :view_warehouses, :manage_inventory)
+      assign_warehouse!(scoped_user, owned)
 
       expect(described_class.new(actor: scoped_user).update(warehouse_id: central.id, name: "X").code).to eq(:not_found)
       expect(described_class.new(actor: scoped_user).update(warehouse_id: owned.id, name: "Y")).to be_ok
@@ -244,7 +247,12 @@ RSpec.describe Inventory::WarehouseManager do
     let(:warehouse) { manager.create(kind: "central", name: "Spare").warehouse }
     let(:branch)    { sales_branch }
 
-    def destroy(target = warehouse, reason: "Created by mistake") = manager.destroy(warehouse_id: target.id, reason: reason)
+    # The actor must reach the warehouse for manage_inventory; a new one is
+    # reachable by nobody until it is selected.
+    def destroy(target = warehouse, reason: "Created by mistake")
+      select_warehouses!(manager_user.permission_role, [ target ]) if target.business_id == business.id
+      manager.destroy(warehouse_id: target.id, reason: reason)
+    end
 
     def movement!(direction, quantity, target = warehouse)
       InventoryMovement.create!(business: business, product: product, warehouse: target, direction: direction,
@@ -333,7 +341,7 @@ RSpec.describe Inventory::WarehouseManager do
     end
 
     it "refuses a warehouse with a stock count" do
-      counter = user_with_stock_permissions(business, :view_inventory, :manage_stock_counts)
+      counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts, warehouses: [ warehouse ])
       movement!(:in, 2) # a count needs at least one product in the warehouse
       expect(Inventory::StockCountCreator.new(actor: counter, warehouse_id: warehouse.id, counted_on: Date.new(2026, 1, 5)).call).to be_ok
 
@@ -362,13 +370,33 @@ RSpec.describe Inventory::WarehouseManager do
       expect_refused(destroy, :purchase_requests, :purchase_request_items)
     end
 
-    it "refuses a warehouse with product thresholds, user access or supply links" do
+    it "refuses a warehouse with product thresholds or supply links" do
       ProductWarehouseSetting.create!(product: product, warehouse: warehouse, low_stock_level: 1, reorder_quantity: 2)
-      WarehouseAssignment.create!(user: viewer, warehouse: warehouse)
       WarehouseBranchSupply.create!(business: business, warehouse: warehouse, branch: branch, active: false)
 
-      expect_refused(destroy, :product_warehouse_settings, :warehouse_assignments, :warehouse_branch_supplies)
-      expect(WarehouseAssignment.where(warehouse_id: warehouse.id).count).to eq(1)
+      expect_refused(destroy, :product_warehouse_settings, :warehouse_branch_supplies)
+    end
+
+    # The retired warehouse_assignments table has no model; until its drop
+    # migration is applied, a row still referencing the warehouse blocks it.
+    it "refuses a warehouse a retired employee assignment row still references" do
+      ActiveRecord::Base.connection.execute(
+        "INSERT INTO warehouse_assignments (user_id, warehouse_id, created_at, updated_at) " \
+        "VALUES (#{Integer(viewer.id)}, #{Integer(warehouse.id)}, now(), now())"
+      )
+      expect_refused(destroy, :warehouse_assignments)
+    end
+
+    it "removes a deleted warehouse from every role's Selected Warehouses, audited — only narrowing them" do
+      other_wh = business.warehouses.create!(name: "Kept")
+      role = business.permission_roles.create!(name: "Keepers #{SecureRandom.hex(2)}", permissions: %w[view_products],
+                                               permission_scopes: { "view_products" => "selected_warehouses" })
+      select_warehouses!(role, [ warehouse, other_wh ])
+
+      expect(destroy).to be_ok
+      expect(PermissionRoleWarehouseScope.where(permission_role_id: role.id).pluck(:warehouse_id)).to eq([ other_wh.id ])
+      entry = AuditLog.where(auditable_type: "Warehouse", action: "destroy").last
+      expect(entry.metadata["removed_role_warehouse_scopes"]).to include({ "role_id" => role.id, "permission" => "view_products" })
     end
 
     it "explains every blocker in the error message" do
@@ -399,6 +427,7 @@ RSpec.describe Inventory::WarehouseManager do
     end
 
     it "refuses an actor without manage_inventory" do
+      select_warehouses!(viewer.permission_role, [ warehouse ]) # sees it, may not delete it
       expect(described_class.new(actor: viewer).destroy(warehouse_id: warehouse.id, reason: "x").code).to eq(:not_authorized)
       expect(Warehouse.exists?(warehouse.id)).to be(true)
     end
@@ -423,7 +452,8 @@ RSpec.describe Inventory::WarehouseManager do
         keyed.select { |table, column| sql.include?(%("#{table}"."#{column}")) }
       end
 
-      expect(keyed - covered).to be_empty
+      cleared = keyed.select { |table, _| described_class::CLEARED_ON_DELETE.include?(table) }
+      expect(keyed - covered - cleared).to be_empty
     end
   end
 end

@@ -27,6 +27,7 @@ module Inventory
     def initialize(advance_id:, actor:)
       @advance_id = advance_id
       @actor      = actor
+      @operation  = :cancel_advance
     end
 
     def cancel!(reason:)
@@ -44,6 +45,7 @@ module Inventory
     end
 
     def reverse!(reason:)
+      @operation = :reverse_advance
       reason = reason.to_s.strip
       return err(:reason_required) if reason.blank?
 
@@ -83,12 +85,13 @@ module Inventory
                                          reason: reason))
     end
 
-    # Service-level reach (Phase 2): the advance's purchase request must be in
-    # the actor's warehouse scope (PurchaseRequestPolicy::Scope, the rule
-    # PurchaseRequestApproval uses) — otherwise it is not found.
+    # Service-level reach: the advance's purchase request must be in the
+    # warehouse scope of the operation's own permissions (cancel or reverse an
+    # advance — 2026-11-27) — otherwise it is not found.
     def advance
       @advance ||= PurchaseRequestAdvance.where(business_id: @actor.business_id)
-                                         .where(purchase_request_id: PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve.select(:id))
+                                         .where(purchase_request_id: PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest)
+                                                                       .resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[@operation]).select(:id))
                                          .find(@advance_id)
     end
 

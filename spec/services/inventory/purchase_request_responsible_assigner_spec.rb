@@ -5,8 +5,8 @@ require "rails_helper"
 RSpec.describe Inventory::PurchaseRequestResponsibleAssigner, type: :model do
   let(:business)  { create(:business) }
   let(:actor)     { create(:user, :super_admin, business: business) }
-  let(:confirmer) { create(:user, business: business) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let(:confirmer) { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_purchase_request_advances confirm_purchase_request_advances], warehouses: [ warehouse ]).then { |r| create(:user, business: business).tap { |u| u.update_column(:permission_role_id, r.id) } } }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 100) }
   let(:rami) { purchaser_with_custody(business, first_name: "Rami", balance: 1000) }
   let(:lina) { purchaser_with_custody(business, first_name: "Lina") }
@@ -91,7 +91,7 @@ RSpec.describe Inventory::PurchaseRequestResponsibleAssigner, type: :model do
 
   describe "policy" do
     def user_with(*permissions)
-      role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
+      role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
       create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
     end
 
@@ -99,11 +99,11 @@ RSpec.describe Inventory::PurchaseRequestResponsibleAssigner, type: :model do
       pr = approved_request
       allowed = ->(user, record = pr) { PurchaseRequestPolicy.new(user, record).assign_responsible_employee? }
 
-      expect(allowed.(user_with("view_inventory", "approve_purchase_requests"))).to be(true)
-      expect(allowed.(user_with("view_inventory", "manage_inventory"))).to be(true)
-      expect(allowed.(user_with("view_inventory", "create_purchase_requests"))).to be(false)
+      expect(allowed.(user_with(*inventory_viewer_permissions, "approve_purchase_requests"))).to be(true)
+      expect(allowed.(user_with(*inventory_viewer_permissions, "manage_inventory"))).to be(true)
+      expect(allowed.(user_with(*inventory_viewer_permissions, "create_purchase_requests"))).to be(false)
       pr.update_column(:status, "draft")
-      expect(allowed.(user_with("view_inventory", "approve_purchase_requests"), pr.reload)).to be(false)
+      expect(allowed.(user_with(*inventory_viewer_permissions, "approve_purchase_requests"), pr.reload)).to be(false)
     end
   end
 end

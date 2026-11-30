@@ -1,5 +1,5 @@
 <%# Low-stock summary widget on the main dashboard. Warehouse-scoped users only
-    see alerts for their assigned warehouses. Collapses when nothing is low. %>
+    see alerts for the product stock viewers' own warehouse scope (owners: all). Collapses when nothing is low. %>
 <% return if @inventory_low_stock.blank? %>
 
 <div class="admin-page admin-page--section">
@@ -9,7 +9,9 @@
       <%= t("dashboard.inventory.low_stock_title") %>
       <span class="badge badge-warning"><%= @inventory_low_stock.size %></span>
     </h2>
-    <%= link_to t("dashboard.inventory.view_all"), inventory_root_path, class: "link" %>
+    <% if policy(:inventory_report).access? %>
+      <%= link_to t("dashboard.inventory.view_all"), inventory_root_path, class: "link" %>
+    <% end %>
   </div>
 
   <div class="table-wrap table-wrap--cards">

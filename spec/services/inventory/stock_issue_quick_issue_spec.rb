@@ -25,10 +25,10 @@ RSpec.describe Inventory::StockIssueQuickIssue do
   # Only quick_issue_stock (+ its view_inventory prerequisite) — no standard
   # Stock Issue permission at all.
   let(:actor) do
-    role = business.permission_roles.create!(name: "Quick", permissions: %w[view_inventory quick_issue_stock])
+    role = inventory_role!(business, name: "Quick", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation quick_issue_stock])
     create(:user, business: business).tap do |u|
       u.update_column(:permission_role_id, role.id)
-      WarehouseAssignment.create!(user: u, warehouse: main) # Main is the only warehouse they may use
+      assign_warehouse!(u, main) # Main is the only warehouse they may use
     end
   end
 
@@ -266,7 +266,7 @@ RSpec.describe Inventory::StockIssueQuickIssue do
     end
 
     it "uses the chosen warehouse when the actor may use several; requires a choice then" do
-      WarehouseAssignment.create!(user: actor, warehouse: annex)
+      assign_warehouse!(actor, annex)
       expect(quick_issue(shampoo, 1).field_errors[:warehouse]).to eq(I18n.t("inventory.issue_warehouse.errors.required"))
 
       expect(quick_issue(shampoo, 3, warehouse: annex)).to be_ok

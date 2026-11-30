@@ -8,7 +8,7 @@ RSpec.describe Inventory::StockIssueEditor, type: :model do
   let(:approver)  do
     stock_issue_user(business, :create_stock_issues, :approve_stock_issues, :confirm_stock_issues)
   end
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:branch)    { business.branches.create!(name: "Nasr City", active: true) }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 10, average_cost_price: 10) }
   let(:product2)  { business.products.create!(name: "Towel", sku: "TW-1", initial_cost_price: 5, average_cost_price: 5) }
@@ -336,6 +336,7 @@ RSpec.describe Inventory::StockIssueEditor, type: :model do
       GoodsReceipt.where(business: business).delete_all
       ProductBarcode.where(product_id: Product.where(business: business).select(:id)).delete_all
       Product.where(business: business).delete_all
+      PermissionRoleWarehouseScope.where(business: business).delete_all # the scope rows stock_issue_user created
       Warehouse.where(business: business).delete_all
       Branch.where(business: business).delete_all
       User.where(business: business).delete_all
