@@ -1,10 +1,14 @@
 module Inventory
   # Decision D4 — removing a stock count:
   #
-  #   draft / in_progress, never posted  → #delete! (hard delete, items cascade)
-  #   in_progress, previously posted     → #cancel! only (a reopened count whose
+  #   draft / in_progress, never posted
+  #   and no count history               → #delete! (hard delete, items cascade)
+  #   in_progress, previously posted, or
+  #   holding count history              → #cancel! only (a reopened count whose
   #                                         adjustments — even voided — must keep
-  #                                         pointing at it)
+  #                                         pointing at it; submitted counts —
+  #                                         StockCountSubmission — are append-only
+  #                                         and kept)
   #   completed / approved / cancelled   → neither
   #
   # Neither ever touches inventory: a never-posted count has no movements, and a

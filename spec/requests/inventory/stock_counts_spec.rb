@@ -288,7 +288,7 @@ RSpec.describe "Inventory::StockCounts", type: :request do
         expect(AuditLog.for_auditable(count).where(action: "record_counts").count).to eq(1)   # no new recount
       end
 
-      it "records a new physical recount only when the quantity is changed and saved" do
+      it "saves a changed quantity from the sheet as a new count with a new time and baseline; the sheet shows only it" do
         count, item = physical_count_with_serum(3)
         first_counted_at = item.counted_at
         receive_more = business.goods_receipts.build(warehouse: warehouse, received_on: Date.current)
@@ -299,15 +299,27 @@ RSpec.describe "Inventory::StockCounts", type: :request do
         expect(item.reload).to have_attributes(counted_quantity: 5, quantity_source: "physical",
                                                system_quantity: BigDecimal("6.004"), difference: BigDecimal("-1.004"))
         expect(item.counted_at).to be > first_counted_at
+        expect(item.submissions.map { [ _1.revision, _1.counted_quantity, _1.system_quantity ] })
+          .to eq([ [ 1, 3, BigDecimal("4.004") ], [ 2, 5, BigDecimal("6.004") ] ])
         expect(serum_input(count)).to eq("5")
+        expect(response.body).not_to include("Recount")
       end
 
-      it "records a retyped quantity equal to the previous one as a fresh physical count" do
+      it "refuses a sheet whose displayed quantity was changed by someone else meanwhile" do
+        count, item = physical_count_with_serum(3)
+        Inventory::StockCountSubmitter.new(stock_count_id: count.id, actor: counter, item_id: item.id, counted_quantity: "4").call
+        params = { stock_count: { items_attributes: { "0" => { id: item.id, counted_quantity: "5", original_counted_quantity: "3", entered: "1" } } } }
+        patch inventory_stock_count_path(count), params: params
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(item.reload.counted_quantity).to eq(4)
+      end
+
+      it "keeps a count unchanged when the same quantity is retyped" do
         count, item = physical_count_with_serum(3)
         first = item.counted_at
         travel_to(1.hour.from_now) { submit_sheet_as_rendered(count, serum => 3) }
-        expect(item.reload).to have_attributes(counted_quantity: 3, quantity_source: "physical")
-        expect(item.counted_at).to be > first
+        expect(item.reload).to have_attributes(counted_quantity: 3, quantity_source: "physical", counted_at: first)
+        expect(item.submissions.count).to eq(1)
       end
 
       it "leaves rows that were never counted blank and uncounted" do

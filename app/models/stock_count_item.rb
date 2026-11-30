@@ -15,6 +15,10 @@ class StockCountItem < ApplicationRecord
 
   has_one :business, through: :stock_count
 
+  # The append-only count history (latest revision = the current count).
+  has_many :submissions, -> { order(:revision) }, class_name: "StockCountSubmission",
+           inverse_of: :stock_count_item, dependent: :restrict_with_exception
+
   # A counted quantity entered by a person is whole units only; blank (nil)
   # means "not counted yet". (only_integer can't be used: the value lives in a
   # decimal column, so it comes back as BigDecimal "n.0" and the integer
@@ -47,6 +51,18 @@ class StockCountItem < ApplicationRecord
   end
 
   def physical? = quantity_source == "physical"
+
+  # The latest submission (the current count), from the loaded history.
+  def current_submission = submissions.last
+
+  # Revision of the current count: 0 before the first submission (also for a
+  # physical row counted before the history existed). A physically counted row
+  # is fixed: it changes only through an explicit recount
+  # (Inventory::StockCountSubmitter, recount: true, with a reason).
+  def revision = current_submission&.revision.to_i
+
+  def counted_by = current_submission&.submitted_by
+
   def system_derived? = quantity_source == "system"
 
   # A quantity entered before per-product count times existed: kept as

@@ -496,6 +496,8 @@ Rails.application.routes.draw do
         get   :import
         patch :run_import, path: "import"
       end
+      # Auto-save of one product's counted quantity (JSON).
+      resources :submissions, only: :create, controller: "stock_count_submissions"
     end
 
     # Workspace landing page for configuration screens (categories, brands).

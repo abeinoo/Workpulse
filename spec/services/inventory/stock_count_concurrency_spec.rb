@@ -236,4 +236,161 @@ RSpec.describe "Stock count concurrency (two connections)" do
     expect(stock).to eq(15)
     expect(count.reload).to be_approved
   end
+
+  # ── Direct quantity entry (2026-11-30): count submissions ────────────────
+  describe "count submissions (direct entry, no holds)" do
+    let(:colleague) { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts, name: "Colleague") }
+    let!(:wax) { business.products.create!(name: "Wax", sku: "WX-1", initial_cost_price: 2, average_cost_price: 2) }
+    let(:owner) { create(:user, :owner, business: business) }
+
+    def open_count = record_stock_count!(business: business, warehouse: main, counter: counter, lines: [])
+
+    def submit(count, actor, quantity, product: self.product, **options)
+      item = count.items.find_by!(product: product)
+      Inventory::StockCountSubmitter.new(stock_count_id: count.id, actor: actor, item_id: item.id,
+                                         counted_quantity: quantity.to_s, **options).call
+    end
+
+    # Pauses the first submission right after it wrote its count (inside its
+    # transaction, holding the count FOR SHARE, the item FOR UPDATE and the
+    # product FOR KEY SHARE) until released.
+    def pause_first_submission
+      reached = Queue.new
+      release = Queue.new
+      calls   = 0
+      allow_any_instance_of(Inventory::StockCountSubmissionWriter).to receive(:write!).and_wrap_original do |original, *args, **kwargs|
+        result = original.call(*args, **kwargs)
+        calls += 1
+        if calls == 1
+          reached << true
+          release.pop
+        end
+        result
+      end
+      @releases = (@releases || []) << release
+      [ reached, release ]
+    end
+
+    def adjustment_on_other_connection(diff)
+      on_other_connection do
+        adjustment = business.stock_adjustments.build(warehouse: main, adjusted_on: Date.current, reason: "damaged", created_by: owner)
+        adjustment.items.build(product: product, quantity_difference: diff)
+        Inventory::AdjustmentPoster.new(adjustment, actor: owner).call
+      end
+    end
+
+    it "a movement still being written is part of the baseline once it commits — never half-seen", :aggregate_failures do
+      receive!(20)
+      count = open_count
+      reached, release = pause_first_recompute               # the adjustment holds the product FOR UPDATE
+      adjustment = adjustment_on_other_connection(-3)
+      wait_for(reached)                                      # −3 written, not committed
+
+      submission = on_other_connection { submit(count, counter, 15) }
+      expect(wait_until_lock_waits("products")).to be_present   # the baseline read waits for the movement
+
+      release << true
+      expect(result_of(adjustment).ok?).to be(true)
+      outcome = result_of(submission)
+      expect(outcome).to be_ok
+      expect(outcome.submission).to have_attributes(system_quantity: 17, difference: -2,
+                                                    ledger_position: InventoryMovement.where(product: product).maximum(:id))
+      expect(outcome.submission.reconstructed_system_quantity).to eq(17)
+    end
+
+    it "a movement started during a submission waits only for that submission, then posts normally", :aggregate_failures do
+      receive!(20)
+      count = open_count
+      reached, release = pause_first_submission
+      submission = on_other_connection { submit(count, counter, 18) }
+      wait_for(reached)                                      # counted against 20, not committed
+
+      adjustment = adjustment_on_other_connection(-3)
+      expect(wait_until_lock_waits("products")).to be_present
+
+      release << true
+      expect(result_of(submission).submission).to have_attributes(system_quantity: 20, difference: -2)
+      expect(result_of(adjustment).ok?).to be(true)          # never refused by the open count
+      expect(stock).to eq(17)
+      expect(count.items.find_by!(product: product).reload).to have_attributes(system_quantity: 20, difference: -2)
+    end
+
+    it "two employees counting the same product: one count is recorded, the other is told it is already counted", :aggregate_failures do
+      receive!(20)
+      count = open_count
+      submit(count, counter, 0, product: wax)                # counting underway: the count is locked FOR SHARE
+      reached, release = pause_first_submission
+      first = on_other_connection { submit(count, counter, 18, client_request_id: "a") }
+      wait_for(reached)
+
+      second = on_other_connection { submit(count, colleague, 15, client_request_id: "b", expected_revision: 0) }
+      expect(wait_until_lock_waits("stock_count_items")).to be_present
+
+      release << true
+      expect(result_of(first)).to be_ok
+      refused = result_of(second)
+      expect(refused).not_to be_ok
+      expect(refused.code).to eq(:stale)
+      expect(StockCountSubmission.where(stock_count: count, product: product).pluck(:counted_quantity, :submitted_by_id))
+        .to eq([ [ 18, counter.id ] ])
+    end
+
+    it "the same request sent twice at once is stored once", :aggregate_failures do
+      receive!(20)
+      count = open_count
+      submit(count, counter, 0, product: wax)
+      reached, release = pause_first_submission
+      first = on_other_connection { submit(count, counter, 18, client_request_id: "same") }
+      wait_for(reached)
+      duplicate = on_other_connection { submit(count, counter, 18, client_request_id: "same") }
+      expect(wait_until_lock_waits("stock_count_items")).to be_present
+
+      release << true
+      expect(result_of(first).replayed).to be(false)
+      expect(result_of(duplicate)).to have_attributes(ok: true, replayed: true)
+      expect(StockCountSubmission.where(stock_count: count, product: product).count).to eq(1)
+      expect(AuditLog.where(auditable: count, action: "count_item").count).to eq(2)   # wax + this one
+    end
+
+    it "submissions for different products do not wait for each other", :aggregate_failures do
+      receive!(20)
+      r = business.goods_receipts.build(warehouse: main, received_on: Date.current)
+      r.items.build(product: wax, quantity: 5, unit_cost: 2)
+      Inventory::GoodsReceiptPoster.new(r).call
+      count = open_count
+      submit(count, counter, 20)                             # draft → in_progress first
+
+      reached, release = pause_first_submission
+      first = on_other_connection { submit(count, counter, 19) }
+      wait_for(reached)
+      other = on_other_connection { submit(count, colleague, 4, product: wax) }
+      expect(result_of(other)).to be_ok                      # finished while the first is still open
+      release << true
+      expect(result_of(first)).to be_ok
+    end
+
+    it "Complete waits for a submission in flight and includes it; a later submission is refused", :aggregate_failures do
+      receive!(20)
+      r = business.goods_receipts.build(warehouse: main, received_on: Date.current)
+      r.items.build(product: wax, quantity: 5, unit_cost: 2)
+      Inventory::GoodsReceiptPoster.new(r).call
+      count = open_count
+      submit(count, counter, 5, product: wax)                 # in_progress
+
+      reached, release = pause_first_submission
+      submission = on_other_connection { submit(count, counter, 18) }
+      wait_for(reached)
+      completion = on_other_connection { Inventory::StockCountCompletion.new(stock_count_id: count.id, actor: counter).call }
+      expect(wait_until_lock_waits("stock_counts")).to be_present
+
+      release << true
+      expect(result_of(submission)).to be_ok
+      expect(result_of(completion)).to be_ok
+      expect(count.reload).to be_completed
+      expect(count.items.find_by!(product: product)).to have_attributes(counted_quantity: 18, quantity_source: "physical")
+
+      late = submit(count, colleague, 3, product: wax)
+      expect(late.code).to eq(:not_editable)
+    end
+  end
 end

@@ -1,4 +1,7 @@
 class Inventory::StockCountsController < Inventory::BaseController
+  # Per-product audit entries written by Inventory::StockCountSubmitter.
+  ITEM_AUDIT_ACTIONS = %w[count_item recount_item].freeze
+
   def index
     authorize StockCount
     @stock_counts = policy_scope(StockCount).recent.includes(:warehouse, :created_by, :approved_by)
@@ -17,7 +20,8 @@ class Inventory::StockCountsController < Inventory::BaseController
     # primary/first rule as Product#barcode).
     ActiveRecord::Associations::Preloader.new(
       records: [ @stock_count ],
-      associations: [ { items: { product: Product::IMAGE_PRELOAD } }, { stock_adjustments: [ :created_by, :voided_by ] }, :cancelled_by ]
+      associations: [ { items: [ { product: Product::IMAGE_PRELOAD }, { submissions: :submitted_by } ] },
+                      { stock_adjustments: [ :created_by, :voided_by ] }, :cancelled_by ]
     ).call
     @items             = @stock_count.items
     @product_barcodes  = Product.barcode_lookup(@items.map(&:product_id))
@@ -26,7 +30,10 @@ class Inventory::StockCountsController < Inventory::BaseController
     @unverified_count  = @items.count { |item| item.legacy_unverified? || item.system_derived? }
     @adjustments       = @stock_count.stock_adjustments.sort_by(&:id)
     @active_adjustment = @stock_count.active_stock_adjustment
-    @history           = AuditLog.for_auditable(@stock_count).includes(:actor).order(:created_at, :id).last(100)
+    # Count-level activity; each product's own submissions (count / recount)
+    # are shown as that row's count history instead.
+    @history           = AuditLog.for_auditable(@stock_count).where.not(action: ITEM_AUDIT_ACTIONS)
+                                 .includes(:actor).order(:created_at, :id).last(100)
   end
 
   def new
@@ -58,7 +65,8 @@ class Inventory::StockCountsController < Inventory::BaseController
     load_counting_screen
   end
 
-  # Saving counted quantities; the first save moves draft → in_progress.
+  # The count sheet form (fallback of the auto-save, sent by "Submit for
+  # approval"); the first save moves draft → in_progress.
   def update
     @stock_count = find_count(:manage)
     authorize @stock_count
@@ -195,7 +203,8 @@ class Inventory::StockCountsController < Inventory::BaseController
     @products = current_user.business.products.transactable.ordered
     # Every barcode of every row (scan-to-count matches any of them), in bulk.
     ActiveRecord::Associations::Preloader.new(records: [ @stock_count ],
-                                              associations: { items: { product: [ :product_barcodes, Product::IMAGE_PRELOAD ] } }).call
+                                              associations: { items: [ { product: [ :product_barcodes, Product::IMAGE_PRELOAD ] },
+                                                                       { submissions: :submitted_by } ] }).call
     @live_on_hand = Inventory::StockAvailability
                       .on_hand_by(warehouse_ids: @stock_count.warehouse_id, product_ids: @stock_count.items.map(&:product_id))
                       .transform_keys(&:last)

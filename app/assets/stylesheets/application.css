@@ -12852,6 +12852,10 @@ tr.bulk-row--locked { background: rgba(217, 119, 6, 0.08); }
 
 /* ── Stock-count counting screen: progress + filter pills ─────────────── */
 .count-progress { margin-bottom: var(--space-3); }
+/* Stock count worksheet: the save-state controls (Retry, error lines, the
+   blocked-submit notice) toggle with the hidden
+   attribute, which .btn / .alert display rules would otherwise override. */
+form[data-controller~="count-sheet"] [hidden] { display: none !important; }
 .count-progress__stats {
   display: flex;
   flex-wrap: wrap;

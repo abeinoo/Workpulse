@@ -186,7 +186,7 @@ module ArchitectureTools
                ProductWarehouseSetting InventoryMovement StockIssue StockIssueItem StockIssueImportBatch
                StockIssueImportRow StockTransfer StockTransferItem StockTransferReceipt StockTransferReceiptLine
                StockTransferResolution StockAdjustment StockAdjustmentItem StockCount
-               StockCountItem Supplier PurchaseRequest PurchaseRequestItem PurchaseRequestAdvance GoodsReceipt
+               StockCountItem StockCountSubmission Supplier PurchaseRequest PurchaseRequestItem PurchaseRequestAdvance GoodsReceipt
                GoodsReceiptItem TowelType TowelLedgerEntry TowelTransfer TowelTransferItem TowelAdjustment LaundryBatch
                LaundryBatchConsumption LaundryStandardCostRate Service],
       FS => %w[Expense ExpenseAllocation ExpenseCategory ExpenseType ExpenseTag ExpenseTagging RecurringExpense

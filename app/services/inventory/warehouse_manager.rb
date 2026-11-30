@@ -37,6 +37,7 @@ module Inventory
       goods_receipts:             ->(id) { GoodsReceipt.where(warehouse_id: id) },
       stock_adjustments:          ->(id) { StockAdjustment.where(warehouse_id: id) },
       stock_counts:               ->(id) { StockCount.where(warehouse_id: id) },
+      stock_count_submissions:    ->(id) { StockCountSubmission.where(warehouse_id: id) },
       stock_transfers:            ->(id) { StockTransfer.where(source_warehouse_id: id).or(StockTransfer.where(destination_warehouse_id: id)) },
       stock_issue_import_batches: ->(id) { StockIssueImportBatch.where(warehouse_id: id) },
       purchase_requests:          ->(id) { PurchaseRequest.where(warehouse_id: id) },

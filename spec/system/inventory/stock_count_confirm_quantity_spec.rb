@@ -2,9 +2,10 @@ require "rails_helper"
 
 # The SC-000008 workflow, end to end in the browser: GKM-84978 holds the
 # pre-upgrade, unverified quantity 3 while the ledger on-hand is 4.004.
-#   * typing 3 (or pressing "Confirm count") and saving records a fresh
-#     physical count of 3 against the 4.004 baseline — the PATCH carries
-#     counted_quantity "3" and entered "1" for that row;
+#   * typing 3 (or pressing "Confirm count") auto-saves a fresh physical
+#     count of 3 against the 4.004 baseline (StockCountSubmissionsController);
+#     the sheet sent by "Save & Submit for Approval" then carries that row as
+#     unchanged;
 #   * completing keeps that 3 (never 4.004) and approval posts −1.004 while
 #     preserving a receipt posted after the count;
 #   * an untouched unverified row still adopts the system quantity (D9).
@@ -53,7 +54,8 @@ RSpec.describe "Stock count — confirming an unverified quantity (browser, SC-0
   end
   def reload_item(product) = count.items.reload.find_by!(product: product)
   # .badge text is upper-cased by CSS.
-  def status_text(key) = /#{Regexp.escape(I18n.t("inventory.stock_counts.sources.#{key}"))}/i
+  def status_text(key) = /#{Regexp.escape(I18n.t("inventory.stock_counts.#{key}"))}/i
+  def expect_saved(sku) = expect(page).to have_css("tr[data-line-row][data-sku='#{sku}'][data-save-state='saved']")
 
   it "typing 3 then Save & Submit for Approval records a physical 3 that completion keeps and approval posts as −1.004" do
     visit inventory_stock_count_path(count)
@@ -61,18 +63,20 @@ RSpec.describe "Stock count — confirming an unverified quantity (browser, SC-0
 
     field = row_for("GKM-84978").find("input[data-quantity-field]")
     expect(field.value).to eq("3")                                            # the old unverified entry
-    expect(row_for("GKM-84978")).to have_css("[data-entry-status]", text: status_text("legacy"))
+    expect(row_for("GKM-84978")).to have_css("[data-save-status]", text: status_text("sources.legacy"))
 
     field.fill_in(with: "3")                                                  # the counter enters 3 explicitly
-    expect(row_for("GKM-84978")).to have_css("[data-entry-status]", text: status_text("entered_status"))
+    expect(row_for("GKM-84978")).to have_css("[data-save-status]", text: status_text("autosave.unsaved"))
 
     accept_confirm(I18n.t("inventory.stock_counts.save_and_complete_confirm.some", count: 1)) do
       click_button I18n.t("inventory.stock_counts.save_and_complete_action")
     end
     expect(page).to have_text(I18n.t("inventory.stock_counts.saved_and_completed"))
 
-    # The request the browser actually sent for this row.
-    expect(submitted_row(serum_item)).to include("counted_quantity" => "3", "entered" => "1", "original_counted_quantity" => "3")
+    # Saved before the sheet was sent (the flush); the sheet then carries the
+    # row as unchanged, so it is not recorded twice.
+    expect(StockCountSubmission.where(stock_count_item: serum_item).pluck(:source, :counted_quantity)).to eq([ [ "screen", 3 ] ])
+    expect(submitted_row(serum_item)).to include("counted_quantity" => "3", "entered" => "0", "original_counted_quantity" => "3")
     expect(requests.last).to include("save_and_complete")
 
     item = reload_item(serum)
@@ -93,24 +97,23 @@ RSpec.describe "Stock count — confirming an unverified quantity (browser, SC-0
   it "\"Confirm count\" confirms the shown 3 as a physical count without retyping" do
     visit edit_inventory_stock_count_path(count)
     within(row_for("GKM-84978")) { click_button I18n.t("inventory.stock_counts.sources.confirm_action") }
-    expect(row_for("GKM-84978")).to have_css("[data-entry-status]", text: status_text("entered_status"))
-
-    click_button I18n.t("inventory.stock_counts.save_counts")
-    expect(page).to have_current_path(inventory_stock_count_path(count))
-    expect(submitted_row(serum_item)).to include("counted_quantity" => "3", "entered" => "1")
+    expect_saved("GKM-84978")                                                 # saved at once, no Save button
+    expect(row_for("GKM-84978").find("input[data-quantity-field]").value).to eq("3")
+    expect(requests).to be_empty
     expect(reload_item(serum)).to have_attributes(quantity_source: "physical", counted_quantity: 3,
                                                   system_quantity: BigDecimal("4.004"))
 
+    visit inventory_stock_count_path(count)
     accept_confirm { click_button I18n.t("inventory.stock_counts.complete_action") }
     expect(page).to have_text(I18n.t("inventory.stock_counts.completed"))
     expect(reload_item(serum)).to have_attributes(quantity_source: "physical", counted_quantity: 3)   # not 4.004
   end
 
-  it "an untouched unverified 3 stays unverified on save, and Complete adopts 4.004 (D9)" do
+  it "an untouched unverified 3 stays unverified, and Complete adopts 4.004 (D9)" do
     visit edit_inventory_stock_count_path(count)
-    click_button I18n.t("inventory.stock_counts.save_counts")
+    click_link I18n.t("inventory.stock_counts.back_to_count")
     expect(page).to have_current_path(inventory_stock_count_path(count))
-    expect(submitted_row(serum_item)).to include("counted_quantity" => "3", "entered" => "0")
+    expect(StockCountSubmission.count).to eq(0)
     expect(reload_item(serum)).to have_attributes(quantity_source: nil, counted_quantity: 3, counted_at: nil)
 
     accept_confirm(I18n.t("inventory.stock_counts.complete_confirm_unverified", count: 2)) do

@@ -1,19 +1,40 @@
-<%# Counting screen: preloaded rows, barcode scan-to-count, live difference,
-    progress and filters. %>
+<%# Counting screen: one worksheet. Type the counted quantity in a product's
+    row — it is saved on its own as soon as you press Enter or move on
+    (count-sheet controller → Inventory::StockCountSubmissionsController), with
+    the server's count time and the ledger baseline at that moment. No start
+    step, no holds: stock movements carry on normally while counting.
+    The form itself is the fallback "Submit for approval" sends: it re-sends
+    every row, so anything auto-save could not save is recorded (or refused)
+    by Inventory::StockCountRecorder before the count is completed. %>
+<% autosave_messages = {
+     saving: t("inventory.stock_counts.autosave.saving"),
+     saved: t("inventory.stock_counts.autosave.saved"),
+     saved_by: t("inventory.stock_counts.autosave.saved_by", by: "__BY__", at: "__AT__"),
+     unsaved: t("inventory.stock_counts.autosave.unsaved"),
+     failed: t("inventory.stock_counts.autosave.failed"),
+     offline: t("inventory.stock_counts.autosave.offline"),
+     conflict_entry: t("inventory.stock_counts.autosave.conflict_entry", value: "__VALUE__"),
+     leave_unsaved: t("inventory.stock_counts.autosave.leave_unsaved"),
+     complete_blocked: t("inventory.stock_counts.autosave.complete_blocked", count: "__COUNT__")
+   } %>
 <%= form_with model: [:inventory, stock_count], method: :patch,
-      class: "form-card", data: { controller: "line-items count-sheet" } do |f| %>
+      class: "form-card",
+      data: { controller: "line-items count-sheet",
+              count_sheet_url_value: inventory_stock_count_submissions_path(stock_count),
+              count_sheet_messages_value: autosave_messages.to_json } do |f| %>
   <%= render "shared/error_messages", object: stock_count %>
   <div class="alert alert-info" style="margin-bottom: var(--space-4);"><%= t("inventory.stock_counts.guidance.counting_screen") %></div>
 
   <h2 class="section-title"><%= t("inventory.stock_counts.section_items") %></h2>
   <%= render "inventory/shared/barcode_scanner", scanner_mode: "rows" %>
 
-  <%# ── Progress ─────────────────────────────────────────────── %>
+  <%# ── Progress (saved counts) ─────────────────────────────── %>
   <div class="count-progress">
     <div class="count-progress__stats">
       <span><%= t("inventory.stock_counts.progress.counted") %>: <strong data-count-sheet-target="counted">0</strong></span>
       <span><%= t("inventory.stock_counts.progress.remaining") %>: <strong data-count-sheet-target="remaining">0</strong></span>
       <span><%= t("inventory.stock_counts.progress.total") %>: <strong data-count-sheet-target="total">0</strong></span>
+      <span><%= t("inventory.stock_counts.progress.unsaved") %>: <strong data-count-sheet-target="unsaved">0</strong></span>
       <span class="count-progress__pct" data-count-sheet-target="percent">0%</span>
     </div>
     <div class="count-progress__track">
@@ -21,21 +42,27 @@
     </div>
   </div>
 
-  <%# ── Filters ──────────────────────────────────────────────── %>
-  <div class="btn-group" style="margin-bottom: var(--space-3);">
-    <% { all: "all", counted: "counted", not_counted: "not_counted", differences: "differences" }.each_with_index do |(key, val), i| %>
-      <button type="button" class="btn btn-ghost btn-sm filter-pill <%= 'is-active' if i.zero? %>"
-              data-filter="<%= val %>" data-count-sheet-target="filterButton"
-              data-action="count-sheet#filter">
-        <%= t("inventory.stock_counts.filters.#{key}") %>
-      </button>
-    <% end %>
+  <%# ── Search + filters ─────────────────────────────────────── %>
+  <div class="flex items-center" style="gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3);">
+    <input type="search" class="form-control" style="max-width: 18rem;" autocomplete="off"
+           placeholder="<%= t("inventory.stock_counts.search_placeholder") %>"
+           aria-label="<%= t("inventory.stock_counts.search_placeholder") %>"
+           data-count-sheet-target="search" data-action="input->count-sheet#search keydown.enter->count-sheet#searchEnter">
+    <div class="btn-group">
+      <% { all: "all", counted: "counted", not_counted: "not_counted", differences: "differences", unsaved: "unsaved" }.each_with_index do |(key, val), i| %>
+        <button type="button" class="btn btn-ghost btn-sm filter-pill <%= 'is-active' if i.zero? %>"
+                data-filter="<%= val %>" data-count-sheet-target="filterButton"
+                data-action="count-sheet#filter">
+          <%= t("inventory.stock_counts.filters.#{key}") %>
+        </button>
+      <% end %>
+    </div>
   </div>
 
   <div class="table-wrap table-wrap--form-cards">
     <table class="line-items-table">
       <thead><tr>
-        <th style="width: 40%;"><%= t("inventory.stock_counts.product") %></th>
+        <th style="width: 34%;"><%= t("inventory.stock_counts.product") %></th>
         <th><%= t("inventory.stock_counts.barcode") %></th>
         <th style="text-align: end;"><%= t("inventory.stock_counts.system_quantity") %></th>
         <th><%= t("inventory.stock_counts.counted_quantity") %></th>
@@ -49,37 +76,42 @@
     </table>
   </div>
 
-  <%# Template for rows the scanner adds for products not preloaded. %>
+  <%# Template for rows the scanner adds for products not preloaded (saved
+      like any other row; the server adds the product to the count). %>
   <template data-line-items-target="template">
-    <tr data-line-row data-product-id="__PID__" data-barcode="__BARCODE__" data-barcodes="__BARCODES__" data-sku="__SKU__" data-system-quantity="0">
+    <tr data-line-row data-product-id="__PID__" data-barcode="__BARCODE__" data-barcodes="__BARCODES__" data-sku="__SKU__"
+        data-search="__SKU__ __BARCODES__" data-system-quantity="0" data-revision="0" data-counted="false" data-fixed="false">
       <td>
         __NAME__ <span class="td-secondary">(__SKU__)</span>
         <input type="hidden" name="stock_count[items_attributes][NEW_INDEX][product_id]" value="__PID__">
       </td>
       <td class="td-secondary">__BARCODE__</td>
-      <td style="text-align: end;">0</td>
+      <td style="text-align: end;" data-system-display>0</td>
       <td>
         <div class="qty-with-unit">
           <input type="number" step="1" min="0" inputmode="numeric" pattern="[0-9]*" placeholder="—" class="form-control qty-input"
-                 name="stock_count[items_attributes][NEW_INDEX][counted_quantity]"
+                 name="stock_count[items_attributes][NEW_INDEX][counted_quantity]" autocomplete="off"
                  data-quantity-field
-                 data-action="input->count-sheet#recalc keydown.enter->count-sheet#focusScanner">
+                 data-action="input->count-sheet#edited change->count-sheet#commit keydown.enter->count-sheet#commitAndNext">
         </div>
+        <%= render "row_status" %>
       </td>
       <td style="text-align: end;"><span data-difference class="badge badge-neutral">—</span></td>
     </tr>
   </template>
 
+  <p class="alert alert-warning" hidden data-count-sheet-target="blockedNotice"></p>
+
   <div class="form-actions">
-    <%= f.submit t("inventory.stock_counts.save_counts"), class: "btn btn-secondary" %>
     <% if stock_count.in_progress? || stock_count.draft? %>
-      <%# Saves every quantity, then submits for approval — only if the save succeeded. %>
+      <%# Waits for every auto-save, then re-sends the sheet and submits the
+          count for approval — only if every quantity is saved. %>
       <%= f.submit t("inventory.stock_counts.save_and_complete_action"), name: "save_and_complete", class: "btn btn-primary",
-            data: { action: "click->count-sheet#confirmComplete",
+            data: { action: "pointerdown->count-sheet#complete click->count-sheet#complete",
                     turbo_confirm: t("inventory.stock_counts.save_and_complete_confirm.none"),
                     confirm_none: t("inventory.stock_counts.save_and_complete_confirm.none"),
                     confirm_some: t("inventory.stock_counts.save_and_complete_confirm.some", count: "__COUNT__") } %>
     <% end %>
-    <%= link_to t("common.cancel"), inventory_stock_count_path(stock_count), class: "btn btn-ghost" %>
+    <%= link_to t("inventory.stock_counts.back_to_count"), inventory_stock_count_path(stock_count), class: "btn btn-ghost" %>
   </div>
 <% end %>

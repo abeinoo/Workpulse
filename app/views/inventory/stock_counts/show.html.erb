@@ -162,7 +162,10 @@
                 <%= item.counted? ? inventory_signed_quantity(diff) : "—" %>
               </span>
             </td>
-            <td><%= render "quantity_source", item: item %></td>
+            <td>
+              <%= render "quantity_source", item: item %>
+              <%= render "counted_by", item: item %>
+            </td>
           </tr>
         <% end %>
       </tbody>
