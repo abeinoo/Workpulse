@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -2383,6 +2383,36 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     t.check_constraint "quantity_source IS NULL OR (quantity_source::text = ANY (ARRAY['physical'::character varying, 'system'::character varying]::text[]))", name: "stock_count_items_quantity_source_check"
   end
 
+  create_table "stock_count_submissions", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "stock_count_id", null: false
+    t.bigint "stock_count_item_id", null: false
+    t.bigint "product_id", null: false
+    t.bigint "warehouse_id", null: false
+    t.bigint "submitted_by_id", null: false
+    t.integer "revision", null: false
+    t.string "kind", null: false
+    t.string "source", null: false
+    t.decimal "counted_quantity", precision: 12, scale: 3, null: false
+    t.decimal "system_quantity", precision: 12, scale: 3, null: false
+    t.decimal "difference", precision: 12, scale: 3, null: false
+    t.bigint "ledger_position"
+    t.datetime "submitted_at", null: false
+    t.decimal "previous_quantity", precision: 12, scale: 3
+    t.string "previous_source"
+    t.string "client_request_id"
+    t.datetime "created_at", null: false
+    t.index ["product_id"], name: "index_stock_count_submissions_on_product_id"
+    t.index ["stock_count_id", "client_request_id"], name: "index_stock_count_submissions_on_count_and_request", unique: true, where: "(client_request_id IS NOT NULL)"
+    t.index ["stock_count_id"], name: "index_stock_count_submissions_on_stock_count_id"
+    t.index ["stock_count_item_id", "revision"], name: "index_stock_count_submissions_on_item_and_revision", unique: true
+    t.index ["submitted_by_id"], name: "index_stock_count_submissions_on_submitted_by_id"
+    t.check_constraint "difference = (counted_quantity - system_quantity)", name: "stock_count_submissions_difference_check"
+    t.check_constraint "kind::text = ANY (ARRAY['count'::character varying, 'recount'::character varying]::text[])", name: "stock_count_submissions_kind_check"
+    t.check_constraint "revision > 0 AND counted_quantity >= 0::numeric", name: "stock_count_submissions_values_check"
+    t.check_constraint "source::text = ANY (ARRAY['screen'::character varying, 'sheet'::character varying, 'import'::character varying]::text[])", name: "stock_count_submissions_source_check"
+  end
+
   create_table "stock_counts", force: :cascade do |t|
     t.bigint "business_id", null: false
     t.bigint "warehouse_id", null: false
@@ -3315,6 +3345,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
   add_foreign_key "stock_adjustments", "warehouses"
   add_foreign_key "stock_count_items", "products"
   add_foreign_key "stock_count_items", "stock_counts"
+  add_foreign_key "stock_count_submissions", "businesses"
+  add_foreign_key "stock_count_submissions", "products"
+  add_foreign_key "stock_count_submissions", "stock_count_items"
+  add_foreign_key "stock_count_submissions", "stock_counts"
+  add_foreign_key "stock_count_submissions", "users", column: "submitted_by_id"
+  add_foreign_key "stock_count_submissions", "warehouses"
   add_foreign_key "stock_counts", "businesses"
   add_foreign_key "stock_counts", "stock_adjustments"
   add_foreign_key "stock_counts", "users", column: "approved_by_id"
@@ -3569,6 +3605,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     $function$
   SQL
   execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.stock_count_submissions_guard()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF TG_OP <> 'INSERT' THEN
+        RAISE EXCEPTION 'stock_count_submissions is append-only (% refused)', TG_OP
+          USING ERRCODE = 'restrict_violation';
+      END IF;
+      PERFORM 1
+        FROM stock_count_items i
+        JOIN stock_counts c ON c.id = i.stock_count_id
+       WHERE i.id = NEW.stock_count_item_id
+         AND i.stock_count_id = NEW.stock_count_id
+         AND i.product_id = NEW.product_id
+         AND c.warehouse_id = NEW.warehouse_id
+         AND c.business_id = NEW.business_id;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'stock_count_submissions: row does not match its stock count item'
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
     CREATE OR REPLACE FUNCTION public.stock_transfer_ledgers_append_only()
      RETURNS trigger
      LANGUAGE plpgsql
@@ -3628,6 +3690,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
   SQL
   execute <<~'SQL'
     CREATE TRIGGER stock_adjustments_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.stock_adjustments FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_count_submissions_guard BEFORE INSERT OR DELETE OR UPDATE ON public.stock_count_submissions FOR EACH ROW EXECUTE FUNCTION stock_count_submissions_guard();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER stock_counts_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.stock_counts FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');

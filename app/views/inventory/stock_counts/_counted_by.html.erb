@@ -1,0 +1,8 @@
+<%# Who submitted the row's CURRENT (latest) count. Earlier submissions are
+    kept on the server (StockCountSubmission, append-only) for audit only and
+    are never listed here. locals: item (submissions preloaded) %>
+<% if (current = item.current_submission) %>
+  <div class="td-secondary" style="font-size: var(--text-xs);">
+    <%= t("inventory.stock_counts.count_history.counted_by", by: current.submitted_by&.full_name || "—") %>
+  </div>
+<% end %>

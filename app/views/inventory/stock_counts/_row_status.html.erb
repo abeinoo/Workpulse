@@ -1,0 +1,11 @@
+<%# A worksheet row's save state (count-sheet controller): the badge (saving /
+    saved / not saved), the server's message for a failed save and Retry.
+    locals: status_text / status_class (initial badge, optional) %>
+<% status_text  = local_assigns[:status_text]
+   status_class = local_assigns[:status_class] || "badge-neutral" %>
+<div class="flex items-center" style="gap: var(--space-2); margin-top: var(--space-1); flex-wrap: wrap;">
+  <span class="badge <%= status_class %>" data-save-status role="status" aria-live="polite" <%= "hidden" if status_text.blank? %>><%= status_text %></span>
+  <button type="button" class="btn btn-ghost btn-sm" hidden data-retry
+          data-action="count-sheet#retry"><%= t("inventory.stock_counts.autosave.retry") %></button>
+</div>
+<p class="form-hint text-danger" style="font-size: var(--text-xs);" hidden data-save-error></p>

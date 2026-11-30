@@ -72,4 +72,28 @@ RSpec.describe Inventory::Imports::StockCountImporter do
       expect(count.items.find_by(product: product).counted_quantity).to eq(12)
     end
   end
+
+  describe "count submissions" do
+    let(:product) { business.products.create!(name: "Widget", sku: "W-001", initial_cost_price: 10, average_cost_price: 10) }
+
+    it "records each imported row as a count submission (source import) with the ledger baseline" do
+      importer(csv_for(product.sku, 12)).call
+      submission = StockCountSubmission.find_by!(stock_count: count, product: product)
+      expect(submission).to have_attributes(source: "import", kind: "count", counted_quantity: 12, system_quantity: 0,
+                                            submitted_by_id: actor.id, revision: 1)
+    end
+
+    it "saves a changed quantity as a new submission and re-confirming the same one writes nothing" do
+      other = business.products.create!(name: "Gadget", sku: "G-001", initial_cost_price: 1, average_cost_price: 1)
+      importer("SKU,Counted Quantity\n#{product.sku},12\n#{other.sku},4\n").call
+
+      result = importer("SKU,Counted Quantity\n#{product.sku},9\n#{other.sku},4\n").call
+      expect(result.ok?).to be true
+      expect(result.skipped).to be_empty
+      expect(count.items.find_by(product: product).counted_quantity).to eq(9)          # the latest
+      expect(StockCountSubmission.where(stock_count: count, product: product).order(:revision).pluck(:counted_quantity))
+        .to eq([ 12, 9 ])                                                                # the earlier kept
+      expect(StockCountSubmission.where(stock_count: count, product: other).count).to eq(1)
+    end
+  end
 end

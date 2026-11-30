@@ -4,11 +4,14 @@ module Inventory
   module Imports
     # Imports counted quantities into a draft / in-progress stock count from a
     # CSV of "SKU, Counted Quantity" rows. Products are matched by SKU; the
-    # quantities are written through Inventory::StockCountRecorder — the one
-    # counting write path — so each imported row is a physical count with its
-    # own count time and ledger baseline (decision D2), exactly like a quantity
-    # typed on the counting screen. Existing lines for the same product are
-    # updated. Rows with an unknown SKU or an unreadable quantity are skipped.
+    # quantities are written through Inventory::StockCountRecorder (source
+    # "import") and Inventory::StockCountSubmissionWriter — the one counting
+    # write path — so each imported row is a physical count submission with its
+    # own count time and ledger baseline, exactly like a quantity typed on the
+    # counting screen. A product already counted with a different quantity
+    # gets a new submission that becomes its current count (the earlier one is
+    # kept); the same quantity again is a no-op. Rows with an unknown SKU or an
+    # unreadable quantity are skipped.
     class StockCountImporter
       REQUIRED_HEADERS = [ "sku", "counted quantity" ].freeze
 
@@ -38,6 +41,7 @@ module Inventory
 
         entries = []
         skipped = []
+        products = products_by_sku(table)
 
         table.each.with_index(2) do |row, line|
           sku     = row["sku"].to_s.strip
@@ -46,7 +50,7 @@ module Inventory
           if sku.blank? || counted.nil?
             skipped << Skip.new(row_number: line, sku: sku, reason: :invalid_row); next
           end
-          product = @business.products.active.find_by("LOWER(sku) = ?", sku.downcase)
+          product = products[sku.downcase]
           if product.nil?
             skipped << Skip.new(row_number: line, sku: sku, reason: :unknown_sku); next
           end
@@ -54,7 +58,8 @@ module Inventory
           entries << { product_id: product.id, counted_quantity: counted.to_s("F") }
         end
 
-        result = Inventory::StockCountRecorder.new(stock_count_id: @count.id, actor: @actor, entries: entries).call
+        result = Inventory::StockCountRecorder.new(stock_count_id: @count.id, actor: @actor, entries: entries,
+                                                   source: "import").call
         unless result.ok?
           @error = result.error
           return Result.new(applied: 0, skipped: skipped, header_error: :rejected)
@@ -68,6 +73,14 @@ module Inventory
 
       def parse
         CSV.parse(@csv_data, headers: true, header_converters: ->(h) { h.to_s.strip.downcase })
+      end
+
+      # { lower(sku) => active product } for every SKU in the file, in one query.
+      def products_by_sku(table)
+        skus = table.filter_map { |row| row["sku"].to_s.strip.downcase.presence }.uniq
+        return {} if skus.empty?
+
+        @business.products.active.where("LOWER(sku) IN (?)", skus).index_by { |product| product.sku.downcase }
       end
 
       def headers_valid?(table)

@@ -399,6 +399,47 @@ RSpec.describe "Quick Issue", type: :request do
     end
   end
 
+  # The rejected Counting Hold design blocked movements with a database trigger
+  # ("stock_count_hold: product … is being counted"). An open Inventory Count
+  # must never block a Quick Issue — counted or not — and approval posts only
+  # the discrepancy recorded at the count's own ledger baseline.
+  describe "while an Inventory Count is open on the warehouse" do
+    let(:count) { record_stock_count!(business: business, warehouse: main, counter: owner, lines: []) }
+
+    before { sign_in quick_user }
+
+    it "keeps no movement-blocking trigger on the inventory ledger" do
+      triggers = ActiveRecord::Base.connection.select_values(<<~SQL)
+        SELECT pg_get_triggerdef(oid) FROM pg_trigger
+         WHERE tgrelid = 'inventory_movements'::regclass AND NOT tgisinternal
+      SQL
+      expect(triggers.join).not_to match(/hold/i)
+      expect(ActiveRecord::Base.connection.table_exists?(:stock_count_holds)).to be(false)
+    end
+
+    it "posts a Quick Issue of a product already counted, and approval applies only the recorded difference" do
+      expect(submit_count(count, owner, shampoo, 8)).to be_ok      # system 10 → difference −2
+      expect { post_quick_issue(quantity: "3") }.to change(StockIssue, :count).by(1)
+      expect(StockIssue.order(:id).last).to be_issued
+      expect(shampoo.stock_in(main)).to eq(7)
+      expect(count.items.find_by!(product: shampoo)).to have_attributes(system_quantity: 10, difference: -2)
+
+      complete_stock_count!(count, owner)
+      expect(approve_stock_count(count, owner)).to be_ok
+      expect(shampoo.stock_in(main)).to eq(5)                       # 7 − 2, never reset to 8
+    end
+
+    it "posts a Quick Issue of a product not yet counted, which is then counted against the stock after it" do
+      count
+      post_quick_issue(product: towels, quantity: "4")
+      expect(StockIssue.order(:id).last).to be_issued
+      expect(towels.stock_in(main)).to eq(6)
+
+      outcome = submit_count(count, owner, towels, 6)
+      expect(outcome.submission).to have_attributes(system_quantity: 6, difference: 0)
+    end
+  end
+
   describe "historical Quick Issues" do
     it "still show every line they were posted with" do
       issue = business.stock_issues.build(warehouse: main, branch: primary, issued_on: Date.current - 2, created_by: owner,

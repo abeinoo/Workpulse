@@ -24,6 +24,23 @@ module StockCountHelpers
     count.reload
   end
 
+  # One product's count as the counting screen's auto-save submits it
+  # (Inventory::StockCountSubmitter). Returns the outcome.
+  def submit_count(count, actor, product, quantity, **options)
+    item = count.items.find_by(product: product)
+    Inventory::StockCountSubmitter.new(stock_count_id: count.id, actor: actor, counted_quantity: quantity&.to_s,
+                                       item_id: item&.id, product_id: (product.id unless item), **options).call
+  end
+
+  # Changing an already counted product's quantity in the same field — a new
+  # submission (kind "recount") that becomes the current count; no reason.
+  def update_count!(count, actor, product, quantity)
+    outcome = submit_count(count, actor, product, quantity)
+    raise "count update failed: #{outcome.error}" unless outcome.ok?
+
+    count.reload
+  end
+
   def complete_stock_count!(count, actor)
     result = Inventory::StockCountCompletion.new(stock_count_id: count.id, actor: actor).call
     raise "complete failed: #{result.error}" unless result.ok?

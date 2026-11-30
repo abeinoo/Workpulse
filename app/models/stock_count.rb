@@ -2,16 +2,22 @@
 #
 #   draft        — created with every product preloaded as a row, system quantity
 #                  snapshotted from live stock (display only)
-#   in_progress  — counting underway; counted quantities editable. Each physical
-#                  entry records its own count time and the ledger quantity at
-#                  that moment (StockCountItem#system_quantity).
+#   in_progress  — counting underway (the first submitted quantity starts it —
+#                  there is no separate start step). Each physical count is a
+#                  StockCountSubmission (append-only history) carrying the
+#                  server's count time and the ledger quantity at that point,
+#                  mirrored on StockCountItem; a submitted count is fixed and
+#                  changes only by an explicit recount with a reason
+#                  (Inventory::StockCountSubmitter). Inventory movements carry
+#                  on normally — an open count never blocks them.
 #   completed    — counter has submitted; counts locked, AWAITING APPROVAL.
 #                  Inventory is not changed by completing.
 #   approved     — approver has approved → ONE stock-count Inventory Adjustment
 #                  is posted from the non-zero differences (counted − ledger
 #                  quantity at count time), so movements after the count are
 #                  preserved.
-#   cancelled    — terminal; only for a reopened count that once posted stock
+#   cancelled    — terminal; for a count being worked on that must be kept —
+#                  it once posted stock (reopened) or holds count history
 #                  (such a count is never hard-deleted).
 #
 # Reopening an approved count voids its active adjustment (compensating
@@ -36,6 +42,9 @@ class StockCount < ApplicationRecord
              foreign_key: :stock_adjustment_id, optional: true
 
   has_many :items, class_name: "StockCountItem", dependent: :destroy
+  # Append-only physical count history (never destroyed: a count holding it is
+  # cancelled, not deleted).
+  has_many :submissions, class_name: "StockCountSubmission", dependent: :restrict_with_exception
   has_many :stock_adjustments, inverse_of: :stock_count, dependent: :restrict_with_exception
 
   accepts_nested_attributes_for :items,
@@ -92,14 +101,23 @@ class StockCount < ApplicationRecord
     stock_adjustments.loaded? ? stock_adjustments.any? : stock_adjustments.exists?
   end
 
-  # Hard deletion: only a count still being worked on that never posted stock.
-  def deletable?
-    (draft? || in_progress?) && !ever_posted?
+  # True once anyone submitted a physical count on it: that count history
+  # (StockCountSubmission, append-only) must be kept, so the count is never
+  # hard-deleted — it can be cancelled.
+  def count_history?
+    submissions.loaded? ? submissions.any? : submissions.exists?
   end
 
-  # Cancellation: a reopened count that once posted stock.
+  # Hard deletion: only a count still being worked on that never posted stock
+  # and holds no count history.
+  def deletable?
+    (draft? || in_progress?) && !ever_posted? && !count_history?
+  end
+
+  # Cancellation: a count being worked on that must be kept — it once posted
+  # stock (reopened), or it holds count history.
   def cancellable?
-    in_progress? && ever_posted?
+    in_progress? && (ever_posted? || count_history?)
   end
 
   # ── Counting progress ────────────────────────────────────────────────────
@@ -176,7 +194,7 @@ class StockCount < ApplicationRecord
     return if deletable?
 
     raise ImmutableDocument::DeletionNotAllowedError,
-          "StockCount ##{id} cannot be deleted — it is past counting or has posted stock " \
-          "(reopen and cancel it instead)."
+          "StockCount ##{id} cannot be deleted — it is past counting, has posted stock or holds " \
+          "count history (cancel it instead)."
   end
 end

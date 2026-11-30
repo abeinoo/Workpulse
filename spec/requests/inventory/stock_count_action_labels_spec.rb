@@ -1,9 +1,12 @@
 require "rails_helper"
 
-# The Stock Count sheet's action buttons (2026-11-29, labels only): "Save Count"
-# keeps its plain save; "Save & Submit for Approval" is the existing
-# save-then-complete action (name="save_and_complete"), which submits the count
-# for approval. Cancel is unchanged. Both languages.
+# The Stock Count sheet's action buttons. Quantities are saved automatically
+# per product (2026-11-30 — Inventory::StockCountSubmitter), so the sheet has no
+# "Save Count" button any more: "Save & Submit for Approval" is the existing
+# save-then-complete action (name="save_and_complete") — it re-sends the sheet
+# (anything auto-save missed) and submits the count for approval — and "Back
+# to count" leaves (nothing is discarded). A plain sheet PATCH still saves (the
+# no-JavaScript fallback). Both languages.
 RSpec.describe "Stock count action button labels", type: :request do
   let(:business) { create(:business) }
   let!(:warehouse) { business.warehouses.create!(name: "Main") }
@@ -28,16 +31,16 @@ RSpec.describe "Stock count action button labels", type: :request do
   def actions = Nokogiri::HTML(response.body).at_css("form[data-controller~='count-sheet'] .form-actions")
   def item_params(count, qty) = { stock_count: { items_attributes: { "0" => { id: count.items.first.id, product_id: product.id, counted_quantity: qty } } } }
 
-  it "has exactly the new English and Arabic labels" do
-    expect(I18n.t("inventory.stock_counts.save_counts", locale: :en)).to eq("Save Count")
+  it "has exactly the English and Arabic labels" do
     expect(I18n.t("inventory.stock_counts.save_and_complete_action", locale: :en)).to eq("Save & Submit for Approval")
-    expect(I18n.t("inventory.stock_counts.save_counts", locale: :ar)).to eq("حفظ الجرد")
     expect(I18n.t("inventory.stock_counts.save_and_complete_action", locale: :ar)).to eq("حفظ وإرسال للاعتماد")
+    expect(I18n.t("inventory.stock_counts.back_to_count", locale: :en)).to eq("Back to count")
+    expect(I18n.t("inventory.stock_counts.back_to_count", locale: :ar)).to eq("العودة إلى الجرد")
   end
 
-  { "en" => [ "Save Count", "Save & Submit for Approval", "Cancel" ],
-    "ar" => [ "حفظ الجرد", "حفظ وإرسال للاعتماد", I18n.t("common.cancel", locale: :ar) ] }.each do |locale, (save, submit, cancel)|
-    it "renders Save Count, Save & Submit for Approval and Cancel, in that order, on the count sheet (#{locale})" do
+  { "en" => [ "Save & Submit for Approval", "Back to count" ],
+    "ar" => [ "حفظ وإرسال للاعتماد", "العودة إلى الجرد" ] }.each do |locale, (submit, back)|
+    it "renders Save & Submit for Approval and Back to count, in that order, with no Save button (#{locale})" do
       counter.update!(preferred_locale: locale)
       count = start_count
       get edit_inventory_stock_count_path(count)
@@ -45,24 +48,24 @@ RSpec.describe "Stock count action button labels", type: :request do
       expect(response.body).to match(/<html[^>]*dir="#{locale == 'ar' ? 'rtl' : 'ltr'}"/)
 
       buttons = actions.css("input[type='submit'], a.btn")
-      expect(buttons.map { _1["value"] || _1.text.strip }).to eq([ save, submit, cancel ])
-      expect(buttons[0]["name"]).to eq("commit")              # the plain save
-      expect(buttons[1]["name"]).to eq("save_and_complete")   # the existing save-then-submit action
+      expect(buttons.map { _1["value"] || _1.text.strip }).to eq([ submit, back ])
+      expect(buttons[0]["name"]).to eq("save_and_complete")   # the existing save-then-submit action
+      expect(actions.css("input[name='commit']")).to be_empty # no global Save button
       expect(response.body).not_to include("حفظ الكميات", "حفظ واستكمال", "Save Counts", "Save &amp; Complete", "translation missing")
     end
   end
 
-  it "keeps each button's action: Save Count only saves; Save & Submit for Approval saves and submits for approval" do
+  it "keeps each action: a plain sheet save only saves; Save & Submit for Approval saves and submits for approval" do
     count = start_count
-    patch inventory_stock_count_path(count), params: item_params(count, 18).merge(commit: "Save Count")
+    patch inventory_stock_count_path(count), params: item_params(count, 18)
     expect(response).to redirect_to(inventory_stock_count_path(count))
     expect(count.reload).to be_in_progress
     expect(count.items.first.counted_quantity).to eq(18)
 
-    patch inventory_stock_count_path(count), params: item_params(count, 17).merge(save_and_complete: "Save & Submit for Approval")
+    patch inventory_stock_count_path(count), params: item_params(count, 18).merge(save_and_complete: "Save & Submit for Approval")
     expect(response).to redirect_to(inventory_stock_count_path(count))
     expect(flash[:notice]).to eq(I18n.t("inventory.stock_counts.saved_and_completed"))
     expect(count.reload).to be_completed
-    expect(count.items.first.counted_quantity).to eq(17)
+    expect(count.items.first.counted_quantity).to eq(18)
   end
 end

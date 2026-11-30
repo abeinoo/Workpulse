@@ -4,8 +4,8 @@ require "rails_helper"
 # (pre-upgrade, unverified) quantities — the SC-000008 shape: the old entry 3
 # for a product whose ledger on-hand is 4.004.
 #   * the sheet shows the last entered quantity (3), not the system stock;
-#   * saving untouched keeps the row unverified (Complete then adopts 4.004);
-#   * retyping 3 records a fresh physical count that Complete keeps;
+#   * leaving it untouched keeps the row unverified (Complete then adopts 4.004);
+#   * retyping 3 auto-saves a fresh physical count that Complete keeps;
 #   * "Save & Submit for Approval" warns how many products were not physically counted,
 #     saves, then completes.
 RSpec.describe "Stock count — resuming and completing (browser)", type: :system do
@@ -32,15 +32,17 @@ RSpec.describe "Stock count — resuming and completing (browser)", type: :syste
   def row_for(sku) = find("tr[data-line-row][data-sku='#{sku}']")
   def quantity_field(sku) = row_for(sku).find("input[data-quantity-field]")
   def item(product) = count.items.reload.find_by!(product: product)
+  def expect_saved(sku) = expect(page).to have_css("tr[data-line-row][data-sku='#{sku}'][data-save-state='saved']")
 
   it "shows the last entered quantity and keeps an untouched row unverified" do
     visit edit_inventory_stock_count_path(count)
     expect(quantity_field("GKM-84978").value).to eq("3")
     expect(row_for("GKM-84978")).to have_text("4.004")
 
-    click_button I18n.t("inventory.stock_counts.save_counts")
+    click_link I18n.t("inventory.stock_counts.back_to_count")
     expect(page).to have_current_path(inventory_stock_count_path(count))
     expect(item(serum)).to have_attributes(counted_quantity: 3, quantity_source: nil, counted_at: nil)
+    expect(StockCountSubmission.count).to eq(0)
 
     visit edit_inventory_stock_count_path(count)
     expect(quantity_field("GKM-84978").value).to eq("3")
@@ -49,13 +51,14 @@ RSpec.describe "Stock count — resuming and completing (browser)", type: :syste
   it "records a retyped 3 as a physical count that completion keeps (not 4.004)" do
     visit edit_inventory_stock_count_path(count)
     quantity_field("GKM-84978").fill_in(with: "3")
-    click_button I18n.t("inventory.stock_counts.save_counts")
-    expect(page).to have_current_path(inventory_stock_count_path(count))
+    quantity_field("GKM-84978").send_keys(:enter)                                  # auto-saved
+    expect_saved("GKM-84978")
 
     expect(item(serum)).to have_attributes(quantity_source: "physical", counted_quantity: 3,
                                            system_quantity: BigDecimal("4.004"), difference: BigDecimal("-1.004"))
     expect(item(wax)).to have_attributes(quantity_source: nil)                     # untouched row unchanged
 
+    visit inventory_stock_count_path(count)
     accept_confirm(I18n.t("inventory.stock_counts.complete_confirm_unverified", count: 1)) do
       click_button I18n.t("inventory.stock_counts.complete_action")
     end
@@ -115,8 +118,9 @@ RSpec.describe "Stock count — resuming and completing (browser)", type: :syste
       expect(entered_flag("GKM-84978").value).to eq("0")
 
       before = item(serum).attributes.slice("quantity_source", "counted_quantity", "system_quantity", "baseline_at", "counted_at")
-      click_button I18n.t("inventory.stock_counts.save_counts")
+      click_link I18n.t("inventory.stock_counts.back_to_count")                # leaving saves nothing untouched
       expect(page).to have_current_path(inventory_stock_count_path(count))
+      expect(StockCountSubmission.count).to eq(0)
       expect(item(serum).attributes.slice(*before.keys)).to eq(before)
       expect(item(serum)).to have_attributes(quantity_source: "system", counted_quantity: BigDecimal("4.004"))
     end
@@ -125,8 +129,8 @@ RSpec.describe "Stock count — resuming and completing (browser)", type: :syste
       visit edit_inventory_stock_count_path(count)
       quantity_field("GKM-84978").fill_in(with: "3")
       expect(entered_flag("GKM-84978").value).to eq("1")
-      click_button I18n.t("inventory.stock_counts.save_counts")
-      expect(page).to have_current_path(inventory_stock_count_path(count))
+      quantity_field("GKM-84978").send_keys(:enter)
+      expect_saved("GKM-84978")
       expect(item(serum)).to have_attributes(quantity_source: "physical", counted_quantity: 3,
                                              system_quantity: BigDecimal("4.004"), difference: BigDecimal("-1.004"))
     end

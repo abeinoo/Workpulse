@@ -157,6 +157,8 @@ RSpec.describe "Durable audit database guards" do
                           "stock_transfer_resolutions_append_only",
                           # Role warehouse scopes (20261126120000): never transit, one business.
                           "permission_role_warehouse_scopes_operational_warehouse_only",
-                          "permission_role_warehouse_scopes_same_business")
+                          "permission_role_warehouse_scopes_same_business",
+                          # Stock count submissions (20261130140000): append-only count history.
+                          "stock_count_submissions_guard")
   end
 end
