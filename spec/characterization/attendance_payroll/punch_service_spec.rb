@@ -143,19 +143,28 @@ RSpec.describe "Characterization: Attendance::PunchService" do
     end
   end
 
-  # KNOWN DEFECT AP-D3 (pinned, not fixed): a punch on a work date whose
-  # attendance record was soft-deleted (deleted_at) updates that deleted record
-  # and reports success — the attendance stays invisible (AttendanceRecord.active
-  # excludes it). The unique (user_id, work_date) index prevents a new record.
-  it "updates a soft-deleted record for the same work date and reports success (AP-D3)" do
+  # AP-D3 / BUG-006 — decided 2026-12-01 (soft-deleted attendance redesign): a
+  # soft-deleted record is history. A punch on its work date no longer updates
+  # it (the pinned defect: the punch vanished into the deleted record); it starts
+  # a NEW active record, and the deleted one — with its punches — is left as it
+  # was (nothing carried over). Needs the partial unique index (user_id,
+  # work_date) WHERE deleted_at IS NULL; until that migration exists the full
+  # index refuses the new row.
+  it "starts a new active record next to a soft-deleted one, leaving the deleted record unchanged (AP-D3, BUG-006)" do
+    partial = ActiveRecord::Base.connection.indexes(:attendance_records).any? do |index|
+      index.unique && index.columns == %w[user_id work_date] && index.where.to_s.include?("deleted_at IS NULL")
+    end
+    skip "needs the partial unique index (user_id, work_date) WHERE deleted_at IS NULL — migration not yet created" unless partial
+
     first = punch("08:00:00").record
     first.update_columns(deleted_at: Time.current)
 
     result = punch("17:00:00")
 
-    expect(result).to have_attributes(success?: true, action: "check_out")
-    expect(result.record.id).to eq(first.id)
-    expect(first.reload.deleted_at).to be_present
-    expect(AttendanceRecord.active.where(user: employee)).to be_empty
+    expect(result).to have_attributes(success?: true, action: "check_in")
+    expect(result.record.id).not_to eq(first.id)
+    expect(result.record).to have_attributes(deleted_at: nil, check_in_at: riyadh("17:00:00"))
+    expect(first.reload).to have_attributes(deleted_at: be_present, check_in_at: riyadh("08:00:00"), check_out_at: nil)
+    expect(AttendanceRecord.active.where(user: employee).count).to eq(1)
   end
 end

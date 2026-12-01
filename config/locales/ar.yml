@@ -1265,14 +1265,26 @@ ar:
       remaining_allowance: "متبقي %{remaining} من أصل %{limit} دقيقة هذا الشهر"
       late_permission_unavailable: "إذن التأخر غير متاح للموظفين المعيَّنين على ورديات مرنة — لا يوجد وقت بداية ثابت للتأخر عنه."
       correction_type_label: "نوع التعديل"
-      proposed_date_label: "تاريخ البصمة"
-      proposed_date_hint: "التاريخ الفعلي للبصمة. في الورديات الليلية تكون بصمة الانصراف بعد منتصف الليل في اليوم التالي (مثال: وردية يوم 1 يونيو تنتهي 2 يونيو 04:00 ← اختر 2 يونيو)."
       window_warning:
         title: "تنبيه: الوقت المقترح خارج نطاق يوم العمل"
         body: "يرجى مراجعة التاريخ والوقت قبل إرسال الطلب."
         acknowledge: "التاريخ والوقت صحيحان — إرسال الطلب على أي حال"
-      proposed_time_label: "وقت البصمة"
-      proposed_time_hint: "أدخل وقت البصمة الصحيح (مثال: 09:00 أو 17:00)"
+      check_in_time_label: "وقت الحضور المطلوب"
+      check_out_time_label: "وقت الانصراف المطلوب"
+      overnight_hint: "لو وقت الانصراف أبكر من وقت الحضور، النظام هيعتبر الانصراف في اليوم التالي تلقائيًا، وده مناسب للورديات الليلية."
+      notes_label: "ملاحظات"
+      original:
+        title: "سجل الحضور الحالي"
+        recorded_check_in: "الحضور المسجل حاليًا"
+        recorded_check_out: "الانصراف المسجل حاليًا"
+      requested:
+        title: "التعديلات المطلوبة"
+        leave_blank_hint: "اترك الحقل فارغًا إذا لم تكن تريد تعديل هذه البصمة."
+      lookup:
+        loading: "جارٍ تحميل حضور هذا اليوم…"
+        no_record: "لا يوجد سجل حضور لهذا اليوم. سيتم إنشاء سجل حضور جديد بعد موافقة المدير على الطلب."
+        failed: "تعذّر تحميل حضور هذا اليوم. حاول مرة أخرى."
+        discard_edits: "لقد عدّلت الأوقات. هل تريد تحميل أوقات التاريخ الجديد وتجاهل تعديلاتك؟"
       date_label: "تاريخ العمل"
       work_date_hint: "يوم العمل الذي تنتمي إليه الوردية (اليوم الذي بدأت فيه الوردية)."
       reason_label: "السبب"
@@ -1287,6 +1299,27 @@ ar:
       proposed_punch: "البصمة المقترحة"
       approved_time: "الوقت المعتمد"
       approved_at_label: "التاريخ والوقت المعتمد"
+      approved_time_label_check_in: "وقت الحضور المعتمد"
+      approved_time_label_check_out: "وقت الانصراف المعتمد"
+      review_times_hint: "يمكنك تعديل الأوقات قبل الموافقة. تاريخ العمل (%{date}) ثابت، والانصراف الأبكر من الحضور يُطبَّق في اليوم التالي تلقائيًا. الوقت المطابق لقيمة السجل لا يُعدَّل."
+      compare:
+        title: "تفاصيل التعديل"
+        work_date: "تاريخ العمل"
+        punch: "البصمة"
+        current: "الحالي"
+        before_correction: "قبل التعديل"
+        requested: "المطلوب"
+        check_in: "الحضور"
+        check_out: "الانصراف"
+        to_correct: "سيتم تعديلها"
+        to_add: "سيتم إضافتها"
+        corrected: "تم التعديل"
+        unchanged: "لن يتغير"
+        applied: "المُطبَّق"
+        creates_record_reviewer: "لا يوجد سجل حضور لهذا اليوم: الموافقة على هذا الطلب ستُنشئ سجل حضور جديدًا."
+        deleted_record_exists: "يوجد سجل حضور سابق لهذا اليوم تم حذفه. يُحتفظ به لأغراض التدقيق ولا يتم تعديله؛ هذا الطلب يُطبَّق على السجل النشط فقط (أو يُنشئ سجلًا جديدًا)."
+        not_found: "غير موجود"
+        next_day: "اليوم التالي — %{date}"
       approved_punch_hint: "يمكنك تعديل التاريخ والوقت قبل الموافقة. يُطبَّق التاريخ كما هو دون نقله تلقائيًا (مثال: الانصراف بعد منتصف الليل يكون في اليوم التالي)."
       original_attendance: "بيانات الحضور الأصلية"
       original_check_in: "وقت الحضور الأصلي"
@@ -1316,6 +1349,8 @@ ar:
         proposed_time: "الوقت المقترح"
         final_punch: "التعديل الذي سيُعتمد"
         final_punch_applied: "التعديل المعتمد"
+        final_check_in: "الحضور بعد التعديل"
+        final_check_out: "الانصراف بعد التعديل"
         reviewer_modified: "معدّل من المراجع"
         status: "النطاق المتوقع"
         inside: "داخل نطاق يوم العمل"
@@ -1405,9 +1440,20 @@ ar:
     pending_disbursement:
       one: "سلفة راتب واحدة معتمدة من المديرين بانتظار الصرف."
       other: "%{count} سلف رواتب معتمدة من المديرين بانتظار الصرف."
+    punch_effects:
+      created_record_reason: "أُنشئ بطلب تعديل بصمة تمت الموافقة عليه"
+      created_record_removed: "أُلغي طلب تعديل البصمة الذي أنشأ هذا السجل"
     errors:
       check_out_before_check_in: "سيكون وقت الانصراف قبل وقت الحضور. اختر التاريخ والوقت الصحيحين — لا يتم نقل التاريخ تلقائيًا."
       check_out_not_after_check_in: "وقت الانصراف يجب أن يكون بعد وقت الحضور."
+      departure_equals_attendance: "يجب أن يختلف عن وقت الحضور"
+      no_punch_change: "لم يتم تغيير أي وقت. عدّل الوقت الخاطئ أو الناقص قبل إرسال الطلب."
+      check_in_required_for_new_record: "مطلوب: لا يوجد سجل حضور لهذا اليوم، والسجل الجديد يحتاج إلى وقت حضور"
+      approval_attendance_changed: "تغيّر سجل الحضور لهذا اليوم بعد إرسال الطلب. حدّث الصفحة وأعد تقييم الطلب — ارفضه ليعيد الموظف إرساله إن لزم."
+      approval_attendance_record_deleted: "حُذف سجل الحضور لهذا اليوم بعد إرسال الطلب. ارفض الطلب، ويمكن للموظف تقديم طلب جديد لهذا اليوم."
+      approval_check_in_required: "سجل الحضور الجديد يحتاج إلى وقت حضور."
+      approval_no_punch_change: "بهذه الأوقات لا يتغير شيء. ارفض الطلب بدلًا من ذلك."
+      approved_departure_equals_attendance: "وقت الانصراف يجب أن يختلف عن وقت الحضور المطلوب."
       invalid_approved_date: "التاريخ والوقت المعتمد غير صالح."
       attendance_window_confirmation_required: "هذا التعديل خارج نطاق الحضور المتوقع أو ينتج مدة عمل غير طبيعية. يجب تأكيده صراحةً قبل الاعتماد."
       exceeds_monthly_limit: "يتجاوز الحد الشهري (%{remaining} دقيقة متبقية من أصل %{limit})"
@@ -6056,6 +6102,10 @@ ar:
       performance_review_score: "درجة"
       performance_observation: "ملاحظة"
     attributes:
+      employee_request:
+        requested_check_in_time: "وقت الحضور"
+        requested_check_out_time: "وقت الانصراف"
+        notes: "ملاحظات"
       goods_receipt:
         funding_source_kind: "مصدر التمويل"
         warehouse: "المستودع"
@@ -6137,6 +6187,10 @@ ar:
         allocation_amount_precision: "يمكن أن تحتوي قيم توزيع الفروع على منزلتين عشريتين كحد أقصى."
         at_least_one_branch_required: "مطلوب صف توزيع فرع واحد على الأقل للمصروف المشترك"
       models:
+        employee_request:
+          attributes:
+            notes:
+              blank: "مطلوبة"
         pending_audit_event:
           attributes:
             base:

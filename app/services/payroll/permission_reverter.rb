@@ -28,7 +28,7 @@ module Payroll
     def call
       return :reverted unless @request.late_permission? || @request.early_leave?
 
-      attendance = AttendanceRecord.find_by(user: @request.user, work_date: @request.requested_for_date)
+      attendance = AttendanceRecord.active.find_by(user: @request.user, work_date: @request.requested_for_date)
       return :reverted unless attendance
 
       period = covering_period

@@ -42,22 +42,31 @@ module Payroll
       SalaryProfilePolicy.viewable_employees(viewer).exists?(id: employee.id)
     end
 
+    # The work date's ACTIVE record. With only a soft-deleted one (kept for the
+    # audit trail), a punch-less day marked deleted: no record to use, but one
+    # existed.
     def attendance_day(user:, date:)
-      record = AttendanceRecord.find_by(user: user, work_date: date)
-      return unless record
+      record = AttendanceRecord.active.find_by(user: user, work_date: date)
+      unless record
+        return unless AttendanceRecord.deleted.exists?(user: user, work_date: date)
+
+        return Requests::RequestFormReads::AttendanceDay.new(deleted: true)
+      end
 
       Requests::RequestFormReads::AttendanceDay.new(
         check_in_at:       record.check_in_at,
         check_out_at:      record.check_out_at,
         status:            record.status,
         worked_minutes:    record.worked_minutes,
-        duration_severity: record.duration_severity
+        duration_severity: record.duration_severity,
+        record_id:         record.id,
+        deleted:           false
       )
     end
 
     def recent_check_ins(user:)
       tz = user.business.timezone_object
-      AttendanceRecord.where(user: user, work_date: (Date.current - Requests::RequestFormReads::RECENT_CHECK_INS_DAYS.days)..)
+      AttendanceRecord.active.where(user: user, work_date: (Date.current - Requests::RequestFormReads::RECENT_CHECK_INS_DAYS.days)..)
                       .where.not(check_in_at: nil)
                       .pluck(:work_date, :check_in_at)
                       .to_h { |date, at| [ date.iso8601, at.in_time_zone(tz).strftime("%Y-%m-%dT%H:%M") ] }

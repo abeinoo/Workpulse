@@ -1254,14 +1254,26 @@ en:
       remaining_allowance: "%{remaining} of %{limit} minutes remaining this month"
       late_permission_unavailable: "Late permission is not available for employees with hour-based (flexible) shifts — there is no fixed start time to be late relative to."
       correction_type_label: "Correction Type"
-      proposed_date_label: "Punch Date"
-      proposed_date_hint: "The actual calendar date of the punch. For overnight shifts a check-out after midnight is the next day (e.g. shift on Jun 1 ending Jun 2 04:00 → pick Jun 2)."
       window_warning:
         title: "Warning: the proposed time is outside the work day"
         body: "Please review the date and time before submitting the request."
         acknowledge: "The date and time are correct — submit anyway"
-      proposed_time_label: "Punch Time"
-      proposed_time_hint: "Enter the correct punch time (e.g. 09:00 or 17:00)"
+      check_in_time_label: "Requested attendance time"
+      check_out_time_label: "Requested departure time"
+      overnight_hint: "If the departure time is earlier than the attendance time, the system automatically treats the departure as the next day — suitable for night shifts."
+      notes_label: "Notes"
+      original:
+        title: "Current attendance record"
+        recorded_check_in: "Recorded attendance"
+        recorded_check_out: "Recorded departure"
+      requested:
+        title: "Requested corrections"
+        leave_blank_hint: "Leave a field empty if you do not want to correct that punch."
+      lookup:
+        loading: "Loading the attendance of this day…"
+        no_record: "There is no attendance record for this day. A new attendance record will be created once your manager approves the request."
+        failed: "The attendance of this day could not be loaded. Please try again."
+        discard_edits: "You changed the times. Load the times of the new date and discard your changes?"
       date_label: "Work Date"
       work_date_hint: "The business/work day the shift belongs to (the day the shift started)."
       reason_label: "Reason"
@@ -1276,6 +1288,27 @@ en:
       proposed_punch: "Proposed Punch"
       approved_time: "Approved Time"
       approved_at_label: "Approved date & time"
+      approved_time_label_check_in: "Approved attendance time"
+      approved_time_label_check_out: "Approved departure time"
+      review_times_hint: "You may change the times before approving. The work date (%{date}) stays fixed; a departure earlier than the attendance is applied on the next day automatically. A time left at the record's value is not corrected."
+      compare:
+        title: "Correction Details"
+        work_date: "Work date"
+        punch: "Punch"
+        current: "Current"
+        before_correction: "Before correction"
+        requested: "Requested"
+        check_in: "Attendance"
+        check_out: "Departure"
+        to_correct: "To be corrected"
+        to_add: "To be added"
+        corrected: "Corrected"
+        unchanged: "Unchanged"
+        applied: "Applied"
+        creates_record_reviewer: "There is no attendance record for this day: approving this request will create a new attendance record."
+        deleted_record_exists: "An earlier attendance record of this day was deleted. It is kept for the audit trail and is not changed; this request applies only to the active record (or creates a new one)."
+        not_found: "Not found"
+        next_day: "Next day — %{date}"
       approved_punch_hint: "You may change the date and the time before approving. The date is applied exactly as selected — it is never moved automatically (e.g. a check-out after midnight belongs on the next day)."
       original_attendance: "Original Attendance"
       original_check_in: "Original Check-In"
@@ -1305,6 +1338,8 @@ en:
         proposed_time: "Proposed time"
         final_punch: "Correction to be applied"
         final_punch_applied: "Applied correction"
+        final_check_in: "Attendance after correction"
+        final_check_out: "Departure after correction"
         reviewer_modified: "Changed by reviewer"
         status: "Expected window"
         inside: "Inside the work-day window"
@@ -1394,9 +1429,20 @@ en:
     pending_disbursement:
       one: "1 salary advance approved by managers and awaiting disbursement."
       other: "%{count} salary advances approved by managers and awaiting disbursement."
+    punch_effects:
+      created_record_reason: "Created by an approved fingerprint correction request"
+      created_record_removed: "The fingerprint correction request that created this record was cancelled"
     errors:
       check_out_before_check_in: "The check-out would be before the check-in. Select the correct date and time — dates are never moved automatically."
       check_out_not_after_check_in: "The check-out time must be after the check-in time."
+      departure_equals_attendance: "must be different from the attendance time"
+      no_punch_change: "No time was changed. Change the wrong or missing time before submitting."
+      check_in_required_for_new_record: "is required: there is no attendance record for this day, and a new record needs an attendance time"
+      approval_attendance_changed: "The attendance record of this day changed after the request was submitted. Refresh the page and reassess the request — reject it so the employee can submit it again if needed."
+      approval_attendance_record_deleted: "The attendance record of this day was deleted after the request was submitted. Reject the request; the employee can submit a new one for the day."
+      approval_check_in_required: "A new attendance record needs an attendance time."
+      approval_no_punch_change: "With these times nothing changes. Reject the request instead."
+      approved_departure_equals_attendance: "The departure time must be different from the requested attendance time."
       invalid_approved_date: "The approved date & time is invalid."
       attendance_window_confirmation_required: "This correction is outside the expected attendance window or produces an abnormal work duration. Confirm it explicitly to approve."
       exceeds_monthly_limit: "exceeds the monthly limit (%{remaining} minutes remaining out of %{limit})"
@@ -5971,6 +6017,10 @@ en:
       performance_review_score: "Score"
       performance_observation: "Observation"
     attributes:
+      employee_request:
+        requested_check_in_time: "Attendance time"
+        requested_check_out_time: "Departure time"
+        notes: "Notes"
       goods_receipt:
         funding_source_kind: "Funding source"
         warehouse: "Warehouse"
@@ -6052,6 +6102,10 @@ en:
         allocation_amount_precision: "Branch distribution amounts can have at most 2 decimal places."
         at_least_one_branch_required: "at least one branch distribution row is required for a shared expense"
       models:
+        employee_request:
+          attributes:
+            notes:
+              blank: "can't be blank"
         pending_audit_event:
           attributes:
             base:

@@ -43,14 +43,26 @@ RSpec.describe "Employee request attendance window", type: :system do
     JS
   end
 
-  def fill_correction(type:, proposed_date:, proposed_time:)
-    find("#request_type_select").select(I18n.t("requests.types.punch_correction", locale: :ar))
-    find("#employee_request_correction_type").select(I18n.t("requests.correction_types.#{type}", locale: :ar))
-    set_picker("employee_request_requested_for_date", work_date.iso8601)
-    set_picker("employee_request_proposed_date", proposed_date)
-    set_picker("employee_request_proposed_time", proposed_time)
-    fill_in "employee_request[reason]", with: "نسيت البصمة"
+  # Sets an input as a user would (the CDN-pinned Flatpickr may not load in
+  # tests; the change event is what the form's controllers listen to).
+  def set_field(id, value)
+    set_picker(id, value)
+    page.execute_script("document.getElementById(arguments[0]).dispatchEvent(new Event('change', { bubbles: true }))", id)
   end
+
+  def field_value(id) = page.evaluate_script("document.getElementById(arguments[0]).value", id)
+
+  # Opens the fingerprint correction form for a work date and waits for its
+  # recorded attendance to be shown.
+  def open_correction(date: work_date)
+    visit new_employee_request_path
+    find("#request_type_select").select(I18n.t("requests.types.punch_correction", locale: :ar))
+    set_field("employee_request_requested_for_date", date.iso8601)
+    expect(page).to have_css("[data-testid='original-work-date']", text: I18n.l(date, format: :long, locale: :ar))
+    expect(page).to have_no_css("[data-testid='punch-lookup-loading']")
+  end
+
+  def original(punch) = find("[data-testid='original-#{punch}']").text.squish
 
   def screenshot(name)
     return unless ENV["SCREENSHOT_DIR"]
@@ -68,28 +80,127 @@ RSpec.describe "Employee request attendance window", type: :system do
   describe "employee form" do
     before { sign_in employee }
 
-    it "submits a normal overnight request (check-out after midnight) without a warning" do
-      visit new_employee_request_path
-      fill_correction(type: "wrong_check_out_time", proposed_date: "2026-09-14", proposed_time: "01:30")
+    it "shows the recorded attendance read-only, leaves the requested times empty, and submits only the entered departure" do
+      open_correction
+
+      expect(page).to have_no_css("#employee_request_correction_type", visible: :all)
+      expect(find("[data-testid='punch-original']")).to have_text("سجل الحضور الحالي")
+      expect(original("check-in")).to eq("07:05 PM")
+      expect(original("check-out")).to eq("12:03 AM")
+      expect(find("[data-testid='punch-original']")).to have_no_css("input", visible: :all)
+      expect(field_value("employee_request_requested_check_in_time")).to eq("")
+      expect(field_value("employee_request_requested_check_out_time")).to eq("")
+      expect(page).to have_no_css("[data-testid='punch-lookup-no-record']")
+
+      # Departure only, after midnight: anchored on the recorded 19:05 check-in
+      # (next day) — no false "must be after the attendance" hint.
+      set_field("employee_request_requested_check_out_time", "01:30")
+      expect(page).to have_no_css("[data-testid='punch-order-client-error']")
+      fill_in "employee_request[reason]", with: "نسيت البصمة"
       click_button I18n.t("requests.new.submit", locale: :ar)
 
       expect(page).to have_current_path(employee_requests_path)
       expect(page).to have_no_css("[data-testid='window-warning']")
-      expect(EmployeeRequest.last).to have_attributes(proposed_date: Date.new(2026, 9, 14), proposed_time: "01:30")
+      req = EmployeeRequest.last
+      expect(req).to have_attributes(requested_check_in_time: nil, requested_check_out_time: "01:30",
+                                     submitted_record_found: true, correction_type: nil)
+      expect(req.punch_edit.changes).to eq(check_out: at(14, 1, 30))
+    end
+
+    it "shows a missing punch as غير موجود" do
+      record.update_columns(check_out_at: nil)
+      open_correction
+
+      expect(original("check-in")).to eq("07:05 PM")
+      expect(original("check-out")).to eq("غير موجود")
+      expect(page).to have_css("[data-testid='original-missing-check-out']")
+    end
+
+    it "a date without a record (phone, Arabic): both punches not found, the no-record warning, empty requested times" do
+      set_viewport(375)
+      open_correction(date: work_date - 3)
+
+      expect(original("check-in")).to eq("غير موجود")
+      expect(original("check-out")).to eq("غير موجود")
+      expect(find("[data-testid='punch-lookup-no-record']"))
+        .to have_text("لا يوجد سجل حضور لهذا اليوم. سيتم إنشاء سجل حضور جديد بعد موافقة المدير على الطلب.")
+      expect(field_value("employee_request_requested_check_in_time")).to eq("")
+      expect(page).to have_css("label[for='employee_request_requested_check_in_time']", text: "وقت الحضور المطلوب")
+      expect(page).to have_css("label[for='employee_request_requested_check_out_time']", text: "وقت الانصراف المطلوب")
+      expect(page).to have_css("#reason-label", text: "ملاحظات")
+      expect(find("[data-testid='leave-blank-hint']")).to have_text("اترك الحقل فارغًا إذا لم تكن تريد تعديل هذه البصمة.")
+      expect(find("[data-testid='overnight-hint']")).to have_text("النظام هيعتبر الانصراف في اليوم التالي تلقائيًا")
+      no_horizontal_overflow!
+      screenshot("correction-form-no-record-ar-375")
+    end
+
+    it "changing the date asks before discarding entered corrections: cancel keeps everything, confirm clears and reloads" do
+      set_viewport(375)
+      open_correction
+      set_field("employee_request_requested_check_in_time", "18:00")
+      set_field("employee_request_requested_check_out_time", "02:00")
+      no_horizontal_overflow!
+      screenshot("correction-form-entered-ar-375")
+
+      dismiss_confirm(I18n.t("requests.new.lookup.discard_edits", locale: :ar)) do
+        set_field("employee_request_requested_for_date", (work_date - 3).iso8601)
+      end
+      expect(field_value("employee_request_requested_for_date")).to eq(work_date.iso8601)
+      expect(field_value("employee_request_requested_check_in_time")).to eq("18:00")
+      expect(field_value("employee_request_requested_check_out_time")).to eq("02:00")
+      expect(original("check-in")).to eq("07:05 PM") # still the original date's record
+
+      accept_confirm(I18n.t("requests.new.lookup.discard_edits", locale: :ar)) do
+        set_field("employee_request_requested_for_date", (work_date - 3).iso8601)
+      end
+      expect(page).to have_css("[data-testid='punch-lookup-no-record']")
+      expect(original("check-in")).to eq("غير موجود")
+      expect(field_value("employee_request_requested_check_in_time")).to eq("")
+      expect(field_value("employee_request_requested_check_out_time")).to eq("")
+    end
+
+    it "changing the date without entered corrections reloads silently, never mixing dates" do
+      open_correction(date: work_date - 3)
+      expect(original("check-in")).to eq("غير موجود")
+
+      set_field("employee_request_requested_for_date", work_date.iso8601) # no confirmation: nothing entered
+      expect(page).to have_css("[data-testid='original-check-in']", text: "07:05 PM")
+      expect(page).to have_no_css("[data-testid='punch-lookup-no-record']")
+    end
+
+    it "ignores a stale lookup answering after a newer date was selected" do
+      open_correction(date: work_date - 3)
+      # Delay only the lookup of the work date, then select another date before it answers.
+      page.execute_script(<<~JS)
+        const realFetch = window.fetch;
+        window.fetch = (url, opts) => String(url).includes("work_date=#{work_date.iso8601}")
+          ? new Promise(resolve => setTimeout(() => resolve(realFetch(url, opts)), 1500))
+          : realFetch(url, opts);
+      JS
+      set_field("employee_request_requested_for_date", work_date.iso8601)
+      set_field("employee_request_requested_for_date", (work_date - 4).iso8601)
+      expect(page).to have_css("[data-testid='original-work-date']", text: I18n.l(work_date - 4, format: :long, locale: :ar))
+      sleep 2 # the delayed (stale) answer arrives
+      expect(original("check-in")).to eq("غير موجود")
+      expect(find("[data-testid='original-work-date']").text).to eq(I18n.l(work_date - 4, format: :long, locale: :ar))
     end
 
     it "warns about an out-of-window request and saves it only after acknowledgement" do
       set_viewport(375)
-      visit new_employee_request_path
-      fill_correction(type: "wrong_check_in_time", proposed_date: "2026-09-12", proposed_time: "15:10")
+      open_correction
+      # 08:00 before the recorded 19:05 attendance → 14 Sep 08:00, past the 19:00 → 02:00 shift.
+      set_field("employee_request_requested_check_out_time", "08:00")
+      fill_in "employee_request[reason]", with: "نسيت البصمة"
       click_button I18n.t("requests.new.submit", locale: :ar)
 
       warning = find("[data-testid='window-warning']")
       expect(warning).to have_text("تنبيه: الوقت المقترح خارج نطاق يوم العمل")
       expect(warning).to have_text("13 سبتمبر 2026")
-      expect(warning).to have_text("12 سبتمبر 2026 — 03:10 PM")
+      expect(warning.text.squish).to include("الانصراف بعد التعديل: 14 سبتمبر 2026 — 08:00 AM")
       expect(EmployeeRequest.count).to eq(0)
-      expect(find("#employee_request_proposed_date", visible: :all).value).to eq("2026-09-12") # not altered
+      expect(field_value("employee_request_requested_check_out_time")).to eq("08:00") # not altered
+      expect(field_value("employee_request_requested_check_in_time")).to eq("")
+      expect(page).to have_css("[data-testid='original-check-in']", text: "07:05 PM") # reloaded read-only
       no_horizontal_overflow!
       screenshot("window-employee-warning-ar-375")
 
@@ -97,12 +208,32 @@ RSpec.describe "Employee request attendance window", type: :system do
       click_button I18n.t("requests.new.submit", locale: :ar)
 
       expect(page).to have_current_path(employee_requests_path)
-      expect(EmployeeRequest.last).to have_attributes(proposed_date: Date.new(2026, 9, 12), proposed_time: "15:10")
+      expect(EmployeeRequest.last.punch_edit.changes).to eq(check_out: at(14, 8))
     end
   end
 
   describe "reviewer" do
     before { sign_in manager }
+
+    it "reviews a fingerprint correction on a phone: the comparison, both times, approval of a changed time (Arabic)" do
+      req = create(:employee_request, :punch_edit, user: employee, requested_for_date: work_date,
+                                                   requested_check_in_time: "19:05", requested_check_out_time: "01:30")
+      set_viewport(375)
+      visit employee_request_path(req)
+
+      expect(find("[data-testid='compare-current-check-out']")).to have_text("12:03 AM")
+      expect(find("[data-testid='compare-target-check-out']")).to have_text("سيتم تعديلها")
+      expect(find("[data-testid='compare-unchanged-check-in']")).to have_text("لن يتغير")
+      expect(page).to have_css("input[name='approved_check_in_time']", visible: :all)
+      no_horizontal_overflow!
+      screenshot("punch-edit-review-ar-375")
+
+      set_field("approved_check_out_time", "01:45")
+      click_button I18n.t("requests.approve", locale: :ar)
+
+      expect(page).to have_text(I18n.t("flash.request_approved", locale: :ar))
+      expect(record.reload).to have_attributes(check_in_at: at(13, 19, 5), check_out_at: at(14, 1, 45))
+    end
 
     it "sees the warning and must explicitly confirm before approval" do
       bad = create(:employee_request, :punch_correction, user: employee, correction_type: "wrong_check_in_time",
@@ -154,7 +285,7 @@ RSpec.describe "Employee request attendance window", type: :system do
     it "edits the final date in the review form; nothing is shifted automatically (Arabic)" do
       # After-midnight check-out entered with the work date: literally before the check-in.
       # Submitted before the check-out ordering rule existed (refused at creation today).
-      req = create(:employee_request, :punch_correction, :predating_check_out_order_rule,
+      req = create(:employee_request, :punch_correction,
                    user: employee, correction_type: "wrong_check_out_time",
                    requested_for_date: work_date, proposed_date: work_date, proposed_time: "01:30")
       set_viewport(375)
@@ -184,7 +315,7 @@ RSpec.describe "Employee request attendance window", type: :system do
       screenshot("review-datetime-approved-ar-375")
     end
 
-    it "blocks a check-out equal to the check-in in the browser, with the Arabic message" do
+    it "blocks a check-out equal to the check-in in the browser, with the Arabic message (legacy datetime review)" do
       req = create(:employee_request, :punch_correction, user: employee, correction_type: "wrong_check_out_time",
                    requested_for_date: work_date, proposed_date: Date.new(2026, 9, 14), proposed_time: "01:30")
       visit employee_request_path(req)

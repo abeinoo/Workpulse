@@ -50,7 +50,7 @@ RSpec.describe "Employee request punch facts routing", type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(contract).to have_received(:correction_facts).once
-      .with(request: having_attributes(id: req.id), field: :check_in, effective_at: at(13, 19), baseline: nil)
+      .with(request: having_attributes(id: req.id), changes: { check_in: at(13, 19) }, baseline: nil)
     expect(html.at_css("[data-testid='window-shift']").text.squish).to include("Evening")
     expect(html.at_css("[data-testid='window-status']").text).to include(I18n.t("requests.show.window.inside", locale: :en))
   end
@@ -68,19 +68,21 @@ RSpec.describe "Employee request punch facts routing", type: :request do
     expect(contract).not_to have_received(:correction_facts)
   end
 
-  it "create: the out-of-window hold judges the proposal through the contract and saves nothing" do
+  it "create: the out-of-window hold judges the changed punches through the contract and saves nothing" do
     sign_in employee
 
     expect {
+      # The attendance unchanged (the record's 19:05); 08:00 before it → the
+      # next day's 08:00, past the business day and the 19:00 → 02:00 shift.
       post employee_requests_path, params: { employee_request: {
-        request_type: "punch_correction", correction_type: "wrong_check_in_time", requested_for_date: work_date.iso8601,
-        proposed_date: Date.new(2026, 9, 12).iso8601, proposed_time: "15:10", reason: "Forgot to punch"
+        request_type: "punch_correction", requested_for_date: work_date.iso8601,
+        requested_check_in_time: "19:05", requested_check_out_time: "08:00", reason: "Forgot to punch"
       } }
     }.not_to change(EmployeeRequest, :count)
 
     expect(response).to have_http_status(:unprocessable_entity)
-    expect(contract).to have_received(:correction_facts)
-      .with(request: having_attributes(new_record?: true, proposed_time: "15:10"), field: :check_in,
-            effective_at: at(12, 15, 10), baseline: nil)
+    # Submission's own rules are pure (Requests::PunchEdit): only the window hold reads facts.
+    expect(contract).to have_received(:correction_facts).once
+      .with(request: having_attributes(new_record?: true), changes: { check_out: at(14, 8) }, baseline: nil)
   end
 end

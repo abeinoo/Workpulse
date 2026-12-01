@@ -23,7 +23,11 @@ class EmployeeRequest < ApplicationRecord
                             wrong_check_in_time: "wrong_check_in_time",
                             wrong_check_out_time: "wrong_check_out_time" }, prefix: :correction
 
-  validates :request_type, :requested_for_date, :reason, presence: true
+  validates :request_type, :requested_for_date, presence: true
+  validates :reason, presence: true, unless: :punch_correction?
+  # Punch corrections call the reason "Notes" (ملاحظات) on the form and in
+  # their error message.
+  validate :notes_present, if: :punch_correction?
   validates :amount, presence: true, numericality: { greater_than: 0 }, if: :salary_advance?
   validate :within_advance_limit, on: :create, if: :salary_advance?
   validates :duration_minutes,
@@ -36,12 +40,19 @@ class EmployeeRequest < ApplicationRecord
   validate :within_monthly_permission_limit, on: :create,
            if: -> { late_permission? || early_leave? }
   validate :shift_supports_request_type, if: :late_permission?, on: :create
-  validates :correction_type, presence: true, if: :punch_correction?
-  validates :proposed_time,   presence: true, if: :punch_correction?
-  validates :proposed_date,   presence: true, if: :punch_correction?
-  validate :check_out_after_check_in, on: :create, if: -> { punch_correction? && correction_field == :check_out }
+  # Fingerprint corrections. A request is submitted with the work date's
+  # attendance / departure times (blank allowed); the work date's attendance
+  # record is read on the server at submission (capture_submitted_attendance)
+  # and only the punches that differ are corrected (Requests::PunchEdit).
+  # Requests submitted before that carry a correction type and one proposed
+  # punch (legacy_punch_correction?) and keep their own rules.
+  validates :correction_type, presence: true, if: :legacy_punch_correction?
+  validates :proposed_time,   presence: true, if: :legacy_punch_correction?
+  validates :proposed_date,   presence: true, if: :legacy_punch_correction?
+  validate :punch_edit_valid, on: :create, if: :punch_correction?
 
-  before_validation :default_proposed_date, if: :punch_correction?
+  before_validation :capture_submitted_attendance, on: :create, if: :punch_correction?
+  before_validation :default_proposed_date, if: :legacy_punch_correction?
   before_save :derive_affects_payroll
   # A request created without an explicit submitter was submitted by the
   # employee themselves. On-behalf creation sets the submitter explicitly
@@ -143,11 +154,54 @@ class EmployeeRequest < ApplicationRecord
     def time_changed? = EmployeeRequest.normalized_clock(approved) != EmployeeRequest.normalized_clock(proposed)
   end
 
+  # "9:05" / "09:05:00" → "09:05"; nil when blank or not a valid clock time.
+  def self.normalized_valid_clock(value)
+    minutes = OvernightShift.minutes(value) or return nil
+
+    format("%02d:%02d", minutes / 60, minutes % 60)
+  end
+
   # "15:10" / "15:10:00" → "15:10"; nil when blank.
   def self.normalized_clock(value)
     return if value.blank?
 
     format("%02d:%02d", *value.to_s.split(":").first(2).map(&:to_i))
+  end
+
+  # A fingerprint correction compared with the work date's record read at
+  # submission (submitted_record_found is set) — every request since the
+  # correction type was removed.
+  def punch_edit?
+    punch_correction? && !submitted_record_found.nil?
+  end
+
+  # A correction submitted with a correction type and one proposed punch.
+  def legacy_punch_correction?
+    punch_correction? && submitted_record_found.nil?
+  end
+
+  # The punches this request changes and to what (Requests::PunchEdit) — the
+  # employee's times, or a reviewer's.
+  def punch_edit(check_in_time: requested_check_in_time, check_out_time: requested_check_out_time)
+    Requests::PunchEdit.for(self, check_in_time: check_in_time, check_out_time: check_out_time)
+  end
+
+  # The correction has been applied to attendance (approved; possibly cancelled
+  # since): legacy — the snapshot it took; otherwise the final values it set.
+  def correction_applied?
+    return original_check_in_at.present? if legacy_punch_correction?
+
+    applied_punch_changes.any?
+  end
+
+  # field => moment applied at approval (changed punches only).
+  def applied_punch_changes
+    { check_in: approved_check_in_at, check_out: approved_check_out_at }.compact
+  end
+
+  # The approval created the work date's attendance record.
+  def created_attendance_record?
+    punch_edit? && submitted_record_found == false && correction_applied?
   end
 
   # The employee's proposed punch date (defaults to the work date).
@@ -172,9 +226,9 @@ class EmployeeRequest < ApplicationRecord
     approved_punch_at&.in_time_zone(user.business.timezone_object)
   end
 
-  # Which attendance punch a correction targets: :check_in or :check_out.
+  # Which attendance punch a legacy correction targets: :check_in or :check_out.
   def correction_field
-    return unless punch_correction?
+    return unless legacy_punch_correction?
 
     correction_missing_check_in? || correction_wrong_check_in_time? ? :check_in : :check_out
   end
@@ -185,6 +239,7 @@ class EmployeeRequest < ApplicationRecord
   # approved_punch_at are nil on legacy approvals that used the proposal — no change.
   def reviewer_time_changes
     return [] unless punch_correction? && reviewed_at.present?
+    return punch_edit_reviewer_changes if punch_edit?
 
     change = ReviewerTimeChange.new(field: correction_field,
                                     proposed: proposed_time, approved: final_punch_time,
@@ -193,6 +248,67 @@ class EmployeeRequest < ApplicationRecord
   end
 
   private
+
+  # The work date's attendance as Attendance & Payroll has it now — the
+  # baseline the times are compared with, never taken from the client. Clears
+  # what only legacy requests carry and normalizes the times to "HH:MM".
+  def capture_submitted_attendance
+    self.correction_type = nil
+    self.proposed_date   = nil
+    self.proposed_time   = nil
+    self.requested_check_in_time  = self.class.normalized_valid_clock(requested_check_in_time) || requested_check_in_time.presence
+    self.requested_check_out_time = self.class.normalized_valid_clock(requested_check_out_time) || requested_check_out_time.presence
+    return unless user.present? && requested_for_date.present?
+
+    # A date with only a soft-deleted record has no record to correct: the
+    # approval creates a new active one (the deleted one stays as history).
+    day = Requests::RequestFormReads.attendance_day(user: user, date: requested_for_date)
+    day = nil if day&.deleted?
+    self.submitted_record_found         = !day.nil?
+    self.submitted_attendance_record_id = day&.record_id
+    self.submitted_check_in_at          = day&.check_in_at
+    self.submitted_check_out_at         = day&.check_out_at
+  end
+
+  def punch_edit_valid
+    return unless user.present? && requested_for_date.present? && !submitted_record_found.nil?
+
+    edit = punch_edit
+    case edit.error
+    when :equal_times       then errors.add(:requested_check_out_time, I18n.t("requests.errors.departure_equals_attendance"))
+    when :no_change         then errors.add(:base, I18n.t("requests.errors.no_punch_change"))
+    when :check_in_required then errors.add(:requested_check_in_time, I18n.t("requests.errors.check_in_required_for_new_record"))
+    when :order             then errors.add(:base, I18n.t("requests.errors.check_out_not_after_check_in"))
+    when :invalid_time
+      { requested_check_in_time: requested_check_in_time, requested_check_out_time: requested_check_out_time }.each do |attr, value|
+        errors.add(attr, :invalid) if value.present? && OvernightShift.minutes(value).nil?
+      end
+    end
+  end
+
+  # Reviewer edits of a punch-edit request: each punch whose applied value
+  # differs from the one the employee's times give (including a change the
+  # reviewer removed by restoring the original value).
+  def punch_edit_reviewer_changes
+    requested = punch_edit.changes
+    applied   = applied_punch_changes
+    tz        = user.business.timezone_object
+    (requested.keys | applied.keys).filter_map do |field|
+      next if requested[field] == applied[field]
+
+      from = requested[field]&.in_time_zone(tz)
+      to   = applied[field]&.in_time_zone(tz)
+      ReviewerTimeChange.new(field: field, proposed: from&.strftime("%H:%M"), approved: to&.strftime("%H:%M"),
+                             proposed_date: from&.to_date, approved_date: to&.to_date)
+    end
+  end
+
+  def notes_present
+    errors.add(:notes, :blank) if reason.blank?
+  end
+
+  # The value the :notes error reports (read through read_attribute_for_validation).
+  def notes = reason
 
   # For same-day (non-overnight) corrections the punch date equals the work date,
   # so we default it to avoid forcing employees to re-enter it. Overnight shifts
@@ -208,17 +324,6 @@ class EmployeeRequest < ApplicationRecord
   # affects_payroll drives EntryCalculator exemptions; only duration-based types apply.
   def derive_affects_payroll
     self.affects_payroll = late_permission? || early_leave?
-  end
-
-  # A check-out correction must be strictly after the attendance record's
-  # check-in, judged on the full datetime PunchCorrectionApplier would write
-  # (so an overnight check-out dated the next day is valid). Reviewer changes
-  # and final approval are guarded by Requests::Approver / PunchCorrectionApplier.
-  def check_out_after_check_in
-    return unless user.present? && requested_for_date.present? && proposed_date.present? && proposed_time.present?
-    return unless Requests::PunchCorrectionAssessment.for(self).check_out_not_after_check_in?
-
-    errors.add(:base, I18n.t("requests.errors.check_out_not_after_check_in"))
   end
 
   def within_advance_limit

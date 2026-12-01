@@ -33,16 +33,23 @@ RSpec.describe "Punch correction: check-out must be after check-in", type: :requ
            status: "incomplete", worked_minutes: nil)
   end
 
-  def correction_params(date, time, type: "missing_check_out")
-    { employee_request: { request_type: "punch_correction", correction_type: type,
-                          requested_for_date: work_date.iso8601, proposed_date: date.iso8601,
-                          proposed_time: time, reason: "Forgot to punch out" } }
+  # The fingerprint correction form: the work date's attendance / departure
+  # times (attendance prefilled from the record); a departure's date follows
+  # the overnight rule against the attendance.
+  def correction_params(check_in, check_out)
+    { employee_request: { request_type: "punch_correction", requested_for_date: work_date.iso8601,
+                          requested_check_in_time: check_in, requested_check_out_time: check_out,
+                          reason: "Forgot to punch out", acknowledge_out_of_window: "1" } }
   end
 
   def correction(time, date: work_date, type: "missing_check_out")
     create(:employee_request, :punch_correction, user: employee, correction_type: type,
            requested_for_date: work_date, proposed_date: date, proposed_time: time)
   end
+
+  # The server-side validation errors (the client hint's hidden copy of the
+  # message is always in the page).
+  def server_errors = html.at_css(".form-error")&.text.to_s
 
   def approve(request, approved_at:, confirm: "1")
     sign_in manager
@@ -58,42 +65,39 @@ RSpec.describe "Punch correction: check-out must be after check-in", type: :requ
     describe "employee creates the request" do
       before { sign_in employee }
 
-      %w[missing_check_out wrong_check_out_time].each do |type|
-        it "1. rejects a #{type} before the check-in (02:05 PM)" do
-          expect {
-            post employee_requests_path, params: correction_params(sep(12), "14:05", type: type)
-          }.not_to change(EmployeeRequest, :count)
+      # A departure can no longer be "before" the attendance: one earlier than
+      # it is the next day (OvernightShift). Equal times are refused.
+      it "1. dates a departure earlier than the check-in on the next day (02:05 PM → 13/09)" do
+        expect { post employee_requests_path, params: correction_params("15:10", "14:05") }
+          .to change(EmployeeRequest, :count).by(1)
+        expect(EmployeeRequest.last.punch_edit.changes).to eq(check_out: at(13, 14, 5))
+      end
 
-          expect(response).to have_http_status(:unprocessable_entity)
-          expect(html.text).to include(message)
-        end
+      it "2. refuses a departure equal to the check-in (03:10 PM)" do
+        expect { post employee_requests_path, params: correction_params("15:10", "15:10") }
+          .not_to change(EmployeeRequest, :count)
 
-        it "2. rejects a #{type} equal to the check-in (03:10 PM)" do
-          expect {
-            post employee_requests_path, params: correction_params(sep(12), "15:10", type: type)
-          }.not_to change(EmployeeRequest, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(server_errors).to include(I18n.t("requests.errors.departure_equals_attendance", locale: :ar))
+      end
 
-          expect(response).to have_http_status(:unprocessable_entity)
-          expect(html.text).to include(message)
-        end
+      it "refuses a new attendance after a departure it leaves unchanged" do
+        record.update_columns(check_out_at: at(12, 18))
+        expect { post employee_requests_path, params: correction_params("19:00", "18:00") }
+          .not_to change(EmployeeRequest, :count)
+        expect(server_errors).to include(message)
       end
 
       it "3. accepts a check-out after the check-in (06:00 PM)" do
         expect {
-          post employee_requests_path, params: correction_params(sep(12), "18:00")
+          post employee_requests_path, params: correction_params("15:10", "18:00")
         }.to change(EmployeeRequest, :count).by(1)
         expect(response).to redirect_to(employee_requests_path)
       end
 
-      it "does not apply the rule to check-in corrections" do
-        request = build(:employee_request, :punch_correction, user: employee, correction_type: "wrong_check_in_time",
-                        requested_for_date: work_date, proposed_date: work_date, proposed_time: "14:05")
-        expect(request).to be_valid
-      end
-
       it "renders the recent check-ins for the live form hint" do
         travel_to(at(13, 10)) { get new_employee_request_path }
-        form = html.at_css("form[data-controller='punch-order-guard']")
+        form = html.at_css("form[data-controller~='punch-order-guard']")
         expect(JSON.parse(form["data-punch-order-guard-check-ins-value"]))
           .to include("2026-09-12" => "2026-09-12T15:10")
         expect(html.at_css("[data-testid='punch-order-client-error']")["hidden"]).not_to be_nil
@@ -129,6 +133,7 @@ RSpec.describe "Punch correction: check-out must be after check-in", type: :requ
       end
 
       it "shows the error on the review page for the refused datetime, with the live hint wired" do
+        request = correction("18:00")
         sign_in manager
         get employee_request_path(request, approved_at: "2026-09-12T15:10")
 
@@ -168,17 +173,23 @@ RSpec.describe "Punch correction: check-out must be after check-in", type: :requ
     it "accepts a check-out at 02:00 AM on the next day at creation" do
       sign_in employee
       expect {
-        post employee_requests_path, params: correction_params(sep(13), "02:00")
+        post employee_requests_path, params: correction_params("19:00", "02:00")
       }.to change(EmployeeRequest, :count).by(1)
       expect(response).to redirect_to(employee_requests_path)
+      expect(EmployeeRequest.last.punch_edit.changes).to eq(check_out: at(13, 2))
     end
 
-    it "rejects 02:00 AM on the work date (compares the full datetime, not the clock)" do
+    it "the reviewer's departure time follows the overnight rule against the attendance" do
       sign_in employee
-      expect {
-        post employee_requests_path, params: correction_params(sep(12), "02:00")
-      }.not_to change(EmployeeRequest, :count)
-      expect(html.text).to include(message)
+      post employee_requests_path, params: correction_params("19:00", "02:00")
+      request = EmployeeRequest.last
+
+      sign_in manager
+      patch approve_employee_request_path(request), params: { approved_check_out_time: "03:15", confirm_out_of_window: "1" }
+
+      expect(request.reload).to be_approved
+      expect(request.approved_check_out_at).to eq(at(13, 3, 15))
+      expect(record.reload.check_out_at).to eq(at(13, 3, 15))
     end
 
     it "approves and applies the next-day check-out" do

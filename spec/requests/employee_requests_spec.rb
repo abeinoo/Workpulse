@@ -10,103 +10,188 @@ RSpec.describe "EmployeeRequests", type: :request do
   # ──────────────────────────────────────────────────────────────
   # Punch Correction — creation
   # ──────────────────────────────────────────────────────────────
-  describe "POST /employee_requests (punch_correction)" do
-    let(:valid_params) do
-      {
-        employee_request: {
-          request_type:       "punch_correction",
-          correction_type:    "missing_check_out",
-          proposed_time:      "17:00",
-          requested_for_date: Date.yesterday.iso8601,
-          reason:             "Forgot to clock out"
-        }
-      }
+  describe "POST /employee_requests (fingerprint correction)" do
+    let(:work_date) { Date.new(2026, 12, 1) }
+    let(:tz)        { business.timezone_object }
+    let!(:record) do
+      create(:attendance_record, user: employee, date: work_date, work_date: work_date,
+                                 check_in_at: tz.local(2026, 12, 1, 9, 15), check_out_at: tz.local(2026, 12, 1, 18, 10))
+    end
+    let(:valid_attributes) do
+      { request_type: "punch_correction", requested_for_date: work_date.iso8601,
+        requested_check_in_time: "09:00", requested_check_out_time: "18:10", reason: "Forgot to punch",
+        acknowledge_out_of_window: "1" }
     end
 
-    it "creates the request and redirects" do
-      expect {
-        post employee_requests_path, params: valid_params
-      }.to change(EmployeeRequest, :count).by(1)
+    def submit(overrides = {})
+      post employee_requests_path, params: { employee_request: valid_attributes.merge(overrides) }
+    end
 
+    def errors_text = Nokogiri::HTML(response.body).at_css(".form-error")&.text.to_s
+
+    it "a departure-only correction on an overnight shift anchors on the recorded check-in" do
+      record.update_columns(check_in_at: tz.local(2026, 12, 1, 19, 5), check_out_at: nil)
+      expect { submit(requested_check_in_time: "", requested_check_out_time: "01:30") }
+        .to change(EmployeeRequest, :count).by(1)
+      expect(EmployeeRequest.last.punch_edit.changes).to eq(check_out: tz.local(2026, 12, 2, 1, 30))
+    end
+
+    it "creates the request from the changed time only, with the server's snapshot and no correction type" do
+      expect { submit(correction_type: "missing_check_out", submitted_check_in_at: "2026-12-01T07:00") }
+        .to change(EmployeeRequest, :count).by(1)
       expect(response).to redirect_to(employee_requests_path)
-    end
 
-    it "saves the correct attributes" do
-      post employee_requests_path, params: valid_params
       req = EmployeeRequest.last
-      expect(req.punch_correction?).to be true
-      expect(req.correction_missing_check_out?).to be true
-      expect(req.requested_for_date).to eq(Date.yesterday)
-      expect(req.affects_payroll).to be false
+      expect(req).to have_attributes(punch_edit?: true, correction_type: nil, requested_check_in_time: "09:00",
+                                     submitted_record_found: true, submitted_attendance_record_id: record.id,
+                                     submitted_check_in_at: record.check_in_at, submitted_check_out_at: record.check_out_at,
+                                     affects_payroll: false)
+      expect(req.punch_edit.changes).to eq(check_in: tz.local(2026, 12, 1, 9))
+
+      audit = AuditLog.find_by!(auditable: req, action: "create")
+      expect(audit.metadata).to include(
+        "work_date" => "2026-12-01", "changed_punches" => [ "check_in" ], "creates_record" => false,
+        "original" => include("record_found" => true, "attendance_record_id" => record.id),
+        "requested" => { "check_in_time" => "09:00", "check_out_time" => "18:10" }
+      )
+      expect(Time.iso8601(audit.metadata.dig("original", "check_in_at"))).to eq(record.check_in_at)
+      expect(Time.iso8601(audit.metadata.dig("original", "check_out_at"))).to eq(record.check_out_at)
+      expect(Time.iso8601(audit.metadata.dig("requested_at", "check_in"))).to eq(tz.local(2026, 12, 1, 9))
     end
 
-    it "saves proposed_time" do
-      post employee_requests_path, params: valid_params
-      expect(EmployeeRequest.last.proposed_time).to eq("17:00")
+    it "refuses a request that changes nothing" do
+      expect { submit(requested_check_in_time: "09:15") }.not_to change(EmployeeRequest, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(errors_text).to include(I18n.t("requests.errors.no_punch_change"))
     end
 
-    it "creates requests for all correction_type values" do
-      EmployeeRequest::CORRECTION_TYPES.each do |ct|
-        post employee_requests_path, params: {
-          employee_request: valid_params[:employee_request].merge(correction_type: ct)
-        }
-        expect(response).to redirect_to(employee_requests_path), "#{ct} should succeed"
+    it "requires the work date and notes (Notes wording, English and Arabic)" do
+      expect { submit(requested_for_date: "") }.not_to change(EmployeeRequest, :count)
+      expect(errors_text).to include("Requested for date can't be blank")
+
+      submit(reason: "")
+      expect(errors_text).to include("Notes can't be blank")
+
+      employee.update!(preferred_locale: "ar")
+      submit(reason: "")
+      expect(errors_text).to include("ملاحظات مطلوبة")
+    end
+
+    it "refuses equal attendance and departure times and unparseable times" do
+      expect { submit(requested_check_out_time: "09:00") }.not_to change(EmployeeRequest, :count)
+      expect(errors_text).to include(I18n.t("requests.errors.departure_equals_attendance"))
+
+      expect { submit(requested_check_in_time: "25:99") }.not_to change(EmployeeRequest, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    context "no attendance record for the work date" do
+      before { record.destroy! }
+
+      it "accepts both times (the record is created on approval)" do
+        expect { submit(requested_check_in_time: "09:00", requested_check_out_time: "17:00") }
+          .to change(EmployeeRequest, :count).by(1)
+        expect(EmployeeRequest.last).to have_attributes(submitted_record_found: false, submitted_check_in_at: nil)
       end
+
+      it "refuses a departure without an attendance time, with the Arabic message" do
+        employee.update!(preferred_locale: "ar")
+        expect { submit(requested_check_in_time: "", requested_check_out_time: "17:00") }.not_to change(EmployeeRequest, :count)
+        expect(errors_text).to include(I18n.t("requests.errors.check_in_required_for_new_record", locale: :ar))
+      end
+    end
+
+    it "accepts a work date whose only record is soft-deleted: it will create a new record" do
+      record.update_columns(deleted_at: Time.current)
+      expect { submit(requested_check_in_time: "09:00", requested_check_out_time: "17:00") }
+        .to change(EmployeeRequest, :count).by(1)
+      expect(EmployeeRequest.last).to have_attributes(submitted_record_found: false, submitted_attendance_record_id: nil)
+    end
+
+    it "renders the simplified form: no correction type, optional times, required work date and notes, the lookup wiring" do
+      get new_employee_request_path(request_type: "punch_correction")
+
+      page = Nokogiri::HTML(response.body)
+      # The recorded attendance is shown read-only (no inputs), separately from
+      # the requested corrections, which start empty.
+      original = page.at_css("[data-testid='punch-original']")
+      expect(original).to be_present
+      expect(original.css("input, select, textarea")).to be_empty
+      %w[original-work-date original-check-in original-check-out].each { |id| expect(original.at_css("[data-testid='#{id}']")).to be_present }
+      %w[requested_check_in_time requested_check_out_time].each do |attr|
+        expect(page.at_css("input[name='employee_request[#{attr}]']")["value"].to_s).to eq("")
+      end
+      expect(page.at_css("[name='employee_request[correction_type]']")).to be_nil
+      expect(page.at_css("[name='employee_request[proposed_date]'], [name='employee_request[proposed_time]']")).to be_nil
+      expect(page.at_css("input[name='employee_request[requested_for_date]'][required]")).to be_present
+      expect(page.at_css("textarea[name='employee_request[reason]'][required]")).to be_present
+      expect(page.at_css("input[name='employee_request[requested_check_in_time]'][data-punch-lookup-target='checkIn']")).to be_present
+      expect(page.at_css("input[name='employee_request[requested_check_out_time]'][data-punch-lookup-target='checkOut']")).to be_present
+      form = page.at_css("form[data-controller~='punch-lookup']")
+      expect(form["data-punch-lookup-url-value"]).to eq(attendance_for_date_employee_requests_path)
+      expect(response.body).to include(I18n.t("requests.new.overnight_hint"))
+    end
+
+    it "shows the Arabic labels, hint and no-record warning text" do
+      employee.update!(preferred_locale: "ar")
+      get new_employee_request_path(request_type: "punch_correction")
+
+      [ "تاريخ العمل", "سجل الحضور الحالي", "الحضور المسجل حاليًا", "الانصراف المسجل حاليًا",
+        "وقت الحضور المطلوب", "وقت الانصراف المطلوب", "ملاحظات",
+        "اترك الحقل فارغًا إذا لم تكن تريد تعديل هذه البصمة.",
+        "لا يوجد سجل حضور لهذا اليوم. سيتم إنشاء سجل حضور جديد بعد موافقة المدير على الطلب.",
+        "لو وقت الانصراف أبكر من وقت الحضور، النظام هيعتبر الانصراف في اليوم التالي تلقائيًا، وده مناسب للورديات الليلية." ]
+        .each { |text| expect(response.body).to include(text) }
+      expect(response.body).not_to include("نوع التعديل")
     end
   end
 
-  # ──────────────────────────────────────────────────────────────
-  # Punch Correction — validation errors
-  # ──────────────────────────────────────────────────────────────
-  describe "POST /employee_requests (punch_correction) — validation errors" do
-    it "re-renders the form when correction_type is missing" do
-      post employee_requests_path, params: {
-        employee_request: {
-          request_type:       "punch_correction",
-          correction_type:    "",
-          proposed_time:      "17:00",
-          requested_for_date: Date.yesterday.iso8601,
-          reason:             "Forgot to clock out"
-        }
-      }
-      expect(response).to have_http_status(:unprocessable_entity)
-      expect(response.body).to include(I18n.t("requests.new.title"))
+  describe "GET /employee_requests/attendance_for_date" do
+    let(:work_date) { Date.new(2026, 12, 1) }
+    let(:tz)        { business.timezone_object }
+
+    def lookup(**params)
+      get attendance_for_date_employee_requests_path, params: { work_date: work_date.iso8601, **params }, as: :json
+      response.parsed_body
     end
 
-    it "re-renders the form when proposed_time is missing" do
-      post employee_requests_path, params: {
-        employee_request: {
-          request_type:       "punch_correction",
-          correction_type:    "missing_check_out",
-          proposed_time:      "",
-          requested_for_date: Date.yesterday.iso8601,
-          reason:             "Forgot to clock out"
-        }
-      }
-      expect(response).to have_http_status(:unprocessable_entity)
+    it "returns the employee's own times for the work date" do
+      create(:attendance_record, user: employee, date: work_date, work_date: work_date,
+                                 check_in_at: tz.local(2026, 12, 1, 9, 15), check_out_at: tz.local(2026, 12, 1, 18, 10))
+      expect(lookup).to eq("work_date" => "2026-12-01", "found" => true, "deleted" => false,
+                           "check_in" => "09:15", "check_out" => "18:10")
     end
 
-    it "re-renders the form when reason is missing" do
-      post employee_requests_path, params: {
-        employee_request: {
-          request_type:       "punch_correction",
-          correction_type:    "missing_check_out",
-          requested_for_date: Date.yesterday.iso8601,
-          reason:             ""
-        }
-      }
-      expect(response).to have_http_status(:unprocessable_entity)
+    it "a missing departure is null; no record leaves both empty" do
+      create(:attendance_record, user: employee, date: work_date, work_date: work_date,
+                                 check_in_at: tz.local(2026, 12, 1, 9, 15), check_out_at: nil)
+      expect(lookup).to include("found" => true, "check_in" => "09:15", "check_out" => nil)
+      expect(lookup(work_date: "2026-12-05")).to include("found" => false, "deleted" => false, "check_in" => nil, "check_out" => nil)
     end
 
-    it "re-renders the form when date is missing" do
-      post employee_requests_path, params: {
-        employee_request: {
-          request_type:       "punch_correction",
-          correction_type:    "missing_check_out",
-          requested_for_date: "",
-          reason:             "Forgot to clock out"
-        }
-      }
+    it "flags a deleted record and shows none of its times" do
+      create(:attendance_record, user: employee, date: work_date, work_date: work_date,
+                                 check_in_at: tz.local(2026, 12, 1, 9), deleted_at: Time.current)
+      expect(lookup).to include("found" => false, "deleted" => true)
+    end
+
+    it "never returns another employee's attendance to someone who may not submit for them" do
+      other = create(:user, business: business)
+      create(:attendance_record, user: other, date: work_date, work_date: work_date, check_in_at: tz.local(2026, 12, 1, 7))
+      expect(lookup(for_user_id: other.id)).to include("found" => false) # the employee's own (none)
+    end
+
+    it "returns an employee's attendance to an approver submitting on their behalf" do
+      role = create(:permission_role, business: business, permissions: %w[view_requests approve_requests],
+                                      permission_scopes: { "approve_requests" => "business" })
+      approver = create(:user, business: business, permission_role: role)
+      create(:attendance_record, user: employee, date: work_date, work_date: work_date, check_in_at: tz.local(2026, 12, 1, 7))
+      sign_in approver
+      expect(lookup(for_user_id: employee.id)).to include("found" => true, "check_in" => "07:00")
+    end
+
+    it "rejects an invalid date" do
+      get attendance_for_date_employee_requests_path, params: { work_date: "nope" }, as: :json
       expect(response).to have_http_status(:unprocessable_entity)
     end
   end
@@ -115,29 +200,19 @@ RSpec.describe "EmployeeRequests", type: :request do
   # Dashboard link pre-filling the form
   # ──────────────────────────────────────────────────────────────
   describe "GET /employee_requests/new — dashboard pre-fill" do
-    it "pre-fills request_type, date, and correction_type from query params" do
+    it "pre-fills request_type and the work date from query params (no correction type any more)" do
       get new_employee_request_path,
-          params: {
-            request_type:       "punch_correction",
-            requested_for_date: Date.yesterday.iso8601,
-            correction_type:    "missing_check_out"
-          }
+          params: { request_type: "punch_correction", requested_for_date: Date.yesterday.iso8601,
+                    correction_type: "missing_check_out" }
 
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("punch_correction")
       expect(response.body).to include(Date.yesterday.iso8601)
-      expect(response.body).to include("missing_check_out")
+      expect(response.body).not_to include("missing_check_out")
     end
 
     it "ignores unknown request_type values" do
       get new_employee_request_path, params: { request_type: "unknown_type" }
-      expect(response).to have_http_status(:ok)
-      # form renders without error
-    end
-
-    it "ignores unknown correction_type values" do
-      get new_employee_request_path,
-          params: { request_type: "punch_correction", correction_type: "invalid_value" }
       expect(response).to have_http_status(:ok)
     end
   end
@@ -194,42 +269,26 @@ RSpec.describe "EmployeeRequests", type: :request do
   # ──────────────────────────────────────────────────────────────
   # Overnight punch correction — work date + punch date
   # ──────────────────────────────────────────────────────────────
-  describe "POST /employee_requests (overnight punch_correction)" do
-    # A 20:00 → 03:00 shift: the 2 Jun 04:00 check-out is within the shift's
-    # attendance window for work date 1 Jun, so no out-of-window warning applies.
+  describe "POST /employee_requests (overnight fingerprint correction)" do
+    let(:work_date) { Date.new(2026, 6, 1) }
+    let(:tz)        { business.timezone_object }
+
     before do
       create(:shift_assignment, user: employee, branch: branch, effective_from: Date.new(2026, 5, 1),
              shift: create(:shift, :fixed_time, business: business,
                            start_time: Time.zone.parse("20:00"), end_time: Time.zone.parse("03:00")))
+      create(:attendance_record, user: employee, date: work_date, work_date: work_date,
+                                 check_in_at: tz.local(2026, 6, 1, 20), check_out_at: nil)
     end
 
-    it "stores requested_for_date (work day) and proposed_date (punch day) separately" do
-      post employee_requests_path, params: {
-        employee_request: {
-          request_type:       "punch_correction",
-          correction_type:    "missing_check_out",
-          requested_for_date: Date.new(2026, 6, 1).iso8601,
-          proposed_date:      Date.new(2026, 6, 2).iso8601,
-          proposed_time:      "04:00",
-          reason:             "Overnight shift, forgot to clock out"
-        }
-      }
+    it "keeps the work date and dates a departure earlier than the attendance on the next day" do
+      post employee_requests_path, params: { employee_request: {
+        request_type: "punch_correction", requested_for_date: work_date.iso8601,
+        requested_check_in_time: "20:00", requested_check_out_time: "04:00", reason: "Overnight shift"
+      } }
       req = EmployeeRequest.last
-      expect(req.requested_for_date).to eq(Date.new(2026, 6, 1))
-      expect(req.proposed_date).to eq(Date.new(2026, 6, 2))
-    end
-
-    it "defaults proposed_date to the work date when omitted" do
-      post employee_requests_path, params: {
-        employee_request: {
-          request_type:       "punch_correction",
-          correction_type:    "missing_check_in",
-          requested_for_date: Date.new(2026, 6, 1).iso8601,
-          proposed_time:      "09:00",
-          reason:             "Same-day correction"
-        }
-      }
-      expect(EmployeeRequest.last.proposed_date).to eq(Date.new(2026, 6, 1))
+      expect(req.requested_for_date).to eq(work_date)
+      expect(req.punch_edit.changes).to eq(check_out: tz.local(2026, 6, 2, 4))
     end
   end
 

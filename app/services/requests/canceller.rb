@@ -129,14 +129,16 @@ module Requests
 
     # ── Punch correction effect (Pilot 10 M4-2) ────────────────────────────────
     #
-    # Attendance & Payroll restores the attendance record from the snapshot
-    # persisted on the request and brings its payroll back, through the Workforce
+    # Attendance & Payroll restores the changed punches from the snapshot
+    # persisted on the request (or removes the record the correction created)
+    # and brings its payroll back, through the Workforce
     # contract, inside this cancel transaction. Refusals keep the request
     # approved with the messages cancellation has always shown; an invalid record
     # is reported with its messages; any other error rolls the cancel back.
     def revert_punch_correction_effect
       result = Requests::PunchCorrectionEffects.correction_cancelled(
-        request: @request, field: @request.correction_field, snapshot: punch_snapshot, actor: @cancelled_by
+        request: @request, fields: corrected_fields, snapshot: punch_snapshot,
+        created: @request.created_attendance_record?, record_id: corrected_record_id, actor: @cancelled_by
       )
 
       case result
@@ -146,6 +148,23 @@ module Requests
       end
     rescue ActiveRecord::RecordInvalid => e
       err(e.record.errors.full_messages.join(", "))
+    end
+
+    # The punches the approval set: a punch edit's changed ones (restored from
+    # the snapshot, or — when it created the record — removed with it); a
+    # legacy request's one punch.
+    def corrected_fields
+      @request.punch_edit? ? @request.applied_punch_changes.keys : [ @request.correction_field ]
+    end
+
+    # The exact record the approval changed or created, persisted at approval
+    # (attendance_record_id) — when present, the only record cancellation may
+    # touch. Approved before that column existed: a punch edit's record as read
+    # at submission; a legacy correction (nil) — the work date's active record.
+    def corrected_record_id
+      return @request.attendance_record_id if @request.attendance_record_id.present?
+
+      @request.punch_edit? ? @request.submitted_attendance_record_id : nil
     end
 
     # The punches before the correction, as persisted on the request at approval.

@@ -218,6 +218,7 @@ Rails.application.routes.draw do
   resources :employee_requests, only: [ :index, :new, :create, :show ] do
     collection do
       patch :bulk_pay
+      get   :attendance_for_date
     end
     member do
       patch :approve

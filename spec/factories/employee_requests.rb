@@ -29,12 +29,28 @@ FactoryBot.define do
       duration_minutes { 30 }
     end
 
+    # A fingerprint correction submitted with a correction type and one
+    # proposed punch — the shape of every request before the correction type
+    # was removed (legacy_punch_correction?). Saved in a non-:create validation
+    # context, so the creation-only rules (and the submission snapshot) are
+    # skipped, as for the stored legacy requests; callbacks still run.
     trait :punch_correction do
       request_type     { :punch_correction }
       correction_type  { :missing_check_out }
       proposed_time    { "17:00" }
       duration_minutes { nil }
       reason           { "Forgot to clock out" }
+      to_create { |request| request.save!(context: :legacy_punch_correction) }
+    end
+
+    # A fingerprint correction as submitted today: the work date's attendance /
+    # departure times, compared with the record read at submission.
+    trait :punch_edit do
+      request_type             { :punch_correction }
+      duration_minutes         { nil }
+      reason                   { "Forgot to punch" }
+      requested_check_in_time  { "09:00" }
+      requested_check_out_time { "17:00" }
     end
 
     # A pending request submitted before the "check-out must be after the

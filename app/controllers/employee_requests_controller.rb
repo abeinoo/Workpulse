@@ -75,17 +75,47 @@ class EmployeeRequestsController < ApplicationController
     @request = policy_scope(EmployeeRequest).find(params[:id])
     authorize @request
     if @request.punch_correction?
-      @attendance_day = Requests::RequestFormReads.attendance_day(user: @request.user, date: @request.requested_for_date)
+      @attendance_day = request_attendance_day
+      # Only a soft-deleted record for the date: none to use (history only).
+      @attendance_day = nil if @attendance_day&.deleted?
       # Validation data is computed only for reviewers, so it never reaches the
       # requester's rendered page (not merely hidden).
       @reviewer_view = policy(@request).review_details?
       if @reviewer_view
         # A refused approval returns here with the reviewer's chosen final
-        # datetime so the checks (and the form) reflect exactly what they entered.
-        @review_date, @review_time = review_param_datetime
-        @assessment = Requests::PunchCorrectionAssessment.for(@request, date: @review_date, time_str: @review_time)
+        # values so the checks (and the form) reflect exactly what they entered.
+        @assessment = if @request.punch_edit?
+          @review_check_in_time, @review_check_out_time = review_param_times
+          Requests::PunchCorrectionAssessment.for(@request, check_in_time: @review_check_in_time,
+                                                            check_out_time: @review_check_out_time)
+        else
+          @review_date, @review_time = review_param_datetime
+          Requests::PunchCorrectionAssessment.for(@request, date: @review_date, time_str: @review_time)
+        end
       end
+      @existing_punches = existing_punches
     end
+  end
+
+  # The work date's attendance of the employee the request form is for (the
+  # current user, or an employee they may submit on behalf of), to prefill the
+  # fingerprint correction times: JSON, read-only. Never another business's or
+  # an out-of-scope employee's (resolve_for_user + EmployeeRequestPolicy#create?).
+  def attendance_for_date
+    @request = EmployeeRequest.new(user: resolve_for_user || current_user, request_type: "punch_correction",
+                                   requested_for_date: parsed_date(params[:work_date]))
+    authorize @request, :attendance_for_date?
+    return render(json: { error: "invalid_date" }, status: :unprocessable_entity) if @request.requested_for_date.nil?
+
+    day = request_attendance_day
+    tz  = @request.user.business.timezone_object
+    render json: {
+      work_date:  @request.requested_for_date.iso8601,
+      found:      !day.nil? && !day.deleted?,
+      deleted:    day&.deleted? || false,
+      check_in:   day&.check_in_at&.in_time_zone(tz)&.strftime("%H:%M"),
+      check_out:  day&.check_out_at&.in_time_zone(tz)&.strftime("%H:%M")
+    }
   end
 
   def new
@@ -139,13 +169,16 @@ class EmployeeRequestsController < ApplicationController
       reviewed_by:   current_user,
       response_note: params[:response_note],
       approved_at:   params[:approved_at],
+      approved_check_in_time:  params[:approved_check_in_time],
+      approved_check_out_time: params[:approved_check_out_time],
       confirm_out_of_window: params[:confirm_out_of_window]
     )
 
     if result.success?
       redirect_back fallback_location: employee_request_path(@request), notice: t("flash.request_approved")
     elsif @request.punch_correction?
-      redirect_to employee_request_path(@request, params.permit(:approved_at).to_h),
+      redirect_to employee_request_path(@request, params.permit(:approved_at, :approved_check_in_time,
+                                                                :approved_check_out_time).to_h),
                   alert: result.error
     else
       redirect_back fallback_location: employee_request_path(@request), alert: result.error
@@ -224,13 +257,47 @@ class EmployeeRequestsController < ApplicationController
 
   private
 
-  # Reviewer-selected final punch datetime carried back to the show page after
-  # a refused approval, as [date, "HH:MM"]; ignored unless pending and valid.
+  # Reviewer-selected final punch of a legacy correction carried back to the
+  # show page after a refused approval, as [date, "HH:MM"]; ignored unless
+  # pending and valid.
   def review_param_datetime
     return unless @request.pending?
 
     parsed = Requests::Approver.parse_approved_at(params[:approved_at], business: @request.user.business)
     parsed.is_a?(Array) ? parsed : nil
+  end
+
+  # A punch edit's reviewer times carried back after a refused approval.
+  def review_param_times
+    return [ nil, nil ] unless @request.pending?
+
+    [ params[:approved_check_in_time].presence, params[:approved_check_out_time].presence ]
+  end
+
+  # The work date's attendance record (Attendance & Payroll, read-only).
+  def request_attendance_day
+    Requests::RequestFormReads.attendance_day(user: @request.user, date: @request.requested_for_date)
+  end
+
+  # The attendance punches the request is judged against, for the review
+  # table: once applied, the snapshot taken then; a punch edit before that,
+  # the record read at submission (what its times were compared with); a
+  # legacy request, the live record (nil punches = missing).
+  ExistingPunches = Struct.new(:record_found, :check_in_at, :check_out_at, :from_snapshot, keyword_init: true) do
+    def record_found? = record_found
+  end
+
+  def existing_punches
+    if @request.correction_applied?
+      ExistingPunches.new(record_found: !@request.created_attendance_record?, from_snapshot: true,
+                          check_in_at: @request.original_check_in_at, check_out_at: @request.original_check_out_at)
+    elsif @request.punch_edit?
+      ExistingPunches.new(record_found: @request.submitted_record_found, from_snapshot: false,
+                          check_in_at: @request.submitted_check_in_at, check_out_at: @request.submitted_check_out_at)
+    else
+      ExistingPunches.new(record_found: !@attendance_day.nil?, from_snapshot: false,
+                          check_in_at: @attendance_day&.check_in_at, check_out_at: @attendance_day&.check_out_at)
+    end
   end
 
   # Builds the redirect flash for a bulk-pay outcome. Returns a hash suitable for
@@ -349,7 +416,7 @@ class EmployeeRequestsController < ApplicationController
   def request_params
     params.require(:employee_request)
           .permit(:request_type, :requested_for_date, :reason, :amount, :duration_minutes,
-                  :correction_type, :proposed_time, :proposed_date)
+                  :requested_check_in_time, :requested_check_out_time)
   end
 
   def prefill_from_params(request)
@@ -359,14 +426,11 @@ class EmployeeRequestsController < ApplicationController
     if params[:requested_for_date].present?
       request.requested_for_date = params[:requested_for_date]
     end
-    if params[:correction_type].in?(EmployeeRequest::CORRECTION_TYPES)
-      request.correction_type = params[:correction_type]
+    if params[:requested_check_in_time].present?
+      request.requested_check_in_time = params[:requested_check_in_time]
     end
-    if params[:proposed_time].present?
-      request.proposed_time = params[:proposed_time]
-    end
-    if params[:proposed_date].present?
-      request.proposed_date = params[:proposed_date]
+    if params[:requested_check_out_time].present?
+      request.requested_check_out_time = params[:requested_check_out_time]
     end
   end
 

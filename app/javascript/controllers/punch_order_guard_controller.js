@@ -16,12 +16,17 @@ import { Controller } from "@hotwired/stimulus"
 //   checkIns  { "YYYY-MM-DD" work date → check-in } (request form)
 // Targets (all optional except error):
 //   datetime        one "Y-m-d\TH:i" input (reviewer form)
-//   date + time     separate punch date / "H:i" inputs (request form)
+//   date + time     separate punch date / "H:i" inputs
 //   workDate        work-date input, looked up in checkIns
+//   attendanceTime  the request form's requested attendance "H:i": the check-in
+//                   compared with (left blank: the recorded one); with no date
+//                   target, a departure at or before that check-in's clock falls
+//                   on the day after its date (OvernightShift — the server's
+//                   rule, Requests::PunchEdit)
 //   correctionType  correction-type select; guard applies to check-out types only
 //   requestType     request-type select; guard applies to punch corrections only
 export default class extends Controller {
-  static targets = [ "datetime", "date", "time", "workDate", "correctionType", "requestType", "error" ]
+  static targets = [ "datetime", "date", "time", "workDate", "attendanceTime", "correctionType", "requestType", "error" ]
   static values  = { checkIn: String, checkIns: Object }
 
   static CHECK_OUT_TYPES = [ "missing_check_out", "wrong_check_out_time" ]
@@ -55,9 +60,14 @@ export default class extends Controller {
     return checkOut <= checkIn
   }
 
+  // The request form's attendance time (the final check-in, on the work date)
+  // when entered; otherwise the work date's recorded check-in.
   #checkIn() {
     if (this.checkInValue) return this.checkInValue
-    if (this.hasWorkDateTarget) return this.checkInsValue[this.workDateTarget.value]
+    if (!this.hasWorkDateTarget) return
+    const attendance = this.#attendanceClock()
+    if (attendance && /^\d{4}-\d{2}-\d{2}$/.test(this.workDateTarget.value)) return `${this.workDateTarget.value}T${attendance}`
+    return this.checkInsValue[this.workDateTarget.value]
   }
 
   #checkOut() {
@@ -65,12 +75,37 @@ export default class extends Controller {
       const value = this.datetimeTarget.value.trim().replace(" ", "T")
       return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? value.slice(0, 16) : null
     }
-    if (!this.hasDateTarget || !this.hasTimeTarget) return null
+    if (!this.hasTimeTarget) return null
 
-    const date = this.dateTarget.value || (this.hasWorkDateTarget ? this.workDateTarget.value : "")
-    const time = this.timeTarget.value.match(/^(\d{1,2}):(\d{2})/)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !time) return null
+    const time = this.#clock(this.timeTarget.value)
+    let date = this.hasDateTarget ? this.dateTarget.value : ""
+    if (!date && this.hasWorkDateTarget) {
+      // The overnight rule anchors on the final check-in, on its own date: the
+      // requested attendance (on the work date) or, left blank, the recorded
+      // check-in — as the server does (Requests::PunchEdit).
+      const anchor = this.#checkIn()
+      date = anchor ? anchor.slice(0, 10) : this.workDateTarget.value
+      if (anchor && time && time <= anchor.slice(11, 16)) date = this.#nextDay(date)
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || !time) return null
 
-    return `${date}T${time[1].padStart(2, "0")}:${time[2]}`
+    return `${date}T${time}`
+  }
+
+  // "H:i" / "HH:MM[:SS]" → "HH:MM" (string-comparable), or null.
+  #clock(value) {
+    const match = (value || "").match(/^(\d{1,2}):(\d{2})/)
+    return match ? `${match[1].padStart(2, "0")}:${match[2]}` : null
+  }
+
+  #attendanceClock() {
+    return this.hasAttendanceTimeTarget ? this.#clock(this.attendanceTimeTarget.value) : null
+  }
+
+  // "YYYY-MM-DD" + 1 calendar day (UTC arithmetic: no time-zone shift).
+  #nextDay(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
+    const [ y, m, d ] = date.split("-").map(Number)
+    return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
   }
 }

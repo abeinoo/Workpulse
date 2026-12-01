@@ -63,7 +63,7 @@ module Attendance
                                  messages: [ I18n.t("attendance.manual.errors.duplicate_in_batch") ])
           next
         end
-        if AttendanceRecord.exists?(user_id: user.id, work_date: record.work_date)
+        if AttendanceRecord.active.exists?(user_id: user.id, work_date: record.work_date)
           errors << RowError.new(index: idx, employee: user.full_name,
                                  messages: [ I18n.t("attendance.manual.errors.duplicate") ])
           next
@@ -101,6 +101,11 @@ module Attendance
       )
 
       Result.new(success: true, count: built.size, locked_count: locked, row_errors: [])
+    rescue ActiveRecord::RecordNotUnique
+      # An active record for one of the dates was created concurrently: the
+      # whole batch rolls back, reported as the duplicate it is.
+      Result.new(success: false, count: 0, locked_count: 0,
+                 row_errors: [ RowError.new(index: nil, employee: nil, messages: [ I18n.t("attendance.manual.errors.duplicate") ]) ])
     rescue ActiveRecord::RecordInvalid => e
       Result.new(success: false, count: 0, locked_count: 0,
                  row_errors: [ RowError.new(index: nil, employee: nil, messages: [ e.message ]) ])

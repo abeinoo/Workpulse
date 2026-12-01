@@ -44,7 +44,7 @@ module Api
       # Uses business timezone so employees in UTC+3 after midnight UTC see today correctly.
       def today
         today_date = BusinessDay.work_date_for(Time.current, context: current_business)
-        record = AttendanceRecord.find_by(user: current_user, work_date: today_date)
+        record = AttendanceRecord.active.find_by(user: current_user, work_date: today_date)
         render_success(record ? attendance_json(record) : nil)
       end
 

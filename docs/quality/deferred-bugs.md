@@ -288,7 +288,12 @@ here only so its stable ID and history are kept.
 
 * **Source:** AP-D3 (`next-pilot-selection.md` §10, found in the Pilot 1 M1 characterization, §13); recorded here on
   2026-10-20 as new during the concurrent first-punch investigation. **Discovered:** 2026-10-06 (AP-D3). **Status:**
-  Open (triaged 2026-10-22, §47: needs a behaviour decision — restore / refuse / log — before API punching).
+  Fix in progress (branch `feature/fingerprint-correction-redesign`, not merged). **Decision (owner, 2026-12-01):** a
+  soft-deleted record is history — never restored or reused; the punch starts a new active record and nothing is
+  carried over. Every work-date lookup (punches, check-in/out, Manual Entry, CSV import, mobile API, corrections,
+  permission payroll effects) uses the active record; the full unique index becomes the partial index
+  `(user_id, work_date) WHERE deleted_at IS NULL` (migration pending approval — the code and the migration must ship
+  together). The AP-D3 example is updated to the decided outcome.
 * **Domain / files:** Attendance & Payroll — `app/services/attendance/punch_service.rb:93`
   (`AttendanceRecord.find_or_initialize_by(user:, work_date:)`, no `active` scope; no default scope on the model); the
   unique index `index_attendance_records_on_user_id_and_work_date` is not partial.

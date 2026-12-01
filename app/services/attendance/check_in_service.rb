@@ -46,7 +46,7 @@ module Attendance
     private
 
     def already_checked_in?
-      AttendanceRecord.exists?(user: @user, work_date: BusinessDay.work_date_for(Time.current, context: business))
+      AttendanceRecord.active.exists?(user: @user, work_date: BusinessDay.work_date_for(Time.current, context: business))
     end
 
     def assigned_to_branch?
