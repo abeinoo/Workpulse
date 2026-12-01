@@ -39,7 +39,7 @@ class Inventory::StockCountsController < Inventory::BaseController
   def new
     @stock_count = current_user.business.stock_counts.build(counted_on: Date.current)
     authorize @stock_count
-    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::COUNTS[:manage])
+    load_session_warehouses
   end
 
   # Creating a session preloads a count row for every product in the business.
@@ -52,7 +52,7 @@ class Inventory::StockCountsController < Inventory::BaseController
       redirect_to edit_inventory_stock_count_path(result.count), notice: t("inventory.stock_counts.created")
     else
       @stock_count = result.count
-      @warehouses  = accessible_warehouses(Inventory::WarehousePermissions::COUNTS[:manage])
+      load_session_warehouses
       render :new, status: :unprocessable_entity
     end
   end
@@ -169,6 +169,17 @@ class Inventory::StockCountsController < Inventory::BaseController
   # 2026-11-29: this screen's own View permission admits it; each action
   # still authorizes.
   def admitted_without_inventory_view? = policy(StockCount).index?
+
+  # The warehouses a new count may be started in: exactly those the user's
+  # manage-count permissions reach (accessible_warehouses — the one warehouse
+  # rule; owners get every warehouse). One → preselected (the form shows it
+  # instead of a selector); none → the form blocks with a message. The
+  # submitted id is re-checked on create (ensure_warehouses_accessible! and
+  # Inventory::StockCountCreator's WarehouseReach) — the form is never trusted.
+  def load_session_warehouses
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::COUNTS[:manage]).to_a
+    @stock_count.warehouse_id = @warehouses.first.id if @warehouses.one?
+  end
 
   # P2: looked up through the view permissions OR `operation`'s own
   # (:manage / :approve — Inventory::WarehousePermissions.lookup).
