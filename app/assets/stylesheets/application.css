@@ -16689,6 +16689,13 @@ html[aria-busy="true"] .stt-index__results { opacity: 0.5; pointer-events: none;
 .lsp__row--disabled td { opacity: 0.6; }
 .form-page.stf-page { max-width: 1240px; }
 .modal-card.lsp.stf__modal { max-width: min(1180px, 96vw); }
+/* The fetched body sits in a wrapper between the flex card and .lsp__scroll.
+   As a plain block it grew to the full table height (min-height: auto) and the
+   card's overflow: hidden clipped every row past the first screen. A shrinkable
+   flex column lets .lsp__scroll (flex 1, min-height 0) become the one scroller,
+   with the header, sticky column headings and footer staying in view. */
+.stf__modal-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.stf__modal .lsp__scroll { overscroll-behavior: contain; } /* wheel at the list's end never scrolls the page behind */
 
 /* Transfer replenishment modal: 10 columns readable at desktop widths
    (no 55% product column, wrapping headers, compact cells, fixed qty input);

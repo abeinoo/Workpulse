@@ -150,7 +150,7 @@
         <h3 class="modal-card__title lsp__title" id="replenishment-title"><%= t("#{scope}.low_stock_title") %></h3>
         <p class="lsp__subtitle"><%= t("#{scope}.low_stock_intro") %></p>
       </header>
-      <div data-stock-transfer-form-target="modalBody" data-testid="replenishment-body"></div>
+      <div class="stf__modal-body" data-stock-transfer-form-target="modalBody" data-testid="replenishment-body"></div>
       <footer class="lsp__footer">
         <button type="button" class="btn btn-secondary btn-sm" data-action="stock-transfer-form#refreshReplenishment"><%= t("#{scope}.refresh") %></button>
         <button type="button" class="btn btn-ghost btn-sm" data-action="stock-transfer-form#closeReplenishment"><%= t("common.cancel") %></button>
