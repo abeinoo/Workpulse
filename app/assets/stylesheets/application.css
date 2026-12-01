@@ -16695,7 +16695,6 @@ html[aria-busy="true"] .stt-index__results { opacity: 0.5; pointer-events: none;
    flex column lets .lsp__scroll (flex 1, min-height 0) become the one scroller,
    with the header, sticky column headings and footer staying in view. */
 .stf__modal-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.stf__modal .lsp__header, .stf__modal .lsp__footer { flex-shrink: 0; }
 .stf__modal .lsp__scroll { overscroll-behavior: contain; } /* wheel at the list's end never scrolls the page behind */
 
 /* Transfer replenishment modal: 10 columns readable at desktop widths

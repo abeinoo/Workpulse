@@ -3,8 +3,8 @@ require "rails_helper"
 # The transfer form's "Get Low-Stock Products" modal with a long list: the card
 # stays inside the viewport, its header and footer stay visible, and only the
 # product table scrolls (sticky column headings), so the first, a middle and the
-# last product can all be reached — by wheel, keyboard focus or scrollbar — and
-# selected. Layout only: the rows and figures come from the server unchanged.
+# last product can all be reached — by scrolling the list, the mouse wheel or
+# Tab — and selected. Layout only: the rows and figures come from the server unchanged.
 RSpec.describe "Stock transfer low-stock modal scrolling", type: :system do
   def rows_count = 120
 
@@ -138,10 +138,20 @@ RSpec.describe "Stock transfer low-stock modal scrolling", type: :system do
       expect(geometry["pageY"]).to eq(before["pageY"])
     end
 
-    it "brings a row into view when it gets keyboard focus" do
-      page.execute_script('document.querySelectorAll(".stf__modal [data-replenishment-quantity]")[arguments[0]].focus()', rows_count - 1)
+    it "scrolls a row into view when Tab moves focus to it" do
+      # Focus the next-to-last row's quantity WITHOUT scrolling, then press Tab:
+      # the browser must scroll the list to the last row's checkbox.
+      page.execute_script(<<~JS, rows_count - 2)
+        document.querySelectorAll(".stf__modal [data-replenishment-quantity]")[arguments[0]].focus({ preventScroll: true });
+      JS
+      expect(geometry["scrollTop"]).to eq(0)
+      page.driver.browser.action.send_keys(:tab).perform
+      focused_last = page.evaluate_script(<<~JS, rows_count - 1)
+        document.activeElement === document.querySelectorAll(".stf__modal [data-replenishment-check]")[arguments[0]]
+      JS
+      expect(focused_last).to be(true)
       expect(geometry["scrollTop"]).to be > 0
-      expect(reachable?(rows_count - 1, "[data-replenishment-quantity]")).to be(true)
+      expect(reachable?(rows_count - 1)).to be(true)
     end
   end
 
