@@ -325,15 +325,31 @@ class PermissionRole < ApplicationRecord
   # unrestricted case (User#inventory_warehouse_ids).
   WAREHOUSE_SCOPE_OPTIONS = %w[branch_warehouse selected_warehouses].freeze
 
+  # Warehouse-scopable permissions whose scope is OPTIONAL (2026-12-01, owner
+  # decision): the permission itself is business-wide and works without a
+  # scope; the scope only decides where its ONE warehouse operation applies.
+  #   manage_products  the catalogue stays business-wide (ProductPolicy); its
+  #                    warehouse scope limits only "Exclude this product from
+  #                    this warehouse" (ProductWarehouseSettingPolicy#exclude?).
+  #                    No scope = that operation reaches no warehouse.
+  # Exempt from #warehouse_scopes_present and from the preset strip (I6), so
+  # roles holding it keep saving unchanged.
+  OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS = %w[manage_products].freeze
+
   # Inventory permissions whose use depends on a warehouse. Not listed (no
-  # dropdown, no warehouse): the catalogue permissions (suppliers, products —
-  # business-wide data); the legacy permissions are in no group at all.
+  # dropdown, no warehouse): the supplier catalogue permissions (business-wide
+  # data); the legacy permissions are in no group at all. manage_products is
+  # listed only for its optional exclusion scope (above).
   WAREHOUSE_SCOPABLE_PERMISSIONS = (
     PERMISSION_GROUPS.values_at(:inventory, :stock_issues, :stock_transfers).flatten -
-      %w[view_suppliers manage_suppliers manage_products]
+      %w[view_suppliers manage_suppliers]
   ).freeze
 
   def self.warehouse_scopable?(perm) = WAREHOUSE_SCOPABLE_PERMISSIONS.include?(perm.to_s)
+  def self.optional_warehouse_scope?(perm) = OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS.include?(perm.to_s)
+
+  # The scopable permissions whose scope is mandatory.
+  REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS = (WAREHOUSE_SCOPABLE_PERMISSIONS - OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS).freeze
 
   # The scope values a given permission may be assigned — every option except
   # for permissions in BRANCH_MINIMUM_SCOPE_PERMISSIONS, which exclude "self";
@@ -534,7 +550,7 @@ class PermissionRole < ApplicationRecord
     # never saw and could not save. Role Edit's "Apply defaults" ticks them
     # visibly, with their scope rows.
     if role_type.present? && Array(permissions).reject(&:blank?).empty?
-      self.permissions = DEFAULT_PERMISSIONS_BY_ROLE_TYPE.fetch(role_type, []) - WAREHOUSE_SCOPABLE_PERMISSIONS
+      self.permissions = DEFAULT_PERMISSIONS_BY_ROLE_TYPE.fetch(role_type, []) - REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS
     end
 
     # A retired permission is never kept: dropped on every save, with its
@@ -620,9 +636,10 @@ class PermissionRole < ApplicationRecord
   end
 
   # Every warehouse-scopable inventory permission the role holds needs an
-  # explicit warehouse scope — a role is never saved with one missing.
+  # explicit warehouse scope — a role is never saved with one missing — except
+  # the optional ones (OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS).
   def warehouse_scopes_present
-    missing = (Array(permissions) & WAREHOUSE_SCOPABLE_PERMISSIONS).reject { |perm| warehouse_scope_for(perm) }
+    missing = (Array(permissions) & REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS).reject { |perm| warehouse_scope_for(perm) }
     return if missing.empty?
 
     labels = missing.map { |perm| I18n.t("admin.permission_roles.permissions.#{perm}", default: perm) }

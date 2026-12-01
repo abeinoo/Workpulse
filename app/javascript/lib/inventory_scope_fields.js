@@ -73,11 +73,16 @@ export function isGranted(root, perm) {
   return Boolean(grantCheckbox(root, perm)?.checked)
 }
 
+// Whether the row's scope is optional (PermissionRole::OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS):
+// no scope is a valid choice there, never a save blocker.
+export const scopeOptional = (row) => row.dataset.scopeOptional === "true"
+
 // The chip state of a row (same states as PermissionRolesHelper#inventory_scope_summary).
+// "unscoped": an optional scope left unset (not a warning).
 export function scopeState(root, row) {
   if (!isGranted(root, row.dataset.forPerm)) return "not_granted"
   const kind = scopeSelect(row).value
-  if (!kind) return "missing"
+  if (!kind) return scopeOptional(row) ? "unscoped" : "missing"
   if (kind === "branch_warehouse") return "branch"
   const ids = new Set(scopeIds(row))
   if (ids.size === 0) return "empty"

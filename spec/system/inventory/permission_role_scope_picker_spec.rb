@@ -50,7 +50,7 @@ RSpec.describe "Role Edit — compact rows and shared scope picker (browser)", t
       expect(scope_chip(:confirm_goods_receipts)).to have_text(t("chip.missing"))
       expect(scope_chip(:confirm_goods_receipts)).not_to be_disabled
 
-      business_wide = find("[data-testid='scope-business-wide-manage_products']")
+      business_wide = find("[data-testid='scope-business-wide-manage_suppliers']")
       expect(business_wide).to have_text(t("business_wide"))
       expect(business_wide.tag_name).to eq("span")
       business_wide.click

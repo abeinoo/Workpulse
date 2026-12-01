@@ -112,4 +112,17 @@ RSpec.describe OrganizationAccess::InventoryScopeAudit do
       expect(snapshot).to eq(before)
     end
   end
+
+  # 2026-12-01: an unset OPTIONAL scope (manage_products) is not a gap; a set
+  # one is audited like any other.
+  it "does not report an unset optional scope, and audits a set one" do
+    unset = inventory_role!(business, name: "Catalogue", permissions: %w[view_products manage_products])
+    expect(entry(unset).findings.map(&:permission)).to eq(%w[view_products])
+    expect(entry(unset)).not_to be_needs_decision
+
+    set = inventory_role!(business, name: "Catalogue scoped", permissions: %w[view_products manage_products],
+                                    permission_scopes: { "manage_products" => "selected_warehouses" })
+    expect(status(set, "manage_products")).to eq(:selected_empty)
+    expect(entry(set)).to be_needs_decision
+  end
 end

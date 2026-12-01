@@ -82,7 +82,7 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
     it "submits the same fields as before: permission checkboxes and per-permission scope fields" do
       expect(doc.at_css("select[name='permission_role[permission_scopes][create_goods_receipts]']")).to be_present
       expect(doc.css("input[name='permission_role[warehouse_scopes][create_goods_receipts][]']")).to be_present
-      expect(doc.at_css("select[name='permission_role[permission_scopes][manage_products]']")).to be_nil # business-wide
+      expect(doc.at_css("select[name='permission_role[permission_scopes][manage_suppliers]']")).to be_nil # business-wide
     end
 
     it "navigates the seven sections in order, each with its translated name and selected / total count" do

@@ -48,7 +48,7 @@
     <%# Refusals no card can show next to its fields (no card for that
         warehouse, or the card has no exclusion panel, e.g. already Excluded). %>
     <% by_warehouse = tracked ? availability.pairs.index_by { |pair| pair.warehouse.id } : {} %>
-    <% card_has_panel = ->(id) { (pair = by_warehouse[id]) && pair.included_by_default? && !pair.excluded? && availability.manageable?(pair.warehouse) } %>
+    <% card_has_panel = ->(id) { (pair = by_warehouse[id]) && pair.included_by_default? && !pair.excluded? && availability.exclusion_manageable?(pair.warehouse) } %>
     <% orphan_errors = row_errors.reject { |id, _| by_warehouse.key?(id) }.values +
                        exclusion_errors.reject { |id, _| card_has_panel.call(id) }.values.map { |e| e[:message] } %>
     <% [ flash[:availability_alert], *orphan_errors ].compact.each do |message| %>

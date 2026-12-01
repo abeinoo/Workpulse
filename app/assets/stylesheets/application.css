@@ -16886,6 +16886,7 @@ html[aria-busy="true"] .stt-index__results { opacity: 0.5; pointer-events: none;
 .scope-picker__kind { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-sm); cursor: pointer; }
 .scope-picker__kind input { margin-top: 3px; accent-color: var(--accent); }
 .scope-picker__kind:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
+.scope-picker__kind[hidden] { display: none; } /* None: shown only on an optional-scope row */
 .scope-picker__hint { display: block; font-size: var(--text-xs); color: var(--text-3); }
 .scope-picker__warehouses { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; min-height: 0; flex: 1; }
 .scope-picker__warehouses[hidden] { display: none; }

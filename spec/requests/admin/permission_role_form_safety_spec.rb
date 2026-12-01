@@ -124,7 +124,7 @@ RSpec.describe "Role Edit â€” bulk scope, safety and accessibility markup (P6.4â
     it "offers Include only on warehouse-scoped inventory rows, separate from the grant checkbox" do
       scoped = PermissionRolesHelper::INVENTORY_DISPLAY_SECTIONS.values.flatten.select { PermissionRole.warehouse_scopable?(_1) }
       expect(doc.css("[data-testid^='bulk-target-']").map { _1["data-testid"].delete_prefix("bulk-target-") }).to match_array(scoped)
-      expect(doc.at_css("[data-testid='bulk-target-manage_products']")).to be_nil
+      expect(doc.at_css("[data-testid='bulk-target-manage_suppliers']")).to be_nil # business-wide
       include_box = doc.at_css("[data-testid='bulk-target-create_goods_receipts'] input")
       expect(include_box["data-bulk-perm"]).to eq("create_goods_receipts")
       expect(include_box["data-perm"]).to be_nil # never mistaken for the grant

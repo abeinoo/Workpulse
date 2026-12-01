@@ -8,6 +8,7 @@ ar:
         options:
           branch_warehouse: "مستودع الفرع"
           selected_warehouses: "مستودعات محددة"
+          none: "بدون نطاق"
         list_label: "المستودعات"
         search_label: "البحث عن مستودعات"
         search_placeholder: "ابحث باسم المستودع أو الفرع"
@@ -28,10 +29,15 @@ ar:
           open: "نطاق مستودعات %{permission}"
           not_granted: "غير ممنوحة"
           missing: "اختر نطاقًا"
+          unscoped: "لا مستودع للاستبعاد"
           empty: "لم تُحدَّد مستودعات"
           branch: "مستودع الفرع"
           all: "كل المستودعات المتاحة للمنح (%{count})"
           selected: "مستودعات محددة: %{count}"
+        none_hint: "بدون نطاق مستودعات. للنطاق الاختياري فقط: تبقى الصلاحية سارية، ولا تُطبَّق عمليتها الخاصة بالمستودعات في أي مستودع."
+        # Optional warehouse scopes (PermissionRole::OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS).
+        optional_hint:
+          manage_products: "اختياري. تُنشأ المنتجات وتُعدَّل على مستوى النشاط كله دون نطاق. يحدد النطاق فقط المستودعات التي يمكن لهذا الدور استبعاد منتج منها (أو إعادته إليها)؛ بدون نطاق لا يمكنه ذلك في أي مستودع."
         picker:
           title: "نطاق المستودعات"
           select_listed: "تحديد كل المعروض"

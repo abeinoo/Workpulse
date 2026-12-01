@@ -8,6 +8,7 @@ en:
         options:
           branch_warehouse: "Branch warehouse"
           selected_warehouses: "Selected warehouses"
+          none: "None"
         list_label: "Warehouses"
         search_label: "Search warehouses"
         search_placeholder: "Search by warehouse or branch"
@@ -24,10 +25,15 @@ en:
           open: "Warehouse scope of %{permission}"
           not_granted: "Not granted"
           missing: "Choose a scope"
+          unscoped: "No warehouse for Exclude"
           empty: "No warehouses selected"
           branch: "Branch warehouse"
           all: "All grantable warehouses (%{count})"
           selected: "Selected warehouses: %{count}"
+        none_hint: "No warehouse scope. Only for an optional scope: the permission keeps working, and its warehouse operation applies in no warehouse."
+        # Optional warehouse scopes (PermissionRole::OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS).
+        optional_hint:
+          manage_products: "Optional. Products are created and edited for the whole business without a scope. The scope only decides where this role may exclude a product from a warehouse (or include it again); with no scope, it can do that nowhere."
         picker:
           title: "Warehouse scope"
           select_listed: "Select all listed"

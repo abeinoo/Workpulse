@@ -307,9 +307,14 @@ RSpec.describe "Catalogue View / Manage permissions", type: :request do
   end
 
   describe "the catalogue definition" do
-    it "scopes warehouses and View Products (its stock) to warehouses; Manage Products and suppliers are business-wide" do
+    it "scopes warehouses and View Products (its stock) to warehouses; Manage Products only optionally (Exclude); suppliers are business-wide" do
       expect(PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS).to include("view_warehouses", "manage_warehouses", "view_products")
-      expect(PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS & %w[manage_products view_suppliers manage_suppliers]).to be_empty
+      expect(PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS & %w[view_suppliers manage_suppliers]).to be_empty
+      # 2026-12-01: manage_products' scope is optional and limits only the
+      # product exclusion; the catalogue itself stays business-wide.
+      expect(PermissionRole::OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS).to eq(%w[manage_products])
+      expect(PermissionRole::REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS).not_to include("manage_products")
+      expect(Inventory::WarehousePermissions::PRODUCT_EXCLUSION).to eq(%w[manage_warehouses manage_products])
       expect(Inventory::WarehousePermissions::PRODUCT_STOCK).to eq(%w[view_products manage_inventory])
       expect(PermissionRole::PERMISSION_DEPENDENCIES.values_at("manage_warehouses", "manage_products", "manage_suppliers"))
         .to eq([ %w[view_warehouses], %w[view_products], %w[view_suppliers] ])

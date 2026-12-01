@@ -113,6 +113,7 @@ module PermissionRolesHelper
         when :selected then summary[:selected] += 1
         when :all then summary[:selected] += 1
                        summary[:all] += 1
+        when :unscoped then nil # an optional scope left unset: valid, not a warning
         else summary[:warnings] << [ permission, section ]
         end
       end
@@ -126,7 +127,8 @@ module PermissionRolesHelper
     wanted  = Array(selections[permission]).map(&:to_i)
     inventory_scope_summary(granted: role.has_permission?(permission),
                             scope: role.scope_for(permission).presence_in(PermissionRole::WAREHOUSE_SCOPE_OPTIONS),
-                            selected_ids: offered.map { _1[:id] } & wanted, offered: offered)[:state]
+                            selected_ids: offered.map { _1[:id] } & wanted, offered: offered,
+                            optional: PermissionRole.optional_warehouse_scope?(permission))[:state]
   end
 
   def inventory_summary_labels
@@ -150,6 +152,8 @@ module PermissionRolesHelper
       next false unless role.has_permission?(permission) && PermissionRole.warehouse_scopable?(permission)
 
       scope = role.scope_for(permission).presence_in(PermissionRole::WAREHOUSE_SCOPE_OPTIONS)
+      next false if scope.nil? && PermissionRole.optional_warehouse_scope?(permission)
+
       scope.nil? || (scope == "selected_warehouses" && Array(selections[permission]).compact_blank.empty?)
     end
   end
@@ -158,14 +162,15 @@ module PermissionRolesHelper
   # states the picker's JavaScript computes from the live form fields.
   #   :not_granted  the permission is not ticked
   #   :missing      no scope chosen          :empty  Selected warehouses, none
+  #   :unscoped     no scope chosen on an OPTIONAL scope (optional: true) — valid
   #   :branch       Branch warehouse         :all    every active warehouse offered
   #   :selected     some of them             (both lists are explicit)
   # offered: the picker options grantable for this permission.
-  def inventory_scope_summary(granted:, scope:, selected_ids:, offered:)
+  def inventory_scope_summary(granted:, scope:, selected_ids:, offered:, optional: false)
     s = "admin.permission_roles.warehouse_scope.chip"
     listable = offered.select { _1[:active] }.map { _1[:id] }
     state = if !granted then :not_granted
-    elsif scope.blank? then :missing
+    elsif scope.blank? then (optional ? :unscoped : :missing)
     elsif scope == "branch_warehouse" then :branch
     elsif selected_ids.empty? then :empty
     elsif listable.any? && (listable - selected_ids).empty? then :all
@@ -182,7 +187,7 @@ module PermissionRolesHelper
   # The same chip texts for the picker's JavaScript (__COUNT__ is filled in).
   def inventory_scope_chip_labels
     s = "admin.permission_roles.warehouse_scope.chip"
-    %i[not_granted missing empty branch].to_h { [ _1, t("#{s}.#{_1}") ] }
+    %i[not_granted missing unscoped empty branch].to_h { [ _1, t("#{s}.#{_1}") ] }
       .merge(all: t("#{s}.all", count: "__COUNT__"), selected: t("#{s}.selected", count: "__COUNT__"),
              picker_count: t("admin.permission_roles.warehouse_scope.picker.count", count: "__COUNT__"))
   end

@@ -81,4 +81,53 @@ RSpec.describe ProductWarehouseSettingPolicy do
     owner = create(:user, :owner, business: business)
     expect(policy(owner, product).manage?).to be(false)
   end
+
+  # 2026-12-01: Exclude / include a product (#exclude?) — Manage Warehouses or
+  # Manage Products, each in its OWN warehouse scope; manage_products' scope
+  # is optional (none = no warehouse). #manage? (thresholds) is unchanged.
+  describe "#exclude?" do
+    let(:products_user) { user_with(:view_products, :manage_products) }
+
+    it "Manage Products with Selected warehouses: exactly those warehouses, never thresholds" do
+      grant_optional_scope!(products_user, :manage_products, warehouses: [ central ])
+      expect(policy(products_user, central).exclude?).to be(true)
+      expect(policy(products_user, central_row).exclude?).to be(true)
+      expect(policy(products_user, nasr_wh).exclude?).to be(false)
+      expect(policy(products_user, foreign_wh).exclude?).to be(false)
+      expect(policy(products_user, central).manage?).to be(false)
+      expect(policy(products_user, central).show?).to be(false)
+    end
+
+    it "Manage Products with two Selected warehouses: both" do
+      grant_optional_scope!(products_user, :manage_products, warehouses: [ central, nasr_wh ])
+      expect([ central, nasr_wh ].map { policy(products_user, _1).exclude? }).to eq([ true, true ])
+    end
+
+    it "Manage Products without a scope: nowhere (View Products' scope is never borrowed)" do
+      expect(User.find(products_user.id).inventory_warehouse_ids(:view_products)).to include(central.id, nasr_wh.id)
+      expect(policy(products_user, central).exclude?).to be(false)
+    end
+
+    it "a scope without the permission grants nothing" do
+      user = user_with(:view_products, :manage_products)
+      grant_optional_scope!(user, :manage_products, warehouses: [ central ])
+      user.permission_role.update!(permissions: %w[view_products])
+      expect(policy(user, central).exclude?).to be(false)
+    end
+
+    it "Manage Warehouses in its own scope; manage_inventory never" do
+      wh = user_with(*inventory_viewer_permissions, :manage_warehouses, assigned: [ central ])
+      expect(policy(wh, central).exclude?).to be(true)
+      expect(policy(wh, nasr_wh).exclude?).to be(false)
+      inv = user_with(*inventory_viewer_permissions, :manage_inventory)
+      expect(policy(inv, central).exclude?).to be(false)
+    end
+
+    it "owners exclude in every warehouse of their own business only" do
+      owner = create(:user, :owner, business: business)
+      expect(policy(owner, nasr_wh).exclude?).to be(true)
+      expect(policy(owner, foreign_wh).exclude?).to be(false)
+      expect(policy(owner, ProductWarehouseSetting).exclude?).to be(false)
+    end
+  end
 end

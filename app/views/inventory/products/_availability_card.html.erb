@@ -5,6 +5,9 @@
     "Exclude this product from this warehouse" checkbox. The warehouse type is
     only a badge. A warehouse outside that rule (inactive, or a non-sales
     branch) is shown read-only when the product still has a row there.
+    Two gates (2026-12-01): `manage` (ProductWarehouseSettingPolicy#manage?)
+    edits the settings; `exclude` (#exclude? — also Manage Products, in its
+    own warehouse scope) shows the Exclude checkbox and its panel.
     On the product Edit page (return_to "product_edit") the card has no form
     or button of its own: its fields join the product form (form attribute)
     and are saved by the page's one Save, together with everything else
@@ -16,6 +19,7 @@
 <% setting   = pair.setting %>
 <% included_model = pair.included_by_default? %>
 <% manage    = included_model && availability.manageable?(warehouse) %>
+<% exclude   = included_model && availability.exclusion_manageable?(warehouse) %>
 <% editable  = manage && tracked && !pair.excluded? %>
 <% unified   = return_to == "product_edit" %>
 <% form_id   = unified ? "product-form" : "availability-settings-#{warehouse.id}" %>
@@ -24,7 +28,7 @@
 <% submitted = local_assigns[:submitted] %>
 <% exclusion_pending = refused_exclusion || (unified && submitted && submitted["excluded"].present? &&
                                              (submitted["excluded"] == "1") != pair.excluded?) %>
-<% controllers = [ ("availability-row" if editable), ("availability-exclude" if manage) ].compact.join(" ") %>
+<% controllers = [ ("availability-row" if editable), ("availability-exclude" if exclude) ].compact.join(" ") %>
 <article class="availability-card <%= 'availability-card--inactive' if pair.inactive? %> availability-card--<%= warehouse.kind || 'unclassified' %>"
          data-testid="availability-card-<%= warehouse.id %>" data-availability-card-state="<%= pair.state %>"
          <% if controllers.present? %>data-controller="<%= controllers %>"<% end %>
@@ -41,7 +45,7 @@
     </div>
   </header>
 
-  <% if manage %>
+  <% if exclude %>
     <label class="form-check availability-card__exclude">
       <% if unified %><input type="hidden" name="<%= field.("excluded") %>" value="0" form="product-form"><% end %>
       <input type="checkbox" class="form-check-input" <%= "checked" if pair.excluded? %>

@@ -248,4 +248,50 @@ RSpec.describe Inventory::ProductAvailabilityManager do
       expect(row.reload).to be_status_active
     end
   end
+
+  # 2026-12-01: exclude / include_pair are gated by #exclude? — Manage
+  # Products in its own (optional) warehouse scope may use them; every other
+  # writer stays on #manage?.
+  describe "#exclude / #include_pair by Manage Products" do
+    let(:products_user) do
+      user_with_stock_permissions(business, :view_products, :manage_products).tap do |u|
+        grant_optional_scope!(u, :manage_products, warehouses: [ central ])
+      end
+    end
+
+    it "excludes and includes again in its own warehouse, audited, settings kept" do
+      service.add_many(warehouse_id: central.id, items: [ { product_id: shampoo.id, low_stock_level: 4, reorder_quantity: 9 } ])
+      row = ProductWarehouseSetting.find_by!(product: shampoo, warehouse: central)
+
+      expect(service(products_user).exclude(product_id: shampoo.id, warehouse_id: central.id)).to be_ok
+      expect(row.reload).to have_attributes(status: "inactive", status_changed_by_id: products_user.id)
+      expect(audits("availability_deactivate").where(actor_id: products_user.id)).to exist
+
+      expect(service(products_user).include_pair(product_id: shampoo.id, warehouse_id: central.id)).to be_ok
+      expect(row.reload).to have_attributes(status: "active", low_stock_level: 4, reorder_quantity: 9)
+      expect(audits("availability_reactivate").where(actor_id: products_user.id)).to exist
+      expect(service(products_user).include_pair(product_id: shampoo.id, warehouse_id: central.id).error).to eq(:already_active)
+    end
+
+    it "refuses another warehouse, another business, and every #manage? operation — nothing written" do
+      service.exclude(product_id: shampoo.id, warehouse_id: nasr_wh.id)
+      before = ProductWarehouseSetting.order(:id).pluck(:id, :status, :low_stock_level)
+      s = service(products_user)
+      expect(s.exclude(product_id: shampoo.id, warehouse_id: nasr_wh.id).error).to eq(:not_authorized)
+      expect(s.include_pair(product_id: shampoo.id, warehouse_id: nasr_wh.id).error).to eq(:not_authorized)
+      expect(s.exclude(product_id: shampoo.id, warehouse_id: foreign_wh.id).error).to eq(:not_authorized)
+      expect(s.save_settings(product_id: shampoo.id, warehouse_id: central.id, low_stock_level: 1, reorder_quantity: 0).error)
+        .to eq(:not_authorized)
+      expect(s.add_many(warehouse_id: central.id, items: [ { product_id: mask.id, low_stock_level: 1, reorder_quantity: 0 } ]).error)
+        .to eq(:not_authorized)
+      nasr_row = ProductWarehouseSetting.find_by!(product: shampoo, warehouse: nasr_wh)
+      expect(s.reactivate(setting_id: nasr_row.id).error).to eq(:not_authorized)
+      expect(ProductWarehouseSetting.order(:id).pluck(:id, :status, :low_stock_level)).to eq(before)
+    end
+
+    it "shows the dependency summary only where it may exclude" do
+      expect(service(products_user).pair_dependencies(product_id: shampoo.id, warehouse_id: central.id)).to be_ok
+      expect(service(products_user).pair_dependencies(product_id: shampoo.id, warehouse_id: nasr_wh.id).error).to eq(:not_authorized)
+    end
+  end
 end

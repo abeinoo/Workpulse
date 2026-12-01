@@ -3,7 +3,22 @@
 # 2026-11-27). Nothing here is implicit: every helper writes real scopes and
 # real Selected Warehouses rows, exactly as Role Edit would.
 module InventoryScopeHelpers
-  def warehouse_scopable(permissions) = permissions.map(&:to_s) & PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS
+  # The held permissions these helpers scope implicitly: the MANDATORY ones.
+  # An optional scope (PermissionRole::OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS —
+  # manage_products' exclusion scope) stays unset, as Role Edit leaves it; a
+  # spec that needs it sets it explicitly (grant_optional_scope!).
+  def warehouse_scopable(permissions) = permissions.map(&:to_s) & PermissionRole::REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS
+
+  # Gives `permission`'s OPTIONAL warehouse scope on the user's role:
+  # "branch_warehouse", or "selected_warehouses" listing `warehouses`.
+  def grant_optional_scope!(user, permission, scope: "selected_warehouses", warehouses: [])
+    raise ArgumentError, "#{permission} has no optional scope" unless PermissionRole.optional_warehouse_scope?(permission)
+
+    role = user.permission_role
+    role.update!(permission_scopes: role.permission_scopes.merge(permission.to_s => scope))
+    select_warehouses!(role, warehouses, permissions: [ permission.to_s ]) if scope == "selected_warehouses"
+    user.reload
+  end
 
   # A role whose every held warehouse-scopable permission gets `scope`. For
   # "selected_warehouses" the list is `warehouses:` — by default every

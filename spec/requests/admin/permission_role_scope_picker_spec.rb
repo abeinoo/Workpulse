@@ -91,11 +91,23 @@ RSpec.describe "Role Edit — compact rows and shared scope picker (P6.2)", type
   end
 
   it "gives business-wide permissions a plain label, never a scope control" do
-    tag = doc.at_css("[data-testid='scope-business-wide-manage_products']")
+    tag = doc.at_css("[data-testid='scope-business-wide-manage_suppliers']")
     expect(tag.name).to eq("span")
     expect(tag.text.squish).to eq(scope_t("business_wide"))
-    expect(doc.at_css("[data-testid='scope-chip-manage_products']")).to be_nil
-    expect(doc.at_css("select[name='permission_role[permission_scopes][manage_products]']")).to be_nil
+    expect(doc.at_css("[data-testid='scope-chip-manage_suppliers']")).to be_nil
+    expect(doc.at_css("select[name='permission_role[permission_scopes][manage_suppliers]']")).to be_nil
+  end
+
+  # 2026-12-01: Manage Products has an OPTIONAL warehouse scope (only for
+  # Exclude this product from this warehouse) — a scope control, marked
+  # optional, with its explanation; never a business-wide chip.
+  it "gives Manage Products an optional scope control with its hint" do
+    row = doc.at_css("[data-testid='warehouse-scope-manage_products']")
+    expect(row["data-scope-optional"]).to eq("true")
+    expect(doc.at_css("[data-testid='scope-business-wide-manage_products']")).to be_nil
+    expect(doc.at_css("[data-testid='optional-scope-hint-manage_products']").text.squish)
+      .to eq(scope_t("optional_hint.manage_products"))
+    expect(doc.at_css("[data-testid='warehouse-scope-create_goods_receipts']")["data-scope-optional"]).to be_nil
   end
 
   it "lists inactive warehouses in the picker, labelled; selecting them is limited in the browser and refused by the server" do

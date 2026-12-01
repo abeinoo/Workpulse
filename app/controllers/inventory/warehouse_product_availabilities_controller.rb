@@ -16,6 +16,9 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
   CANDIDATE_FILTERS = %w[not_configured all with_stock].freeze
 
   PRODUCT_ACTIONS = %i[save_from_product exclusion_panel exclude_from_product include_from_product].freeze
+  # The product card's Exclude / Include (2026-12-01): also open to Manage
+  # Products, in its own warehouse scope (ProductWarehouseSettingPolicy#exclude?).
+  EXCLUSION_ACTIONS = %i[exclusion_panel exclude_from_product include_from_product].freeze
 
   before_action :set_warehouse, except: PRODUCT_ACTIONS
   before_action :load_product_pair, only: PRODUCT_ACTIONS
@@ -113,10 +116,10 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
     end
   end
 
-  # Undo an exclusion: the Inactive row is reactivated with its kept settings.
+  # Undo an exclusion: the Inactive row is reactivated with its kept settings
+  # (the manager authorizes with the same gate as Exclude).
   def include_from_product
-    row = policy_scope(ProductWarehouseSetting).find_by(product_id: @product.id, warehouse_id: @warehouse.id)
-    result = row ? manager.reactivate(setting_id: row.id) : Inventory::ProductAvailabilityManager::Result.new(ok: false, error: :already_active)
+    result = manager.include_pair(product_id: @product.id, warehouse_id: @warehouse.id)
     if result.ok?
       redirect_after_change(@product.id, notice: t("product_availability.flash.included", product: @product.name, warehouse: @warehouse.name))
     else
@@ -204,19 +207,29 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
 
   # 2026-11-29: this screen's own View permission admits it; each action
   # still authorizes.
-  def admitted_without_inventory_view? = Inventory::WarehousePermissions::AVAILABILITY_VISIBLE.any? { current_user.can?(_1) }
+  # The product card's Exclude / Include actions also admit Manage Products
+  # (the manager still authorizes the warehouse with #exclude?).
+  def admitted_without_inventory_view?
+    permissions = Inventory::WarehousePermissions::AVAILABILITY_VISIBLE
+    permissions += Inventory::WarehousePermissions::PRODUCT_EXCLUSION if EXCLUSION_ACTIONS.include?(action_name.to_sym)
+    permissions.any? { current_user.can?(_1) }
+  end
 
   def set_warehouse
     @warehouse = policy_scope(Warehouse).find(params[:warehouse_id])
   end
 
   # Product-page actions: the product (params[:id]) and the card's warehouse,
-  # both within the user's business and warehouse scope (404 otherwise); the
-  # manager authorizes the change itself.
+  # both within the user's business and warehouse scope (404 otherwise) — the
+  # same warehouses the product's availability section lists (the warehouse
+  # scope plus the exclusion reach); the manager authorizes the change itself.
+  # Product: ProductPolicy#show?; the Exclude / Include actions also accept
+  # ProductPolicy#update? (a product editor whose role predates view_products).
   def load_product_pair
     @product = policy_scope(Product).find(params[:id])
-    authorize @product, :show?
-    @warehouse = policy_scope(Warehouse).find(params[:warehouse_id])
+    authorize @product, (EXCLUSION_ACTIONS.include?(action_name.to_sym) && policy(@product).update? ? :update? : :show?)
+    @warehouse = Inventory::ProductAvailabilityOverview.new(@product, user: current_user)
+                                                       .reachable_warehouses.find(params[:warehouse_id])
     params[:return_to] = "product_availability" unless return_to_product?
   end
 

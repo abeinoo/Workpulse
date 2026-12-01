@@ -229,7 +229,8 @@ export default class extends Controller {
     this.scopeRowTargets.forEach(row => {
       if (!row.classList.contains("permission-scope-row--warehouse")) return
       const select = row.querySelector("select")
-      const empty  = this._checkboxFor(row.dataset.forPerm)?.checked && select && !select.value
+      const empty  = this._checkboxFor(row.dataset.forPerm)?.checked && select && !select.value &&
+                     row.dataset.scopeOptional !== "true" // an optional scope may stay unset
       row.classList.toggle("permission-scope-row--required", Boolean(empty))
       if (empty) missing += 1
     })
@@ -488,7 +489,8 @@ export default class extends Controller {
     const row = [...group.querySelectorAll(".permission-scope-row--warehouse")].find(r => r.dataset.forPerm === perm)
     if (!row) return false
     const select = row.querySelector("select")
-    if (!select || !select.value) return true
+    if (!select) return true
+    if (!select.value) return row.dataset.scopeOptional !== "true" // an optional scope may stay unset
     if (select.value !== "selected_warehouses") return false
     return !row.querySelector("input[data-scope-id]")
   }
