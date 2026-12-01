@@ -5488,6 +5488,7 @@ en:
       warehouse_hint: "All counted products belong to this warehouse."
       preload_hint: "Every product is loaded for counting; system quantities are snapshotted from this warehouse."
       select_warehouse: "Select warehouse"
+      no_eligible_warehouses: "You can't start a stock count because no active warehouse is available to you for counting. If you should be able to count a warehouse, ask your manager to assign you to its branch or give you warehouse access for stock counts."
       all_warehouses: "All warehouses"
       all_statuses: "All statuses"
       status: "Status"
