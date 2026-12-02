@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -2534,6 +2534,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
     t.string "issue_reason"
     t.text "issue_reason_note"
     t.string "warehouse_source", default: "selected", null: false
+    t.string "cost_attribution"
+    t.text "unallocated_reason"
     t.index ["approved_by_id"], name: "index_stock_issues_on_approved_by_id"
     t.index ["branch_id"], name: "index_stock_issues_on_branch_id"
     t.index ["business_id", "issue_number"], name: "index_stock_issues_on_business_id_and_issue_number", unique: true
@@ -2546,6 +2548,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
     t.index ["submitted_by_id"], name: "index_stock_issues_on_submitted_by_id"
     t.index ["voided_by_id"], name: "index_stock_issues_on_voided_by_id"
     t.index ["warehouse_id"], name: "index_stock_issues_on_warehouse_id"
+    t.check_constraint "\nCASE\n    WHEN cost_attribution::text = 'unallocated'::text THEN btrim(COALESCE(unallocated_reason, ''::text)) <> ''::text\n    ELSE unallocated_reason IS NULL\nEND", name: "stock_issues_unallocated_reason"
+    t.check_constraint "cost_attribution IS NULL OR (cost_attribution::text = ANY (ARRAY['warehouse_owner'::character varying, 'beneficiary'::character varying, 'unallocated'::character varying]::text[]))", name: "stock_issues_cost_attribution_known"
+    t.check_constraint "cost_attribution IS NULL OR (cost_attribution::text = ANY (ARRAY['warehouse_owner'::character varying, 'beneficiary'::character varying]::text[])) AND branch_id IS NOT NULL OR cost_attribution::text = 'unallocated'::text AND branch_id IS NULL", name: "stock_issues_cost_attribution_branch"
     t.check_constraint "issue_reason IS NULL OR (issue_reason::text = ANY (ARRAY['internal_use'::character varying, 'damaged'::character varying, 'expired'::character varying, 'lost'::character varying, 'other'::character varying]::text[]))", name: "stock_issues_issue_reason_check"
     t.check_constraint "issue_reason::text IS DISTINCT FROM 'other'::text OR btrim(COALESCE(issue_reason_note, ''::text)) <> ''::text", name: "stock_issues_other_reason_note_required"
     t.check_constraint "warehouse_source::text = ANY (ARRAY['selected'::character varying, 'branch_warehouse'::character varying]::text[])", name: "stock_issues_warehouse_source_check"
@@ -3503,6 +3508,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
     $function$
   SQL
   execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.inventory_movement_branch_frozen()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF NEW.branch_id IS DISTINCT FROM OLD.branch_id THEN
+        RAISE EXCEPTION 'inventory movement %: its branch attribution never changes', OLD.id
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
     CREATE OR REPLACE FUNCTION public.inventory_movements_transit_legs()
      RETURNS trigger
      LANGUAGE plpgsql
@@ -3641,6 +3660,48 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
     $function$
   SQL
   execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.stock_issue_attribution_frozen()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF OLD.status = 'issued' AND (NEW.branch_id IS DISTINCT FROM OLD.branch_id
+                                    OR NEW.cost_attribution IS DISTINCT FROM OLD.cost_attribution
+                                    OR NEW.unallocated_reason IS DISTINCT FROM OLD.unallocated_reason) THEN
+        RAISE EXCEPTION 'stock issue %: the attribution of an issued stock issue never changes', OLD.id
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.stock_issue_attribution_matches_source()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    DECLARE
+      source_kind   text;
+      source_branch bigint;
+    BEGIN
+      IF NEW.cost_attribution IS NULL THEN
+        RETURN NEW;
+      END IF;
+      SELECT kind, branch_id INTO source_kind, source_branch FROM warehouses WHERE id = NEW.warehouse_id;
+      IF NEW.cost_attribution = 'warehouse_owner' THEN
+        IF source_kind IS DISTINCT FROM 'branch' OR NEW.branch_id IS DISTINCT FROM source_branch THEN
+          RAISE EXCEPTION 'stock issue %: warehouse_owner attribution must name the source branch warehouse''s owner', NEW.id
+            USING ERRCODE = 'check_violation';
+        END IF;
+      ELSIF source_kind = 'branch' THEN
+        RAISE EXCEPTION 'stock issue %: an issue from a branch warehouse is attributed to its owner', NEW.id
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
     CREATE OR REPLACE FUNCTION public.stock_transfer_ledgers_append_only()
      RETURNS trigger
      LANGUAGE plpgsql
@@ -3661,6 +3722,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
   SQL
   execute <<~'SQL'
     CREATE TRIGGER inventory_average_cost_changes_append_only BEFORE DELETE OR UPDATE ON public.inventory_average_cost_changes FOR EACH ROW EXECUTE FUNCTION inventory_average_cost_changes_append_only();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER inventory_movements_branch_frozen BEFORE UPDATE OF branch_id ON public.inventory_movements FOR EACH ROW EXECUTE FUNCTION inventory_movement_branch_frozen();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER inventory_movements_transit_legs BEFORE INSERT OR UPDATE OF warehouse_id, reason ON public.inventory_movements FOR EACH ROW EXECUTE FUNCTION inventory_movements_transit_legs();
@@ -3709,6 +3773,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
   SQL
   execute <<~'SQL'
     CREATE TRIGGER stock_issue_import_batches_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.stock_issue_import_batches FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_issues_attribution_frozen BEFORE UPDATE OF branch_id, cost_attribution, unallocated_reason ON public.stock_issues FOR EACH ROW EXECUTE FUNCTION stock_issue_attribution_frozen();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_issues_attribution_matches_source BEFORE INSERT OR UPDATE OF warehouse_id, branch_id, cost_attribution ON public.stock_issues FOR EACH ROW EXECUTE FUNCTION stock_issue_attribution_matches_source();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER stock_issues_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.stock_issues FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');

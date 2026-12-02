@@ -6009,6 +6009,9 @@ en:
         requested_check_in_time: "Attendance time"
         requested_check_out_time: "Departure time"
         notes: "Notes"
+      stock_issue:
+        cost_attribution: "Attribution"
+        unallocated_reason: "Unallocated reason"
       goods_receipt:
         funding_source_kind: "Funding source"
         warehouse: "Warehouse"
@@ -6062,6 +6065,8 @@ en:
       messages:
         required: "must be selected"
         blank: "can't be blank"
+        present: "must be blank"
+        immutable: "cannot be changed"
         taken: "has already been taken"
         other_business: "belongs to another business"
         branch_inactive: "is inactive and takes no new operations"

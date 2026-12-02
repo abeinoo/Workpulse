@@ -159,6 +159,10 @@ RSpec.describe "Durable audit database guards" do
                           "permission_role_warehouse_scopes_operational_warehouse_only",
                           "permission_role_warehouse_scopes_same_business",
                           # Stock count submissions (20261130140000): append-only count history.
-                          "stock_count_submissions_guard")
+                          "stock_count_submissions_guard",
+                          # Stock issue cost attribution (20261202110000): source ↔ beneficiary rule
+                          # and frozen attribution of issued issues and of movements.
+                          "stock_issues_attribution_matches_source", "stock_issues_attribution_frozen",
+                          "inventory_movements_branch_frozen")
   end
 end
