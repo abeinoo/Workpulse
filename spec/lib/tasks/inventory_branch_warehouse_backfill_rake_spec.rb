@@ -38,7 +38,7 @@ RSpec.describe "inventory:branch_warehouse_backfill" do
     output = nil
     expect { output = run(base_env) }.not_to change { [ Warehouse.count, AuditLog.count ] }
 
-    expect(output).to include("READY", "NOT_ELIGIBLE", "Shubra – المخزن", "DRY RUN — nothing was written")
+    expect(output).to include("READY", "Shubra – المخزن", "Wash – المخزن", "DRY RUN — nothing was written") # every branch type
     expect(legacy.reload.kind).to be_nil
   end
 
@@ -67,6 +67,7 @@ RSpec.describe "inventory:branch_warehouse_backfill" do
   end
 
   it "exits non-zero when a listed branch fails, after reporting every branch" do
+    business.warehouses.create!(name: "Wash – المخزن", kind: "central") # the laundry's name is taken: NAME_COLLISION
     expect { run(base_env.merge("BRANCH_IDS" => "#{laundry.id},#{shubra.id}", "EXECUTE" => "1")) }.to raise_error(SystemExit)
 
     expect(Warehouse.where(kind: "branch").pluck(:branch_id)).to eq([ shubra.id ])
