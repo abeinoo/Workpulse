@@ -755,4 +755,7 @@ Rails.application.routes.draw do
 
   # ── Root ──────────────────────────────────────────────────────────────────
   root to: "dashboard#index"
+  # Home's lazily loaded, cached secondary analytics (Turbo frames).
+  get "dashboard/insights/:section", to: "dashboard#insights", as: :dashboard_insights,
+                                     constraints: { section: /performance|recommendations/ }
 end

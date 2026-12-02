@@ -1,0 +1,65 @@
+<%# ── Payroll overview (view_payroll) ───────────────────────────────
+    Period status counts and recently paid periods within the payroll policy
+    scope; shortcuts behind their own policies; recommendations (lazy, cached)
+    only for the payroll dashboard's audience. Open periods themselves are
+    listed once, under pending actions. %>
+
+<% counts = @payroll_status_counts %>
+<% stat = lambda do |label, value, tone = nil| %>
+  <% capture do %>
+    <div class="stat-card home-kpi home-kpi--static <%= "stat-card--#{tone}" if tone %>">
+      <p class="stat-card__value"><%= value %></p>
+      <p class="stat-card__label"><%= label %></p>
+    </div>
+  <% end %>
+<% end %>
+
+<%= render layout: "dashboard/section",
+           locals: { key: "payroll", title: t("dashboard.home.payroll_overview"), collapsible: true,
+                     link_label: t("dashboard.accountant.all_payroll_label"), link_url: payroll_periods_path } do %>
+  <div class="home-kpis" data-testid="payroll-status-counts">
+    <%= stat.(t("payroll.statuses.draft"), counts["draft"].to_i) %>
+    <%= stat.(t("payroll.statuses.under_review"), counts["under_review"].to_i) %>
+    <%= stat.(t("payroll.statuses.branch_review_completed"), counts["branch_review_completed"].to_i) %>
+    <%= stat.(t("dashboard.stats.awaiting_payment"), counts["finalized"].to_i, ("accent" if counts["finalized"].to_i.positive?)) %>
+    <%= stat.(t("payroll.statuses.paid"), counts["paid"].to_i) %>
+  </div>
+
+  <div class="home-columns">
+    <div class="home-subsection">
+      <h3 class="home-subsection__title"><%= t("dashboard.home.recently_paid") %></h3>
+      <% if @recent_paid_periods.empty? %>
+        <p class="home-empty"><%= t("dashboard.home.no_paid_periods") %></p>
+      <% else %>
+        <ul class="home-insight-list" data-testid="recent-paid-periods">
+          <% @recent_paid_periods.each do |period| %>
+            <li class="home-insight-list__item">
+              <%= link_to period.period_label, payroll_period_path(period), class: "home-insight-list__name" %>
+              <span class="home-insight-list__sub"><%= period.branch&.name || t("payroll.all_branches") %></span>
+              <span class="badge badge-success"><%= t("payroll.statuses.paid") %></span>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+
+      <div class="home-links">
+        <% if policy(PayrollPeriod).create? %>
+          <%= link_to t("dashboard.accountant.generate_payroll_label"), new_payroll_period_path, class: "btn btn-sm btn-primary" %>
+        <% end %>
+        <%= link_to t("dashboard.accountant.all_payroll_label"), payroll_periods_path, class: "btn btn-sm btn-ghost" %>
+        <% if show_payroll_recommendations? %>
+          <%= link_to t("dashboard.home.payroll_dashboard"), payroll_dashboard_path, class: "btn btn-sm btn-ghost" %>
+        <% end %>
+      </div>
+    </div>
+
+    <% if show_payroll_recommendations? %>
+      <div class="home-subsection">
+        <h3 class="home-subsection__title"><%= t("dashboard.home.recommendations") %></h3>
+        <%= turbo_frame_tag "home-insights-recommendations", src: dashboard_insights_path(section: "recommendations"), loading: :lazy do %>
+          <p class="home-empty"><%= t("dashboard.home.loading") %></p>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

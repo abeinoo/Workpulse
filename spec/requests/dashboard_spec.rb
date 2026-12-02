@@ -267,11 +267,14 @@ RSpec.describe "Dashboard", type: :request do
     let(:attendance_marker){ I18n.t("dashboard.not_checked_in") }
     let(:kpis_marker)      { 'data-testid="kpi-checked-in"' }   # today's numbers (team scope)
     let(:pending_marker)   { 'id="home-pending"' }               # needs your action
-    let(:branches_marker)  { I18n.t("dashboard.home.branches_today") }
-    # Retired sections — must never render again.
+    let(:branches_marker)  { I18n.t("dashboard.home.branch_performance") }
+    let(:payroll_marker)   { I18n.t("dashboard.home.payroll_overview") }
+    let(:team_marker)      { I18n.t("dashboard.home.team_status") }
+    # The old per-role section banners — their content now lives in Home's
+    # shared sections, so the banners themselves never render again.
     let(:retired_markers) do
       [ I18n.t("dashboard.sections.branch_management"), I18n.t("dashboard.sections.business_analytics"),
-        I18n.t("dashboard.area_manager.section_branch_health"), I18n.t("dashboard.accountant.generate_payroll_label") ]
+        I18n.t("dashboard.area_manager.section_branch_health") ]
     end
 
     let(:shift) { create(:shift, :fixed_time, business: business) }
@@ -328,6 +331,8 @@ RSpec.describe "Dashboard", type: :request do
         expect(response.body).to include(kpis_marker)
         expect(response.body).to include(pending_marker)
         expect(response.body).to include(branches_marker)
+        expect(response.body).to include(team_marker)
+        expect(response.body).to include(payroll_marker) # the trait grants view_payroll
         expect_no_retired_sections
       end
     end
@@ -355,13 +360,15 @@ RSpec.describe "Dashboard", type: :request do
     context "accountant (no shifts)" do
       let(:accountant) { create(:user, :accountant, business: business) }
 
-      it "renders pending payroll actions but no attendance blocks" do
+      it "renders pending payroll actions and the payroll overview but no attendance blocks" do
         sign_in accountant
         get root_path
 
         expect(response).to have_http_status(:ok)
         expect(response.body).to     include(universal_marker)
         expect(response.body).to     include(pending_marker)
+        expect(response.body).to     include(payroll_marker)
+        expect(response.body).not_to include(team_marker)
         expect(response.body).not_to include(kpis_marker)
         expect(response.body).not_to include(branches_marker)
         expect(response.body).not_to include(schedule_marker)
@@ -462,14 +469,16 @@ RSpec.describe "Dashboard", type: :request do
       expect(quick_bar.css("a").map { |a| a["href"] }).to eq([ new_employee_request_path ])
     end
 
-    it "adds assign-shift with :assign_shifts and never repeats sidebar modules" do
+    it "adds each task shortcut with its own permission and never repeats sidebar modules" do
       sign_in create(:user, :owner, business: business)
       get root_path
 
-      expect(quick_bar.css("a").map { |a| a["href"] }).to eq([ new_employee_request_path, new_shift_assignment_path ])
-      %w[my_attendance approvals employees payroll].each do |key|
-        expect(quick_bar.text).not_to include(I18n.t("dashboard.quick_actions.#{key}"))
-      end
+      expect(quick_bar.css("a").map { |a| a["href"] })
+        .to eq([ new_employee_request_path, new_shift_assignment_path, new_shift_assignment_path(temporary: true),
+                 new_adjustment_path, new_payroll_period_path, new_admin_user_path ])
+      # No pure navigation (My attendance, Approvals, Employees, Payroll).
+      expect(quick_bar.css("a").map { |a| a["href"] })
+        .not_to include(attendance_records_path, employee_requests_path, admin_users_path, payroll_periods_path)
     end
   end
 

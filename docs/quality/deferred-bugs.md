@@ -88,6 +88,7 @@ here only so its stable ID and history are kept.
 | BUG-067 | Product import crashes (500) when its opening-balance adjustment is refused (e.g. a row with stock but no unit cost) | Inventory & Purchasing (product import) | Low (nothing is imported; the reason is lost) | Confirmed (request spec) | **In Progress** (Phase 1 unit 6, on PR #153's branch, not merged) | Phase 1 review |
 | BUG-068 | A parent product's page (and its children list) crashes (500) whenever the parent has child products: the child stock totals nest SUM inside SUM | Inventory & Purchasing (products) | Medium (the page of every product family fails) | Confirmed (request spec; reproduced on `main`'s query) | **Resolved — obsolete** (Product Family removed; branch `chore/remove-product-level-stock-settings`, pending merge) | — |
 | BUG-069 | `common.yes` / `common.no` are missing in EN and AR: the unquoted YAML keys `yes:` / `no:` load as booleans, so every Yes/No badge shows a humanized missing-translation fallback (English "Yes" in the Arabic UI) | Shared (i18n) | Low | Confirmed (request spec) | **In Progress** (Phase 2, on PR #153's branch, not merged) | Phase 2 review |
+| BUG-075 | Payroll recommendations name employees and branches outside the viewer's scope (lateness, schedule-adjustment and missing-check-out signals are business-wide) and score every employee one query at a time | Attendance & Payroll (Payroll::RecommendationEngine; read by Reporting) | Medium (exposure limited to view_payroll + view_payroll_analytics holders) | Confirmed (code read) | **Open** — deferred (owner decision D4, 2026-12-02) | Separate task |
 
 ---
 
@@ -1985,3 +1986,21 @@ here only so its stable ID and history are kept.
 * **Fix:** quote the two keys in both files (`"yes":`, `"no":`).
 * **Regression test:** `spec/requests/inventory/product_warehouse_availability_card_spec.rb` ("renders in Arabic":
   no missing translation on the product page).
+
+## BUG-075 — Payroll recommendations ignore the viewer's scope for non-payroll signals
+
+* **Source:** Home dashboard consolidation (PR #166) restoration review. **Discovered:** 2026-12-02.
+  **Status:** **Open** — deferred by owner decision D4 (2026-12-02); not fixed in PR #166.
+* **Observed:** `Payroll::RecommendationEngine` receives the viewer's payroll scope (`payroll_entries`,
+  `payroll_branch_ids`) and honours it for the payroll-cost signals, but `high_branch_lateness`,
+  `employees_needing_schedule_adjustment` and `missing_checkout_pattern` read the whole business
+  (`@business.users`, every active branch), and `pending_payroll_review_warning` counts every period. A viewer whose
+  `view_payroll` is branch-scoped therefore sees named employees and branches outside that scope.
+  `employees_needing_schedule_adjustment` also runs `Employee::PerformanceScorer` once per active employee (one query
+  each).
+* **Exposure:** the payroll dashboard (`PayrollDashboardPolicy#index?`: `view_payroll` + `view_payroll_analytics`) and,
+  since PR #166, Home's payroll recommendations, which use exactly the same gate and inputs and are cached 10 minutes
+  per viewer (`Dashboard::Insights`). The former Operations page showed them to `view_reports` holders; that exposure
+  was removed with the page.
+* **Fix direction:** pass the viewer's attendance/employee scope into the engine and restrict every non-payroll
+  signal to it; batch the per-employee scoring over preloaded records (as `Dashboard::Insights` does).

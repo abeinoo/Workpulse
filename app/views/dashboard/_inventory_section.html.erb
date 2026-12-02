@@ -1,0 +1,34 @@
+<%# ── Inventory: low stock ──────────────────────────────────────────
+    Notifiable low-stock alerts within the product stock viewers' own warehouse
+    scope (owners: all). Hidden when nothing is low. The Overview link needs
+    inventory report access. %>
+<% report_access = policy(:inventory_report).access? %>
+
+<%= render layout: "dashboard/section",
+           locals: { key: "inventory", title: t("dashboard.inventory.low_stock_title"), collapsible: true,
+                     badge: @inventory_low_stock_count,
+                     link_label: (t("dashboard.inventory.view_all") if report_access),
+                     link_url: (inventory_root_path if report_access) } do %>
+  <div class="table-wrap table-wrap--cards" data-testid="inventory-low-stock">
+    <table>
+      <thead><tr>
+        <th><%= t("inventory.products.name") %></th>
+        <th><%= t("inventory.products.sku") %></th>
+        <th><%= t("inventory.dashboard.warehouse") %></th>
+        <th style="text-align: end;"><%= t("inventory.products.current_stock") %></th>
+        <th style="text-align: end;"><%= t("inventory.products.reorder_quantity") %></th>
+      </tr></thead>
+      <tbody>
+        <% @inventory_low_stock.each do |alert| %>
+          <tr>
+            <td><%= product_identity(alert.product, link: inventory_product_path(alert.product)) %></td>
+            <td class="td-secondary"><%= alert.product.sku %></td>
+            <td class="td-secondary"><%= alert.warehouse_name %></td>
+            <td style="text-align: end;"><span class="badge badge-warning"><%= alert.on_hand.to_i %></span></td>
+            <td style="text-align: end;"><%= alert.reorder_quantity.to_i %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

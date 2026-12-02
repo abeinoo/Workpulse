@@ -150,6 +150,175 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     end
   end
 
+  describe "restored sections" do
+    before do
+      checked_in(staff(own_branch, "Punctual"), own_branch)
+      checked_in(staff(own_branch, "Tardy"), own_branch, status: "late")
+    end
+
+    it "shows the full KPI set, trends, the ranked branch table and the team roster" do
+      sign_in create(:user, :owner, business: business)
+      get root_path
+
+      %w[kpi-checked-in kpi-active-now kpi-late kpi-absent kpi-checked-out kpi-missing-checkouts
+         kpi-attendance-pct kpi-on-time-pct kpi-pending].each do |id|
+        expect(html.at_css(%([data-testid="#{id}"]))).to be_present, id
+      end
+      expect(html.at_css('[data-testid="attendance-trends"]')).to be_present
+      expect(html.css('[data-testid="attendance-trend-7d"] .am-trend-day').size).to eq(7)
+      expect(html.css('[data-testid="branch-row"]').map(&:text).join(" ")).to include(own_branch.name)
+      expect(html.at_css('[data-testid="branch-table"] thead').text).to include(I18n.t("dashboard.home.month_late"))
+      expect(html.css('[data-testid="team-member"]').map(&:text).join(" ")).to include("Punctual Staff", "Tardy Staff")
+    end
+
+    it "keeps every roster member reachable beyond the first rows" do
+      12.times { |i| staff(own_branch, "Extra#{i}") }
+      sign_in create(:user, :owner, business: business)
+      get root_path
+
+      expect(html.css('[data-testid="team-member"]').size).to be >= 14
+      expect(html.at_css('[data-testid="team-full-roster"]')).to be_present
+    end
+
+    it "offers Request-on-behalf only for employees inside the approver scope" do
+      insider = User.find_by!(first_name: "Punctual")
+      outsider = staff(other_branch, "Outsider")
+      sign_in manager
+      get root_path
+      expect(response.body).to include(new_employee_request_path(for_user_id: insider.id))
+      expect(response.body).not_to include(new_employee_request_path(for_user_id: outsider.id))
+
+      role = business.permission_roles.create!(name: "Watcher", permissions: %w[view_attendance])
+      watcher = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
+      own_branch.update_column(:branch_manager_id, watcher.id)
+      sign_in watcher
+      get root_path
+      expect(response.body).to include("Punctual Staff")
+      expect(response.body).not_to include(new_employee_request_path(for_user_id: insider.id))
+    end
+
+    it "groups pending requests by type" do
+      insider = User.find_by!(first_name: "Punctual")
+      create(:employee_request, user: insider, business: business)
+      create(:employee_request, user: insider, business: business, request_type: :early_leave,
+                                requested_for_date: Date.current + 2)
+      sign_in manager
+      get root_path
+
+      pills = html.at_css('[data-testid="pending-request-types"]').text
+      expect(pills).to include(I18n.t("requests.types.late_permission"), I18n.t("requests.types.early_leave"))
+    end
+  end
+
+  describe "pending adjustment Remove action" do
+    let(:period) { create(:payroll_period, business: business) }
+
+    it "follows PayrollAdjustmentPolicy#destroy? (manage_adjustments, pending, unlocked)" do
+      adj = create(:payroll_adjustment, payroll_period: period, user: staff(own_branch, "Adjusted"))
+      sign_in manager # branch_manager trait: view/manage/approve_adjustments
+      get root_path
+      expect(html.css("form[action='#{adjustment_path(adj)}'] input[name='_method'][value='delete']")).to be_present
+
+      role = business.permission_roles.create!(name: "Approver", permissions: %w[view_adjustments approve_adjustments],
+                                               permission_scopes: { "view_adjustments" => "business" })
+      approver = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
+      sign_in approver
+      get root_path
+      expect(response.body).to include(adjustment_path(adj))
+      expect(html.css("form[action='#{adjustment_path(adj)}']")).to be_empty
+    end
+  end
+
+  describe "payroll overview" do
+    it "is shown to payroll viewers with counts, and recommendations only to payroll analytics" do
+      create(:payroll_period, business: business)
+      sign_in create(:user, :accountant, business: business)
+      get root_path
+      expect(html.at_css('[data-testid="payroll-status-counts"]')).to be_present
+      expect(html.at_css("turbo-frame#home-insights-recommendations")).to be_present
+
+      sign_in manager # view_payroll without view_payroll_analytics
+      get root_path
+      expect(html.at_css('[data-testid="payroll-status-counts"]')).to be_present
+      expect(html.at_css("turbo-frame#home-insights-recommendations")).to be_nil
+      get dashboard_insights_path(section: "recommendations")
+      expect(response).to have_http_status(:forbidden)
+
+      sign_in create(:user, business: business)
+      get root_path
+      expect(html.at_css('[data-testid="payroll-status-counts"]')).to be_nil
+    end
+
+    it "renders the recommendations frame for payroll analytics users" do
+      sign_in create(:user, :accountant, business: business)
+      get dashboard_insights_path(section: "recommendations")
+      expect(response).to have_http_status(:ok)
+      expect(html.at_css("turbo-frame#home-insights-recommendations")).to be_present
+    end
+  end
+
+  describe "performance insights (view_reports AND view_attendance, scoped)" do
+    around { |ex| travel_to(Time.zone.local(2026, 11, 20, 12, 0)) { ex.run } }
+
+    def worked_days(user, branch, days)
+      days.each do |d|
+        create(:attendance_record, user: user, branch: branch, date: d, work_date: d,
+                                   shift_assignment: user.shift_assignments.first,
+                                   check_in_at: d.in_time_zone(business.timezone_object).change(hour: 9),
+                                   status: "late", late_minutes: 45)
+      end
+    end
+
+    let(:days) { (1..5).map { |i| today - i } }
+
+    def reporting_manager
+      role = business.permission_roles.create!(name: "Reporting BM",
+                                               permissions: %w[view_attendance view_reports view_employees])
+      create(:user, business: business).tap do |u|
+        u.update_column(:permission_role_id, role.id)
+        own_branch.update_column(:branch_manager_id, u.id)
+      end
+    end
+
+    it "is refused without view_reports, and has no section on Home" do
+      sign_in manager # no view_reports
+      get root_path
+      expect(html.at_css("turbo-frame#home-insights-performance")).to be_nil
+      get dashboard_insights_path(section: "performance")
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it "is refused with view_reports but without view_attendance" do
+      role = business.permission_roles.create!(name: "Reports only", permissions: %w[view_reports])
+      sign_in create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
+      get dashboard_insights_path(section: "performance")
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it "only ever names employees inside the viewer's attendance scope" do
+      worked_days(staff(own_branch, "Inside"), own_branch, days)
+      worked_days(staff(other_branch, "Beyond"), other_branch, days)
+
+      sign_in reporting_manager
+      get root_path
+      expect(html.at_css("turbo-frame#home-insights-performance[loading='lazy']")).to be_present
+      get dashboard_insights_path(section: "performance")
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Inside Staff")
+      expect(response.body).not_to include("Beyond Staff")
+
+      sign_in create(:user, :owner, business: business)
+      get dashboard_insights_path(section: "performance")
+      expect(response.body).to include("Inside Staff", "Beyond Staff")
+    end
+
+    it "rejects unknown sections" do
+      sign_in create(:user, :owner, business: business)
+      expect { Rails.application.routes.recognize_path("/dashboard/insights/salaries") }
+        .to raise_error(ActionController::RoutingError)
+    end
+  end
+
   describe "the Operations page" do
     it "no longer exists and has no navigation entry" do
       sign_in create(:user, :owner, business: business)
@@ -172,8 +341,8 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(response.body).to include('dir="rtl"')
       expect(response.body).to include(I18n.t("dashboard.home.today", locale: :ar),
                                        I18n.t("dashboard.home.needs_action", locale: :ar),
-                                       I18n.t("dashboard.home.branches_today", locale: :ar),
-                                       I18n.t("dashboard.home.team_today", locale: :ar))
+                                       I18n.t("dashboard.home.branch_performance", locale: :ar),
+                                       I18n.t("dashboard.home.team_status", locale: :ar))
       expect(html.css(".sidebar a").map { |a| a.text.squish }).to include(I18n.t("nav.home", locale: :ar))
     end
   end

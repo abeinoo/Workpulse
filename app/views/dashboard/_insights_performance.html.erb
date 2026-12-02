@@ -1,0 +1,59 @@
+<%# Frame content for the performance insights section (see
+    _performance_insights). Users were re-loaded through the viewer's live
+    attendance scope by the controller. %>
+<% person = lambda do |user, sub, badge_text, badge_tone| %>
+  <% capture do %>
+    <li class="home-insight-list__item">
+      <%= link_to user.full_name, attendance_records_path(user_id: user.id), class: "home-insight-list__name" %>
+      <span class="home-insight-list__sub"><%= sub %></span>
+      <span class="badge badge-<%= badge_tone %>"><%= badge_text %></span>
+    </li>
+  <% end %>
+<% end %>
+
+<%= turbo_frame_tag "home-insights-performance" do %>
+  <div class="home-insights-grid">
+    <div class="home-insight-card" data-testid="insight-anomalies">
+      <h3 class="home-subsection__title"><%= t("dashboard.home.insights.anomalies") %></h3>
+      <% if @insight_anomalies.empty? %>
+        <p class="home-empty"><%= t("dashboard.home.insights.none") %></p>
+      <% else %>
+        <ul class="home-insight-list">
+          <% @insight_anomalies.each do |a| %>
+            <%= person.(a[:user],
+                        a[:codes].first(2).map { |c| t("attendance.anomalies.codes.#{c}", default: c.humanize) }.join(t("support.array.words_connector")),
+                        t("dashboard.home.insights.anomaly_count", count: a[:count]),
+                        { "danger" => "danger", "warning" => "warning" }.fetch(a[:severity].to_s, "neutral")) %>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+
+    <div class="home-insight-card" data-testid="insight-top">
+      <h3 class="home-subsection__title"><%= t("dashboard.home.insights.top") %></h3>
+      <% if @insight_top.empty? %>
+        <p class="home-empty"><%= t("dashboard.home.insights.none") %></p>
+      <% else %>
+        <ul class="home-insight-list">
+          <% @insight_top.each do |r| %>
+            <%= person.(r[:user], t("performance.grade.#{r[:grade]}"), r[:score], performance_grade_class(r[:grade])) %>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+
+    <div class="home-insight-card" data-testid="insight-at-risk">
+      <h3 class="home-subsection__title"><%= t("dashboard.home.insights.at_risk") %></h3>
+      <% if @insight_at_risk.empty? %>
+        <p class="home-empty"><%= t("dashboard.home.insights.none") %></p>
+      <% else %>
+        <ul class="home-insight-list">
+          <% @insight_at_risk.each do |r| %>
+            <%= person.(r[:user], t("performance.grade.#{r[:grade]}"), r[:score], performance_grade_class(r[:grade])) %>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+  </div>
+  <p class="home-footnote"><%= t("dashboard.home.cached_note") %></p>
+<% end %>

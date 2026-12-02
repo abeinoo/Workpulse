@@ -34,7 +34,8 @@ module ArchitectureSpecs
     }.freeze
 
     REPORTING_SERVICES = {
-      "app/services/dashboard/area_manager_data.rb"                   => "home dashboard: per-branch status and branch alerts",
+      "app/services/dashboard/area_manager_data.rb"                   => "home dashboard: branch performance, branch alerts, 7-day trend",
+      "app/services/dashboard/insights.rb"                            => "home dashboard: cached anomalies / performance insights",
       "app/services/finance/dashboard_filters.rb"                     => "finance dashboard period / branch filters",
       "app/services/finance/dashboard/activity_presenter.rb"          => "finance dashboard: recent activity from AuditLog (read)",
       "app/services/finance/dashboard/capabilities.rb"                => "finance dashboard: section gating",

@@ -4,16 +4,12 @@
     #load_pending_*), so a request appears once, with one set of actions.
     Workflows keep their own rules: requests are approved/rejected inline
     exactly as on the Requests page (punch corrections open their review page);
-    adjustments and payroll periods open their own pages. %>
+    adjustments open their review page and may be removed where
+    PayrollAdjustmentPolicy#destroy? allows; payroll line items and periods
+    open the payroll pages. %>
 
-<section class="mgr-dashboard__section" id="home-pending" aria-labelledby="home-pending-title">
-  <div class="mgr-dashboard__section-header">
-    <h2 class="mgr-dashboard__section-title" id="home-pending-title">
-      <%= t("dashboard.home.needs_action") %>
-      <% if @pending_total.positive? %><span class="am-badge-count"><%= @pending_total %></span><% end %>
-    </h2>
-  </div>
-
+<%= render layout: "dashboard/section",
+           locals: { key: "pending", title: t("dashboard.home.needs_action"), badge: @pending_total } do %>
   <% if @pending_total.zero? %>
     <p class="home-empty" data-testid="pending-all-clear"><%= t("dashboard.home.all_clear") %></p>
   <% else %>
@@ -25,6 +21,13 @@
           <span><%= t("dashboard.sections.pending_requests") %></span>
           <%= link_to t("dashboard.home.view_all_count", count: @pending_requests_count),
                 employee_requests_path(status: "pending"), class: "mgr-dashboard__section-link" %>
+        </div>
+        <div class="am-approvals-breakdown home-pending__breakdown" data-testid="pending-request-types">
+          <% @pending_requests_by_type.sort_by { |type, count| [ -count, type ] }.each do |type, count| %>
+            <span class="am-approvals-pill <%= 'am-approvals-pill--warning' if type == 'punch_correction' %>">
+              <%= t("requests.types.#{type}") %> (<%= count %>)
+            </span>
+          <% end %>
         </div>
         <% @pending_requests.each do |req| %>
           <div class="request-review-row" data-testid="pending-request">
@@ -83,9 +86,27 @@
             </div>
             <div class="request-review-row__actions">
               <%= link_to t("dashboard.home.review"), adjustment_path(adj), class: "btn btn-sm btn-primary" %>
+              <% if policy(adj).destroy? %>
+                <%= button_to t("adjustments.remove"), adjustment_path(adj),
+                      method: :delete,
+                      class: "btn btn-sm btn-ghost",
+                      data: { turbo_confirm: t("adjustments.remove_confirm") } %>
+              <% end %>
             </div>
           </div>
         <% end %>
+      <% end %>
+
+      <%# Payroll line items awaiting review (count; reviewed inside the period) ── %>
+      <% if @pending_line_items_count.to_i.positive? %>
+        <div class="request-review-row" data-testid="pending-line-items">
+          <div class="request-review-row__info">
+            <p class="request-review-row__name"><%= t("dashboard.home.line_items_pending", count: @pending_line_items_count) %></p>
+          </div>
+          <div class="request-review-row__actions">
+            <%= link_to t("dashboard.home.review"), payroll_periods_path, class: "btn btn-sm btn-primary" %>
+          </div>
+        </div>
       <% end %>
 
       <%# Payroll periods not yet paid ──────────────────────────── %>
@@ -119,4 +140,4 @@
 
     </div>
   <% end %>
-</section>
+<% end %>

@@ -1,0 +1,12 @@
+<%# ── Performance & attendance insights (lazy, cached) ──────────────
+    Month-to-date attendance anomalies, top performers and at-risk employees
+    (the former Operations panels) for the viewer's attendance scope. Gate:
+    view_reports AND view_attendance. Loaded when scrolled into view from
+    DashboardController#insights; cached 10 minutes (Dashboard::Insights). %>
+
+<%= render layout: "dashboard/section",
+           locals: { key: "insights", title: t("dashboard.home.insights.title"), collapsible: true } do %>
+  <%= turbo_frame_tag "home-insights-performance", src: dashboard_insights_path(section: "performance"), loading: :lazy do %>
+    <p class="home-empty"><%= t("dashboard.home.loading") %></p>
+  <% end %>
+<% end %>

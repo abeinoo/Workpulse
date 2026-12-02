@@ -3,7 +3,7 @@
     warning). Renders nothing when there is nothing to act on — Home then shows
     no Alerts block at all. Person-level alerts come from the team set
     (attendance_employee_scope); branch alerts from the branches the viewer
-    oversees; low stock from the viewer's own warehouse scope. %>
+    oversees. Low stock has its own Inventory section. %>
 
 <% today        = business_today %>
 <% absent       = show_team_today? ? @team_absent : [] %>
@@ -11,14 +11,10 @@
 <% branch_alerts = show_branches_today? ? @branch_alerts : [] %>
 <% coverage     = branch_alerts.select { |a| a[:type] == :coverage_shortage } %>
 <% unassigned   = branch_alerts.find { |a| a[:type] == :no_assignments } %>
-<% low_stock    = show_inventory_section? ? @inventory_low_stock : [] %>
 <% warn_icon = capture do %><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><% end %>
 
-<% if absent.any? || missing.any? || coverage.any? || unassigned || low_stock.any? %>
-  <section class="mgr-dashboard__section" id="home-alerts" aria-labelledby="home-alerts-title">
-    <div class="mgr-dashboard__section-header">
-      <h2 class="mgr-dashboard__section-title" id="home-alerts-title"><%= t("dashboard.home.alerts") %></h2>
-    </div>
+<% if absent.any? || missing.any? || coverage.any? || unassigned %>
+  <%= render layout: "dashboard/section", locals: { key: "alerts", title: t("dashboard.home.alerts") } do %>
 
     <div class="am-alerts-list">
 
@@ -53,7 +49,10 @@
             <p class="am-alert-item__title"><%= t("dashboard.area_manager.alerts.missing_checkouts", count: missing.size) %></p>
             <p class="am-alert-item__names">
               <% can_fix = policy(AttendanceRecord).update? %>
-              <%= safe_join(missing.first(5).map { |rec| can_fix ? link_to(rec.user.full_name, edit_attendance_record_path(rec)) : rec.user.full_name }, t("support.array.words_connector")) %>
+              <%= safe_join(missing.first(5).map { |rec|
+                    name = "#{rec.user.full_name} (#{t("dashboard.time_in")} #{local_time(rec.check_in_at)})"
+                    can_fix ? link_to(name, edit_attendance_record_path(rec)) : name
+                  }, t("support.array.words_connector")) %>
               <% if missing.size > 5 %>&hellip;<% end %>
             </p>
           </div>
@@ -76,25 +75,6 @@
         </div>
       <% end %>
 
-      <% if low_stock.any? %>
-        <div class="am-alert-item am-alert-item--warning" data-testid="alert-low-stock">
-          <div class="am-alert-item__icon"><%= warn_icon %></div>
-          <div class="am-alert-item__body">
-            <p class="am-alert-item__title"><%= t("dashboard.inventory.low_stock_title") %> (<%= @inventory_low_stock_count %>)</p>
-            <p class="am-alert-item__names">
-              <%= safe_join(low_stock.map { |a|
-                    link_to(t("dashboard.home.low_stock_entry", product: a.product.name, warehouse: a.warehouse_name, on_hand: a.on_hand.to_i),
-                            inventory_product_path(a.product))
-                  }, t("support.array.words_connector")) %>
-              <% if @inventory_low_stock_count > low_stock.size %>&hellip;<% end %>
-            </p>
-          </div>
-          <% if policy(:inventory_report).access? %>
-            <%= link_to t("dashboard.inventory.view_all"), inventory_root_path, class: "am-alert-item__action" %>
-          <% end %>
-        </div>
-      <% end %>
-
     </div>
-  </section>
+  <% end %>
 <% end %>

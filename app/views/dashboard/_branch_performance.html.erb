@@ -1,0 +1,143 @@
+<%# ── Branch performance & health (live) ────────────────────────────
+    ONE ranked view of every branch the viewer oversees
+    (Dashboard::AreaManagerData): today's status, workforce coverage, month-to-
+    date lateness/absence, pending requests and health. Replaces the former
+    branch health cards, branch ranking, branch performance snapshots,
+    workforce coverage table and the Operations branch grid. Table on wider
+    screens; the same data as cards on phones. %>
+
+<% today = business_today %>
+<% pct_tone = ->(pct) { pct >= 80 ? "success" : pct >= 60 ? "warning" : "danger" } %>
+<% coverage = lambda do |bh| %>
+  <% capture do %>
+    <% if bh[:gap].positive? %><span class="badge badge-danger">-<%= bh[:gap] %></span>
+    <% elsif bh[:surplus].positive? %><span class="badge badge-success">+<%= bh[:surplus] %></span>
+    <% else %><span class="td-secondary">—</span><% end %>
+  <% end %>
+<% end %>
+
+<%= render layout: "dashboard/section",
+           locals: { key: "branches", title: t("dashboard.home.branch_performance"), collapsible: true,
+                     link_label: t("dashboard.view_attendance"),
+                     link_url: attendance_records_path(date_from: today, date_to: today) } do %>
+
+  <div class="table-wrap home-branch-table">
+    <table data-testid="branch-table">
+      <thead>
+        <tr>
+          <th><%= t("dashboard.area_manager.ranking.rank") %></th>
+          <th><%= t("payroll.branch") %></th>
+          <th class="text-right"><%= t("dashboard.stats.employees") %></th>
+          <th class="text-right"><%= t("dashboard.area_manager.branch.present") %></th>
+          <th class="text-right"><%= t("dashboard.stats.active_now") %></th>
+          <th class="text-right"><%= t("dashboard.area_manager.ranking.late_count") %></th>
+          <th class="text-right"><%= t("dashboard.area_manager.ranking.absent_count") %></th>
+          <th class="text-right"><%= t("dashboard.home.coverage") %></th>
+          <th><%= t("dashboard.area_manager.ranking.attendance_pct") %></th>
+          <th class="text-right"><%= t("dashboard.home.month_late") %></th>
+          <th class="text-right"><%= t("dashboard.home.month_absent") %></th>
+          <th class="text-right"><%= t("dashboard.area_manager.branch.requests") %></th>
+          <th><%= t("dashboard.area_manager.health.label") %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @branch_ranking.each_with_index do |bh, i| %>
+          <tr data-testid="branch-row">
+            <td class="td-secondary"><%= i + 1 %></td>
+            <td>
+              <%= link_to bh[:branch].name, attendance_records_path(branch_id: bh[:branch].id, date_from: today, date_to: today), class: "link" %>
+              <% if bh[:branch].branch_manager %>
+                <div class="td-secondary home-branch-table__manager"><%= bh[:branch].branch_manager.full_name %></div>
+              <% end %>
+            </td>
+            <td class="text-right td-secondary"><%= bh[:total_employees] %></td>
+            <td class="text-right"><strong><%= bh[:checked_in] %></strong><span class="td-secondary">/<%= bh[:assigned_today] %></span></td>
+            <td class="text-right"><%= bh[:active_now] %></td>
+            <td class="text-right <%= bh[:late].positive? ? 'text-warning' : 'td-secondary' %>"><%= bh[:late] %></td>
+            <td class="text-right <%= bh[:absent].positive? ? 'text-danger' : 'td-secondary' %>"><%= bh[:absent] %></td>
+            <td class="text-right"><%= coverage.(bh) %></td>
+            <td>
+              <div class="home-branch-table__pct">
+                <div class="am-inline-bar">
+                  <div class="am-inline-bar__fill am-inline-bar__fill--<%= pct_tone.(bh[:att_pct]) %>" style="width: <%= bh[:att_pct] %>%"></div>
+                </div>
+                <span class="text-<%= pct_tone.(bh[:att_pct]) %>"><%= bh[:att_pct] %>%</span>
+              </div>
+            </td>
+            <td class="text-right <%= bh[:month_late].positive? ? 'text-warning' : 'td-secondary' %>"><%= bh[:month_late] %></td>
+            <td class="text-right <%= bh[:month_absent].positive? ? 'text-danger' : 'td-secondary' %>"><%= bh[:month_absent] %></td>
+            <td class="text-right">
+              <% if bh[:pending_requests].positive? %>
+                <%= link_to bh[:pending_requests], employee_requests_path(status: "pending", branch_id: bh[:branch].id), class: "link" %>
+              <% else %>
+                <span class="td-secondary">0</span>
+              <% end %>
+            </td>
+            <td>
+              <span class="am-health-badge am-health-badge--<%= bh[:health] %>"><%= t("dashboard.area_manager.health.#{bh[:health]}") %></span>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="branch-health-grid home-branch-cards">
+    <% @branch_ranking.each_with_index do |bh, i| %>
+      <%= link_to attendance_records_path(branch_id: bh[:branch].id, date_from: today, date_to: today),
+            class: "branch-health-card branch-health-card--#{bh[:health]} home-branch-card", data: { testid: "branch-card" } do %>
+        <div class="branch-health-card__header">
+          <div class="branch-health-card__name-row">
+            <span class="branch-health-card__name"><%= i + 1 %>. <%= bh[:branch].name %></span>
+            <span class="am-health-badge am-health-badge--<%= bh[:health] %>"><%= t("dashboard.area_manager.health.#{bh[:health]}") %></span>
+          </div>
+          <% if bh[:branch].branch_manager %>
+            <span class="branch-health-card__manager"><%= bh[:branch].branch_manager.full_name %></span>
+          <% end %>
+        </div>
+        <div class="branch-health-card__stats">
+          <div class="branch-health-card__stat">
+            <span class="branch-health-card__stat-value"><%= bh[:checked_in] %><span class="branch-health-card__stat-denom">/<%= bh[:assigned_today] %></span></span>
+            <span class="branch-health-card__stat-label"><%= t("dashboard.area_manager.branch.present") %></span>
+          </div>
+          <div class="branch-health-card__stat">
+            <span class="branch-health-card__stat-value"><%= bh[:active_now] %></span>
+            <span class="branch-health-card__stat-label"><%= t("dashboard.stats.active_now") %></span>
+          </div>
+          <div class="branch-health-card__stat">
+            <span class="branch-health-card__stat-value <%= 'text-warning' if bh[:late].positive? %>"><%= bh[:late] %></span>
+            <span class="branch-health-card__stat-label"><%= t("dashboard.area_manager.branch.late") %></span>
+          </div>
+          <div class="branch-health-card__stat">
+            <span class="branch-health-card__stat-value <%= 'text-danger' if bh[:absent].positive? %>"><%= bh[:absent] %></span>
+            <span class="branch-health-card__stat-label"><%= t("dashboard.area_manager.branch.absent") %></span>
+          </div>
+        </div>
+        <div class="branch-health-card__stats">
+          <div class="branch-health-card__stat">
+            <span class="branch-health-card__stat-value"><%= coverage.(bh) %></span>
+            <span class="branch-health-card__stat-label"><%= t("dashboard.home.coverage") %></span>
+          </div>
+          <div class="branch-health-card__stat">
+            <span class="branch-health-card__stat-value"><%= bh[:month_late] %></span>
+            <span class="branch-health-card__stat-label"><%= t("dashboard.home.month_late") %></span>
+          </div>
+          <div class="branch-health-card__stat">
+            <span class="branch-health-card__stat-value"><%= bh[:month_absent] %></span>
+            <span class="branch-health-card__stat-label"><%= t("dashboard.home.month_absent") %></span>
+          </div>
+          <div class="branch-health-card__stat">
+            <span class="branch-health-card__stat-value"><%= bh[:pending_requests] %></span>
+            <span class="branch-health-card__stat-label"><%= t("dashboard.area_manager.branch.requests") %></span>
+          </div>
+        </div>
+        <div class="branch-health-card__bar-row">
+          <div class="branch-snapshot__bar">
+            <div class="branch-snapshot__bar-fill branch-snapshot__bar-fill--<%= pct_tone.(bh[:att_pct]) %>" style="width: <%= bh[:att_pct] %>%"></div>
+          </div>
+          <span class="branch-health-card__pct"><%= bh[:att_pct] %>%</span>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

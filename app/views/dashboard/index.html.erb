@@ -1,9 +1,15 @@
 <% content_for :title, t("dashboard.page_title") %>
 
-<%# Home — the single dashboard. Ordered by what needs attention:
-    header → personal widgets → today's numbers → pending actions + alerts →
-    branches today → team today → birthdays. Every block renders only when the
-    viewer is permitted AND it has data; each fact appears exactly once. %>
+<%# Home — the single, comprehensive dashboard. Sections in order:
+     1 header + quick actions        7 branch performance & health
+     2 personal widgets              8 team status
+     3 today's KPIs                  9 performance & attendance insights (lazy)
+     4 attendance overview & trends 10 payroll overview (+ recommendations, lazy)
+     5 pending actions               11 inventory (low stock)
+     6 alerts                        12 birthdays
+    Every section renders only when the viewer is permitted AND it has data;
+    each fact appears once. Core sections (3, 5, 6) are always expanded;
+    secondary sections are expanded by default and may be collapsed. %>
 
 <div class="dashboard-compose">
 
@@ -12,7 +18,7 @@
     <%= render "dashboard/quick_actions" %>
   </header>
 
-  <%# ── Personal widgets (self-owned, data-gated, responsive grid) ── %>
+  <%# ── 2. Personal widgets (self-owned, data-gated, responsive grid) ── %>
   <% if @has_personal_widgets %>
     <div class="dashboard-personal">
       <% if @missing_checkout %>
@@ -36,23 +42,35 @@
     </div>
   <% end %>
 
-  <%# ── Today's numbers (team scope) ── %>
-  <%= render "dashboard/today_kpis" if show_team_today? %>
+  <%# ── 3–4. Today's KPIs, attendance overview & trends ── %>
+  <% if show_team_today? %>
+    <%= render "dashboard/today_kpis" %>
+    <%= render "dashboard/attendance_overview" %>
+  <% end %>
 
-  <%# ── What needs attention: pending actions + alerts side by side ── %>
+  <%# ── 5–6. What needs attention: pending actions + alerts ── %>
   <% alerts_html = render("dashboard/alerts") %>
   <% if show_pending_actions? || alerts_html.present? %>
-    <div class="home-attention <%= 'owner-two-col' if show_pending_actions? && alerts_html.present? %>">
+    <div class="home-attention <%= 'home-columns' if show_pending_actions? && alerts_html.present? %>">
       <%= render "dashboard/pending_actions" if show_pending_actions? %>
       <%= alerts_html %>
     </div>
   <% end %>
 
-  <%# ── Status: branches, then the people working today ── %>
-  <%= render "dashboard/branches_today" if show_branches_today? && @branch_health.any? %>
-  <%= render "dashboard/team_today"     if show_team_today? && @team_today.any? %>
+  <%# ── 7–8. Branch performance, team status ── %>
+  <%= render "dashboard/branch_performance" if show_branches_today? && @branch_ranking.any? %>
+  <%= render "dashboard/team_status"        if show_team_today? %>
 
-  <%# ── Today's birthdays (team, permission + scope gated) ── %>
+  <%# ── 9. Performance & attendance insights (lazy, cached) ── %>
+  <%= render "dashboard/performance_insights" if show_performance_insights? %>
+
+  <%# ── 10. Payroll overview ── %>
+  <%= render "dashboard/payroll_overview" if show_payroll_overview? %>
+
+  <%# ── 11. Inventory ── %>
+  <%= render "dashboard/inventory_section" if show_inventory_section? && @inventory_low_stock.any? %>
+
+  <%# ── 12. Today's birthdays (team, permission + scope gated) ── %>
   <%= render "dashboard/team_birthdays" if show_team_birthdays? %>
 
 </div>

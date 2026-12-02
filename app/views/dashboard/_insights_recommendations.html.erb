@@ -1,0 +1,17 @@
+<%# Frame content: payroll recommendations (Payroll::RecommendationEngine with
+    the viewer's payroll scope — the payroll dashboard's inputs). %>
+<%= turbo_frame_tag "home-insights-recommendations" do %>
+  <% if @recommendations.empty? %>
+    <p class="home-empty"><%= t("dashboard.home.insights.none") %></p>
+  <% else %>
+    <div class="pdash-recommendations home-recommendations" data-testid="payroll-recommendations">
+      <% @recommendations.each do |rec| %>
+        <div class="pdash-rec pdash-rec--<%= rec.severity %>">
+          <p class="pdash-rec__title"><%= rec.title %></p>
+          <p class="pdash-rec__body"><%= rec.body %></p>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+  <p class="home-footnote"><%= t("dashboard.home.cached_note") %></p>
+<% end %>

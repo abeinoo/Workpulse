@@ -67,18 +67,18 @@ module ArchitectureTools
       [ %r{\Aapp/(assets|javascript)/}, FRONTEND ],
 
       # Reporting (module-boundaries.md §9; reporting_read_only_boundary_spec.rb).
-      [ %r{\Aapp/controllers/(dashboard|operations_dashboard)_controller\.rb\z}, RP ],
+      [ %r{\Aapp/controllers/dashboard_controller\.rb\z}, RP ],
       [ %r{\Aapp/controllers/admin/dashboard_controller\.rb\z}, RP ],
       [ %r{\Aapp/controllers/finance/dashboard_controller\.rb\z}, RP ],
       [ %r{\Aapp/controllers/laundry/reports/cost_summary_controller\.rb\z}, RP ],
-      [ %r{\Aapp/services/dashboard/(owner_data|area_manager_data)\.rb\z}, RP ],
+      [ %r{\Aapp/services/dashboard/(area_manager_data|insights)\.rb\z}, RP ],
       [ %r{\Aapp/services/finance/(dashboard/|dashboard_filters\.rb)}, RP ],
       [ %r{\Aapp/services/finance/reports/(branch_profitability|expense_sources|verified_revenue|laundry_cost_summary|expense_details|expense_details_csv_exporter)\.rb\z}, RP ],
-      [ %r{\Aapp/views/(dashboard|operations_dashboard)/}, RP ],
+      [ %r{\Aapp/views/dashboard/}, RP ],
       [ %r{\Aapp/views/admin/dashboard/}, RP ],
       [ %r{\Aapp/views/finance/dashboard/}, RP ],
       [ %r{\Aapp/views/laundry/reports/cost_summary/}, RP ],
-      [ %r{\Aapp/policies/(operations_dashboard_policy|finance/dashboard_policy)\.rb\z}, RP ],
+      [ %r{\Aapp/policies/finance/dashboard_policy\.rb\z}, RP ],
 
       # Domain files kept in shared folders (ownership by content, as already classified).
       [ %r{\Aapp/views/shared/_adjustment_already_paid_section\.html\.erb\z}, AP ], # module-boundaries.md §4.1 G (AP partial)
