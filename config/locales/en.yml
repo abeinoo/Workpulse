@@ -4100,34 +4100,6 @@ en:
         other: "%{count} negative"
 
   inventory:
-    warehouse_supplies:
-      title: "Warehouse ↔ Branch Links"
-      desc: "Set the warehouse that serves each branch. Stock stays owned by the warehouse; this link is only used for branch, consumption and coverage reports."
-      branch: "Branch"
-      supplying_warehouse: "Supplying warehouse"
-      status: "Status"
-      change: "Change"
-      active: "Active"
-      inactive: "Inactive"
-      save: "Save"
-      set: "Set link"
-      saved: "Supplying warehouse for %{branch} saved."
-      no_access: "Linked to a warehouse you can't manage"
-      empty: "No branches to show."
-      last_changed: "Last changed by %{user} on %{at}"
-      sources:
-        explicit: "Explicit link"
-        inferred: "Inferred from movements"
-      sources_hint:
-        explicit: "Set by an admin — reports use this link first."
-        inferred: "No explicit link yet: derived from the warehouses that actually issued stock to the branch. Never saved automatically."
-      statuses:
-        explicit: "Explicit"
-        inferred: "Inferred (fallback)"
-        inactive: "Explicit link inactive — using inferred"
-        unlinked: "Not linked"
-      errors:
-        not_found: "Branch or warehouse not found."
     workspace:
       subtitle: "Manage your stock and warehouse operations"
       groups:

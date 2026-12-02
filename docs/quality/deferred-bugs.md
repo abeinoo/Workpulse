@@ -879,7 +879,8 @@ here only so its stable ID and history are kept.
   * `Branch` — `attendance_records`, `payroll_periods`, `shift_assignments` are `restrict_with_error` (were `destroy`,
     `destroy`, `nullify`). Pinned with the foreign-key assumptions by `spec/models/branch_deletion_constraints_spec.rb`:
     every branch reference has a foreign key without `ON DELETE`, and `Branch` destroys only configuration
-    (`warehouse_supply`).
+    (`warehouse_supply` — removed 2026-12-02 with the supply links; `Branch` now destroys nothing, and a retained
+    `warehouse_branch_supplies` row blocks deletion like any other reference).
   * `OrganizationAccess::DeactivateBranch` / `ReactivateBranch` / `DeleteBranch` — branch loaded by id inside the
     actor's business; reason required for deactivation and deletion (optional for reactivation); business row locked,
     then the branch, so two requests retiring the last two active branches serialize and the second is refused;
@@ -2033,3 +2034,17 @@ here only so its stable ID and history are kept.
 * **Fix direction:** decide how transit legs are shown (excluded as internal, or their own bucket), map
   `transfer_return` like a transfer in and `transfer_loss` as a loss, and pin the "buckets = ledger net" invariant
   with a via-transit spec.
+
+## BUG-078 — Role Edit scope-picker browser specs fail intermittently in CI
+
+* **Source:** CI of the inventory architecture PRs. **Discovered:** 2026-12-02. **Status:** **Open** — not fixed.
+* **Observed:** headless-Chrome system specs of the Role Edit scope picker intermittently fail to find the picker
+  (`Capybara::ElementNotFound` for `[data-testid='scope-picker']`, or no `[data-testid='scope-picker'][open]`), with
+  no related code change: `spec/system/inventory/permission_role_scope_picker_spec.rb:133` failed on `main` itself
+  (runs 46621913867, 46856850665) and on PR #168 (run 46888959935, twice), `permission_role_optional_scope_reset_spec.rb:33`
+  on PR #168, and `permission_role_inventory_sections_spec.rb:30` on `feature/unified-home-dashboard` (run
+  46808323314). The same examples pass locally and on re-runs.
+* **Likely cause (unverified):** the specs open the shared picker before its Stimulus controller has connected /
+  the dialog has finished opening; they assert on the first frame instead of waiting for the opened state.
+* **Fix direction:** wait for the controller-ready / opened marker before interacting (Capybara `have_css` on a
+  ready attribute set by the controller), and pin it with repeated runs.

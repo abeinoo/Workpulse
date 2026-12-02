@@ -1,6 +1,6 @@
 # Refuses a reference to the system transit warehouse (Warehouse#transit?) on
 # a model whose warehouse must be an operational one — documents, warehouse
-# assignments, availability settings, supply links:
+# assignments, availability settings:
 #
 #   operational_warehouse :warehouse
 #   operational_warehouse :source_warehouse, :destination_warehouse

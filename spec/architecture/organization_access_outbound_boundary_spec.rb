@@ -52,7 +52,7 @@ module ArchitectureSpecs
                     PerformanceObservation EmployeeInsuranceProfile],
       attendance_payroll: %w[AttendanceRecord PayrollPeriod PayrollEntry SalaryProfile Advance EmployeeObligation
                              BiometricDevice BiometricPunchLog],
-      inventory_purchasing: %w[Warehouse WarehouseBranchSupply Supplier Brand ProductCategory Product
+      inventory_purchasing: %w[Warehouse Supplier Brand ProductCategory Product
                                GoodsReceipt PurchaseRequest StockIssue StockIssueImportBatch StockTransfer StockAdjustment
                                StockCount InventoryMovement TowelType TowelLedgerEntry TowelTransfer TowelAdjustment
                                LaundryBatch LaundryStandardCostRate Service],
@@ -80,7 +80,7 @@ module ArchitectureSpecs
       "Branch" => {
         workforce: %i[shift_assignments],
         attendance_payroll: %i[attendance_records payroll_periods],
-        inventory_purchasing: %i[warehouse_supply towel_ledger_entries outgoing_towel_transfers incoming_towel_transfers
+        inventory_purchasing: %i[towel_ledger_entries outgoing_towel_transfers incoming_towel_transfers
                                  laundry_batches],
         finance_sales: %i[expenses expense_allocations recurring_expenses custody_accounts branch_revenues pos_transactions
                           pos_terminals]

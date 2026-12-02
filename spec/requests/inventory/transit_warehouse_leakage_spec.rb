@@ -38,7 +38,6 @@ RSpec.describe "System transit warehouse is never an operational warehouse", typ
       "movements report"          => -> { inventory_movements_report_path },
       "low stock report"          => -> { inventory_low_stock_report_path },
       "branch comparison report"  => -> { inventory_branch_comparison_report_path },
-      "warehouse supplies"        => -> { inventory_warehouse_supplies_path },
       "product page"              => -> { inventory_product_path(product) },
       "availability reconciliation" => -> { inventory_availability_reconciliation_path },
       "new employee (warehouse access)" => -> { new_admin_user_path }

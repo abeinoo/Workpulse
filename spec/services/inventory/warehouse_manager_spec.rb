@@ -370,9 +370,14 @@ RSpec.describe Inventory::WarehouseManager do
       expect_refused(destroy, :purchase_requests, :purchase_request_items)
     end
 
-    it "refuses a warehouse with product thresholds or supply links" do
+    # Retired supply links (no model since 2026-12-02) are kept as history:
+    # a row still referencing the warehouse blocks it, like warehouse_assignments.
+    it "refuses a warehouse with product thresholds or a retained supply-link row" do
       ProductWarehouseSetting.create!(product: product, warehouse: warehouse, low_stock_level: 1, reorder_quantity: 2)
-      WarehouseBranchSupply.create!(business: business, warehouse: warehouse, branch: branch, active: false)
+      ActiveRecord::Base.connection.execute(
+        "INSERT INTO warehouse_branch_supplies (business_id, warehouse_id, branch_id, active, created_at, updated_at) " \
+        "VALUES (#{Integer(business.id)}, #{Integer(warehouse.id)}, #{Integer(branch.id)}, false, now(), now())"
+      )
 
       expect_refused(destroy, :product_warehouse_settings, :warehouse_branch_supplies)
     end
