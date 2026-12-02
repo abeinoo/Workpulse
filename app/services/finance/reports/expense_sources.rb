@@ -72,6 +72,20 @@ module Finance
         inventory_costs[nil] || 0
       end
 
+      # Every non-Sales branch of the business (Laundry, HQ, Maintenance,
+      # Warehouse, Other — active or not). Their inventory consumption is shown
+      # once, on the consolidated "Non-Sales Operational Branches" line; their
+      # payroll and expenses stay out of the profitability report (unchanged).
+      def non_sales_branch_ids
+        @non_sales_branch_ids ||= @business.branches.where.not(branch_type: "sales").order(:id).pluck(:id)
+      end
+
+      # Inventory consumption attributed to a non-Sales branch — attributed (not
+      # Unallocated), counted once and never on a branch row.
+      def non_sales_inventory_cost
+        non_sales_branch_ids.sum(BigDecimal("0")) { |id| inventory_costs[id] || 0 }
+      end
+
       def direct_expenses
         @direct_expenses ||= direct_expenses_scope.group(:branch_id).sum(:amount)
       end

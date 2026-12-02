@@ -1,4 +1,4 @@
-<% if table.rows.empty? && !table.unallocated? %>
+<% if table.rows.empty? && !table.unallocated? && !table.non_sales? %>
   <div class="empty-state">
     <%= render "finance/shared/empty_icon" %>
     <p class="empty-state__title"><%= t("finance.reports.no_data") %></p>
@@ -34,6 +34,24 @@
                   <%= content_tag :span, format_currency(table.unallocated[col.key]), class: (table.unallocated[col.key].to_d.negative? ? "amount-negative" : "amount-positive") %>
                 <% else %>
                   <em><%= table.unallocated[col.key] %></em>
+                <% end %>
+              </td>
+            <% end %>
+          </tr>
+        <% end %>
+        <% if table.non_sales? %>
+          <%# Consolidated non-Sales line (Branch Profitability): inventory only — the
+              columns it does not carry show "—", never a misleading 0. %>
+          <tr data-testid="report-non-sales-row" title="<%= t("finance.reports.non_sales_operational_hint") %>">
+            <% excluded = Array(table.non_sales[:excluded]) %>
+            <% table.columns.each do |col| %>
+              <td style="<%= 'text-align: end;' if col.money %>">
+                <% if excluded.include?(col.key) %>
+                  <span class="td-secondary">—</span>
+                <% elsif col.money %>
+                  <%= content_tag :span, format_currency(table.non_sales[col.key]), class: (table.non_sales[col.key].to_d.negative? ? "amount-negative" : "amount-positive") %>
+                <% else %>
+                  <em><%= table.non_sales[col.key] %></em>
                 <% end %>
               </td>
             <% end %>
