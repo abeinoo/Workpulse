@@ -879,7 +879,8 @@ here only so its stable ID and history are kept.
   * `Branch` — `attendance_records`, `payroll_periods`, `shift_assignments` are `restrict_with_error` (were `destroy`,
     `destroy`, `nullify`). Pinned with the foreign-key assumptions by `spec/models/branch_deletion_constraints_spec.rb`:
     every branch reference has a foreign key without `ON DELETE`, and `Branch` destroys only configuration
-    (`warehouse_supply`).
+    (`warehouse_supply` — removed 2026-12-02 with the supply links; `Branch` now destroys nothing, and a retained
+    `warehouse_branch_supplies` row blocks deletion like any other reference).
   * `OrganizationAccess::DeactivateBranch` / `ReactivateBranch` / `DeleteBranch` — branch loaded by id inside the
     actor's business; reason required for deactivation and deletion (optional for reactivation); business row locked,
     then the branch, so two requests retiring the last two active branches serialize and the second is refused;
@@ -2004,3 +2005,46 @@ here only so its stable ID and history are kept.
   was removed with the page.
 * **Fix direction:** pass the viewer's attendance/employee scope into the engine and restrict every non-payroll
   signal to it; batch the per-employee scoring over preloaded records (as `Dashboard::Insights` does).
+
+## BUG-076 — Branch Comparison's warehouse reconciliation drops quantities returned from transit
+
+* **Source:** inventory architecture review (warehouse linking removal), 2026-12-02. **Discovered:** 2026-12-02.
+  **Status:** **Resolved** (fix branch `fix/branch-comparison-transfer-return`).
+* **Observed:** `Inventory::Reports::BranchComparison#period_flows` bucketed `transfer_in` / `transfer_out` but not
+  `transfer_return` — the IN movement that puts a dispatched quantity back into its SOURCE warehouse when a
+  via-transit transfer's shortfall is resolved "return to source". The source warehouse's period closing therefore
+  missed the returned quantity and no longer reconciled with Current Stock (`WarehouseRow#reconciles?` false): a
+  source with 100, a 30-unit dispatch, 26 received and 3 returned showed closing 70 against 73 on hand.
+* **Fix:** `transfer_return` is counted in the source warehouse's `transfers_in` bucket. `transit_in` / `transit_out` /
+  `transfer_loss` only ever touch the system transit warehouse, which is never an operational row.
+* **Regression test:** `spec/services/inventory/reports/branch_comparison_transfer_return_spec.rb`.
+
+## BUG-077 — Inventory dashboard movement summary does not add up for via-transit transfers
+
+* **Source:** found while fixing BUG-076. **Discovered:** 2026-12-02. **Status:** **Open** — not fixed (outside the
+  Branch Comparison fix's scope).
+* **Observed:** `Inventory::Reports::MovementSummary.bucket_for` maps no via-transit reason (`transit_in`,
+  `transit_out`, `transfer_loss`, `transfer_return`). Its class comment promises the buckets add up to the ledger's
+  net movement; with via-transit transfers they do not. For an unscoped viewer (owner: every warehouse, the transit
+  warehouse included) a 30-unit dispatch / 26 received / 3 returned / 1 written off gives transfers_out 30 and
+  transfers_in 26 (net −4) while the ledger's net is −1 (the loss). A warehouse-scoped viewer sees the returned 3 at
+  the source missing from its flows.
+* **Exposure:** the Inventory dashboard's movement summary and net-movement figures (`Inventory::DashboardController`).
+  Stock levels, valuation and every other report are unaffected (they read the ledger directly).
+* **Fix direction:** decide how transit legs are shown (excluded as internal, or their own bucket), map
+  `transfer_return` like a transfer in and `transfer_loss` as a loss, and pin the "buckets = ledger net" invariant
+  with a via-transit spec.
+
+## BUG-078 — Role Edit scope-picker browser specs fail intermittently in CI
+
+* **Source:** CI of the inventory architecture PRs. **Discovered:** 2026-12-02. **Status:** **Open** — not fixed.
+* **Observed:** headless-Chrome system specs of the Role Edit scope picker intermittently fail to find the picker
+  (`Capybara::ElementNotFound` for `[data-testid='scope-picker']`, or no `[data-testid='scope-picker'][open]`), with
+  no related code change: `spec/system/inventory/permission_role_scope_picker_spec.rb:133` failed on `main` itself
+  (runs 46621913867, 46856850665) and on PR #168 (run 46888959935, twice), `permission_role_optional_scope_reset_spec.rb:33`
+  on PR #168, and `permission_role_inventory_sections_spec.rb:30` on `feature/unified-home-dashboard` (run
+  46808323314). The same examples pass locally and on re-runs.
+* **Likely cause (unverified):** the specs open the shared picker before its Stimulus controller has connected /
+  the dialog has finished opening; they assert on the first frame instead of waiting for the opened state.
+* **Fix direction:** wait for the controller-ready / opened marker before interacting (Capybara `have_css` on a
+  ready attribute set by the controller), and pin it with repeated runs.

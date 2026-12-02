@@ -1,7 +1,7 @@
 require "rails_helper"
 
 # Stock Transfer redesign, Phase A: the system transit warehouse exists only
-# for transfer legs. Every document, assignment, setting and supply link is
+# for transfer legs. Every document, assignment and setting is
 # refused at the model level AND, independently, by the database
 # (*_operational_warehouse_only triggers) — a write that skips validations is
 # still refused. Movements pair transit reasons with the transit warehouse.
@@ -82,7 +82,6 @@ RSpec.describe "System transit warehouse guards" do
       refused(business.stock_transfers.build(source_warehouse: main, destination_warehouse: transit), :destination_warehouse_id)
       refused(PermissionRoleWarehouseScope.new(business: business, permission_role_id: 0, permission: "view_products", warehouse: transit),
               :warehouse_id)
-      refused(WarehouseBranchSupply.new(warehouse: transit), :warehouse_id)
       refused(ProductWarehouseSetting.new(product: product, warehouse: transit), :warehouse_id)
       refused(StockIssueImportBatch.new(business: business, warehouse: transit), :warehouse_id)
     end
@@ -93,6 +92,11 @@ RSpec.describe "System transit warehouse guards" do
       db_refuses do
         sql.execute("INSERT INTO warehouse_assignments (user_id, warehouse_id, created_at, updated_at) " \
                     "VALUES (#{owner.id}, #{transit.id}, now(), now())")
+      end
+      # Retired supply links (no model since 2026-12-02): the table and its guard stay.
+      db_refuses do
+        sql.execute("INSERT INTO warehouse_branch_supplies (business_id, warehouse_id, branch_id, created_at, updated_at) " \
+                    "VALUES (#{business.id}, #{transit.id}, #{create(:branch, business: business).id}, now(), now())")
       end
       db_refuses do
         sql.execute("INSERT INTO product_warehouse_settings (product_id, warehouse_id, business_id, created_at, updated_at) " \

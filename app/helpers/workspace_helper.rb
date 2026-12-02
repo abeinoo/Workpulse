@@ -174,7 +174,7 @@ module WorkspaceHelper
         [ :stocktake,   t("nav.inventory_stock_counts"),      inventory_stock_counts_path,      :operations, true,  policy(StockCount).index? ],
         [ :movements,   t("nav.inventory_movements"),         inventory_movements_report_path,  :insights,   false, reports_access ],
         [ :reports,     t("nav.inventory_reports"),           inventory_reports_path,           :insights,   false, reports_access ],
-        [ :settings,    t("nav.inventory_settings"),          inventory_settings_path,          :settings,   false, policy(ProductCategory).index? || policy(Brand).index? || policy(WarehouseBranchSupply).index? ]
+        [ :settings,    t("nav.inventory_settings"),          inventory_settings_path,          :settings,   false, policy(ProductCategory).index? || policy(Brand).index? ]
       ]
     }
   end
@@ -193,7 +193,7 @@ module WorkspaceHelper
     when "stock_adjustments"                             then :adjustments
     when "stock_counts"                                  then :stocktake
     when "reports"                                       then action_name == "movements" ? :movements : :reports
-    when "settings", "brands", "product_categories", "warehouse_supplies" then :settings
+    when "settings", "brands", "product_categories"     then :settings
     end
   end
 

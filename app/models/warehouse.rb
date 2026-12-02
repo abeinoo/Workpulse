@@ -8,8 +8,6 @@ class Warehouse < ApplicationRecord
   has_many :goods_receipts,      dependent: :restrict_with_error
   has_many :stock_issues,        dependent: :restrict_with_error
   has_many :inventory_movements, dependent: :restrict_with_error
-  # Branches this warehouse supplies (reporting relationship only — stock stays here).
-  has_many :branch_supplies, class_name: "WarehouseBranchSupply", dependent: :restrict_with_error
 
   STATUSES = %w[active inactive].freeze
   enum :status, { active: "active", inactive: "inactive" }

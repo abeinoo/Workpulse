@@ -217,15 +217,6 @@ RSpec.shared_examples "service-level warehouse reach" do
     end
   end
 
-  describe "Branch supply" do
-    it "refuses linking a branch to an unreachable warehouse" do
-      result = Inventory::WarehouseSupplyAssigner.new(branch_id: branch.id, warehouse_id: main_wh.id,
-                                                      active: true, actor: outsider).call
-      expect(result.error).to eq(denied)
-      expect(WarehouseBranchSupply.count).to eq(0)
-    end
-  end
-
   describe "cross-business" do
     it "never finds another business's document" do
       stranger = create(:user, :owner, business: create(:business))

@@ -502,8 +502,6 @@ Rails.application.routes.draw do
 
     # Workspace landing page for configuration screens (categories, brands).
     get "settings", to: "settings#show", as: :settings
-    # Warehouse → branch supply links (reporting relationship; stock stays with the warehouse).
-    resources :warehouse_supplies, only: [ :index, :update ]
 
     # Shared barcode → product lookup for scanner-enabled document forms.
     get "barcode_lookup", to: "barcode_lookups#show", as: :barcode_lookup

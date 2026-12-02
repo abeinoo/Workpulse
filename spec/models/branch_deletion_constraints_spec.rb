@@ -28,7 +28,8 @@ RSpec.describe "Branch deletion safety constraints (BUG-026)" do
       %i[destroy delete_all destroy_async nullify].include?(reflection.options[:dependent])
     end
 
-    # The supplying-warehouse link is reporting configuration, not history.
-    expect(destructive.map(&:name)).to contain_exactly(:warehouse_supply)
+    # Nothing at all since the warehouse → branch supply links were retired
+    # (2026-12-02): their rows are kept as history, like every other reference.
+    expect(destructive).to be_empty
   end
 end

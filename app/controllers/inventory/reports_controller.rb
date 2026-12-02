@@ -24,8 +24,9 @@ class Inventory::ReportsController < Inventory::BaseController
     @warehouses = accessible_warehouses(Inventory::WarehousePermissions::REPORTS)
   end
 
-  # Optional ?branch_id narrows to the warehouses that supply that branch
-  # (explicit link, else inferred) — still within the user's warehouses.
+  # Optional ?branch_id narrows to that branch's OWN warehouse
+  # (Warehouse.branch_id) — still within the user's warehouses; a branch whose
+  # warehouse the user cannot report on gives an empty list, never more.
   def low_stock
     @branches   = report_branches
     @branch     = @branches.find_by(id: params[:branch_id]) if params[:branch_id].present?
@@ -46,9 +47,10 @@ class Inventory::ReportsController < Inventory::BaseController
   end
 
   # One product across the branches it is consumed in (consumption, from
-  # ConsumptionLedger) and the warehouses that supply them (stock, shown once
-  # per warehouse). Scoped users only see their warehouses and the branches
-  # those warehouses supply. The drill-down reuses the Stock Movement query.
+  # ConsumptionLedger) and the warehouses holding it (stock, shown once per
+  # warehouse; a branch's own warehouse on its row). Scoped users only see
+  # their warehouses and the branches those warehouses belong to or issued
+  # consumption to. The drill-down reuses the Stock Movement query.
   def branch_comparison
     @report     = branch_comparison_report
     preload_product_images([ @report.product ])
@@ -204,9 +206,6 @@ class Inventory::ReportsController < Inventory::BaseController
     )
   end
 
-  # Branches offered in branch filters: those supplied by the warehouses the
-  # user can access — explicit supply links first, ledger-inferred as fallback
-  # (Inventory::BranchSupplyMap). A warehouse-scoped user never sees others.
   # The product filter's selected product only — its picker (product-combobox)
   # searches the catalogue on demand.
   def load_filter_product
@@ -215,20 +214,24 @@ class Inventory::ReportsController < Inventory::BaseController
     end
   end
 
+  # Branches offered in branch filters (Inventory::ReportBranches): branches
+  # owning a warehouse the user can report on, and branches consumption in
+  # those warehouses is attributed to. A warehouse-scoped user never sees others.
   def report_branches
-    supply_map.branches
+    report_branch_scope.branches
   end
 
-  def supply_map
-    @supply_map ||= Inventory::BranchSupplyMap.new(current_user.business, warehouse_ids: accessible_warehouse_ids(Inventory::WarehousePermissions::REPORTS))
+  def report_branch_scope
+    @report_branch_scope ||= Inventory::ReportBranches.new(current_user.business,
+                                                           warehouse_ids: accessible_warehouse_ids(Inventory::WarehousePermissions::REPORTS))
   end
 
   def low_stock_warehouse_ids
     ids = effective_warehouse_ids
     return ids unless @branch
 
-    supplying = supply_map.warehouse_ids_for(@branch.id)
-    ids ? (ids & supplying) : supplying
+    own = Array(report_branch_scope.owned_warehouse_ids[@branch.id])
+    ids ? (ids & own) : own
   end
 
   def branch_comparison_report
