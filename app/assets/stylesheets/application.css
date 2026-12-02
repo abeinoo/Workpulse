@@ -12518,7 +12518,14 @@ dialog.employee-export {
 @media (min-width: 768px)  { .dashboard-compose .home-myday { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1440px) { .dashboard-compose .home-myday { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .dashboard-compose .home-myday .dash-widget > .emp-dashboard__section { flex: 1; display: flex; flex-direction: column; }
-.dashboard-compose .home-myday .payroll-summary-card { flex: 1; }
+/* The grid follows the number of widgets rendered (home-myday--N): never an
+   empty column beside a lone widget. */
+.dashboard-compose .home-myday--1 { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1440px) {
+  .dashboard-compose .home-myday--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-compose .home-myday--3,
+  .dashboard-compose .home-myday--5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 /* ── Business Analytics: the raised primary panel ── */
 .dashboard-compose .home-panel {
@@ -12535,6 +12542,13 @@ dialog.employee-export {
 .dashboard-compose .home-overview__kpis,
 .dashboard-compose .home-overview__here { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .dashboard-compose .home-who-here-grid { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--space-3); }
+/* Few people at work: the cards fill their row below 1600px, and from 1600px
+   the overview gives the KPIs 8/12 and lists the people in one column. */
+.dashboard-compose .home-overview--few .home-who-here-grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+@media (min-width: 1600px) {
+  .dashboard-compose .home-overview--few { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
+  .dashboard-compose .home-overview--few .home-who-here-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .dashboard-compose .who-here-card { padding: var(--space-3) var(--space-4); }
 .dashboard-compose .who-here-card__actions { margin-top: var(--space-1); }
 
@@ -12674,9 +12688,11 @@ dialog.employee-export {
 .dashboard-compose .home-branch-table__pct .am-inline-bar { flex: 1; }
 
 /* ── Rest of the team: equal rows, 1 → 2 → 3 columns ── */
+/* auto-fit: a short team fills its row instead of leaving empty columns;
+   rows are at least 360px, so up to 2 columns from 1024px and 3 at 1600px+. */
 .dashboard-compose .home-team-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-@media (min-width: 1024px) { .dashboard-compose .home-team-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 1600px) { .dashboard-compose .home-team-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .dashboard-compose .home-team-list { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); } }
+@media (min-width: 1600px) { .dashboard-compose .home-team-list { grid-template-columns: repeat(auto-fit, minmax(max(360px, calc((100% - 2 * var(--space-2)) / 3)), 1fr)); } }
 .dashboard-compose .team-member { min-height: 72px; padding: var(--space-3) var(--space-4); }
 .dashboard-compose .home-team-more > summary { cursor: pointer; padding: var(--space-2) 0; font-size: var(--text-sm); }
 .dashboard-compose .home-team-more[open] > summary { margin-bottom: var(--space-2); }
@@ -12747,6 +12763,24 @@ dialog.employee-export {
 .dashboard-compose .home-stat-strip__label { font-size: 0.8125rem; color: var(--text-2); }
 .dashboard-compose .home-stat-strip__item--accent .home-stat-strip__value { color: var(--accent); }
 .dashboard-compose .home-recommendations { margin-bottom: 0; }
+
+/* ── Unified Payroll: summary strip, then my payslip | management ── */
+.dashboard-compose .home-payroll { display: grid; gap: var(--space-6); align-items: start; }
+@media (min-width: 1280px) {
+  .dashboard-compose .home-payroll--both { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+}
+.dashboard-compose .home-payroll__mine,
+.dashboard-compose .home-payroll__manage { min-width: 0; }
+.dashboard-compose .home-subsection__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+/* Payslip alone (no payroll management): one horizontal strip across the row. */
+.dashboard-compose .home-payroll--personal-only .payroll-summary-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3) var(--space-6);
+  align-items: center;
+}
+.dashboard-compose .home-payroll--personal-only .payroll-summary-card > * { margin: 0; border: 0; padding: 0; }
+.dashboard-compose .home-payroll--personal-only .payroll-summary-card__row { flex-direction: column; justify-content: flex-start; gap: 2px; }
 
 /* ── Birthdays ────────────────────────────────────────────────────────
    Team strip (managers), greeting badge + once-a-day dialog (self).

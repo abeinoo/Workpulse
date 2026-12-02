@@ -268,7 +268,7 @@ RSpec.describe "Dashboard", type: :request do
     let(:kpis_marker)      { 'data-testid="kpi-checked-in"' }   # today's numbers (team scope)
     let(:pending_marker)   { 'id="home-pending"' }               # needs your action
     let(:branches_marker)  { I18n.t("dashboard.home.branch_performance") }
-    let(:payroll_marker)   { I18n.t("dashboard.home.payroll_overview") }
+    let(:payroll_marker)   { 'id="home-payroll"' }               # the unified Payroll section
     let(:team_marker)      { I18n.t("dashboard.home.rest_of_team") }
     let(:overview_marker)  { 'id="home-overview"' }               # Business Analytics + Who's here
     # The old per-role section banners — their content now lives in Home's
@@ -361,7 +361,7 @@ RSpec.describe "Dashboard", type: :request do
     context "accountant (no shifts)" do
       let(:accountant) { create(:user, :accountant, business: business) }
 
-      it "renders pending payroll actions and the payroll overview but no attendance blocks" do
+      it "renders pending payroll actions and the Payroll section but no attendance blocks" do
         sign_in accountant
         get root_path
 

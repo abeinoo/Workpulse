@@ -59,6 +59,8 @@ class DashboardController < ApplicationController
                 :show_pending_actions?,
                 :show_performance_insights?,
                 :show_payroll_overview?,
+                :show_payroll_section?,
+                :show_needs_action?,
                 :show_payroll_recommendations?,
                 :show_inventory_section?,
                 :show_team_birthdays?,
@@ -106,6 +108,17 @@ class DashboardController < ApplicationController
   end
 
   def show_payroll_overview? = current_user.can?(:view_payroll)
+
+  # The unified Payroll section: the viewer's own payslip (B) and/or payroll
+  # management (A + C). Each part keeps its own gate; the section renders when
+  # either applies and is absent when neither does.
+  def show_payroll_section? = @latest_payroll.present? || show_payroll_overview?
+
+  # "Needs your action" lists requests and adjustments; payroll items live in
+  # the Payroll section and are only linked from here.
+  def show_needs_action?
+    show_pending_requests? || show_pending_adjustments? || @pending_payroll_actions.to_i.positive?
+  end
 
   # Payroll recommendations: exactly the payroll dashboard's audience
   # (PayrollDashboardPolicy#index? — view_payroll + view_payroll_analytics).
@@ -233,12 +246,12 @@ class DashboardController < ApplicationController
                                   .first
     Payroll::EntryViewAudit.record(actor: current_user, entries: [ @latest_payroll ], source: "dashboard_latest_payslip")
 
-    # Whether any personal widget will render — lets the view skip the personal
+    # Whether any My day widget will render — lets the view skip the personal
     # grid wrapper entirely (and its surrounding gap) for users with nothing
-    # personal to show, e.g. owners. Derived from already-loaded values.
+    # personal to show, e.g. owners. The latest payslip is not a My day widget:
+    # it is in the unified Payroll section. Derived from already-loaded values.
     @has_personal_widgets =
-      @missing_checkout.present? || @has_attendance_context ||
-      @recent_requests.any? || @latest_payroll.present?
+      @missing_checkout.present? || @has_attendance_context || @recent_requests.any?
   end
 
   # ── Birthdays ─────────────────────────────────────────────────────────────
@@ -405,8 +418,10 @@ class DashboardController < ApplicationController
     load_pending_line_items  if show_pending_line_items?
     load_pending_payroll     if show_pending_payroll?
 
-    @pending_total = @pending_requests_count.to_i + @pending_adjustments_count.to_i +
-                     @pending_line_items_count.to_i + @pending_payroll_count.to_i
+    # Payroll items (unpaid periods, line items awaiting review) are listed in
+    # the Payroll section; the KPI still counts every pending item.
+    @pending_payroll_actions = @pending_line_items_count.to_i + @pending_payroll_count.to_i
+    @pending_total = @pending_requests_count.to_i + @pending_adjustments_count.to_i + @pending_payroll_actions
   end
 
   # Only requests this user may approve or reject — EmployeeRequestPolicy#approve?

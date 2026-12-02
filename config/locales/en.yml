@@ -175,7 +175,14 @@ en:
       line_items_pending:
         one: "1 payroll line item awaiting review"
         other: "%{count} payroll line items awaiting review"
-      payroll_overview: "Payroll overview"
+      payroll: "Payroll"
+      payroll_summary: "Payroll summary"
+      my_payslip: "My latest payslip"
+      payroll_management: "Payroll management"
+      line_items_label: "Line items awaiting review"
+      payroll_items_pending:
+        one: "1 payroll item awaiting action — in Payroll"
+        other: "%{count} payroll items awaiting action — in Payroll"
       recently_paid: "Recently paid"
       no_paid_periods: "No paid periods yet."
       payroll_dashboard: "Payroll dashboard"

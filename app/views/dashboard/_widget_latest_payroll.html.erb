@@ -1,12 +1,15 @@
 <%# ── Widget: Latest Payroll ────────────────────────────────────────
     Rendered only when the user has a visible (finalized/paid) payroll entry
-    (@latest_payroll). Never shows draft payroll. %>
+    (@latest_payroll). Never shows draft payroll. On Home it is part B of the
+    unified Payroll section, which supplies the heading (heading: false). %>
 
 <div class="emp-dashboard__section">
-  <div class="emp-dashboard__section-header">
-    <h2 class="emp-dashboard__section-title"><%= t("dashboard.latest_payroll") %></h2>
-    <%= link_to t("dashboard.view_all"), payroll_periods_path, class: "emp-dashboard__section-link" %>
-  </div>
+  <% unless local_assigns[:heading] == false %>
+    <div class="emp-dashboard__section-header">
+      <h2 class="emp-dashboard__section-title"><%= t("dashboard.latest_payroll") %></h2>
+      <%= link_to t("dashboard.view_all"), payroll_periods_path, class: "emp-dashboard__section-link" %>
+    </div>
+  <% end %>
   <div class="payroll-summary-card">
     <div class="payroll-summary-card__period">
       <%= @latest_payroll.payroll_period.period_label %>

@@ -418,7 +418,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     def top_blocks = html.css(".dashboard-compose .birthday-strip, .dashboard-compose .dashboard-personal, #home-overview")
                          .map { _1["id"] || _1["class"].split.first }
 
-    it "orders birthdays, my day (attendance, schedule, latest payroll), then Business Analytics" do
+    it "orders birthdays, my day (attendance, schedule), then Business Analytics; the payslip is in Payroll" do
       staff(own_branch, "Cake").update!(date_of_birth: today.change(year: 1990)) # a colleague's birthday
       me = staff(own_branch, "Me")
       me.update_column(:permission_role_id, manager.permission_role_id) # view_employees + view_attendance
@@ -430,9 +430,11 @@ RSpec.describe "Home dashboard consolidation", type: :request do
 
       expect(top_blocks).to eq(%w[birthday-strip dashboard-personal home-overview])
       personal = html.at_css(".dashboard-personal").text
-      titles = [ I18n.t("dashboard.today"), I18n.t("dashboard.my_schedule.title"), I18n.t("dashboard.latest_payroll") ]
+      titles = [ I18n.t("dashboard.today"), I18n.t("dashboard.my_schedule.title") ]
       expect(titles.map { personal.index(_1) }).to eq(titles.map { personal.index(_1) }.sort)
       expect(html.css(".dashboard-personal")).to be_one
+      expect(html.at_css(".dashboard-personal .payroll-summary-card")).to be_nil
+      expect(html.at_css("#home-payroll [data-testid='my-payslip'] .payroll-summary-card")).to be_present
     end
 
     it "keeps the whole latest payslip — deductions included — once, from finalized/paid payroll only" do
@@ -478,6 +480,100 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       sign_in create(:user, :owner, business: business)
       get root_path
       expect(html.at_css(".dashboard-personal")).to be_nil
+    end
+  end
+
+  describe "unified Payroll section: four-role visibility" do
+    around { |ex| travel_to(Time.zone.local(2026, 11, 20, 9, 0)) { ex.run } }
+
+    def payroll   = html.at_css("#home-payroll")
+    def mine      = html.at_css("#home-payroll [data-testid='my-payslip']")
+    def manage    = html.at_css("#home-payroll [data-testid='payroll-management']")
+    def summary   = html.at_css("#home-payroll [data-testid='payroll-status-counts']")
+    def paid_period(month) = create(:payroll_period, :paid, business: business, period_month: month)
+    def payslip_for(user, net:, month: 9) = create(:payroll_entry, payroll_period: paid_period(month), user: user, net_salary: net)
+
+    it "an employee with a payslip sees only their own payslip" do
+      me = staff(own_branch, "Me")
+      payslip_for(me, net: 4_321)
+      colleague = staff(own_branch, "Colleague")
+      payslip_for(colleague, net: 9_876, month: 8)
+      sign_in me
+      get root_path
+
+      expect(html.css("#home-payroll")).to be_one
+      expect(mine.text).to include("4,321")
+      expect(payroll.text).not_to include("9,876")
+      expect(manage).to be_nil
+      expect(summary).to be_nil
+      expect(html.at_css(".home-payroll--personal-only")).to be_present
+    end
+
+    it "a payroll manager without a payslip sees only management" do
+      period = create(:payroll_period, business: business) # draft → needs action
+      sign_in create(:user, :accountant, business: business)
+      get root_path
+
+      expect(mine).to be_nil
+      expect(summary).to be_present
+      expect(manage.at_css("[data-testid='pending-payroll-period']")).to be_present
+      expect(manage.text).to include(period.period_label)
+    end
+
+    it "a user with both sees both parts in the one section — and only their own salary" do
+      accountant = create(:user, :accountant, business: business)
+      payslip_for(accountant, net: 5_555)
+      payslip_for(staff(own_branch, "Other"), net: 7_777, month: 8)
+      sign_in accountant
+      get root_path
+
+      expect(html.css("#home-payroll")).to be_one
+      expect(mine.text).to include("5,555")
+      expect(mine.text).not_to include("7,777")
+      expect(manage).to be_present
+      expect(html.at_css(".home-payroll--both")).to be_present
+    end
+
+    it "a user with neither sees no Payroll section, and draft payroll is never a personal payslip" do
+      me = staff(own_branch, "Me")
+      create(:payroll_entry, payroll_period: create(:payroll_period, business: business), user: me) # draft
+      sign_in me
+      get root_path
+      expect(payroll).to be_nil
+      expect(html.css(".payroll-summary-card")).to be_empty
+    end
+
+    it "lists payroll items in Payroll, links them from Needs your action, and keeps them in the KPI" do
+      create(:payroll_period, business: business) # draft
+      checked_in(staff(own_branch, "Here"), own_branch)
+      sign_in create(:user, :owner, business: business)
+      get root_path
+
+      expect(html.at_css("#home-pending [data-testid='pending-payroll-period']")).to be_nil
+      expect(html.at_css("#home-payroll [data-testid='pending-payroll-period']")).to be_present
+      link = html.at_css("#home-pending [data-testid='pending-payroll-link']")
+      expect(link.text).to include("1")
+      expect(link.at_css("a")["href"]).to eq("#home-payroll-actions")
+      expect(html.at_css('[data-testid="kpi-pending"] .stat-card__value').text.squish).to eq("1")
+    end
+  end
+
+  describe "adaptive layout" do
+    it "sizes My day to the widgets rendered" do
+      sign_in staff(own_branch, "Me") # scheduled: attendance, schedule, this month
+      get root_path
+      expect(html.at_css(".home-myday")["class"]).to include("home-myday--3")
+    end
+
+    it "switches Who's here to the few-people layout at four or fewer" do
+      2.times { |i| checked_in(staff(own_branch, "Few#{i}"), own_branch) }
+      sign_in create(:user, :owner, business: business)
+      get root_path
+      expect(html.at_css(".home-overview")["class"]).to include("home-overview--few")
+
+      3.times { |i| checked_in(staff(own_branch, "More#{i}"), own_branch) }
+      get root_path
+      expect(html.at_css(".home-overview")["class"]).not_to include("home-overview--few")
     end
   end
 

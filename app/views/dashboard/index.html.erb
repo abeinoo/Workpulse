@@ -4,11 +4,12 @@
       header + quick actions
       today's team birthdays
       my day: missing check-out alert, my attendance (check-in/out), my
-              schedule, latest payroll, month stats, my requests
+              schedule, month stats, my requests
       1 Business Analytics + Who's here now   5 rest of the team
       2 branch performance                    6 performance & attendance insights (lazy)
-      3 pending actions | 4 alerts, then the  7 payroll overview (+ recommendations, lazy)
-        7-day trend beneath them (side column) 8 inventory (low stock)
+      3 pending actions | 4 alerts, then the  7 payroll
+        7-day trend beneath them (side column)   (my payslip + management, one section)
+                                              8 inventory (low stock)
     Layout: a centred 1920px content column; bands use a 12-column logic
     (see the "Home: layout" CSS block, all scoped under .dashboard-compose).
     Every section renders only when the viewer is permitted AND it has data.
@@ -28,25 +29,29 @@
 
   <%# ── My day: personal widgets (self-owned, data-gated, responsive grid) ── %>
   <% if @has_personal_widgets %>
-    <div class="dashboard-personal home-myday">
+    <%# The grid adapts to the widgets actually rendered (home-myday--1…5), so
+        a single widget never sits in one quarter of an empty row. %>
+    <% widgets = [] %>
+    <% widgets << :attendance if @today_record || @today_branches.any? || @current_shift %>
+    <% widgets << :schedule   if @current_shift || @upcoming_shifts.any? %>
+    <% widgets << :month      if @has_attendance_context %>
+    <% widgets << :requests   if @recent_requests.any? %>
+    <div class="dashboard-personal home-myday home-myday--<%= [ widgets.size, 1 ].max %>">
       <% if @missing_checkout %>
         <div class="dash-widget dash-widget--full"><%= render "dashboard/widget_missing_checkout" %></div>
       <% end %>
       <%# Also for a scheduled user without mobile check-in: the widget then
           explains that instead of offering a check-in button. %>
-      <% if @today_record || @today_branches.any? || @current_shift %>
+      <% if widgets.include?(:attendance) %>
         <div class="dash-widget" id="my-attendance"><%= render "dashboard/widget_my_attendance" %></div>
       <% end %>
-      <% if @current_shift || @upcoming_shifts.any? %>
+      <% if widgets.include?(:schedule) %>
         <div class="dash-widget"><%= render "dashboard/widget_my_schedule" %></div>
       <% end %>
-      <% if @latest_payroll %>
-        <div class="dash-widget"><%= render "dashboard/widget_latest_payroll" %></div>
-      <% end %>
-      <% if @has_attendance_context %>
+      <% if widgets.include?(:month) %>
         <div class="dash-widget"><%= render "dashboard/widget_month_stats" %></div>
       <% end %>
-      <% if @recent_requests.any? %>
+      <% if widgets.include?(:requests) %>
         <div class="dash-widget"><%= render "dashboard/widget_my_requests" %></div>
       <% end %>
     </div>
@@ -61,14 +66,23 @@
   <%# ── 3–4. Pending actions | alerts, then the 7-day trend (side column) ── %>
   <% alerts_html = render("dashboard/alerts") %>
   <% trend_html  = show_branches_today? && @attendance_trend.present? ? render("dashboard/attendance_overview") : "" %>
-  <% side = alerts_html.present? || trend_html.present? %>
-  <% if show_pending_actions? || side %>
-    <div class="home-split <%= 'home-split--two' if show_pending_actions? && side %>">
-      <% if show_pending_actions? %>
-        <div class="home-split__main"><%= render "dashboard/pending_actions" %></div>
+  <%# Balance: when nothing is pending, the one-line "all clear" and the
+      alerts share the main column and the trend takes the side, instead of a
+      short line beside a tall column. %>
+  <% pending_html = show_needs_action? ? render("dashboard/pending_actions") : "" %>
+  <% main_html, side_html =
+       if @pending_total.to_i.zero? && trend_html.present?
+         [ safe_join([ pending_html, alerts_html ]), trend_html ]
+       else
+         [ pending_html, safe_join([ alerts_html, trend_html ]) ]
+       end %>
+  <% if main_html.present? || side_html.present? %>
+    <div class="home-split <%= 'home-split--two' if main_html.present? && side_html.present? %>">
+      <% if main_html.present? %>
+        <div class="home-split__main"><%= main_html %></div>
       <% end %>
-      <% if side %>
-        <div class="home-split__side"><%= alerts_html %><%= trend_html %></div>
+      <% if side_html.present? %>
+        <div class="home-split__side"><%= side_html %></div>
       <% end %>
     </div>
   <% end %>
@@ -79,8 +93,8 @@
   <%# ── 6. Performance & attendance insights (lazy, cached) ── %>
   <%= render "dashboard/performance_insights" if show_performance_insights? %>
 
-  <%# ── 7. Payroll overview ── %>
-  <%= render "dashboard/payroll_overview" if show_payroll_overview? %>
+  <%# ── 7. Payroll: my payslip and/or payroll management, one section ── %>
+  <%= render "dashboard/payroll_section" if show_payroll_section? %>
 
   <%# ── 8. Inventory ── %>
   <%= render "dashboard/inventory_section" if show_inventory_section? && @inventory_low_stock.any? %>

@@ -5,8 +5,9 @@
     Workflows keep their own rules: requests are approved/rejected inline
     exactly as on the Requests page (punch corrections open their review page);
     adjustments open their review page and may be removed where
-    PayrollAdjustmentPolicy#destroy? allows; payroll line items and periods
-    open the payroll pages. %>
+    PayrollAdjustmentPolicy#destroy? allows. Payroll items (unpaid periods,
+    line items) are listed in the Payroll section; one line links there. The
+    badge counts every pending item, payroll included. %>
 
 <%= render layout: "dashboard/section",
            locals: { key: "pending", title: t("dashboard.home.needs_action"), badge: @pending_total } do %>
@@ -97,45 +98,16 @@
         <% end %>
       <% end %>
 
-      <%# Payroll line items awaiting review (count; reviewed inside the period) ── %>
-      <% if @pending_line_items_count.to_i.positive? %>
-        <div class="request-review-row" data-testid="pending-line-items">
+      <%# Payroll items live in the Payroll section; one link line here. %>
+      <% if @pending_payroll_actions.to_i.positive? %>
+        <div class="request-review-row home-pending__payroll-link" data-testid="pending-payroll-link">
           <div class="request-review-row__info">
-            <p class="request-review-row__name"><%= t("dashboard.home.line_items_pending", count: @pending_line_items_count) %></p>
+            <p class="request-review-row__name"><%= t("dashboard.home.payroll_items_pending", count: @pending_payroll_actions) %></p>
           </div>
           <div class="request-review-row__actions">
-            <%= link_to t("dashboard.home.review"), payroll_periods_path, class: "btn btn-sm btn-primary" %>
+            <%= link_to t("dashboard.home.open"), "#home-payroll-actions", class: "btn btn-sm btn-ghost" %>
           </div>
         </div>
-      <% end %>
-
-      <%# Payroll periods not yet paid ──────────────────────────── %>
-      <% if @pending_payroll.present? %>
-        <div class="home-pending__group">
-          <span><%= t("dashboard.sections.payroll") %></span>
-          <%= link_to t("dashboard.home.view_all_count", count: @pending_payroll_count),
-                payroll_periods_path, class: "mgr-dashboard__section-link" %>
-        </div>
-        <% @pending_payroll.each do |period| %>
-          <div class="request-review-row" data-testid="pending-payroll-period">
-            <div class="request-review-row__info">
-              <p class="request-review-row__name"><%= period.period_label %></p>
-              <p class="request-review-row__meta">
-                <span class="badge <%= period.finalized? ? 'badge-accent' : 'badge-neutral' %>"><%= t("payroll.statuses.#{period.status}") %></span>
-                <span class="request-review-row__date"><%= period.branch&.name || t("payroll.all_branches") %></span>
-              </p>
-            </div>
-            <div class="request-review-row__actions">
-              <% if period.draft? && policy(period).finalize? %>
-                <%= button_to t("payroll.finalize"), finalize_payroll_period_path(period),
-                      method: :patch,
-                      class: "btn btn-sm btn-primary",
-                      data: { turbo_confirm: t("payroll.finalize_confirm") } %>
-              <% end %>
-              <%= link_to t("dashboard.home.open"), payroll_period_path(period), class: "btn btn-sm btn-ghost" %>
-            </div>
-          </div>
-        <% end %>
       <% end %>
 
     </div>

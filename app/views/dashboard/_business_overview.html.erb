@@ -15,7 +15,9 @@
     <% end %>
   </div>
 
-  <div class="home-overview">
+  <%# Four or fewer people at work: KPIs 8 / Who's here 4, as a vertical list
+      (no half-empty card grid); more: 5 / 7. %>
+  <div class="home-overview <%= 'home-overview--few' if @team_here.size <= 4 %>">
     <div class="home-overview__kpis">
       <%= render "dashboard/today_kpis" %>
       <%= render "dashboard/trend_bar" %>

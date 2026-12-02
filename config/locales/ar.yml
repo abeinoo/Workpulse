@@ -174,7 +174,14 @@ ar:
       line_items_pending:
         one: "بند رواتب واحد بانتظار المراجعة"
         other: "%{count} بنود رواتب بانتظار المراجعة"
-      payroll_overview: "نظرة عامة على الرواتب"
+      payroll: "الرواتب"
+      payroll_summary: "ملخص الرواتب"
+      my_payslip: "آخر كشف راتب لي"
+      payroll_management: "إدارة الرواتب"
+      line_items_label: "بنود بانتظار المراجعة"
+      payroll_items_pending:
+        one: "بند رواتب واحد بانتظار إجراء — في قسم الرواتب"
+        other: "%{count} بنود رواتب بانتظار إجراء — في قسم الرواتب"
       recently_paid: "المدفوعة مؤخراً"
       no_paid_periods: "لا توجد فترات مدفوعة بعد."
       payroll_dashboard: "لوحة الرواتب"
