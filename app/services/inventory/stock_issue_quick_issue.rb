@@ -91,8 +91,11 @@ module Inventory
     # whose explanation it is: then required, and also recorded as the issue's
     # reason note (stock_issues.issue_reason_note — required by the database
     # for "other"; the audit metadata carries it as before).
-    def initialize(actor:, product_id:, quantity:, reason:, warehouse_id: nil, notes: nil)
+    # attribution: the beneficiary choice for a central warehouse
+    # (Inventory::IssueAttribution::PARAMS) — resolved by the draft step.
+    def initialize(actor:, product_id:, quantity:, reason:, warehouse_id: nil, notes: nil, attribution: {})
       @actor        = actor
+      @attribution  = attribution
       @warehouse_id = warehouse_id
       @product_id   = product_id
       @quantity     = quantity
@@ -144,7 +147,7 @@ module Inventory
     # Each step is the regular workflow service, called with CONTEXT; returns
     # the first error message, or nil when the issue ended up "issued".
     def run_workflow(issue)
-      draft = StockIssueDraftService.new(issue, actor: @actor, context: CONTEXT,
+      draft = StockIssueDraftService.new(issue, actor: @actor, context: CONTEXT, attribution: @attribution,
                                                 audit_metadata: { workflow: "quick_issue", issue_reason: @reason,
                                                                   issue_reason_note: @reason_note }.compact).call
       return issue.errors.full_messages.to_sentence.presence || I18n.t("inventory.quick_issue.errors.failed") unless draft.ok?

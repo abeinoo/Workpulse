@@ -20,11 +20,17 @@ module Inventory
       def ok? = ok
     end
 
-    def initialize(issue, actor:, context: nil, audit_metadata: {})
+    # attribution: the caller's IssueAttribution::PARAMS (beneficiary_branch_id,
+    # unallocated, unallocated_reason) — never trusted, resolved here.
+    # require_choice: a central issue must name its beneficiary now (the Quick
+    # Issue and import paths, which submit at once); a draft may wait.
+    def initialize(issue, actor:, context: nil, audit_metadata: {}, attribution: {}, require_choice: false)
       @issue          = issue
       @actor          = actor
       @context        = context
       @audit_metadata = audit_metadata
+      @attribution    = attribution.to_h.symbolize_keys.slice(*IssueAttribution::PARAMS)
+      @require_choice = require_choice
     end
 
     def call
@@ -35,10 +41,17 @@ module Inventory
       return refuse(reach.message) unless reach.issuable?(@issue.warehouse_id)
 
       @issue.warehouse_source = "selected" if new_record
-      @issue.assign_cost_attribution_branch
+      # Cost attribution (Inventory::IssueAttribution): the source warehouse's
+      # owner, or the beneficiary / Unallocated the caller chose.
+      warehouse   = Warehouse.find_by(id: @issue.warehouse_id, business_id: @actor.business_id)
+      attribution = IssueAttribution.resolve(actor: @actor, warehouse: warehouse, require_choice: @require_choice, **@attribution)
+      return refuse(attribution.error) unless attribution.ok?
+
+      @issue.assign_attributes(attribution.attributes)
       return Result.new(ok: false, issue: @issue) unless @issue.save
 
-      audit = { actor: @actor, auditable: @issue, action: new_record ? "create" : "update", metadata: @audit_metadata }
+      metadata = @audit_metadata.merge(attribution.attributes.compact)
+      audit = { actor: @actor, auditable: @issue, action: new_record ? "create" : "update", metadata: metadata }
       @context ? log_audit!(**audit) : log_audit(**audit)
       Result.new(ok: true, issue: @issue)
     end

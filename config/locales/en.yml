@@ -5294,6 +5294,16 @@ en:
           reason_required: "A reason is required to reverse a settlement."
           receipt_voided: "This goods receipt is voided; its settlements were already reversed."
     stock_issues:
+      attribution:
+        errors:
+          warehouse_required: "Choose the warehouse to issue from first."
+          both_chosen: "Choose either a beneficiary branch or Unallocated — not both."
+          beneficiary_required: "Stock issued from %{warehouse} needs a beneficiary: choose the branch it is for, or Unallocated with a reason."
+          owner_not_unallocated: "Stock issued from %{warehouse} belongs to %{branch}; it cannot be Unallocated."
+          owner_fixed: "Stock issued from %{warehouse} is always attributed to %{branch}, the branch that owns it."
+          reason_required: "Enter the reason this issue is Unallocated."
+          beneficiary_invalid: "Choose an active branch of your business as the beneficiary."
+          changed: "This issue's beneficiary is no longer valid. Edit the issue and choose it again."
       title: "Stock Issues"
       new_action: "New Issue"
       new_title: "New Stock Issue"

@@ -176,6 +176,11 @@ module Inventory
         if to == "approved" && (error = warehouse_reach.verify_under_lock(issue))
           raise ActiveRecord::Rollback
         end
+        # The stored cost attribution, re-validated under the lock (the
+        # beneficiary may have been deactivated since the issue was drafted).
+        if to == "approved" && (error = IssueAttribution.recheck(issue, actor: @actor))
+          raise ActiveRecord::Rollback
+        end
 
         from_status = issue.status
         error = yield

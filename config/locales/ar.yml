@@ -5355,6 +5355,16 @@ ar:
           reason_required: "يجب إدخال سبب لعكس التسوية."
           receipt_voided: "إذن الاستلام ملغى، وقد تم عكس تسوياته بالفعل."
     stock_issues:
+      attribution:
+        errors:
+          warehouse_required: "اختر المخزن الذي سيُصرف منه أولاً."
+          both_chosen: "اختر فرعاً مستفيداً أو «غير مخصص» — وليس الاثنين معاً."
+          beneficiary_required: "الصرف من %{warehouse} يحتاج إلى فرع مستفيد: اختر الفرع المستفيد، أو «غير مخصص» مع ذكر السبب."
+          owner_not_unallocated: "الصرف من %{warehouse} يخص %{branch}؛ لا يمكن أن يكون «غير مخصص»."
+          owner_fixed: "الصرف من %{warehouse} يُنسب دائماً إلى %{branch}، الفرع المالك له."
+          reason_required: "اكتب سبب كون هذا الصرف «غير مخصص»."
+          beneficiary_invalid: "اختر فرعاً نشطاً من فروع منشأتك كفرع مستفيد."
+          changed: "الفرع المستفيد لهذا الصرف لم يعد صالحاً. عدّل الصرف واختره من جديد."
       title: "إذونات الصرف"
       new_action: "إذن صرف جديد"
       new_title: "إذن صرف جديد"
