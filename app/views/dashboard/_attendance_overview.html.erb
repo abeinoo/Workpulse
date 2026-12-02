@@ -1,15 +1,16 @@
-<%# ── Attendance overview: 7-day trend (live) ───────────────────────
+<%# ── 7-day attendance trend (live) ─────────────────────────────────
     Attendance against assignments over the last seven days for the branches
-    the viewer oversees (Dashboard::AreaManagerData). Today's change vs
-    yesterday is in the Business Analytics overview. %>
+    the viewer oversees (Dashboard::AreaManagerData). Content of the
+    "Alerts & attendance trend" container (_alerts_and_trend). Today's change
+    vs yesterday is in the Business & Workforce Overview. %>
 
-<%= render layout: "dashboard/section",
-           locals: { key: "attendance-overview", title: t("dashboard.home.attendance_overview"), collapsible: true,
-                     link_label: t("dashboard.view_attendance"),
-                     link_url: attendance_records_path(date_from: business_today, date_to: business_today) } do %>
-  <% if show_branches_today? && @attendance_trend.present? %>
-    <div class="home-subsection">
-      <h3 class="home-subsection__title"><%= t("dashboard.area_manager.section_trend") %></h3>
+<% if show_branches_today? && @attendance_trend.present? %>
+    <div class="home-subsection" id="home-attendance-overview" data-testid="attendance-trend">
+      <div class="home-subsection__head">
+        <h3 class="home-subsection__title"><%= t("dashboard.area_manager.section_trend") %></h3>
+        <%= link_to t("dashboard.view_attendance"), attendance_records_path(date_from: business_today, date_to: business_today),
+                    class: "mgr-dashboard__section-link" %>
+      </div>
       <div class="am-trend-chart" data-testid="attendance-trend-7d">
         <% @attendance_trend.each do |day| %>
           <div class="am-trend-day">
@@ -26,4 +27,3 @@
       </div>
     </div>
   <% end %>
-<% end %>

@@ -129,7 +129,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(kpi.call("kpi-late")).to eq("1")
       expect(kpi.call("kpi-absent")).to eq("1")
 
-      team = html.css('[data-testid="who-here-card"], [data-testid="team-member"]').map(&:text).join(" ")
+      team = html.css('[data-testid="team-member"]').map(&:text).join(" ")
       expect(team).to include("Punctual Staff", "Tardy Staff", "Missing Staff")
       expect(team).not_to include("Elsewhere Staff", "Gone Staff")
       expect(html.at_css('[data-testid="alert-absences"]').text).to include("Missing Staff")
@@ -170,7 +170,8 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       groups = html.css('[data-testid="branch-table"] thead .home-table__group').map { _1.text.squish }
       expect(groups).to eq([ I18n.t("dashboard.home.today"), I18n.t("dashboard.home.month_to_date") ])
       expect(html.at_css('[data-testid="branch-table"] tbody th.home-table__pin').text).to include(own_branch.name)
-      expect(html.css('[data-testid="who-here-card"]').map(&:text).join(" ")).to include("Punctual Staff", "Tardy Staff")
+      expect(html.css('[data-testid="workforce-who-here"] [data-testid="team-member"]').map(&:text).join(" "))
+        .to include("Punctual Staff", "Tardy Staff")
     end
 
     it "keeps every roster member reachable beyond the first rows" do
@@ -178,8 +179,8 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       sign_in create(:user, :owner, business: business)
       get root_path
 
-      expect(html.css('[data-testid="who-here-card"], [data-testid="team-member"]').size).to be >= 14
-      expect(html.at_css('[data-testid="team-full-roster"]')).to be_present
+      expect(html.css('[data-testid="team-member"]').size).to be >= 14
+      expect(html.at_css('[data-testid="workforce-rest-more"]')).to be_present
     end
 
     it "offers Request-on-behalf only for employees inside the approver scope" do
@@ -322,8 +323,8 @@ RSpec.describe "Home dashboard consolidation", type: :request do
   end
 
   describe "Business Analytics, Who's here now and the rest of the team" do
-    def here_names  = html.css('[data-testid="who-here-card"] .who-here-card__name').map(&:text).map(&:squish)
-    def rest_names  = html.css('[data-testid="team-member"] .team-member__name').map(&:text).map(&:squish)
+    def here_names  = html.css('[data-testid="workforce-who-here"] .team-member__name').map(&:text).map(&:squish)
+    def rest_names  = html.css('[data-testid="workforce-rest"] .team-member__name').map(&:text).map(&:squish)
     def kpi(id)     = html.at_css(%([data-testid="#{id}"] .stat-card__value)).text.squish
 
     let(:owner) { create(:user, :owner, business: business) }
@@ -366,13 +367,13 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(kpi("kpi-checked-in")).to start_with("3 /")
     end
 
-    it "keeps Edit / History / Request on the who's-here cards with their checks" do
+    it "keeps Edit / History / Request on the who's-here rows with their checks" do
       present = staff(own_branch, "Present")
       record  = checked_in(present, own_branch)
       sign_in manager
       get root_path
 
-      card = html.css('[data-testid="who-here-card"]').find { _1.text.include?("Present Staff") }
+      card = html.css('[data-testid="workforce-who-here"] [data-testid="team-member"]').find { _1.text.include?("Present Staff") }
       expect(card.css("a").map { _1["href"] })
         .to include(edit_attendance_record_path(record), attendance_records_path(user_id: present.id),
                     new_employee_request_path(for_user_id: present.id))
@@ -382,7 +383,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       own_branch.update_column(:branch_manager_id, viewer.id)
       sign_in viewer
       get root_path
-      card = html.css('[data-testid="who-here-card"]').find { _1.text.include?("Present Staff") }
+      card = html.css('[data-testid="workforce-who-here"] [data-testid="team-member"]').find { _1.text.include?("Present Staff") }
       expect(card.css("a").map { _1["href"] }).to eq([ attendance_records_path(user_id: present.id) ])
     end
 
@@ -393,8 +394,11 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       get root_path
 
       ids = html.css(".dashboard-compose [id^='home-']").map { _1["id"] }
-      order = %w[home-overview home-branches home-pending home-attendance-overview home-rest home-payroll]
+      order = %w[home-overview home-branches home-pending home-alerts-trend home-payroll]
       expect(ids & order).to eq(order)
+      # Who's here now and the rest of the team live inside the overview.
+      expect(html.at_css("#home-overview #home-who-here")).to be_present
+      expect(html.at_css("#home-overview #home-rest")).to be_present
     end
 
     it "titles the section by scope: plain for business-wide, with branch names for scoped viewers" do
@@ -402,7 +406,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       staff(other_branch, "Beyond")
       sign_in owner
       get root_path
-      expect(html.at_css("#home-overview-title").text.squish).to eq(I18n.t("dashboard.sections.business_analytics"))
+      expect(html.at_css("#home-overview-title").text.squish).to eq(I18n.t("dashboard.home.business_workforce"))
       expect(html.at_css('[data-testid="overview-scope"]')).to be_nil
 
       sign_in manager
@@ -565,15 +569,37 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(html.at_css(".home-myday")["class"]).to include("home-myday--3")
     end
 
-    it "switches Who's here to the few-people layout at four or fewer" do
-      2.times { |i| checked_in(staff(own_branch, "Few#{i}"), own_branch) }
+    it "puts Who's here and the rest of the team side by side, or gives one the width when the other is empty" do
+      staff(own_branch, "Absent") # scheduled, no record → rest of the team
       sign_in create(:user, :owner, business: business)
       get root_path
-      expect(html.at_css(".home-overview")["class"]).to include("home-overview--few")
+      expect(html.at_css(".home-workforce")["class"]).to include("home-workforce--single")
+      expect(html.at_css("#home-who-here .home-empty").text).to include(I18n.t("dashboard.owner.no_one_here"))
 
-      3.times { |i| checked_in(staff(own_branch, "More#{i}"), own_branch) }
+      checked_in(staff(own_branch, "Here"), own_branch)
       get root_path
-      expect(html.at_css(".home-overview")["class"]).not_to include("home-overview--few")
+      expect(html.at_css(".home-workforce")["class"]).to include("home-workforce--two")
+    end
+
+    it "shows the first 8 of a list and keeps the rest one click away" do
+      10.times { |i| checked_in(staff(own_branch, "Here#{i}"), own_branch) }
+      sign_in create(:user, :owner, business: business)
+      get root_path
+      here = html.at_css('[data-testid="workforce-who-here"]')
+      hidden = here.css('[data-testid="workforce-who-here-more"] [data-testid="team-member"]').size
+      expect(hidden).to eq(2)
+      expect(here.css('[data-testid="team-member"]').size - hidden).to eq(8)
+    end
+
+    it "gives every major section its own container" do
+      checked_in(staff(own_branch, "Here"), own_branch)
+      create(:payroll_period, business: business)
+      sign_in create(:user, :owner, business: business)
+      get root_path
+      %w[home-overview home-branches home-pending home-alerts-trend home-payroll].each do |id|
+        expect(html.at_css("##{id}")["class"]).to include("home-card"), id
+      end
+      expect(html.at_css("#home-overview")["class"]).to include("home-card--primary")
     end
   end
 
@@ -601,7 +627,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
                                        I18n.t("dashboard.home.needs_action", locale: :ar),
                                        I18n.t("dashboard.home.branch_performance", locale: :ar),
                                        I18n.t("dashboard.home.rest_of_team", locale: :ar),
-                                       I18n.t("dashboard.sections.business_analytics", locale: :ar),
+                                       I18n.t("dashboard.home.business_workforce", locale: :ar),
                                        I18n.t("dashboard.owner.section_who_here", locale: :ar))
       expect(html.css(".sidebar a").map { |a| a.text.squish }).to include(I18n.t("nav.home", locale: :ar))
     end

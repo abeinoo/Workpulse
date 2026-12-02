@@ -167,9 +167,11 @@ en:
       month_to_date: "Month to date"
       month_late: "Late (month)"
       month_absent: "Absent (month)"
-      attendance_overview: "Attendance overview"
       busiest_branch: "Busiest branch"
       branch_performance: "Branch performance"
+      business_workforce: "Business & Workforce Overview"
+      personal_overview: "Personal overview"
+      alerts_trend: "Alerts & attendance trend"
       rest_of_team: "Rest of the team"
       everyone_here: "Everyone in your team is at work right now."
       line_items_pending:

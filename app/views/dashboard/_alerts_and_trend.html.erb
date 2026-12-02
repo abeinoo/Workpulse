@@ -1,0 +1,12 @@
+<%# ── Alerts & attendance trend ─────────────────────────────────────
+    One container for the alerts and the 7-day trend. Locals: alerts_html,
+    trend_html (already rendered; either may be blank), wide (true when the
+    container spans the full row: alerts and trend then sit side by side). %>
+<% wide = local_assigns.fetch(:wide, false) && alerts_html.present? && trend_html.present? %>
+<%= render layout: "dashboard/section",
+           locals: { key: "alerts-trend", title: t("dashboard.home.alerts_trend"), collapsible: true } do %>
+  <div class="home-alerts-trend <%= 'home-alerts-trend--wide' if wide %>">
+    <%= alerts_html %>
+    <%= trend_html %>
+  </div>
+<% end %>

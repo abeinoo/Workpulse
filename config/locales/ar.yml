@@ -166,9 +166,11 @@ ar:
       month_to_date: "منذ بداية الشهر"
       month_late: "تأخير (الشهر)"
       month_absent: "غياب (الشهر)"
-      attendance_overview: "نظرة عامة على الحضور"
       busiest_branch: "الفرع الأكثر نشاطاً"
       branch_performance: "أداء الفروع"
+      business_workforce: "تحليلات الأعمال والقوى العاملة"
+      personal_overview: "نظرة شخصية"
+      alerts_trend: "التنبيهات واتجاه الحضور"
       rest_of_team: "بقية الفريق"
       everyone_here: "جميع أفراد فريقك في العمل الآن."
       line_items_pending:

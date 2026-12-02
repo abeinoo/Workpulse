@@ -12444,14 +12444,11 @@ dialog.employee-export {
 /* No text below 12px on Home. */
 .dashboard-compose .am-trend-day__pct,
 .dashboard-compose .am-trend-day__sub,
-.dashboard-compose .branch-health-card__stat-label,
-.dashboard-compose .who-here-card__duration,
-.dashboard-compose .who-here-card__late-note { font-size: var(--text-xs); }
+.dashboard-compose .branch-health-card__stat-label { font-size: var(--text-xs); }
 
 /* ── Cards: one radius ── */
 .dashboard-compose .stat-card,
 .dashboard-compose .team-member,
-.dashboard-compose .who-here-card,
 .dashboard-compose .payroll-summary-card,
 .dashboard-compose .request-review-list,
 .dashboard-compose .am-alert-item,
@@ -12466,7 +12463,6 @@ dialog.employee-export {
 /* ── Badges: one pill ── */
 .dashboard-compose .badge,
 .dashboard-compose .team-status-badge,
-.dashboard-compose .who-here-badge,
 .dashboard-compose .am-health-badge,
 .dashboard-compose .am-approvals-pill {
   padding: 2px var(--space-2);
@@ -12527,36 +12523,67 @@ dialog.employee-export {
   .dashboard-compose .home-myday--5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-/* ── Business Analytics: the raised primary panel ── */
-.dashboard-compose .home-panel {
+/* ── Section containers: one white card per major section ──
+   --surface is white in the light theme and the card navy in dark mode; the
+   page keeps --bg. Only the primary section (Business & Workforce Overview)
+   carries a shadow. Content inside a card uses the subtle --surface-2 fill,
+   so it reads as content of the section, not as cards on cards. */
+.dashboard-compose .home-card {
+  --home-card-pad: var(--space-5);
   gap: var(--space-4);
-  padding: var(--space-5);
+  padding: var(--home-card-pad);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
 }
-@media (min-width: 1024px) { .dashboard-compose .home-panel { padding: var(--space-6); } }
-.dashboard-compose .home-overview { display: grid; gap: var(--space-6); align-items: start; }
-@media (min-width: 1600px) { .dashboard-compose .home-overview { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
-.dashboard-compose .home-overview__kpis,
-.dashboard-compose .home-overview__here { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.dashboard-compose .home-who-here-grid { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--space-3); }
-/* Few people at work: the cards fill their row below 1600px, and from 1600px
-   the overview gives the KPIs 8/12 and lists the people in one column. */
-.dashboard-compose .home-overview--few .home-who-here-grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
-@media (min-width: 1600px) {
-  .dashboard-compose .home-overview--few { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
-  .dashboard-compose .home-overview--few .home-who-here-grid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) { .dashboard-compose .home-card { --home-card-pad: var(--space-6); } }
+.dashboard-compose .home-card--primary { box-shadow: var(--shadow-sm); }
+.dashboard-compose .home-card--slim { padding-block: var(--space-3); gap: var(--space-2); }
+.dashboard-compose .home-card .home-kpi,
+.dashboard-compose .home-card .home-insight-card,
+.dashboard-compose .home-card .home-stat-strip,
+.dashboard-compose .home-card .team-member,
+.dashboard-compose .home-card .trend-bar { background: var(--surface-2); }
+.dashboard-compose .home-card .home-kpi.stat-card--warning { background: rgba(var(--warning-rgb), 0.06); }
+.dashboard-compose .home-card .home-kpi.stat-card--danger  { background: rgba(var(--danger-rgb), 0.06); }
+.dashboard-compose .home-card .home-kpi.stat-card--accent  { background: rgba(var(--accent-rgb), 0.06); }
+/* The container frames the branch table: no second frame, and the table runs
+   edge to edge inside the card (full readable width, divided from the heading
+   by one rule). */
+.dashboard-compose .home-card .home-table-scroll {
+  margin-inline: calc(-1 * var(--home-card-pad));
+  border: 0;
+  border-block-start: 1px solid var(--border);
+  border-radius: 0;
 }
-.dashboard-compose .who-here-card { padding: var(--space-3) var(--space-4); }
-.dashboard-compose .who-here-card__actions { margin-top: var(--space-1); }
+.dashboard-compose .home-card .table-wrap { border-color: var(--border); }
+
+/* ── Business & Workforce Overview: A (KPIs) over B | C (employee lists) ── */
+.dashboard-compose .home-workforce__analytics { gap: var(--space-3); }
+.dashboard-compose .home-workforce { display: grid; gap: var(--space-6); align-items: start; }
+@media (min-width: 1280px) {
+  .dashboard-compose .home-workforce--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.dashboard-compose .home-workforce__list { min-width: 0; }
+/* Rows within a list: one column beside the other list; when a list has the
+   full width (the other is empty) its rows use two columns from 1280px. */
+.dashboard-compose .home-workforce .home-team-list { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1280px) {
+  .dashboard-compose .home-workforce--single .home-team-list { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+}
+
+/* ── Alerts & attendance trend: stacked; side by side when the card spans the row ── */
+.dashboard-compose .home-alerts-trend { display: grid; gap: var(--space-6); align-items: start; }
+@media (min-width: 1280px) {
+  .dashboard-compose .home-alerts-trend--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* KPI cards: equal size, 30px figures, 13px labels in normal case. */
 .dashboard-compose .home-kpis { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 640px)  { .dashboard-compose .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .dashboard-compose .home-kpis { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } }
-@media (min-width: 1600px) { .dashboard-compose .home-overview .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Inside the full-width overview: every KPI on one row when there is room. */
+@media (min-width: 1760px) { .dashboard-compose .home-workforce__analytics .home-kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } }
 .dashboard-compose .home-kpi {
   display: flex;
   flex-direction: column;

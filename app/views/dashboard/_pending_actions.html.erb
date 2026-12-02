@@ -10,7 +10,8 @@
     badge counts every pending item, payroll included. %>
 
 <%= render layout: "dashboard/section",
-           locals: { key: "pending", title: t("dashboard.home.needs_action"), badge: @pending_total } do %>
+           locals: { key: "pending", title: t("dashboard.home.needs_action"), badge: @pending_total,
+                     modifier: local_assigns[:modifier] } do %>
   <% if @pending_total.zero? %>
     <p class="home-empty" data-testid="pending-all-clear"><%= t("dashboard.home.all_clear") %></p>
   <% else %>
