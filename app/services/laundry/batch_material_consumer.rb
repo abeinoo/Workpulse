@@ -1,6 +1,7 @@
 module Laundry
-  # Posts material consumption for a laundry batch against a warehouse (the
-  # "Laundry Warehouse"). Reuses InventoryMovement directly — this is the only
+  # Posts material consumption for a laundry batch against the batch's own
+  # laundry branch warehouse (the only warehouse it accepts — 2026-12-02;
+  # Laundry::LaundryBatchService#consumption_warehouse resolves it). Reuses InventoryMovement directly — this is the only
   # new consumer of the inventory ledger the laundry domain introduces (reason:
   # laundry_consumption). Cost is snapshotted from the product's current
   # average at posting time and never re-averages the product, exactly like
@@ -14,6 +15,11 @@ module Laundry
   class BatchMaterialConsumer
     Result = Struct.new(:ok, :consumption, :error, keyword_init: true) { def ok? = ok }
 
+    def own_laundry_warehouse?
+      @warehouse.present? && @warehouse.kind_branch? && @warehouse.business_id == @batch.business_id &&
+        @warehouse.branch_id == @batch.laundry_branch_id
+    end
+
     def initialize(batch, warehouse)
       @batch     = batch
       @warehouse = warehouse
@@ -22,6 +28,11 @@ module Laundry
     def call(product:, quantity:)
       quantity = quantity.to_d
       return Result.new(ok: false, error: I18n.t("laundry.batches.errors.invalid_quantity")) unless quantity.positive?
+      # Defence in depth (2026-12-02): only the batch's own laundry branch
+      # warehouse, whoever the caller.
+      unless own_laundry_warehouse?
+        return Result.new(ok: false, error: I18n.t("laundry.batches.errors.not_laundry_warehouse", warehouse: @warehouse&.name))
+      end
 
       consumption = nil
       error = nil

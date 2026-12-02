@@ -262,6 +262,7 @@ RSpec.describe "Stock transfer reservations" do
 
     it "laundry consumption cannot use reserved stock" do
       branch = create(:branch, business: business, branch_type: "laundry")
+      source.update!(kind: "branch", branch: branch) # laundry consumes only from its own branch warehouse
       batch  = Laundry::LaundryBatchService.create(actor: owner, laundry_branch_id: branch.id,
                                                    towel_type_id: business.towel_types.create!(name: "Bath").id).batch
       result = Laundry::BatchMaterialConsumer.new(batch, source).call(product: product, quantity: 11)
