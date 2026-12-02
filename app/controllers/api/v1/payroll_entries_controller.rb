@@ -95,6 +95,7 @@ module Api
 
       def attendance_summary(entry)
         records = AttendanceRecord
+                    .active
                     .where(user_id: entry.user_id)
                     .for_period(
                       entry.payroll_period.period_start,

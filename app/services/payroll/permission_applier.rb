@@ -18,7 +18,7 @@ module Payroll
       return unless @request.late_permission? || @request.early_leave?
       return unless @request.approved? && @request.duration_minutes.to_i > 0
 
-      attendance = AttendanceRecord.includes(shift_assignment: { shift: :penalty_rules })
+      attendance = AttendanceRecord.active.includes(shift_assignment: { shift: :penalty_rules })
                                    .find_by(user: @request.user, work_date: @request.requested_for_date)
       return unless attendance
 

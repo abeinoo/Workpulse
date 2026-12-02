@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_130100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -121,7 +121,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
     t.index ["user_id", "status"], name: "idx_att_records_user_status"
     t.index ["user_id", "status"], name: "index_attendance_records_on_user_id_and_status"
     t.index ["user_id", "work_date"], name: "idx_att_records_user_date"
-    t.index ["user_id", "work_date"], name: "index_attendance_records_on_user_id_and_work_date", unique: true
+    t.index ["user_id", "work_date"], name: "index_attendance_records_active_user_work_date", unique: true, where: "(deleted_at IS NULL)"
     t.index ["user_id"], name: "index_attendance_records_on_user_id"
   end
 
@@ -668,6 +668,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_140000) do
     t.string "original_check_out_source"
     t.datetime "approved_punch_at"
     t.bigint "submitted_by_id"
+    t.string "requested_check_in_time"
+    t.string "requested_check_out_time"
+    t.boolean "submitted_record_found"
+    t.bigint "submitted_attendance_record_id"
+    t.datetime "submitted_check_in_at"
+    t.datetime "submitted_check_out_at"
+    t.datetime "approved_check_in_at"
+    t.datetime "approved_check_out_at"
+    t.bigint "attendance_record_id"
     t.index ["cancelled_by_id"], name: "index_employee_requests_on_cancelled_by_id"
     t.index ["reviewed_by_id"], name: "index_employee_requests_on_reviewed_by_id"
     t.index ["submitted_by_id"], name: "index_employee_requests_on_submitted_by_id"

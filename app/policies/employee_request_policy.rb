@@ -25,6 +25,9 @@ class EmployeeRequestPolicy < ApplicationPolicy
   def update?  = own_request? && record.pending?
   def destroy? = false
   def new?     = create?
+  # The work date's attendance the fingerprint correction form prefills: for
+  # whoever the actor may submit a request for.
+  def attendance_for_date? = create?
 
   # Employees cancel their own pending requests.
   # Authorized reviewers can cancel pending or approved requests on behalf of the

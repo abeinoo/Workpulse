@@ -88,7 +88,7 @@ RSpec.describe "Punch correction effects routing (approval and cancellation)" do
 
       expect(calls.map(&:first)).to eq([ :approved ])
       kwargs = calls.first.last
-      expect(kwargs).to eq(request: req, field: :check_in, effective_at: at(9), actor: reviewer)
+      expect(kwargs).to eq(request: req, changes: { check_in: at(9) }, expected: nil, actor: reviewer)
       expect(kwargs[:request].status).to eq("approved") # called after the request's own write, in the same transaction
       expect(record_state).to eq(before)                 # the handler wrote nothing; Workforce wrote nothing either
 
@@ -149,7 +149,7 @@ RSpec.describe "Punch correction effects routing (approval and cancellation)" do
 
       with_handler(handler) { expect(cancel(req)).to be_success }
 
-      expect(calls).to eq([ [ :cancelled, { request: req, field: :check_in, snapshot: replaced, actor: reviewer } ] ])
+      expect(calls).to eq([ [ :cancelled, { request: req, fields: [ :check_in ], snapshot: replaced, created: false, record_id: nil, actor: reviewer } ] ])
       expect(record_state).to eq(before)
       expect(req.reload).to have_attributes(status: "cancelled", cancelled_by_id: reviewer.id)
       expect(audits(req)).to eq([ "cancel" ])
@@ -162,7 +162,7 @@ RSpec.describe "Punch correction effects routing (approval and cancellation)" do
                          original_check_out_at: at(15), original_check_in_source: "device", original_check_out_source: "device")
 
       with_handler(handler) { cancel(req) }
-      expect(calls.first.last[:field]).to eq(:check_out)
+      expect(calls.first.last[:fields]).to eq([ :check_out ])
     end
 
     {

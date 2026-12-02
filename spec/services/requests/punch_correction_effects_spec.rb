@@ -77,11 +77,11 @@ RSpec.describe Requests::PunchCorrectionEffects do
       req = correction("missing_check_in", "09:00")
       expect(described_class::NotRegistered.ancestors).to include(StandardError)
       with_handler(nil) do
-        expect { described_class.correction_facts(request: req, field: :check_in, effective_at: at(9)) }
+        expect { described_class.correction_facts(request: req, changes: { check_in: at(9) }) }
           .to raise_error(described_class::NotRegistered)
-        expect { described_class.correction_approved(request: req, field: :check_in, effective_at: at(9), actor: actor) }
+        expect { described_class.correction_approved(request: req, changes: { check_in: at(9) }, expected: nil, actor: actor) }
           .to raise_error(described_class::NotRegistered)
-        expect { described_class.correction_cancelled(request: req, field: :check_in, snapshot: snapshot, actor: actor) }
+        expect { described_class.correction_cancelled(request: req, fields: [ :check_in ], created: false, snapshot: snapshot, actor: actor) }
           .to raise_error(described_class::NotRegistered)
       end
     end
@@ -91,12 +91,24 @@ RSpec.describe Requests::PunchCorrectionEffects do
     let(:req) { correction("missing_check_in", "09:00") }
     let(:facts) { described_class::Facts.new(record_found: true) }
 
-    it "refuses an unknown field before calling the handler" do
+    it "refuses an unknown or malformed change before calling the handler" do
       with_handler(handler_returning(facts: facts)) do
-        expect { described_class.correction_facts(request: req, field: :lunch, effective_at: at(9)) }
-          .to raise_error(ArgumentError, /field must be one of/)
-        expect { described_class.correction_approved(request: req, field: "check_in", effective_at: at(9), actor: actor) }
-          .to raise_error(ArgumentError, /field must be one of/)
+        expect { described_class.correction_facts(request: req, changes: { lunch: at(9) }) }
+          .to raise_error(ArgumentError, /fields must be a non-empty list/)
+        expect { described_class.correction_approved(request: req, changes: { "check_in" => at(9) }, expected: nil, actor: actor) }
+          .to raise_error(ArgumentError, /fields must be a non-empty list/)
+        expect { described_class.correction_approved(request: req, changes: {}, expected: nil, actor: actor) }
+          .to raise_error(ArgumentError, /fields must be a non-empty list/)
+        expect { described_class.correction_approved(request: req, changes: { check_in: "09:00" }, expected: nil, actor: actor) }
+          .to raise_error(ArgumentError, /must be a time/)
+        expect { described_class.correction_approved(request: req, changes: { check_in: nil }, expected: nil, actor: actor) }
+          .to raise_error(ArgumentError, /must be a time/)
+        expect { described_class.correction_approved(request: req, changes: { check_in: at(9) }, expected: {}, actor: actor) }
+          .to raise_error(ArgumentError, /expected must be nil or a .*Expectation/)
+        expect do
+          described_class.correction_cancelled(request: req, fields: [ :check_in, :check_in ], snapshot: snapshot,
+                                               created: false, actor: actor)
+        end.to raise_error(ArgumentError, /fields must be a non-empty list/)
       end
     end
 
@@ -107,39 +119,39 @@ RSpec.describe Requests::PunchCorrectionEffects do
 
       with_handler(handler) do
         [ nil, actor.id, "reviewer" ].each do |bad|
-          expect { described_class.correction_approved(request: req, field: :check_in, effective_at: at(9), actor: bad) }
+          expect { described_class.correction_approved(request: req, changes: { check_in: at(9) }, expected: nil, actor: bad) }
             .to raise_error(ArgumentError, /actor must be a User/)
-          expect { described_class.correction_cancelled(request: req, field: :check_in, snapshot: snapshot, actor: bad) }
+          expect { described_class.correction_cancelled(request: req, fields: [ :check_in ], created: false, snapshot: snapshot, actor: bad) }
             .to raise_error(ArgumentError, /actor must be a User/)
         end
-        expect { described_class.correction_approved(request: req, field: :check_in, effective_at: at(9)) }
+        expect { described_class.correction_approved(request: req, changes: { check_in: at(9) }, expected: nil) }
           .to raise_error(ArgumentError, /missing keyword: :actor/)
 
-        described_class.correction_approved(request: req, field: :check_in, effective_at: at(9), actor: actor)
-        described_class.correction_cancelled(request: req, field: :check_in, snapshot: snapshot, actor: actor)
+        described_class.correction_approved(request: req, changes: { check_in: at(9) }, expected: nil, actor: actor)
+        described_class.correction_cancelled(request: req, fields: [ :check_in ], created: false, snapshot: snapshot, actor: actor)
       end
 
       expect(handler).to have_received(:correction_approved).once
-        .with(request: req, field: :check_in, effective_at: at(9), actor: actor)
+        .with(request: req, changes: { check_in: at(9) }, expected: nil, actor: actor)
       expect(handler).to have_received(:correction_cancelled).once
-        .with(request: req, field: :check_in, snapshot: snapshot, actor: actor)
+        .with(request: req, fields: [ :check_in ], snapshot: snapshot, created: false, record_id: nil, actor: actor)
     end
 
     it "requires a Snapshot for cancellation and accepts nil or a Snapshot as the facts baseline" do
       with_handler(handler_returning(facts: facts, cancelled: :reverted)) do
-        expect { described_class.correction_cancelled(request: req, field: :check_in, snapshot: nil, actor: actor) }
+        expect { described_class.correction_cancelled(request: req, fields: [ :check_in ], created: false, snapshot: nil, actor: actor) }
           .to raise_error(ArgumentError, /expected a .*Snapshot/)
-        expect { described_class.correction_facts(request: req, field: :check_in, effective_at: at(9), baseline: {}) }
+        expect { described_class.correction_facts(request: req, changes: { check_in: at(9) }, baseline: {}) }
           .to raise_error(ArgumentError, /expected a .*Snapshot/)
-        expect(described_class.correction_facts(request: req, field: :check_in, effective_at: at(9))).to equal(facts)
-        expect(described_class.correction_facts(request: req, field: :check_in, effective_at: at(9), baseline: snapshot))
+        expect(described_class.correction_facts(request: req, changes: { check_in: at(9) })).to equal(facts)
+        expect(described_class.correction_facts(request: req, changes: { check_in: at(9) }, baseline: snapshot))
           .to equal(facts)
       end
     end
 
     it "refuses a facts result that is not a Facts" do
       with_handler(handler_returning(facts: { record_found: true })) do
-        expect { described_class.correction_facts(request: req, field: :check_in, effective_at: at(9)) }
+        expect { described_class.correction_facts(request: req, changes: { check_in: at(9) }) }
           .to raise_error(ArgumentError, /expected .*Facts/)
       end
     end
@@ -148,7 +160,7 @@ RSpec.describe Requests::PunchCorrectionEffects do
       applied = described_class::Approval.new(status: :applied, snapshot: snapshot(check_in_at: at(9, 40)),
                                               worked_minutes: 360, duration_severity: nil)
       with_handler(handler_returning(approval: applied)) do
-        result = described_class.correction_approved(request: req, field: :check_in, effective_at: at(9), actor: actor)
+        result = described_class.correction_approved(request: req, changes: { check_in: at(9) }, expected: nil, actor: actor)
         expect(result).to equal(applied)
         expect(result).to be_applied
       end
@@ -156,7 +168,7 @@ RSpec.describe Requests::PunchCorrectionEffects do
       described_class::REFUSALS.each do |reason|
         refusal = described_class::Approval.new(status: reason)
         with_handler(handler_returning(approval: refusal)) do
-          expect(described_class.correction_approved(request: req, field: :check_in, effective_at: at(9), actor: actor)).to be_refused
+          expect(described_class.correction_approved(request: req, changes: { check_in: at(9) }, expected: nil, actor: actor)).to be_refused
         end
       end
     end
@@ -165,7 +177,7 @@ RSpec.describe Requests::PunchCorrectionEffects do
       [ :applied, described_class::Approval.new(status: :applied),
         described_class::Approval.new(status: :weekend, snapshot: snapshot) ].each do |bad|
         with_handler(handler_returning(approval: bad)) do
-          expect { described_class.correction_approved(request: req, field: :check_in, effective_at: at(9), actor: actor) }
+          expect { described_class.correction_approved(request: req, changes: { check_in: at(9) }, expected: nil, actor: actor) }
             .to raise_error(ArgumentError)
         end
       end
@@ -174,13 +186,13 @@ RSpec.describe Requests::PunchCorrectionEffects do
     it "passes through each cancel result and refuses anything else" do
       described_class::CANCEL_RESULTS.each do |result|
         with_handler(handler_returning(cancelled: result)) do
-          expect(described_class.correction_cancelled(request: req, field: :check_in, snapshot: snapshot, actor: actor)).to eq(result)
+          expect(described_class.correction_cancelled(request: req, fields: [ :check_in ], created: false, snapshot: snapshot, actor: actor)).to eq(result)
         end
       end
 
       [ nil, true, :refused, "reverted" ].each do |bad|
         with_handler(handler_returning(cancelled: bad)) do
-          expect { described_class.correction_cancelled(request: req, field: :check_in, snapshot: snapshot, actor: actor) }
+          expect { described_class.correction_cancelled(request: req, fields: [ :check_in ], created: false, snapshot: snapshot, actor: actor) }
             .to raise_error(ArgumentError, /expected one of/)
         end
       end
@@ -190,7 +202,7 @@ RSpec.describe Requests::PunchCorrectionEffects do
       failing = handler_returning
       failing.define_singleton_method(:correction_cancelled) { |**| raise ActiveRecord::RecordInvalid }
       with_handler(failing) do
-        expect { described_class.correction_cancelled(request: req, field: :check_in, snapshot: snapshot, actor: actor) }
+        expect { described_class.correction_cancelled(request: req, fields: [ :check_in ], created: false, snapshot: snapshot, actor: actor) }
           .to raise_error(ActiveRecord::RecordInvalid)
       end
     end
@@ -219,16 +231,22 @@ RSpec.describe Requests::PunchCorrectionEffects do
         duration_severity: Attendance::DurationCheck.severity(minutes, business: req.user.business) }
     end
 
+    attr_reader :facts_field
+
     def facts_for(req, baseline: nil)
+      @facts_field = req.correction_field
       effective_at = Requests::PunchCorrectionApplier.effective_punch_at(request: req)
-      facts = described_class.correction_facts(request: req, field: req.correction_field,
-                                               effective_at: effective_at, baseline: baseline)
+      facts = described_class.correction_facts(request: req, changes: { req.correction_field => effective_at },
+                                               baseline: baseline)
       [ facts, oracle_for(req, effective_at, baseline) ]
     end
 
     def expect_parity(facts, expected)
       expect(facts).to be_a(described_class::Facts)
-      expect(facts.to_h.except(:record_found, :shift_required_hours)).to eq(expected)
+      expect(facts.to_h.except(:record_found, :record_id, :record_deleted, :outside_fields, :shift_required_hours)).to eq(expected)
+      expect(facts.record_id).to eq(AttendanceRecord.active.find_by(user: employee, work_date: day)&.id)
+      expect(facts.outside_fields).to eq(expected[:inside_window] ? [] : [ facts_field ])
+      expect(facts.record_deleted).to be(false)
     end
 
     it "a check-in correction inside the window" do
@@ -309,7 +327,8 @@ RSpec.describe Requests::PunchCorrectionEffects do
   # write, and the request never written.
   describe "Attendance::PunchCorrectionEffects approval and cancellation (M4-2)" do
     def approved(req, effective_at)
-      described_class.correction_approved(request: req, field: req.correction_field, effective_at: effective_at, actor: actor)
+      described_class.correction_approved(request: req, changes: { req.correction_field => effective_at }, expected: nil,
+                                          actor: actor)
     end
 
     it "approval applies the punch and returns the replaced punches and the resulting values, never writing the request" do
@@ -346,7 +365,7 @@ RSpec.describe Requests::PunchCorrectionEffects do
     it "cancellation restores the field from the snapshot, refuses in order, and never writes the request" do
       req = correction("wrong_check_in_time", "09:00")
       original = snapshot(check_in_at: at(9, 40), check_out_at: at(15), check_in_source: "device", check_out_source: "device")
-      cancel = -> { described_class.correction_cancelled(request: req, field: :check_in, snapshot: original, actor: actor) }
+      cancel = -> { described_class.correction_cancelled(request: req, fields: [ :check_in ], created: false, snapshot: original, actor: actor) }
 
       expect(cancel.call).to eq(:no_attendance_record)
       record = attendance

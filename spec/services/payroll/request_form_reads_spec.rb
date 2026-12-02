@@ -171,14 +171,14 @@ RSpec.describe Payroll::RequestFormReads do
   describe "attendance_day" do
     let(:work_date) { Date.new(2026, 9, 18) }
 
-    it "is the employee's record for the work date, with the five fields the show page reads" do
+    it "is the employee's record for the work date, with the fields the show page and the submission snapshot read" do
       record = create(:attendance_record, user: employee, branch: branch_a, shift_assignment: assignment, date: work_date,
                                           work_date: work_date, check_in_at: at(18, 8), check_out_at: at(18, 19),
                                           worked_minutes: 660, status: "present")
 
       day = contract.attendance_day(user: employee, date: work_date)
       expect(day.to_h).to eq(check_in_at: record.check_in_at, check_out_at: record.check_out_at, status: "present",
-                             worked_minutes: 660, duration_severity: :suspicious)
+                             worked_minutes: 660, duration_severity: :suspicious, record_id: record.id, deleted: false)
       expect(day.duration_severity).to eq(record.duration_severity)
     end
 

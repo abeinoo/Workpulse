@@ -34,20 +34,28 @@ module Attendance
       check_in_at  = combine(tz, wd, check_in)
       check_out_at = nil
       if check_out.to_s.strip.present?
-        check_out_at = combine(tz, wd, check_out)
         # Overnight: a check-out at or before the check-in clock time belongs to
-        # the following calendar day (e.g. in 20:00 → out 04:00).
-        check_out_at += 1.day if check_out_at <= check_in_at
+        # the following calendar day (e.g. in 20:00 → out 04:00) — the shared
+        # rule fingerprint correction requests use too.
+        check_out_at = combine(tz, OvernightShift.departure_date(wd, check_in, check_out), check_out)
       end
 
-      assignment = ShiftAssignment.active_on(wd).find_by(user_id: employee.id)
+      build_record_at(employee: employee, actor: actor, work_date: wd, check_in_at: check_in_at, check_out_at: check_out_at)
+    end
+
+    # The same unsaved, fully-derived record from moments already resolved in
+    # the business timezone (an approved fingerprint correction that creates
+    # the work date's record, Attendance::PunchCorrectionEffects). Links the
+    # active shift assignment + branch and recomputes the derived fields.
+    def self.build_record_at(employee:, actor:, work_date:, check_in_at:, check_out_at: nil)
+      assignment = ShiftAssignment.active_on(work_date).find_by(user_id: employee.id)
 
       record = AttendanceRecord.new(
         user:             employee,
         branch:           assignment&.branch,
         shift_assignment: assignment,
-        date:             wd,
-        work_date:        wd,
+        date:             work_date,
+        work_date:        work_date,
         check_in_at:      check_in_at,
         check_in_source:  "admin_manual",
         check_out_at:     check_out_at,
@@ -103,7 +111,7 @@ module Attendance
       return err(I18n.t("attendance.manual.errors.date_required"))     if wd.nil?
       return err(I18n.t("attendance.manual.errors.check_in_required")) if check_in.to_s.strip.blank?
 
-      if AttendanceRecord.exists?(user_id: @employee.id, work_date: wd)
+      if AttendanceRecord.active.exists?(user_id: @employee.id, work_date: wd)
         return err(I18n.t("attendance.manual.errors.duplicate"))
       end
 
@@ -117,6 +125,10 @@ module Attendance
       recalculate_payroll_entry(record)
 
       Result.new(success: true, record: record)
+    rescue ActiveRecord::RecordNotUnique
+      # An active record for the date was created concurrently (the partial
+      # unique index): the same refusal as the duplicate check above.
+      err(I18n.t("attendance.manual.errors.duplicate"))
     rescue ActiveRecord::RecordInvalid => e
       err(e.record.errors.full_messages.join(", "))
     rescue ArgumentError, TypeError

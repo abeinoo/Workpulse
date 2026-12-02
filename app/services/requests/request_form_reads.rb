@@ -38,8 +38,10 @@ module Requests
   #       rule covers other employees only and is false for viewer == employee
   #       (callers decide one's own requests before asking). Writes nothing.
   #   attendance_day(user:, date:)
-  #     — the attendance of `user` for work date `date`: an AttendanceDay, or nil
-  #       when there is none. Writes nothing.
+  #     — the ACTIVE attendance record of `user` for work date `date`: an
+  #       AttendanceDay; when the date has only a soft-deleted record, an
+  #       AttendanceDay with deleted true and no punches (no record to use —
+  #       deleted? — but one existed); nil when there is none. Writes nothing.
   #   recent_check_ins(user:)
   #     — the check-ins of `user` whose work date is within RECENT_CHECK_INS_DAYS
   #       days before Date.current (inclusive): a Hash of work date
@@ -80,8 +82,12 @@ module Requests
     #   status                     — the attendance status (String)
     #   worked_minutes             — worked minutes (nil until checked out)
     #   duration_severity          — nil, :suspicious or :critical for worked_minutes
+    # record_id: the active record. deleted: the date has only a soft-deleted
+    # record (no punches, no record_id) — callers treat it as no record.
     AttendanceDay = Struct.new(:check_in_at, :check_out_at, :status, :worked_minutes, :duration_severity,
-                               keyword_init: true)
+                               :record_id, :deleted, keyword_init: true) do
+      def deleted? = deleted == true
+    end
 
     # Raised when a read is requested before any handler is registered.
     class NotRegistered < StandardError; end

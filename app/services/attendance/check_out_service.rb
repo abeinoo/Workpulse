@@ -50,8 +50,8 @@ module Attendance
       # Memoized so location_valid? can reuse it without a second DB query.
       @record_to_check_out ||= begin
         work_date = BusinessDay.work_date_for(now, context: business)
-        AttendanceRecord.find_by(user: @user, work_date: work_date) ||
-          AttendanceRecord.find_by(user: @user, work_date: work_date - 1, check_out_at: nil)
+        AttendanceRecord.active.find_by(user: @user, work_date: work_date) ||
+          AttendanceRecord.active.find_by(user: @user, work_date: work_date - 1, check_out_at: nil)
       end
     end
 

@@ -37,6 +37,25 @@
     <span><%= assessment.original_check_out_at ? local_datetime_12h(assessment.original_check_out_at, separator: " — ") : t("requests.show.missing") %></span>
   </div>
 
+  <% if assessment.request.punch_edit? %>
+    <%# Punch edits: each changed punch as it will be (or was) applied. %>
+    <% assessment.changes.each do |field, moment| %>
+      <div class="info-card__row">
+        <span class="info-card__label"><%= t("requests.show.window.final_#{field}") %></span>
+        <strong data-testid="window-final-<%= field.to_s.dasherize %>">
+          <%= local_datetime_12h(moment, separator: " — ") %>
+          <% if assessment.outside_fields.include?(field) %>
+            <span class="badge badge-danger"><%= t("requests.show.window.outside") %></span>
+          <% end %>
+        </strong>
+      </div>
+    <% end %>
+    <% if assessment.reviewer_modified? %>
+      <div class="info-card__row">
+        <span class="badge badge-neutral"><%= t("requests.show.window.reviewer_modified") %></span>
+      </div>
+    <% end %>
+  <% else %>
   <div class="info-card__row">
     <span class="info-card__label"><%= t("requests.show.proposed_punch") %></span>
     <span data-testid="window-proposal">
@@ -55,6 +74,8 @@
       <% end %>
     </strong>
   </div>
+
+  <% end %>
 
   <div class="info-card__row">
     <span class="info-card__label"><%= t("requests.show.window.status") %></span>

@@ -107,51 +107,214 @@ RSpec.describe EmployeeRequest, type: :model do
     end
   end
 
-  describe "punch_correction validations" do
+  # Legacy corrections (correction type + one proposed punch): stored requests
+  # keep their rules; they are saved in the legacy context (no creation rules).
+  describe "legacy punch_correction validations" do
+    def legacy(**attrs) = build(:employee_request, :punch_correction, **attrs)
+
     it "is valid with all required fields" do
-      req = build(:employee_request, :punch_correction)
-      expect(req).to be_valid
+      expect(legacy.valid?(:legacy_punch_correction)).to be(true)
+      expect(legacy).to be_legacy_punch_correction
     end
 
-    it "is invalid without correction_type" do
-      req = build(:employee_request, :punch_correction, correction_type: nil)
-      expect(req).not_to be_valid
-      expect(req.errors[:correction_type]).to be_present
-    end
-
-    it "is invalid without proposed_time" do
-      req = build(:employee_request, :punch_correction, proposed_time: nil)
-      expect(req).not_to be_valid
-      expect(req.errors[:proposed_time]).to be_present
-    end
-
-    it "is invalid without reason" do
-      req = build(:employee_request, :punch_correction, reason: nil)
-      expect(req).not_to be_valid
-      expect(req.errors[:reason]).to be_present
-    end
-
-    it "is invalid without requested_for_date" do
-      req = build(:employee_request, :punch_correction, requested_for_date: nil)
-      expect(req).not_to be_valid
-      expect(req.errors[:requested_for_date]).to be_present
-    end
-
-    it "does not require duration_minutes" do
-      req = build(:employee_request, :punch_correction, duration_minutes: nil)
-      expect(req).to be_valid
-    end
-
-    it "does not require amount" do
-      req = build(:employee_request, :punch_correction, amount: nil)
-      expect(req).to be_valid
-    end
-
-    it "accepts all four correction_type values" do
-      EmployeeRequest::CORRECTION_TYPES.each do |ct|
-        req = build(:employee_request, :punch_correction, correction_type: ct)
-        expect(req).to be_valid, "expected #{ct} to be valid"
+    %i[correction_type proposed_time requested_for_date].each do |attr|
+      it "is invalid without #{attr}" do
+        req = legacy(attr => nil)
+        expect(req.valid?(:legacy_punch_correction)).to be(false)
+        expect(req.errors[attr]).to be_present
       end
+    end
+
+    it "is invalid without reason (shown as Notes)" do
+      req = legacy(reason: nil)
+      expect(req.valid?(:legacy_punch_correction)).to be(false)
+      expect(req.errors.full_messages).to include("Notes can't be blank")
+      expect(I18n.with_locale(:ar) { req.valid?(:legacy_punch_correction); req.errors.full_messages }).to include("ملاحظات مطلوبة")
+    end
+
+    it "keeps the Reason wording for other request types" do
+      req = build(:employee_request, :late_permission, reason: nil)
+      req.validate
+      expect(req.errors.full_messages).to include("Reason can't be blank")
+    end
+
+    it "accepts all four correction_type values and requires no duration or amount" do
+      EmployeeRequest::CORRECTION_TYPES.each do |ct|
+        expect(legacy(correction_type: ct, duration_minutes: nil, amount: nil).valid?(:legacy_punch_correction)).to be(true)
+      end
+    end
+
+    it "stays legacy after saving and on later updates" do
+      req = create(:employee_request, :punch_correction)
+      expect(req.update(status: "rejected", reviewed_at: Time.current)).to be(true)
+      expect(req.reload).to have_attributes(legacy_punch_correction?: true, punch_edit?: false, correction_type: "missing_check_out")
+    end
+  end
+
+  # A fingerprint correction as submitted today: the work date's times,
+  # compared with the record read on the server at submission.
+  describe "punch edit (no correction type)" do
+    let(:business)  { create(:business, timezone: "Asia/Riyadh") }
+    let(:employee)  { create(:user, business: business) }
+    let(:work_date) { Date.new(2026, 12, 1) }
+    let(:tz)        { business.timezone_object }
+
+    def at(day, hour, min = 0) = tz.local(2026, 12, day, hour, min)
+
+    def record(check_in: at(1, 9, 15), check_out: at(1, 18, 10))
+      create(:attendance_record, user: employee, date: work_date, work_date: work_date,
+                                 check_in_at: check_in, check_out_at: check_out)
+    end
+
+    def edit_request(check_in, check_out, **attrs)
+      build(:employee_request, :punch_edit, user: employee, requested_for_date: work_date,
+                                            requested_check_in_time: check_in, requested_check_out_time: check_out, **attrs)
+    end
+
+    def changes_of(req) = req.tap(&:validate).punch_edit.changes
+
+    describe "the submission snapshot (server-side, never client values)" do
+      it "captures the work date's record and clears what only legacy requests carry" do
+        rec = record
+        req = edit_request("09:00", "18:10", correction_type: "missing_check_in", proposed_time: "07:00")
+        req.validate
+        expect(req).to have_attributes(submitted_record_found: true, submitted_attendance_record_id: rec.id,
+                                       submitted_check_in_at: at(1, 9, 15), submitted_check_out_at: at(1, 18, 10),
+                                       correction_type: nil, proposed_time: nil, proposed_date: nil, punch_edit?: true)
+      end
+
+      it "ignores submitted original values" do
+        record
+        req = edit_request("09:00", "18:10", submitted_check_in_at: at(1, 7), submitted_record_found: false)
+        req.validate
+        expect(req).to have_attributes(submitted_check_in_at: at(1, 9, 15), submitted_record_found: true)
+      end
+
+      it "reads only the employee's record for the work date" do
+        create(:attendance_record, user: create(:user, business: business), date: work_date, work_date: work_date,
+                                   check_in_at: at(1, 8))
+        create(:attendance_record, user: employee, date: work_date + 1, work_date: work_date + 1, check_in_at: at(2, 8))
+        req = edit_request("09:00", nil)
+        req.validate
+        expect(req).to have_attributes(submitted_record_found: false, submitted_check_in_at: nil)
+      end
+    end
+
+    describe "which punches change" do
+      before { record }
+
+      it "only the attendance" do
+        expect(changes_of(edit_request("09:00", "18:10"))).to eq(check_in: at(1, 9))
+      end
+
+      it "only the departure" do
+        expect(changes_of(edit_request("09:15", "18:30"))).to eq(check_out: at(1, 18, 30))
+      end
+
+      it "both" do
+        expect(changes_of(edit_request("09:00", "18:30"))).to eq(check_in: at(1, 9), check_out: at(1, 18, 30))
+      end
+
+      it "a blank time keeps the punch (a punch is never removed)" do
+        expect(changes_of(edit_request("09:00", ""))).to eq(check_in: at(1, 9))
+      end
+
+      it "an unchanged punch keeps its exact moment (seconds included)" do
+        record_with_seconds = AttendanceRecord.last
+        record_with_seconds.update_columns(check_in_at: at(1, 9, 15) + 37.seconds)
+        req = edit_request("09:15", "18:30")
+        expect(changes_of(req).keys).to eq([ :check_out ])
+        expect(req.punch_edit.final_at(:check_in)).to eq(at(1, 9, 15) + 37.seconds)
+      end
+
+      it "refuses a request that changes nothing" do
+        req = edit_request("09:15", "18:10")
+        expect(req).not_to be_valid
+        expect(req.errors[:base]).to include(I18n.t("requests.errors.no_punch_change"))
+      end
+
+      it "adds a missing departure" do
+        AttendanceRecord.last.update_columns(check_out_at: nil)
+        expect(changes_of(edit_request("09:15", "18:00"))).to eq(check_out: at(1, 18))
+      end
+
+      it "requires notes" do
+        req = edit_request("09:00", "18:10", reason: "")
+        expect(req).not_to be_valid
+        expect(req.errors.details[:notes]).to include(error: :blank)
+      end
+    end
+
+    describe "overnight shifts" do
+      it "a changed departure earlier than the existing attendance is the next day" do
+        record(check_in: at(1, 19, 5), check_out: nil)
+        expect(changes_of(edit_request("19:05", "03:00"))).to eq(check_out: at(2, 3))
+      end
+
+      it "both changed: the departure follows the new attendance" do
+        record(check_in: at(1, 8), check_out: at(1, 16))
+        expect(changes_of(edit_request("22:00", "04:00"))).to eq(check_in: at(1, 22), check_out: at(2, 4))
+      end
+
+      it "only the attendance changed: the existing departure keeps its date and time" do
+        record(check_in: at(1, 20), check_out: at(2, 3))
+        req = edit_request("19:00", "03:00")
+        expect(changes_of(req)).to eq(check_in: at(1, 19))
+        expect(req.punch_edit.final_at(:check_out)).to eq(at(2, 3))
+      end
+
+      it "crosses month and year boundaries" do
+        req = build(:employee_request, :punch_edit, user: employee, requested_for_date: Date.new(2026, 12, 31),
+                                                    requested_check_in_time: "21:00", requested_check_out_time: "05:00")
+        expect(changes_of(req)[:check_out]).to eq(tz.local(2027, 1, 1, 5))
+      end
+
+      it "refuses equal attendance and departure times" do
+        record
+        req = edit_request("09:00", "09:00")
+        expect(req).not_to be_valid
+        expect(req.errors[:requested_check_out_time]).to include(I18n.t("requests.errors.departure_equals_attendance"))
+      end
+
+      it "refuses a new attendance after the existing departure (no auto-shift)" do
+        record(check_in: at(1, 9), check_out: at(1, 17))
+        req = edit_request("18:00", "17:00")
+        expect(req).not_to be_valid
+        expect(req.errors[:base]).to include(I18n.t("requests.errors.check_out_not_after_check_in"))
+      end
+    end
+
+    describe "no attendance record for the work date" do
+      it "is valid with an attendance time (a new record on approval)" do
+        req = edit_request("09:00", "17:00")
+        expect(req).to be_valid
+        expect(req.punch_edit).to have_attributes(creates_record?: true, changes: { check_in: at(1, 9), check_out: at(1, 17) })
+      end
+
+      it "requires an attendance time (Arabic message), never inventing one" do
+        req = edit_request(nil, "17:00")
+        expect(req).not_to be_valid
+        expect(I18n.with_locale(:ar) { req.validate; req.errors.full_messages })
+          .to include("وقت الحضور #{I18n.t('requests.errors.check_in_required_for_new_record', locale: :ar)}")
+      end
+
+      it "a date with only a soft-deleted record reads as no record (a new one on approval; the deleted one is history)" do
+        deleted = record
+        deleted.update_columns(deleted_at: Time.current)
+        req = edit_request("09:00", "17:00")
+        expect(req).to be_valid
+        expect(req).to have_attributes(submitted_record_found: false, submitted_attendance_record_id: nil,
+                                       submitted_check_in_at: nil)
+        expect(req.punch_edit).to have_attributes(creates_record?: true, changes: { check_in: at(1, 9), check_out: at(1, 17) })
+      end
+    end
+
+    it "a reviewer's time set back to the original is no longer a correction" do
+      record
+      req = edit_request("09:00", "18:30")
+      req.save!
+      expect(req.punch_edit(check_in_time: "09:15", check_out_time: "18:30").changes).to eq(check_out: at(1, 18, 30))
+      expect(req.punch_edit(check_in_time: "09:15", check_out_time: "18:10").error).to eq(:no_change)
     end
   end
 

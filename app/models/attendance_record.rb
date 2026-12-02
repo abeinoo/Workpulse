@@ -29,7 +29,12 @@ class AttendanceRecord < ApplicationRecord
   }
 
   validates :user, :date, :check_in_at, :work_date, presence: true
-  validates :work_date, uniqueness: { scope: :user_id, message: "already has an attendance record" }
+  # One ACTIVE record per employee and work date (the partial unique index on
+  # deleted_at IS NULL); a soft-deleted record stays for the audit trail and
+  # never blocks a new active one.
+  validates :work_date, uniqueness: { scope: :user_id, conditions: -> { where(deleted_at: nil) },
+                                      message: "already has an attendance record" },
+                        unless: :deleted?
   validates :worked_minutes, :late_minutes, :early_leave_minutes, :overtime_minutes,
             numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
 

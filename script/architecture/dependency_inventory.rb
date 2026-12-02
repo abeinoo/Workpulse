@@ -86,7 +86,7 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/api/v1/biometric_base_controller\.rb\z}, AP ],          # device-token base of the punch API (Pilot 1)
 
       # Shared Kernel (§15) and Infrastructure (§16).
-      [ %r{\Aapp/lib/(business_day|cost_format)\.rb\z}, SHARED ],
+      [ %r{\Aapp/lib/(business_day|cost_format|overnight_shift)\.rb\z}, SHARED ],
       # Phone-number login-identifier primitive: every caller is Organization & Access (User, API sessions, registration).
       [ %r{\Aapp/lib/phone_number\.rb\z}, OA ],
       [ %r{\Aapp/models/concerns/(voidable|immutable_document)\.rb\z}, SHARED ],
@@ -225,7 +225,7 @@ module ArchitectureTools
       "Finance::Reports::ExpenseDetails" => RP, "Finance::Reports::ExpenseDetailsCsvExporter" => RP,
       "OperationsDashboardPolicy" => RP, "Finance::DashboardPolicy" => RP,
       # Shared Kernel / Infrastructure
-      "BusinessDay" => SHARED, "PhoneNumber" => OA, "Voidable" => SHARED, "ImmutableDocument" => SHARED,
+      "BusinessDay" => SHARED, "OvernightShift" => SHARED, "PhoneNumber" => OA, "Voidable" => SHARED, "ImmutableDocument" => SHARED,
       "AuditLoggable" => INFRA, "Attachable" => INFRA, "ApplicationPolicy" => INFRA, "ApplicationController" => INFRA,
       "ApplicationHelper" => INFRA, "WorkspaceHelper" => INFRA, "AttachmentHelper" => INFRA, "ApplicationJob" => INFRA,
       "ApplicationMailer" => INFRA, "ApiResponder" => INFRA, "Api::" => INFRA, "Audit::" => INFRA,

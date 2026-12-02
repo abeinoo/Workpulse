@@ -69,9 +69,11 @@ RSpec.describe Requests::RequestFormReads do
       expect(described_class::AdvanceLimitView.new(limit: nil, hidden: false)).not_to be_hidden
     end
 
-    it "AttendanceDay carries exactly the five fields the request show page reads" do
+    # record_id / deleted added 2026-12-01: the fingerprint correction's
+    # submission snapshot (the record compared with) and the soft-deleted block.
+    it "AttendanceDay carries exactly the fields the request show page and the submission snapshot read" do
       expect(described_class::AttendanceDay.members)
-        .to eq(%i[check_in_at check_out_at status worked_minutes duration_severity])
+        .to eq(%i[check_in_at check_out_at status worked_minutes duration_severity record_id deleted])
     end
   end
 
