@@ -1770,7 +1770,8 @@ tbody td {
 .availability-card__actions { justify-content: space-between; }
 .availability-card__unsaved { display: none; font-size: var(--text-xs); color: var(--accent); margin-inline-end: auto; }
 .availability-card--dirty .availability-card__unsaved { display: inline; }
-.availability-card__exclude { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
+.availability-card__exclude,
+.availability-card__alert-exclusion { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
 .availability-card--pending-exclusion { border-color: var(--danger); }
 .availability-group + .availability-group { margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--border); }
 .availability-group__head .availability-subtitle { margin-top: 0; display: flex; align-items: center; gap: var(--space-2); }

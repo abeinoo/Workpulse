@@ -6,7 +6,7 @@ module Inventory
   #                all-or-nothing; pairs that already have a row are skipped
   #                and reported — an Inactive pair is reactivated, never re-added)
   #   save_settings  the product page's branch card: a pair's low-stock level /
-  #                reorder quantity. A sales branch pair with no row is Included
+  #                reorder quantity / low-stock alert exclusion. A sales branch pair with no row is Included
   #                by default — its first save creates the row; anything else
   #                must already be Active
   #   exclude      the product page's branch card: Included -> Excluded, no
@@ -21,6 +21,12 @@ module Inventory
   #                stock or open operations — the summary is the warning)
   #   reactivate   Inactive -> Active with the kept settings
   #   dependencies read-only dependency summary of a pair
+  #
+  # Low-stock settings are low_stock_level, reorder_quantity,
+  # receive_low_stock_notification and exclude_from_low_stock_alerts (leave
+  # the pair out of every low-stock alert — independent of the threshold and
+  # of the pair's status). A caller that does not send the exclusion keeps the
+  # stored value (a new row: not excluded).
   #
   # Every call takes ids, loads them within the actor's business, authorizes
   # through ProductWarehouseSettingPolicy (manage_warehouses + the actor's
@@ -58,7 +64,8 @@ module Inventory
       warehouse ? I18n.t("product_availability.errors.for_product", product: warehouse.name, message: text) : text
     end
 
-    # items: [{ product_id:, low_stock_level:, reorder_quantity:, receive_low_stock_notification: }]
+    # items: [{ product_id:, low_stock_level:, reorder_quantity:, receive_low_stock_notification:,
+    #           exclude_from_low_stock_alerts: }]
     def add_many(warehouse_id:, items:, source: "manual")
       return failure(:not_authorized) if @actor.nil?
 
@@ -105,12 +112,15 @@ module Inventory
       failure(error_code(e))
     end
 
-    def update(setting_id:, low_stock_level:, reorder_quantity:, receive_low_stock_notification:)
+    # exclude_from_low_stock_alerts: nil keeps the stored value.
+    def update(setting_id:, low_stock_level:, reorder_quantity:, receive_low_stock_notification:,
+               exclude_from_low_stock_alerts: nil)
       with_row(setting_id) do |row|
         return failure(:inactive, row) unless row.status_active?
 
         settings = settings_for(row.product, low_stock_level: low_stock_level, reorder_quantity: reorder_quantity,
-                                             receive_low_stock_notification: receive_low_stock_notification)
+                                             receive_low_stock_notification: receive_low_stock_notification,
+                                             exclude_from_low_stock_alerts: kept_exclusion(row, exclude_from_low_stock_alerts))
         return failure(settings, row) if settings.is_a?(Symbol)
 
         changes = settings.each_with_object({}) do |(key, value), diff|
@@ -148,15 +158,17 @@ module Inventory
 
     # The product page's branch card. Locks the warehouse row, then the pair's
     # row (the order every writer here uses after it). Notifications keep the
-    # row's stored preference (a new row: on) — the threshold is the visible
-    # control: 0 means no low-stock detection for that pair.
-    def save_settings(product_id:, warehouse_id:, low_stock_level:, reorder_quantity:)
+    # row's stored preference (a new row: on). exclude_from_low_stock_alerts:
+    # nil keeps the stored value (a new row: not excluded).
+    def save_settings(product_id:, warehouse_id:, low_stock_level:, reorder_quantity:, exclude_from_low_stock_alerts: nil)
       with_pair(product_id, warehouse_id) do |product, warehouse, row|
         values = { low_stock_level: low_stock_level, reorder_quantity: reorder_quantity }
+        values[:exclude_from_low_stock_alerts] = exclude_from_low_stock_alerts unless exclude_from_low_stock_alerts.nil?
         if row
           return failure(:inactive, warehouse) unless row.status_active?
 
-          settings = settings_for(product, values.merge(receive_low_stock_notification: row.receive_low_stock_notification))
+          settings = settings_for(product, values.merge(receive_low_stock_notification: row.receive_low_stock_notification,
+                                                        exclude_from_low_stock_alerts: kept_exclusion(row, exclude_from_low_stock_alerts)))
           return failure(settings, warehouse) if settings.is_a?(Symbol)
 
           changes = settings.each_with_object({}) do |(key, value), diff|
@@ -297,7 +309,8 @@ module Inventory
                  changes: { "status" => %w[inactive active] },
                  metadata: { product_id: row.product_id, warehouse_id: row.warehouse_id, reason: reason,
                              kept_settings: { low_stock_level: row.low_stock_level.to_s, reorder_quantity: row.reorder_quantity.to_s,
-                                              receive_low_stock_notification: row.receive_low_stock_notification } }.compact)
+                                              receive_low_stock_notification: row.receive_low_stock_notification,
+                                              exclude_from_low_stock_alerts: row.exclude_from_low_stock_alerts } }.compact)
       Result.new(ok: true, record: row)
     end
 
@@ -334,9 +347,16 @@ module Inventory
       return :invalid_quantity if low.nil? || reorder.nil? || low.negative? || reorder.negative?
       return :untracked_product_settings if !product.track_inventory? && (low.positive? || reorder.positive?)
 
-      notify = item.key?(:receive_low_stock_notification) ? ActiveModel::Type::Boolean.new.cast(item[:receive_low_stock_notification]) : true
-      { low_stock_level: low, reorder_quantity: reorder, receive_low_stock_notification: notify != false }
+      notify = item.key?(:receive_low_stock_notification) ? boolean(item[:receive_low_stock_notification]) : true
+      excluded = item.key?(:exclude_from_low_stock_alerts) && boolean(item[:exclude_from_low_stock_alerts]) == true
+      { low_stock_level: low, reorder_quantity: reorder, receive_low_stock_notification: notify != false,
+        exclude_from_low_stock_alerts: excluded }
     end
+
+    def boolean(value) = ActiveModel::Type::Boolean.new.cast(value)
+
+    # The exclusion to store: the submitted one, or the row's when none was sent.
+    def kept_exclusion(row, submitted) = submitted.nil? ? row.exclude_from_low_stock_alerts : submitted
 
     def decimal(value)
       return 0.to_d if value.nil? || value.to_s.strip.empty?

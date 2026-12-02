@@ -42,6 +42,7 @@
     <div class="availability-card__badges">
       <%= availability_state_badge(pair.state) %>
       <% if pair.low_stock? %><span class="badge badge-warning" style="white-space: nowrap;"><%= t("product_availability.low_stock") %></span><% end %>
+      <% if pair.low_stock_alerts_excluded? && tracked %><span class="badge badge-neutral" style="white-space: nowrap;" data-testid="low-stock-alerts-excluded-<%= warehouse.id %>"><%= t("product_availability.alert_exclusion.badge") %></span><% end %>
     </div>
   </header>
 
@@ -121,6 +122,18 @@
       <% end %>
     <% end %>
   </dl>
+  <% if tracked && editable %>
+    <%# Its own setting, independent of the threshold and of "Exclude this product from this warehouse". %>
+    <% alerts_excluded = typed.fetch("exclude_from_low_stock_alerts", pair.low_stock_alerts_excluded? ? "1" : "0") == "1" %>
+    <label class="form-check availability-card__alert-exclusion">
+      <input type="hidden" name="<%= field.(:exclude_from_low_stock_alerts) %>" value="0" form="<%= form_id %>">
+      <input type="checkbox" class="form-check-input" name="<%= field.(:exclude_from_low_stock_alerts) %>" value="1" form="<%= form_id %>"
+             <%= "checked" if alerts_excluded %> id="pws-<%= warehouse.id %>-alert-exclusion"
+             data-availability-row-target="field" data-action="change->availability-row#sync"
+             data-preserve-id="pws-<%= warehouse.id %>-alert-exclusion" data-testid="exclude-low-stock-alerts-<%= warehouse.id %>">
+      <span class="form-check-label"><%= t("product_availability.alert_exclusion.label") %></span>
+    </label>
+  <% end %>
   <% if setting && !setting.receive_low_stock_notification? && tracked %>
     <p class="td-secondary availability-card__note" data-testid="legacy-alerts-off-<%= warehouse.id %>"><%= t("product_availability.section.legacy_alerts_off") %></p>
   <% end %>

@@ -89,11 +89,20 @@ RSpec.describe "Tracked product without low-stock or reorder settings (chairs, e
     expect(response.body).not_to include(I18n.t("inventory.products.low_stock_badge"))
   end
 
-  it "added to a warehouse with the default settings (0 / 0) still raises no alert, and stays countable" do
+  # 2026-12-02: a threshold of 0 alerts at 0 stock; equipment that should never
+  # alert is excluded from low-stock alerts explicitly.
+  it "added with the default settings (0 / 0) alerts only at 0 stock, raises none once excluded, and stays countable" do
     manager = Inventory::ProductAvailabilityManager.new(actor: owner)
     expect(manager.add_many(warehouse_id: central.id, items: [ { product_id: chair.id } ])).to be_ok
-    expect(ProductWarehouseSetting.sole).to have_attributes(low_stock_level: 0, reorder_quantity: 0)
+    expect(ProductWarehouseSetting.sole).to have_attributes(low_stock_level: 0, reorder_quantity: 0,
+                                                            exclude_from_low_stock_alerts: false)
+    expect(Inventory::LowStockQuery.new(business).alerts.map(&:product)).to eq([ chair ])
 
+    receive!(central, 1)
+    expect(Inventory::LowStockQuery.new(business).alerts).to be_empty
+
+    # At or below its level (1 <= 5), yet excluded: still no alert.
+    ProductWarehouseSetting.sole.update!(low_stock_level: 5, exclude_from_low_stock_alerts: true)
     expect(Inventory::LowStockQuery.new(business).alerts).to be_empty
     result = Inventory::StockCountCreator.new(actor: counter, warehouse_id: central.id, counted_on: Date.current).call
     expect(result.count.items.map(&:product)).to include(chair)

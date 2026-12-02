@@ -165,6 +165,27 @@ RSpec.describe Inventory::ProductAvailabilityManager do
         .to eq("low_stock_level" => [ "10.0", "12.0" ], "receive_low_stock_notification" => [ true, false ])
     end
 
+    it "sets the low-stock alert exclusion on its own (audited), and keeps it when a caller does not send it" do
+      expect(row.exclude_from_low_stock_alerts).to be(false) # a new row is included
+
+      expect(service.update(setting_id: row.id, low_stock_level: 10, reorder_quantity: 20, receive_low_stock_notification: true,
+                            exclude_from_low_stock_alerts: true)).to be_ok
+      expect(audits("availability_update").sole.changes_json).to eq("exclude_from_low_stock_alerts" => [ false, true ])
+
+      expect(service.update(setting_id: row.id, low_stock_level: 11, reorder_quantity: 20, receive_low_stock_notification: true)).to be_ok
+      expect(row.reload.exclude_from_low_stock_alerts).to be(true)
+    end
+
+    it "keeps the low-stock alert exclusion of an Inactive row and restores it on reactivation" do
+      service.update(setting_id: row.id, low_stock_level: 10, reorder_quantity: 20, receive_low_stock_notification: true,
+                     exclude_from_low_stock_alerts: true)
+      service.deactivate(setting_id: row.id, reason: "seasonal")
+      expect(row.reload.update(exclude_from_low_stock_alerts: false)).to be(false) # an Inactive row is locked
+      expect(service.reactivate(setting_id: row.id)).to be_ok
+      expect(row.reload.exclude_from_low_stock_alerts).to be(true)
+      expect(audits("availability_reactivate").sole.metadata.dig("kept_settings", "exclude_from_low_stock_alerts")).to be(true)
+    end
+
     it "reports no change without writing" do
       result = service.update(setting_id: row.id, low_stock_level: 10, reorder_quantity: 20, receive_low_stock_notification: true)
       expect(result.error).to eq(:unchanged)

@@ -378,14 +378,14 @@ class Inventory::ProductsController < Inventory::BaseController
     if result
       @availability_view = { row_errors: result.availability_errors, exclusion_errors: result.exclusion_errors,
                              row_values: availability_param.transform_keys(&:to_i)
-                                                           .transform_values { |v| v.slice("low_stock_level", "reorder_quantity") },
+                                                           .transform_values { |v| v.slice("low_stock_level", "reorder_quantity", "exclude_from_low_stock_alerts") },
                              exclusion_values: availability_param.transform_keys(&:to_i) }
     else
       @availability_view = {}
     end
   end
 
-  # { "<warehouse id>" => { "low_stock_level", "reorder_quantity", "excluded" } } — the
+  # { "<warehouse id>" => { "low_stock_level", "reorder_quantity", "exclude_from_low_stock_alerts", "excluded" } } — the
   # warehouse ids are only candidates: Inventory::ProductAvailabilityManager
   # loads and authorizes each one.
   def availability_param
@@ -395,7 +395,8 @@ class Inventory::ProductsController < Inventory::BaseController
     raw.to_unsafe_h.each_with_object({}) do |(warehouse_id, values), acc|
       next unless values.is_a?(Hash)
 
-      acc[warehouse_id.to_s] = values.slice("low_stock_level", "reorder_quantity", "excluded").transform_values(&:to_s)
+      acc[warehouse_id.to_s] = values.slice("low_stock_level", "reorder_quantity", "exclude_from_low_stock_alerts", "excluded")
+                                     .transform_values(&:to_s)
     end
   end
 

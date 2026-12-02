@@ -53,7 +53,7 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
   end
 
   # items: { "<product id>" => { selected: "1", low_stock_level:, reorder_quantity:,
-  #                              receive_low_stock_notification: } }
+  #                              receive_low_stock_notification:, exclude_from_low_stock_alerts: } }
   def create
     authorize @warehouse, :manage?, policy_class: ProductWarehouseSettingPolicy
     items = selected_items
@@ -82,7 +82,8 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
     attrs = params[:product_warehouse_setting]
     attrs = ActionController::Parameters.new unless attrs.is_a?(ActionController::Parameters)
     result = manager.save_settings(product_id: @product.id, warehouse_id: @warehouse.id,
-                                   low_stock_level: attrs[:low_stock_level], reorder_quantity: attrs[:reorder_quantity])
+                                   low_stock_level: attrs[:low_stock_level], reorder_quantity: attrs[:reorder_quantity],
+                                   exclude_from_low_stock_alerts: submitted_alert_exclusion(attrs))
     if result.ok?
       redirect_after_change(@product.id, notice: t("product_availability.flash.updated", product: @product.name, warehouse: @warehouse.name))
     elsif result.error == :unchanged
@@ -90,7 +91,7 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
     else
       render_product_availability(@product,
                                   row_errors: { @warehouse.id => error_message(result.error, @warehouse) },
-                                  row_values: { @warehouse.id => attrs.permit(:low_stock_level, :reorder_quantity).to_h })
+                                  row_values: { @warehouse.id => attrs.permit(:low_stock_level, :reorder_quantity, :exclude_from_low_stock_alerts).to_h })
     end
   end
 
@@ -140,7 +141,8 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
     attrs = ActionController::Parameters.new unless attrs.is_a?(ActionController::Parameters)
     result = manager.update(setting_id: @setting.id,
                             low_stock_level: attrs[:low_stock_level], reorder_quantity: attrs[:reorder_quantity],
-                            receive_low_stock_notification: attrs[:receive_low_stock_notification] == "1")
+                            receive_low_stock_notification: attrs[:receive_low_stock_notification] == "1",
+                            exclude_from_low_stock_alerts: submitted_alert_exclusion(attrs))
     if result.ok?
       redirect_after_change(@setting.product_id,
                             notice: t("product_availability.flash.updated", product: @setting.product.name, warehouse: @warehouse.name))
@@ -150,7 +152,7 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
       redirect_after_change(@setting.product_id, alert: error_message(result.error, @warehouse))
     else
       @error_message = error_message(result.error, @setting.product)
-      @setting.assign_attributes(attrs.permit(:low_stock_level, :reorder_quantity).to_h) if @setting.status_active?
+      @setting.assign_attributes(attrs.permit(:low_stock_level, :reorder_quantity, :exclude_from_low_stock_alerts).to_h) if @setting.status_active?
       render :edit, status: :unprocessable_entity
     end
   end
@@ -303,8 +305,15 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
 
       item = { product_id: product_id, low_stock_level: attrs["low_stock_level"], reorder_quantity: attrs["reorder_quantity"] }
       item[:receive_low_stock_notification] = attrs["receive_low_stock_notification"] == "1" if attrs.key?("receive_low_stock_notification")
+      item[:exclude_from_low_stock_alerts] = attrs["exclude_from_low_stock_alerts"] == "1" if attrs.key?("exclude_from_low_stock_alerts")
       item
     end
+  end
+
+  # The "exclude from low-stock alerts" box of a settings form: true / false,
+  # or nil when the form did not send it (the stored value is kept).
+  def submitted_alert_exclusion(attrs)
+    attrs[:exclude_from_low_stock_alerts] == "1" if attrs.key?(:exclude_from_low_stock_alerts)
   end
 
   def added_notice(result)

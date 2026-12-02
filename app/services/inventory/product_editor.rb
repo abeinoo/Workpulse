@@ -18,6 +18,7 @@ module Inventory
   # entries included. Stock, costs and movements are never touched.
   #
   # availability: { "<warehouse id>" => { low_stock_level:, reorder_quantity:,
+  #                                       exclude_from_low_stock_alerts: "0" | "1",
   #                                       excluded: "0" | "1" } }
   # Only what differs from the stored state is applied: settings that equal
   # the stored ones (or the 0 / 0 default of a pair with no row) write nothing,
@@ -122,7 +123,8 @@ module Inventory
       elsif !exclude && settings_changed?(row, input)
         section do
           result = manager.save_settings(product_id: @product.id, warehouse_id: warehouse.id,
-                                         low_stock_level: input[:low_stock_level], reorder_quantity: input[:reorder_quantity])
+                                         low_stock_level: input[:low_stock_level], reorder_quantity: input[:reorder_quantity],
+                                         exclude_from_low_stock_alerts: alert_exclusion(input))
           ok = result.ok? || result.error == :unchanged
           @availability_errors[warehouse.id] = ProductAvailabilityManager.message(result.error, warehouse) unless ok
           ok
@@ -135,9 +137,18 @@ module Inventory
                                           dependencies: -> { manager.pair_dependencies(product_id: @product.id, warehouse_id: warehouse.id).dependencies } }
     end
 
+    # The card's "exclude from low-stock alerts" box: true / false, or nil
+    # when the card did not send it (the stored value is kept).
+    def alert_exclusion(input)
+      input[:exclude_from_low_stock_alerts].to_s == "1" if input.key?(:exclude_from_low_stock_alerts)
+    end
+
     # Only fields the card sent; an unparsable value counts as a change (the
     # manager refuses it with its own message).
     def settings_changed?(row, input)
+      submitted_exclusion = alert_exclusion(input)
+      return true if !submitted_exclusion.nil? && submitted_exclusion != (row&.exclude_from_low_stock_alerts || false)
+
       %i[low_stock_level reorder_quantity].any? do |field|
         next false unless input.key?(field)
 

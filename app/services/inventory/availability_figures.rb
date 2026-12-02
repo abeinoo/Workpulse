@@ -31,13 +31,15 @@ module Inventory
       # Low-stock settings apply only to tracked products.
       def tracked? = product.track_inventory?
 
-      # The target detection rule (plan §3.4): Active pair, active warehouse,
-      # tracked product, threshold > 0, on-hand at or below it. Shown as a
+      # The detection rule (ProductWarehouseSetting#low_stock_at?: Active,
+      # not excluded from low-stock alerts, on-hand at or below the threshold —
+      # 0 included) on an active warehouse and a tracked product. Shown as a
       # page indicator; notification preference never hides it.
       def low_stock?
-        active? && warehouse.active? && tracked? &&
-          setting.low_stock_level.to_d.positive? && on_hand.to_d <= setting.low_stock_level.to_d
+        warehouse.active? && tracked? && setting.present? && setting.low_stock_at?(on_hand)
       end
+
+      def low_stock_alerts_excluded? = setting&.exclude_from_low_stock_alerts? || false
     end
 
     # pairs: [[product, warehouse, setting_or_nil], ...]

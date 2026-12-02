@@ -40,6 +40,7 @@
               <td data-label="<%= t("product_availability.columns.state") %>">
                 <%= availability_state_badge(pair.state) %>
                 <% if pair.low_stock? %><span class="badge badge-warning"><%= t("product_availability.low_stock") %></span><% end %>
+                <% if pair.low_stock_alerts_excluded? && pair.tracked? %><span class="badge badge-neutral" style="white-space: nowrap;" data-testid="low-stock-alerts-excluded"><%= t("product_availability.alert_exclusion.badge") %></span><% end %>
                 <% if pair.inactive? %><div class="td-secondary"><bdi><%= setting.status_reason %></bdi></div><% end %>
               </td>
               <td style="text-align: end;" data-label="<%= t("product_availability.columns.on_hand") %>">

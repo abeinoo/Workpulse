@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_130100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -1732,6 +1732,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_130100) do
     t.text "status_reason"
     t.bigint "created_by_id"
     t.bigint "updated_by_id"
+    t.boolean "exclude_from_low_stock_alerts", default: false, null: false
     t.index ["business_id", "warehouse_id", "status"], name: "index_pws_on_business_warehouse_status"
     t.index ["product_id", "warehouse_id"], name: "idx_on_product_id_warehouse_id_c543ed27c8", unique: true
     t.index ["product_id"], name: "index_product_warehouse_settings_on_product_id"
