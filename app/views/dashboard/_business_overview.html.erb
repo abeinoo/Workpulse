@@ -7,9 +7,9 @@
     branches they cover. %>
 
 <% can_fix = policy(AttendanceRecord).update? %>
-<section class="home-section home-overview-section" id="home-overview" aria-labelledby="home-overview-title">
+<section class="home-section home-overview-section home-panel" id="home-overview" aria-labelledby="home-overview-title">
   <div class="home-section__summary">
-    <h2 class="mgr-dashboard__section-title" id="home-overview-title"><%= t("dashboard.sections.business_analytics") %></h2>
+    <h2 class="mgr-dashboard__section-title home-title--primary" id="home-overview-title"><%= t("dashboard.sections.business_analytics") %></h2>
     <% if @overview_branch_names.any? %>
       <span class="mgr-dashboard__section-sub" data-testid="overview-scope"><%= @overview_branch_names.to_sentence %></span>
     <% end %>

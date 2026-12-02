@@ -163,6 +163,7 @@ ar:
       open: "فتح"
       view_all_count: "عرض الكل (%{count})"
       coverage: "التغطية"
+      month_to_date: "منذ بداية الشهر"
       month_late: "تأخير (الشهر)"
       month_absent: "غياب (الشهر)"
       attendance_overview: "نظرة عامة على الحضور"

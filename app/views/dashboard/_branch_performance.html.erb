@@ -21,52 +21,60 @@
                      link_label: t("dashboard.view_attendance"),
                      link_url: attendance_records_path(date_from: today, date_to: today) } do %>
 
-  <div class="table-wrap home-branch-table">
+  <%# Wide table: the branch column is pinned (sticky at the inline start) and
+      the wrapper shows edge shadows while more columns are scrolled out of
+      view. Figures are right-aligned (end-aligned in RTL). %>
+  <div class="home-table-scroll home-branch-table" tabindex="0" role="region" aria-labelledby="home-branches-title">
     <table data-testid="branch-table">
       <thead>
+        <tr class="home-table__groups">
+          <th rowspan="2" class="home-table__pin"><%= t("payroll.branch") %></th>
+          <th rowspan="2" class="home-num"><%= t("dashboard.stats.employees") %></th>
+          <th colspan="5" class="home-table__group"><%= t("dashboard.home.today") %></th>
+          <th rowspan="2"><%= t("dashboard.area_manager.ranking.attendance_pct") %></th>
+          <th colspan="2" class="home-table__group"><%= t("dashboard.home.month_to_date") %></th>
+          <th rowspan="2" class="home-num"><%= t("dashboard.area_manager.branch.requests") %></th>
+          <th rowspan="2"><%= t("dashboard.area_manager.health.label") %></th>
+        </tr>
         <tr>
-          <th><%= t("dashboard.area_manager.ranking.rank") %></th>
-          <th><%= t("payroll.branch") %></th>
-          <th class="text-right"><%= t("dashboard.stats.employees") %></th>
-          <th class="text-right"><%= t("dashboard.area_manager.branch.present") %></th>
-          <th class="text-right"><%= t("dashboard.stats.active_now") %></th>
-          <th class="text-right"><%= t("dashboard.area_manager.ranking.late_count") %></th>
-          <th class="text-right"><%= t("dashboard.area_manager.ranking.absent_count") %></th>
-          <th class="text-right"><%= t("dashboard.home.coverage") %></th>
-          <th><%= t("dashboard.area_manager.ranking.attendance_pct") %></th>
-          <th class="text-right"><%= t("dashboard.home.month_late") %></th>
-          <th class="text-right"><%= t("dashboard.home.month_absent") %></th>
-          <th class="text-right"><%= t("dashboard.area_manager.branch.requests") %></th>
-          <th><%= t("dashboard.area_manager.health.label") %></th>
+          <th class="home-num"><%= t("dashboard.area_manager.branch.present") %></th>
+          <th class="home-num"><%= t("dashboard.stats.active_now") %></th>
+          <th class="home-num"><%= t("dashboard.area_manager.ranking.late_count") %></th>
+          <th class="home-num"><%= t("dashboard.area_manager.ranking.absent_count") %></th>
+          <th class="home-num"><%= t("dashboard.home.coverage") %></th>
+          <th class="home-num"><%= t("dashboard.area_manager.ranking.late_count") %></th>
+          <th class="home-num"><%= t("dashboard.area_manager.ranking.absent_count") %></th>
         </tr>
       </thead>
       <tbody>
         <% @branch_ranking.each_with_index do |bh, i| %>
           <tr data-testid="branch-row">
-            <td class="td-secondary"><%= i + 1 %></td>
-            <td>
-              <%= link_to bh[:branch].name, attendance_records_path(branch_id: bh[:branch].id, date_from: today, date_to: today), class: "link" %>
-              <% if bh[:branch].branch_manager %>
-                <div class="td-secondary home-branch-table__manager"><%= bh[:branch].branch_manager.full_name %></div>
-              <% end %>
-            </td>
-            <td class="text-right td-secondary"><%= bh[:total_employees] %></td>
-            <td class="text-right"><strong><%= bh[:checked_in] %></strong><span class="td-secondary">/<%= bh[:assigned_today] %></span></td>
-            <td class="text-right"><%= bh[:active_now] %></td>
-            <td class="text-right <%= bh[:late].positive? ? 'text-warning' : 'td-secondary' %>"><%= bh[:late] %></td>
-            <td class="text-right <%= bh[:absent].positive? ? 'text-danger' : 'td-secondary' %>"><%= bh[:absent] %></td>
-            <td class="text-right"><%= coverage.(bh) %></td>
+            <th scope="row" class="home-table__pin">
+              <span class="home-table__rank"><%= i + 1 %></span>
+              <span>
+                <%= link_to bh[:branch].name, attendance_records_path(branch_id: bh[:branch].id, date_from: today, date_to: today), class: "link" %>
+                <% if bh[:branch].branch_manager %>
+                  <span class="home-branch-table__manager"><%= bh[:branch].branch_manager.full_name %></span>
+                <% end %>
+              </span>
+            </th>
+            <td class="home-num td-secondary"><%= bh[:total_employees] %></td>
+            <td class="home-num"><strong><%= bh[:checked_in] %></strong><span class="td-secondary">/<%= bh[:assigned_today] %></span></td>
+            <td class="home-num"><%= bh[:active_now] %></td>
+            <td class="home-num <%= bh[:late].positive? ? 'text-warning' : 'td-secondary' %>"><%= bh[:late] %></td>
+            <td class="home-num <%= bh[:absent].positive? ? 'text-danger' : 'td-secondary' %>"><%= bh[:absent] %></td>
+            <td class="home-num"><%= coverage.(bh) %></td>
             <td>
               <div class="home-branch-table__pct">
                 <div class="am-inline-bar">
                   <div class="am-inline-bar__fill am-inline-bar__fill--<%= pct_tone.(bh[:att_pct]) %>" style="width: <%= bh[:att_pct] %>%"></div>
                 </div>
-                <span class="text-<%= pct_tone.(bh[:att_pct]) %>"><%= bh[:att_pct] %>%</span>
+                <span class="home-num text-<%= pct_tone.(bh[:att_pct]) %>"><%= bh[:att_pct] %>%</span>
               </div>
             </td>
-            <td class="text-right <%= bh[:month_late].positive? ? 'text-warning' : 'td-secondary' %>"><%= bh[:month_late] %></td>
-            <td class="text-right <%= bh[:month_absent].positive? ? 'text-danger' : 'td-secondary' %>"><%= bh[:month_absent] %></td>
-            <td class="text-right">
+            <td class="home-num <%= bh[:month_late].positive? ? 'text-warning' : 'td-secondary' %>"><%= bh[:month_late] %></td>
+            <td class="home-num <%= bh[:month_absent].positive? ? 'text-danger' : 'td-secondary' %>"><%= bh[:month_absent] %></td>
+            <td class="home-num">
               <% if bh[:pending_requests].positive? %>
                 <%= link_to bh[:pending_requests], employee_requests_path(status: "pending", branch_id: bh[:branch].id), class: "link" %>
               <% else %>

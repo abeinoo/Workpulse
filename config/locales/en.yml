@@ -164,6 +164,7 @@ en:
       open: "Open"
       view_all_count: "View all (%{count})"
       coverage: "Coverage"
+      month_to_date: "Month to date"
       month_late: "Late (month)"
       month_absent: "Absent (month)"
       attendance_overview: "Attendance overview"

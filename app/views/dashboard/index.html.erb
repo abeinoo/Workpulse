@@ -7,8 +7,10 @@
               schedule, latest payroll, month stats, my requests
       1 Business Analytics + Who's here now   5 rest of the team
       2 branch performance                    6 performance & attendance insights (lazy)
-      3 pending actions + alerts              7 payroll overview (+ recommendations, lazy)
-      4 attendance overview (7-day trend)     8 inventory (low stock)
+      3 pending actions | 4 alerts, then the  7 payroll overview (+ recommendations, lazy)
+        7-day trend beneath them (side column) 8 inventory (low stock)
+    Layout: a centred 1920px content column; bands use a 12-column logic
+    (see the "Home: layout" CSS block, all scoped under .dashboard-compose).
     Every section renders only when the viewer is permitted AND it has data.
     Each employee and each figure appears once: one employee set
     (attendance_employee_scope), one classification (here / checked out /
@@ -26,7 +28,7 @@
 
   <%# ── My day: personal widgets (self-owned, data-gated, responsive grid) ── %>
   <% if @has_personal_widgets %>
-    <div class="dashboard-personal">
+    <div class="dashboard-personal home-myday">
       <% if @missing_checkout %>
         <div class="dash-widget dash-widget--full"><%= render "dashboard/widget_missing_checkout" %></div>
       <% end %>
@@ -56,17 +58,20 @@
   <%# ── 2. Branch performance ── %>
   <%= render "dashboard/branch_performance" if show_branches_today? && @branch_ranking.any? %>
 
-  <%# ── 3. Pending actions + alerts ── %>
+  <%# ── 3–4. Pending actions | alerts, then the 7-day trend (side column) ── %>
   <% alerts_html = render("dashboard/alerts") %>
-  <% if show_pending_actions? || alerts_html.present? %>
-    <div class="home-attention <%= 'home-columns' if show_pending_actions? && alerts_html.present? %>">
-      <%= render "dashboard/pending_actions" if show_pending_actions? %>
-      <%= alerts_html %>
+  <% trend_html  = show_branches_today? && @attendance_trend.present? ? render("dashboard/attendance_overview") : "" %>
+  <% side = alerts_html.present? || trend_html.present? %>
+  <% if show_pending_actions? || side %>
+    <div class="home-split <%= 'home-split--two' if show_pending_actions? && side %>">
+      <% if show_pending_actions? %>
+        <div class="home-split__main"><%= render "dashboard/pending_actions" %></div>
+      <% end %>
+      <% if side %>
+        <div class="home-split__side"><%= alerts_html %><%= trend_html %></div>
+      <% end %>
     </div>
   <% end %>
-
-  <%# ── 4. Attendance overview: 7-day trend ── %>
-  <%= render "dashboard/attendance_overview" if show_branches_today? && @attendance_trend.present? %>
 
   <%# ── 5. Rest of the team ── %>
   <%= render "dashboard/team_status" if show_team_today? %>

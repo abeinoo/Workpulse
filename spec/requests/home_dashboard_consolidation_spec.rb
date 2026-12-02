@@ -167,7 +167,9 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(html.at_css('[data-testid="attendance-trends"]')).to be_present
       expect(html.css('[data-testid="attendance-trend-7d"] .am-trend-day').size).to eq(7)
       expect(html.css('[data-testid="branch-row"]').map(&:text).join(" ")).to include(own_branch.name)
-      expect(html.at_css('[data-testid="branch-table"] thead').text).to include(I18n.t("dashboard.home.month_late"))
+      groups = html.css('[data-testid="branch-table"] thead .home-table__group').map { _1.text.squish }
+      expect(groups).to eq([ I18n.t("dashboard.home.today"), I18n.t("dashboard.home.month_to_date") ])
+      expect(html.at_css('[data-testid="branch-table"] tbody th.home-table__pin').text).to include(own_branch.name)
       expect(html.css('[data-testid="who-here-card"]').map(&:text).join(" ")).to include("Punctual Staff", "Tardy Staff")
     end
 
