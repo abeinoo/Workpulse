@@ -81,6 +81,36 @@ namespace :inventory do
   end
 
   desc <<~DESC
+    Branch warehouse rollout, step 1 (READ-ONLY) — every UNCLASSIFIED warehouse
+    of the actor's business, with its stock, history and the active branches
+    without a warehouse whose name it matches (Inventory::WarehouseClassificationPlan).
+    Writes nothing. Each one is then classified by a person — to its branch when
+    it is that branch's physical site, otherwise as central — through the
+    Warehouses page (Classify, with a reason; audited). Ambiguous or unmatched
+    warehouses are never guessed. See docs/inventory/branch_warehouse_rollout.md.
+
+      bin/rails inventory:warehouse_classification_plan ACTOR_ID=12
+  DESC
+  task warehouse_classification_plan: :environment do
+    actor = User.find(Integer(ENV.fetch("ACTOR_ID")))
+    begin
+      entries = Inventory::WarehouseClassificationPlan.new(actor: actor).entries
+    rescue Inventory::WarehouseClassificationPlan::Refused => e
+      abort e.message
+    end
+
+    puts "Unclassified warehouses — classification plan (actor ##{actor.id}, business ##{actor.business_id}) — READ-ONLY"
+    puts "  none — every warehouse is classified; the branch warehouse backfill may be planned" if entries.empty?
+    entries.each do |e|
+      puts format("  %-17s warehouse=%-6d on_hand=%-10s movements=%-6d other_records=%-3d %s",
+                  e.status, e.warehouse_id, e.on_hand_quantity.to_d.to_s("F"), e.movement_count, e.document_count, e.warehouse_name)
+      e.candidates.each { |c| puts format("      candidate branch=%-6d %-12s %s", c.id, c.branch_type, c.name) }
+      puts "      → #{e.reason}"
+    end
+    puts "NOTHING WAS WRITTEN."
+  end
+
+  desc <<~DESC
     Warehouse Architecture PR 4 — give EXISTING branches (every type) their branch
     warehouse ("<Branch Name> – المخزن", kind branch, empty) through the
     existing provisioning path (Inventory::BranchWarehouseBackfill).
@@ -100,7 +130,9 @@ namespace :inventory do
       bin/rails inventory:branch_warehouse_backfill ACTOR_ID=12 APPROVED_BUSINESS_IDS=2 BRANCH_IDS=3,4,5 EXECUTE=1
 
     Never touches existing warehouses (an unclassified one stays unclassified),
-    stock, movements or documents.
+    stock, movements or documents. While any warehouse of the business is still
+    unclassified, no branch is READY — run inventory:warehouse_classification_plan
+    and classify those first. See docs/inventory/branch_warehouse_rollout.md.
   DESC
   task branch_warehouse_backfill: :environment do
     ids = ->(value) { value.to_s.split(",").map(&:strip).reject(&:empty?).map { |id| Integer(id) } }

@@ -22,6 +22,7 @@ RSpec.describe Inventory::BranchWarehouseBackfill, "#execute" do
   let!(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", average_cost_price: 5) }
 
   before do
+    legacy.update!(kind: "central") # rollout step 1 done: reviewed and classified before the backfill
     InventoryMovement.create!(business: business, product: product, warehouse: legacy, direction: :in,
                               reason: :opening_balance, quantity: 20, unit_cost: 5, occurred_on: Date.new(2026, 1, 1))
     InventoryMovement.create!(business: business, product: product, warehouse: legacy, direction: :out,
@@ -65,7 +66,7 @@ RSpec.describe Inventory::BranchWarehouseBackfill, "#execute" do
     expect(backfill_audits.map(&:actor_id).uniq).to eq([ owner.id ])
 
     expect(history).to eq(before)
-    expect(legacy.reload.kind).to be_nil # never classified
+    expect(legacy.reload.kind).to eq("central") # never re-classified by the backfill
     expect(Warehouse.where(branch_id: laundry.id)).to be_empty
     expect(Warehouse.where(business_id: demo.id)).to be_empty
   end
@@ -76,6 +77,15 @@ RSpec.describe Inventory::BranchWarehouseBackfill, "#execute" do
     expect { expect(execute([ shubra.id, bulaq.id, nasr.id ]).map(&:status)).to eq(%w[ALREADY_PROVISIONED] * 3) }
       .not_to change { [ Warehouse.count, AuditLog.count ] }
     expect(Warehouse.where(branch_id: [ shubra.id, bulaq.id, nasr.id ]).pluck(:id)).to match_array(first)
+  end
+
+  it "refuses every branch while an unclassified warehouse remains — never a duplicate of an existing site" do
+    unclassified = business.warehouses.create!(name: "Old store")
+
+    outcomes = execute([ shubra.id, laundry.id ])
+    expect(outcomes.map(&:status)).to eq(%w[FAILED FAILED])
+    expect(outcomes.first.reason).to eq("REQUIRES_MANUAL_REVIEW: classify the unclassified warehouse(s) ##{unclassified.id} first")
+    expect(Warehouse.where(kind: "branch")).to be_empty
   end
 
   it "fails — never skips silently — every listed branch that is not READY, and still provisions the rest" do
