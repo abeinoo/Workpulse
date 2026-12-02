@@ -17,31 +17,11 @@ module Attendance
     )
 
     # records: optional pre-loaded array — pass when running for many users to avoid N+1
-    # bio_punch_times: optional pre-loaded biometric evidence punch times (see
-    # .bio_punch_times_by_user) — same purpose, for the biometric-mismatch check.
-    def initialize(user:, from:, to:, records: nil, bio_punch_times: nil)
-      @user            = user
-      @from            = from
-      @to              = to
-      @records         = records
-      @bio_punch_times = bio_punch_times
-    end
-
-    # One query for many users: { user_id => [punched_at, …] } of the biometric
-    # evidence punches detect_biometric_mismatch reads (same filter and window).
-    def self.bio_punch_times_by_user(user_ids:, business:, from:, to:)
-      tz = business.timezone_object
-      BiometricPunchLog
-        .where(employee_id: user_ids)
-        .where(source: "biometric", action: BiometricPunchLog::BIOMETRIC_MISMATCH_EVIDENCE_ACTIONS)
-        .where(punched_at: evidence_window(tz, from, to))
-        .pluck(:employee_id, :punched_at)
-        .group_by(&:first)
-        .transform_values { |rows| rows.map(&:last) }
-    end
-
-    def self.evidence_window(tz, from, to)
-      tz.local(from.year, from.month, from.day, 0, 0, 0).utc..tz.local(to.year, to.month, to.day, 23, 59, 59).utc
+    def initialize(user:, from:, to:, records: nil)
+      @user    = user
+      @from    = from
+      @to      = to
+      @records = records
     end
 
     def detect
@@ -219,12 +199,16 @@ module Attendance
       # source, BiometricPunchLog::BIOMETRIC_MISMATCH_EVIDENCE_ACTIONS. A day is the
       # calendar date of punched_at in the business time zone (not work_date).
       tz = @user.business.timezone_object
-      punch_times = @bio_punch_times || BiometricPunchLog
+      from_utc = tz.local(@from.year, @from.month, @from.day, 0, 0, 0).utc
+      to_utc   = tz.local(@to.year,   @to.month,   @to.day,  23, 59, 59).utc
+
+      bio_days = BiometricPunchLog
         .where(employee_id: @user.id)
         .where(source: "biometric", action: BiometricPunchLog::BIOMETRIC_MISMATCH_EVIDENCE_ACTIONS)
-        .where(punched_at: self.class.evidence_window(tz, @from, @to))
+        .where(punched_at: from_utc..to_utc)
         .pluck(:punched_at)
-      bio_days = punch_times.map { |t| t.in_time_zone(tz).to_date }.to_set
+        .map { |t| t.in_time_zone(tz).to_date }
+        .to_set
 
       return [] if bio_days.empty?
 

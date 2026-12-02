@@ -34,8 +34,7 @@ module ArchitectureSpecs
     }.freeze
 
     REPORTING_SERVICES = {
-      "app/services/dashboard/area_manager_data.rb"                   => "home dashboard: branch performance, branch alerts, 7-day trend",
-      "app/services/dashboard/insights.rb"                            => "home dashboard: cached anomalies / performance insights",
+      "app/services/dashboard/area_manager_data.rb"                   => "home dashboard: branch status, branch alerts, 7-day trend",
       "app/services/finance/dashboard_filters.rb"                     => "finance dashboard period / branch filters",
       "app/services/finance/dashboard/activity_presenter.rb"          => "finance dashboard: recent activity from AuditLog (read)",
       "app/services/finance/dashboard/capabilities.rb"                => "finance dashboard: section gating",
@@ -108,7 +107,6 @@ module ArchitectureSpecs
     # D-R2: the view audits, and exactly where Reporting may call them.
     VIEW_AUDIT_CALL = /\b(?:Payroll::EntryViewAudit|Salary::ViewAudit)\.record\(/
     ALLOWED_VIEW_AUDITS = {
-      "app/controllers/dashboard_controller.rb"         => 1, # dashboard_latest_payslip
       "app/controllers/finance/reports_controller.rb"   => 2  # finance_expense_details (HTML, CSV)
     }.freeze
     VIEW_AUDIT_FILES = %w[app/services/payroll/entry_view_audit.rb app/services/salary/view_audit.rb].freeze

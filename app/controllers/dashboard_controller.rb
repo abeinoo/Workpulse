@@ -1,49 +1,27 @@
 class DashboardController < ApplicationController
   before_action :authenticate_user!
 
-  # Home — the single, comprehensive dashboard (Dashboard + Operations,
-  # consolidated 2026-12-02).
+  # Home — the single dashboard (Dashboard + Operations, consolidated
+  # 2026-12-02).
   #
-  # Sections, in order: header + quick actions → personal widgets → today's
-  # KPIs → attendance overview & trends → pending actions → alerts → branch
-  # performance → team status → performance insights → payroll overview →
-  # inventory → birthdays.
+  # Sections, in order: header + quick actions → birthdays → personal overview
+  # → Business & Workforce Overview → needs your action | alerts & attendance
+  # trend → inventory. Payroll, performance insights and branch performance
+  # live in their own modules, not on Home.
   #
   # Every section decides for itself whether it renders. Permissions decide
   # visibility; the viewer's configured scope decides which data it shows; an
   # empty data set hides the section. Each fact is shown once: attendance
   # figures come from one employee set (attendance_employee_scope) and one
   # branch set (accessible_branch_ids); every pending item appears in a single
-  # list. Core daily figures are live; secondary analytics (performance
-  # insights, payroll recommendations) load lazily and are cached.
+  # list.
   def index
     load_personal_data
     load_birthday_data
-    load_team_today       if show_team_today?
-    load_branches_today   if show_branches_today?
+    load_team_today     if show_team_today?
+    load_branches_today if show_branches_today?
     load_pending_actions
-    load_payroll_overview if show_payroll_overview?
-    load_inventory_data   if show_inventory_section?
-  end
-
-  # Secondary analytics, loaded lazily into a Turbo frame and cached
-  # (Dashboard::Insights). Each section has its own gate; a request for a
-  # section the viewer may not see is refused.
-  def insights
-    case params[:section]
-    when "performance"
-      return head(:forbidden) unless show_performance_insights?
-
-      load_performance_insights
-    when "recommendations"
-      return head(:forbidden) unless show_payroll_recommendations?
-
-      load_payroll_recommendations
-    else
-      return head(:not_found)
-    end
-
-    render partial: "dashboard/insights_#{params[:section]}", layout: false
+    load_inventory_data if show_inventory_section?
   end
 
   private
@@ -54,14 +32,7 @@ class DashboardController < ApplicationController
                 :show_branches_today?,
                 :show_pending_requests?,
                 :show_pending_adjustments?,
-                :show_pending_line_items?,
-                :show_pending_payroll?,
                 :show_pending_actions?,
-                :show_performance_insights?,
-                :show_payroll_overview?,
-                :show_payroll_section?,
-                :show_needs_action?,
-                :show_payroll_recommendations?,
                 :show_inventory_section?,
                 :show_team_birthdays?,
                 :business_today,
@@ -78,51 +49,23 @@ class DashboardController < ApplicationController
       (accessible_branch_ids.any? || attendance_employee_scope.exists?)
   end
 
-  # Branches today (per-branch status + coverage alerts): attendance viewers
-  # who oversee at least one branch.
+  # Branches today (coverage alerts, 7-day trend, busiest branch): attendance
+  # viewers who oversee at least one branch.
   def show_branches_today?
     return @show_branches_today if defined?(@show_branches_today)
 
     @show_branches_today = current_user.can?(:view_attendance) && accessible_branch_ids.any?
   end
 
-  # Pending actions — each workflow keeps its own permission and its own
-  # authorization scope; Home only presents them together.
+  # Needs your action — employee requests and payroll adjustments. Each keeps
+  # its own permission and authorization scope; Home only presents them
+  # together. (Payroll periods and line items are handled on the payroll pages.)
   def show_pending_requests?    = current_user.can?(:approve_requests)
   def show_pending_adjustments? = current_user.can?(:approve_adjustments)
-  # Adjustment-sourced payroll line items are reviewed under the same approval
-  # rule (Payroll::AdjustmentApproval); their visibility is the line-item
-  # policy scope, which requires view_payroll.
-  def show_pending_line_items?  = current_user.can?(:approve_adjustments) && current_user.can?(:view_payroll)
-  def show_pending_payroll?     = current_user.can?(:view_payroll)
 
   def show_pending_actions?
-    show_pending_requests? || show_pending_adjustments? || show_pending_payroll?
+    show_pending_requests? || show_pending_adjustments?
   end
-
-  # Performance insights (anomalies, top performers, at-risk employees — the
-  # former Operations panels): view_reports AND view_attendance, over the
-  # viewer's attendance employee scope only.
-  def show_performance_insights?
-    current_user.can?(:view_reports) && show_team_today?
-  end
-
-  def show_payroll_overview? = current_user.can?(:view_payroll)
-
-  # The unified Payroll section: the viewer's own payslip (B) and/or payroll
-  # management (A + C). Each part keeps its own gate; the section renders when
-  # either applies and is absent when neither does.
-  def show_payroll_section? = @latest_payroll.present? || show_payroll_overview?
-
-  # "Needs your action" lists requests and adjustments; payroll items live in
-  # the Payroll section and are only linked from here.
-  def show_needs_action?
-    show_pending_requests? || show_pending_adjustments? || @pending_payroll_actions.to_i.positive?
-  end
-
-  # Payroll recommendations: exactly the payroll dashboard's audience
-  # (PayrollDashboardPolicy#index? — view_payroll + view_payroll_analytics).
-  def show_payroll_recommendations? = policy(:payroll_dashboard).index?
 
   # Inventory low-stock alerts: the product stock viewers (view_products /
   # manage_inventory), within each permission's own warehouse scope.
@@ -176,8 +119,9 @@ class DashboardController < ApplicationController
   end
 
   # ── Personal widgets (universal) ──────────────────────────────────────────
-  # Self-owned widgets shown to every user regardless of role: attendance,
-  # schedule (assignment-driven), month stats, personal requests/payroll.
+  # Self-owned widgets shown to every user regardless of role: attendance
+  # (check-in/out), month stats, personal requests. The current and upcoming
+  # shifts drive the greeting's shift pill and whether the month stats show.
   def load_personal_data
     today = business_today
 
@@ -238,18 +182,10 @@ class DashboardController < ApplicationController
                                    .order(created_at: :desc)
                                    .limit(3)
 
-    # Only show payroll from finalized/paid periods — never show draft payroll.
-    @latest_payroll = current_user.payroll_entries
-                                  .employee_visible
-                                  .joins(:payroll_period)
-                                  .order("payroll_periods.period_year DESC, payroll_periods.period_month DESC")
-                                  .first
-    Payroll::EntryViewAudit.record(actor: current_user, entries: [ @latest_payroll ], source: "dashboard_latest_payslip")
-
-    # Whether any My day widget will render — lets the view skip the personal
-    # grid wrapper entirely (and its surrounding gap) for users with nothing
-    # personal to show, e.g. owners. The latest payslip is not a My day widget:
-    # it is in the unified Payroll section. Derived from already-loaded values.
+    # Whether any personal widget will render — lets the view skip the personal
+    # overview entirely (and its surrounding gap) for users with nothing
+    # personal to show, e.g. owners. Derived from already-loaded values.
+    # (Home shows no payslip, so it loads none and records no payslip view.)
     @has_personal_widgets =
       @missing_checkout.present? || @has_attendance_context || @recent_requests.any?
   end
@@ -402,26 +338,20 @@ class DashboardController < ApplicationController
     data = Dashboard::AreaManagerData.call(current_user, branch_scope: accessible_branch_ids)
 
     @branch_health    = data.branch_health
-    @branch_ranking   = data.branch_ranking
     @branch_alerts    = data.branch_alerts
     @attendance_trend = data.attendance_trend
     @busiest_branch   = @branch_health.select { |bh| bh[:active_now].positive? }.max_by { |bh| bh[:active_now] }
   end
 
-  # ── Pending actions (HR + Payroll) ────────────────────────────────────────
+  # ── Needs your action (requests + adjustments) ───────────────────────────
   # Each list is the workflow's own authorization scope; Home only presents it.
   PENDING_LIST_LIMIT = 6
 
   def load_pending_actions
     load_pending_requests    if show_pending_requests?
     load_pending_adjustments if show_pending_adjustments?
-    load_pending_line_items  if show_pending_line_items?
-    load_pending_payroll     if show_pending_payroll?
 
-    # Payroll items (unpaid periods, line items awaiting review) are listed in
-    # the Payroll section; the KPI still counts every pending item.
-    @pending_payroll_actions = @pending_line_items_count.to_i + @pending_payroll_count.to_i
-    @pending_total = @pending_requests_count.to_i + @pending_adjustments_count.to_i + @pending_payroll_actions
+    @pending_total = @pending_requests_count.to_i + @pending_adjustments_count.to_i
   end
 
   # Only requests this user may approve or reject — EmployeeRequestPolicy#approve?
@@ -456,68 +386,6 @@ class DashboardController < ApplicationController
 
     @pending_adjustments_count = base.count
     @pending_adjustments       = base.includes(:user, :payroll_period).order(created_at: :asc).limit(PENDING_LIST_LIMIT).to_a
-  end
-
-  # Payroll line items awaiting review, within the line-item policy scope.
-  def load_pending_line_items
-    @pending_line_items_count = policy_scope(PayrollLineItem).pending_review.count
-  end
-
-  # Payroll periods not yet paid, within the payroll policy scope.
-  PENDING_PAYROLL_STATUSES = %w[draft under_review branch_review_completed finalized].freeze
-
-  def load_pending_payroll
-    base = policy_scope(PayrollPeriod).where(status: PENDING_PAYROLL_STATUSES)
-
-    @pending_payroll_count = base.count
-    @pending_payroll       = base.includes(:branch)
-                                 .order(period_year: :asc, period_month: :asc)
-                                 .limit(PENDING_LIST_LIMIT)
-                                 .to_a
-  end
-
-  # ── Payroll overview ──────────────────────────────────────────────────────
-  RECENT_PAID_LIMIT = 4
-
-  def load_payroll_overview
-    periods = policy_scope(PayrollPeriod)
-    @payroll_status_counts = periods.group(:status).count
-    # Paid periods only — open ones are already listed under pending actions.
-    @recent_paid_periods   = periods.where(status: "paid")
-                                    .includes(:branch)
-                                    .order(period_year: :desc, period_month: :desc)
-                                    .limit(RECENT_PAID_LIMIT)
-                                    .to_a
-  end
-
-  # ── Lazily loaded insights ────────────────────────────────────────────────
-  def load_performance_insights
-    member_ids = attendance_employee_scope.where(active: true).pluck(:id)
-    result     = Dashboard::Insights.performance(viewer: current_user, employee_ids: member_ids, day: business_today)
-
-    ids = (result.anomalies + result.top + result.at_risk).map { _1[:user_id] }.uniq
-    # Re-load through the live scope: a cached id outside it is never rendered.
-    users = attendance_employee_scope.where(id: ids).includes(profile_photo_attachment: :blob).index_by(&:id)
-
-    @insight_anomalies = result.anomalies.filter_map { |a| (u = users[a[:user_id]]) && a.merge(user: u) }
-    @insight_top       = result.top.filter_map       { |r| (u = users[r[:user_id]]) && r.merge(user: u) }
-    @insight_at_risk   = result.at_risk.filter_map   { |r| (u = users[r[:user_id]]) && r.merge(user: u) }
-  end
-
-  # The payroll dashboard's recommendations, from the payroll the viewer may see
-  # (PayrollEntryPolicy scope + visible branches) — same inputs as
-  # PayrollDashboardController. Cached per viewer / access / payroll scope.
-  RECOMMENDATIONS_LIMIT = 4
-
-  def load_payroll_recommendations
-    branch_ids = PayrollEntryPolicy.visible_branch_ids(current_user)
-    key = Dashboard::Insights.cache_key(viewer: current_user, section: "recommendations",
-                                        day: business_today, scope_ids: Array(branch_ids))
-    @recommendations = Rails.cache.fetch(key, expires_in: Dashboard::Insights::CACHE_TTL) do
-      Payroll::RecommendationEngine.new(
-        business: current_user.business, payroll_entries: policy_scope(PayrollEntry), payroll_branch_ids: branch_ids
-      ).recommendations.first(RECOMMENDATIONS_LIMIT)
-    end
   end
 
   # ── Inventory ─────────────────────────────────────────────────────────────

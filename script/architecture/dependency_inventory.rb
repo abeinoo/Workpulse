@@ -71,7 +71,7 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/admin/dashboard_controller\.rb\z}, RP ],
       [ %r{\Aapp/controllers/finance/dashboard_controller\.rb\z}, RP ],
       [ %r{\Aapp/controllers/laundry/reports/cost_summary_controller\.rb\z}, RP ],
-      [ %r{\Aapp/services/dashboard/(area_manager_data|insights)\.rb\z}, RP ],
+      [ %r{\Aapp/services/dashboard/area_manager_data\.rb\z}, RP ],
       [ %r{\Aapp/services/finance/(dashboard/|dashboard_filters\.rb)}, RP ],
       [ %r{\Aapp/services/finance/reports/(branch_profitability|expense_sources|verified_revenue|laundry_cost_summary|expense_details|expense_details_csv_exporter)\.rb\z}, RP ],
       [ %r{\Aapp/views/dashboard/}, RP ],

@@ -97,20 +97,6 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     end
   end
 
-  describe "pending payroll periods" do
-    it "are listed for payroll viewers and hidden from everyone else" do
-      period = create(:payroll_period, business: business)
-      sign_in create(:user, :accountant, business: business)
-      get root_path
-      expect(html.css('[data-testid="pending-payroll-period"]').size).to eq(1)
-      expect(response.body).to include(payroll_period_path(period))
-
-      sign_in create(:user, business: business)
-      get root_path
-      expect(response.body).not_to include(payroll_period_path(period))
-    end
-  end
-
   describe "today's numbers, alerts and team stay inside the viewer's scope" do
     before do
       checked_in(staff(own_branch, "Punctual"), own_branch)
@@ -135,9 +121,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(html.at_css('[data-testid="alert-absences"]').text).to include("Missing Staff")
       expect(html.at_css('[data-testid="alert-absences"]').text).not_to include("Gone Staff")
 
-      branches = html.css('[data-testid="branch-card"]').map(&:text).join(" ")
-      expect(branches).to include(own_branch.name)
-      expect(branches).not_to include(other_branch.name)
+      expect(response.body).not_to include(other_branch.name) # no data from a branch outside the scope
     end
 
     it "shows the whole business to the owner" do
@@ -145,8 +129,8 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       get root_path
 
       expect(html.at_css('[data-testid="kpi-late"] .stat-card__value').text.squish).to eq("2")
-      branches = html.css('[data-testid="branch-card"]').map(&:text).join(" ")
-      expect(branches).to include(own_branch.name, other_branch.name)
+      team = html.css('[data-testid="team-member"]').map(&:text).join(" ")
+      expect(team).to include("Punctual Staff", "Elsewhere Staff", "Gone Staff")
     end
   end
 
@@ -156,7 +140,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       checked_in(staff(own_branch, "Tardy"), own_branch, status: "late")
     end
 
-    it "shows the full KPI set, trends, the ranked branch table and the team roster" do
+    it "shows the full KPI set, trends and the team roster" do
       sign_in create(:user, :owner, business: business)
       get root_path
 
@@ -166,10 +150,6 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       end
       expect(html.at_css('[data-testid="attendance-trends"]')).to be_present
       expect(html.css('[data-testid="attendance-trend-7d"] .am-trend-day').size).to eq(7)
-      expect(html.css('[data-testid="branch-row"]').map(&:text).join(" ")).to include(own_branch.name)
-      groups = html.css('[data-testid="branch-table"] thead .home-table__group').map { _1.text.squish }
-      expect(groups).to eq([ I18n.t("dashboard.home.today"), I18n.t("dashboard.home.month_to_date") ])
-      expect(html.at_css('[data-testid="branch-table"] tbody th.home-table__pin').text).to include(own_branch.name)
       expect(html.css('[data-testid="workforce-who-here"] [data-testid="team-member"]').map(&:text).join(" "))
         .to include("Punctual Staff", "Tardy Staff")
     end
@@ -229,96 +209,6 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       get root_path
       expect(response.body).to include(adjustment_path(adj))
       expect(html.css("form[action='#{adjustment_path(adj)}']")).to be_empty
-    end
-  end
-
-  describe "payroll overview" do
-    it "is shown to payroll viewers with counts, and recommendations only to payroll analytics" do
-      create(:payroll_period, business: business)
-      sign_in create(:user, :accountant, business: business)
-      get root_path
-      expect(html.at_css('[data-testid="payroll-status-counts"]')).to be_present
-      expect(html.at_css("turbo-frame#home-insights-recommendations")).to be_present
-
-      sign_in manager # view_payroll without view_payroll_analytics
-      get root_path
-      expect(html.at_css('[data-testid="payroll-status-counts"]')).to be_present
-      expect(html.at_css("turbo-frame#home-insights-recommendations")).to be_nil
-      get dashboard_insights_path(section: "recommendations")
-      expect(response).to have_http_status(:forbidden)
-
-      sign_in create(:user, business: business)
-      get root_path
-      expect(html.at_css('[data-testid="payroll-status-counts"]')).to be_nil
-    end
-
-    it "renders the recommendations frame for payroll analytics users" do
-      sign_in create(:user, :accountant, business: business)
-      get dashboard_insights_path(section: "recommendations")
-      expect(response).to have_http_status(:ok)
-      expect(html.at_css("turbo-frame#home-insights-recommendations")).to be_present
-    end
-  end
-
-  describe "performance insights (view_reports AND view_attendance, scoped)" do
-    around { |ex| travel_to(Time.zone.local(2026, 11, 20, 12, 0)) { ex.run } }
-
-    def worked_days(user, branch, days)
-      days.each do |d|
-        create(:attendance_record, user: user, branch: branch, date: d, work_date: d,
-                                   shift_assignment: user.shift_assignments.first,
-                                   check_in_at: d.in_time_zone(business.timezone_object).change(hour: 9),
-                                   status: "late", late_minutes: 45)
-      end
-    end
-
-    let(:days) { (1..5).map { |i| today - i } }
-
-    def reporting_manager
-      role = business.permission_roles.create!(name: "Reporting BM",
-                                               permissions: %w[view_attendance view_reports view_employees])
-      create(:user, business: business).tap do |u|
-        u.update_column(:permission_role_id, role.id)
-        own_branch.update_column(:branch_manager_id, u.id)
-      end
-    end
-
-    it "is refused without view_reports, and has no section on Home" do
-      sign_in manager # no view_reports
-      get root_path
-      expect(html.at_css("turbo-frame#home-insights-performance")).to be_nil
-      get dashboard_insights_path(section: "performance")
-      expect(response).to have_http_status(:forbidden)
-    end
-
-    it "is refused with view_reports but without view_attendance" do
-      role = business.permission_roles.create!(name: "Reports only", permissions: %w[view_reports])
-      sign_in create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
-      get dashboard_insights_path(section: "performance")
-      expect(response).to have_http_status(:forbidden)
-    end
-
-    it "only ever names employees inside the viewer's attendance scope" do
-      worked_days(staff(own_branch, "Inside"), own_branch, days)
-      worked_days(staff(other_branch, "Beyond"), other_branch, days)
-
-      sign_in reporting_manager
-      get root_path
-      expect(html.at_css("turbo-frame#home-insights-performance[loading='lazy']")).to be_present
-      get dashboard_insights_path(section: "performance")
-      expect(response).to have_http_status(:ok)
-      expect(response.body).to include("Inside Staff")
-      expect(response.body).not_to include("Beyond Staff")
-
-      sign_in create(:user, :owner, business: business)
-      get dashboard_insights_path(section: "performance")
-      expect(response.body).to include("Inside Staff", "Beyond Staff")
-    end
-
-    it "rejects unknown sections" do
-      sign_in create(:user, :owner, business: business)
-      expect { Rails.application.routes.recognize_path("/dashboard/insights/salaries") }
-        .to raise_error(ActionController::RoutingError)
     end
   end
 
@@ -394,7 +284,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       get root_path
 
       ids = html.css(".dashboard-compose [id^='home-']").map { _1["id"] }
-      order = %w[home-overview home-branches home-pending home-alerts-trend home-payroll]
+      order = %w[home-overview home-pending home-alerts-trend] # the owner has no personal widgets
       expect(ids & order).to eq(order)
       # Who's here now and the rest of the team live inside the overview.
       expect(html.at_css("#home-overview #home-who-here")).to be_present
@@ -422,7 +312,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     def top_blocks = html.css(".dashboard-compose .birthday-strip, .dashboard-compose .dashboard-personal, #home-overview")
                          .map { _1["id"] || _1["class"].split.first }
 
-    it "orders birthdays, my day (attendance, schedule), then Business Analytics; the payslip is in Payroll" do
+    it "orders birthdays, the personal overview, then Business & Workforce Overview" do
       staff(own_branch, "Cake").update!(date_of_birth: today.change(year: 1990)) # a colleague's birthday
       me = staff(own_branch, "Me")
       me.update_column(:permission_role_id, manager.permission_role_id) # view_employees + view_attendance
@@ -434,27 +324,38 @@ RSpec.describe "Home dashboard consolidation", type: :request do
 
       expect(top_blocks).to eq(%w[birthday-strip dashboard-personal home-overview])
       personal = html.at_css(".dashboard-personal").text
-      titles = [ I18n.t("dashboard.today"), I18n.t("dashboard.my_schedule.title") ]
+      titles = [ I18n.t("dashboard.today"), I18n.t("dashboard.month_stats.title") ]
       expect(titles.map { personal.index(_1) }).to eq(titles.map { personal.index(_1) }.sort)
       expect(html.css(".dashboard-personal")).to be_one
-      expect(html.at_css(".dashboard-personal .payroll-summary-card")).to be_nil
-      expect(html.at_css("#home-payroll [data-testid='my-payslip'] .payroll-summary-card")).to be_present
     end
 
-    it "keeps the whole latest payslip — deductions included — once, from finalized/paid payroll only" do
+    # Payroll, insights, branch performance and My Schedule left Home
+    # (2026-12-02); their own pages are unchanged.
+    it "shows no payslip, payroll, insights, branch table or schedule widget" do
       me = staff(own_branch, "Me")
-      create(:payroll_entry, payroll_period: create(:payroll_period, :paid, business: business), user: me,
-                             total_deductions: 350)
+      me.update_column(:permission_role_id, manager.permission_role_id)
+      create(:payroll_entry, payroll_period: create(:payroll_period, :paid, business: business, period_month: 8), user: me)
+      create(:payroll_period, business: business, period_month: 9) # a draft period: no longer a Home action
       sign_in me
       get root_path
 
-      card = html.css(".payroll-summary-card")
-      expect(card.size).to eq(1)
-      expect(card.text).to include(I18n.t("payroll.base_salary"), I18n.t("payroll.deductions"), "350", I18n.t("payroll.net_salary"))
+      expect(response).to have_http_status(:ok)
+      expect(html.css(".payroll-summary-card, #home-payroll, #home-insights, #home-branches")).to be_empty
+      expect(response.body).not_to include(I18n.t("dashboard.my_schedule.title"))
+      expect(html.at_css('[data-testid="pending-payroll-period"], [data-testid="pending-payroll-link"]')).to be_nil
+      expect { Rails.application.routes.recognize_path("/dashboard/insights/performance") }
+        .to raise_error(ActionController::RoutingError)
+    end
 
-      PayrollPeriod.update_all(status: "draft")
+    it "counts only requests and adjustments as pending actions" do
+      me = staff(own_branch, "Me")
+      me.update_column(:permission_role_id, manager.permission_role_id)
+      own_branch.update_column(:branch_manager_id, me.id)
+      create(:payroll_period, business: business)                    # draft period
+      create(:employee_request, user: staff(own_branch, "Asks"), business: business)
+      sign_in me
       get root_path
-      expect(html.css(".payroll-summary-card")).to be_empty
+      expect(html.at_css('[data-testid="kpi-pending"] .stat-card__value').text.squish).to eq("1")
     end
 
     it "offers check-in at the top to a scheduled employee, and explains when mobile check-in is off" do
@@ -487,86 +388,11 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     end
   end
 
-  describe "unified Payroll section: four-role visibility" do
-    around { |ex| travel_to(Time.zone.local(2026, 11, 20, 9, 0)) { ex.run } }
-
-    def payroll   = html.at_css("#home-payroll")
-    def mine      = html.at_css("#home-payroll [data-testid='my-payslip']")
-    def manage    = html.at_css("#home-payroll [data-testid='payroll-management']")
-    def summary   = html.at_css("#home-payroll [data-testid='payroll-status-counts']")
-    def paid_period(month) = create(:payroll_period, :paid, business: business, period_month: month)
-    def payslip_for(user, net:, month: 9) = create(:payroll_entry, payroll_period: paid_period(month), user: user, net_salary: net)
-
-    it "an employee with a payslip sees only their own payslip" do
-      me = staff(own_branch, "Me")
-      payslip_for(me, net: 4_321)
-      colleague = staff(own_branch, "Colleague")
-      payslip_for(colleague, net: 9_876, month: 8)
-      sign_in me
-      get root_path
-
-      expect(html.css("#home-payroll")).to be_one
-      expect(mine.text).to include("4,321")
-      expect(payroll.text).not_to include("9,876")
-      expect(manage).to be_nil
-      expect(summary).to be_nil
-      expect(html.at_css(".home-payroll--personal-only")).to be_present
-    end
-
-    it "a payroll manager without a payslip sees only management" do
-      period = create(:payroll_period, business: business) # draft → needs action
-      sign_in create(:user, :accountant, business: business)
-      get root_path
-
-      expect(mine).to be_nil
-      expect(summary).to be_present
-      expect(manage.at_css("[data-testid='pending-payroll-period']")).to be_present
-      expect(manage.text).to include(period.period_label)
-    end
-
-    it "a user with both sees both parts in the one section — and only their own salary" do
-      accountant = create(:user, :accountant, business: business)
-      payslip_for(accountant, net: 5_555)
-      payslip_for(staff(own_branch, "Other"), net: 7_777, month: 8)
-      sign_in accountant
-      get root_path
-
-      expect(html.css("#home-payroll")).to be_one
-      expect(mine.text).to include("5,555")
-      expect(mine.text).not_to include("7,777")
-      expect(manage).to be_present
-      expect(html.at_css(".home-payroll--both")).to be_present
-    end
-
-    it "a user with neither sees no Payroll section, and draft payroll is never a personal payslip" do
-      me = staff(own_branch, "Me")
-      create(:payroll_entry, payroll_period: create(:payroll_period, business: business), user: me) # draft
-      sign_in me
-      get root_path
-      expect(payroll).to be_nil
-      expect(html.css(".payroll-summary-card")).to be_empty
-    end
-
-    it "lists payroll items in Payroll, links them from Needs your action, and keeps them in the KPI" do
-      create(:payroll_period, business: business) # draft
-      checked_in(staff(own_branch, "Here"), own_branch)
-      sign_in create(:user, :owner, business: business)
-      get root_path
-
-      expect(html.at_css("#home-pending [data-testid='pending-payroll-period']")).to be_nil
-      expect(html.at_css("#home-payroll [data-testid='pending-payroll-period']")).to be_present
-      link = html.at_css("#home-pending [data-testid='pending-payroll-link']")
-      expect(link.text).to include("1")
-      expect(link.at_css("a")["href"]).to eq("#home-payroll-actions")
-      expect(html.at_css('[data-testid="kpi-pending"] .stat-card__value').text.squish).to eq("1")
-    end
-  end
-
   describe "adaptive layout" do
     it "sizes My day to the widgets rendered" do
-      sign_in staff(own_branch, "Me") # scheduled: attendance, schedule, this month
+      sign_in staff(own_branch, "Me") # scheduled: attendance, this month
       get root_path
-      expect(html.at_css(".home-myday")["class"]).to include("home-myday--3")
+      expect(html.at_css(".home-myday")["class"]).to include("home-myday--2")
     end
 
     it "puts Who's here and the rest of the team side by side, or gives one the width when the other is empty" do
@@ -596,7 +422,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       create(:payroll_period, business: business)
       sign_in create(:user, :owner, business: business)
       get root_path
-      %w[home-overview home-branches home-pending home-alerts-trend home-payroll].each do |id|
+      %w[home-overview home-pending home-alerts-trend].each do |id|
         expect(html.at_css("##{id}")["class"]).to include("home-card"), id
       end
       expect(html.at_css("#home-overview")["class"]).to include("home-card--primary")
@@ -625,7 +451,6 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(response.body).to include('dir="rtl"')
       expect(response.body).to include(I18n.t("dashboard.home.today", locale: :ar),
                                        I18n.t("dashboard.home.needs_action", locale: :ar),
-                                       I18n.t("dashboard.home.branch_performance", locale: :ar),
                                        I18n.t("dashboard.home.rest_of_team", locale: :ar),
                                        I18n.t("dashboard.home.business_workforce", locale: :ar),
                                        I18n.t("dashboard.owner.section_who_here", locale: :ar))

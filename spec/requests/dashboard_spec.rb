@@ -15,7 +15,7 @@ RSpec.describe "Dashboard", type: :request do
   before { sign_in employee }
 
   # ──────────────────────────────────────────────────────────────
-  # Payroll visibility — employees must never see draft payroll
+  # Payroll is not on Home (2026-12-02) — no payslip, draft or otherwise
   # ──────────────────────────────────────────────────────────────
   describe "GET / (employee dashboard) — payroll visibility" do
     context "when the only payroll entry is in a draft period" do
@@ -44,10 +44,10 @@ RSpec.describe "Dashboard", type: :request do
       let!(:final_period) { create(:payroll_period, :finalized, business: business) }
       let!(:final_entry)  { create(:payroll_entry, payroll_period: final_period, user: employee) }
 
-      it "renders the payroll snapshot card" do
+      it "does not render a payslip on Home" do
         get root_path
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include(final_period.period_label)
+        expect(response.body).not_to include(final_period.period_label)
       end
     end
 
@@ -55,10 +55,10 @@ RSpec.describe "Dashboard", type: :request do
       let!(:paid_period) { create(:payroll_period, :paid, business: business) }
       let!(:paid_entry)  { create(:payroll_entry, payroll_period: paid_period, user: employee) }
 
-      it "renders the payroll snapshot card" do
+      it "does not render a payslip on Home" do
         get root_path
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include(paid_period.period_label)
+        expect(response.body).not_to include(paid_period.period_label)
       end
     end
 
@@ -68,9 +68,9 @@ RSpec.describe "Dashboard", type: :request do
       let!(:draft_entry)  { create(:payroll_entry, payroll_period: draft_period, user: employee) }
       let!(:final_entry)  { create(:payroll_entry, payroll_period: final_period, user: employee) }
 
-      it "shows the finalized entry but not the draft period" do
+      it "shows neither period on Home" do
         get root_path
-        expect(response.body).to     include(final_period.period_label)
+        expect(response.body).not_to include(final_period.period_label)
         expect(response.body).not_to include(draft_period.period_label)
       end
     end
@@ -135,11 +135,12 @@ RSpec.describe "Dashboard", type: :request do
                effective_from: 3.days.from_now.to_date)
       end
 
-      it "shows the schedule widget with the upcoming shift" do
+      # My Schedule is not on Home; the upcoming shift still shows in the greeting.
+      it "shows the upcoming-shift pill but no schedule widget" do
         get root_path
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include(I18n.t("dashboard.my_schedule.title"))
-        expect(response.body).to include(shift.name)
+        expect(response.body).to include(I18n.t("dashboard.shift_status.upcoming"))
+        expect(response.body).not_to include(I18n.t("dashboard.my_schedule.title"))
       end
     end
 
@@ -267,8 +268,9 @@ RSpec.describe "Dashboard", type: :request do
     let(:attendance_marker){ I18n.t("dashboard.not_checked_in") }
     let(:kpis_marker)      { 'data-testid="kpi-checked-in"' }   # today's numbers (team scope)
     let(:pending_marker)   { 'id="home-pending"' }               # needs your action
-    let(:branches_marker)  { I18n.t("dashboard.home.branch_performance") }
-    let(:payroll_marker)   { 'id="home-payroll"' }               # the unified Payroll section
+    # Left Home on 2026-12-02 (their own pages are unchanged) — never rendered.
+    let(:branches_marker)  { 'id="home-branches"' }
+    let(:payroll_marker)   { 'id="home-payroll"' }
     let(:team_marker)      { I18n.t("dashboard.home.rest_of_team") }
     let(:overview_marker)  { 'id="home-overview"' }               # Business Analytics + Who's here
     # The old per-role section banners — their content now lives in Home's
@@ -320,7 +322,7 @@ RSpec.describe "Dashboard", type: :request do
     context "branch manager who also has an assigned shift" do
       let(:manager) { create(:user, :branch_manager, business: business) }
 
-      it "renders the personal schedule plus today's numbers, pending actions and branches it oversees" do
+      it "renders today's numbers and pending actions; no schedule, branch table or payroll" do
         future_shift_for(manager)
         staff_today(Branch.find_by!(branch_manager_id: manager.id))
         sign_in manager
@@ -328,12 +330,12 @@ RSpec.describe "Dashboard", type: :request do
 
         expect(response).to have_http_status(:ok)
         # Personal schedule survives despite the management role.
-        expect(response.body).to include(schedule_marker)
+        expect(response.body).not_to include(schedule_marker)
         expect(response.body).to include(kpis_marker)
         expect(response.body).to include(pending_marker)
-        expect(response.body).to include(branches_marker)
+        expect(response.body).not_to include(branches_marker)
         expect(response.body).to include(team_marker)
-        expect(response.body).to include(payroll_marker) # the trait grants view_payroll
+        expect(response.body).not_to include(payroll_marker) # the trait grants view_payroll
         expect_no_retired_sections
       end
     end
@@ -342,7 +344,7 @@ RSpec.describe "Dashboard", type: :request do
     context "area manager (no shifts)" do
       let(:area_mgr) { create(:user, :area_manager, business: business) }
 
-      it "renders the team and branch blocks it oversees, and hides shift widgets" do
+      it "renders the team blocks it oversees, and hides shift widgets" do
         staff_today(Branch.find_by!(area_manager_id: area_mgr.id))
         sign_in area_mgr
         get root_path
@@ -350,7 +352,7 @@ RSpec.describe "Dashboard", type: :request do
         expect(response).to have_http_status(:ok)
         expect(response.body).to     include(universal_marker)
         expect(response.body).to     include(kpis_marker)
-        expect(response.body).to     include(branches_marker)
+        expect(response.body).not_to include(branches_marker)
         expect(response.body).not_to include(schedule_marker)
         expect(response.body).not_to include(month_marker)
         expect_no_retired_sections
@@ -361,14 +363,14 @@ RSpec.describe "Dashboard", type: :request do
     context "accountant (no shifts)" do
       let(:accountant) { create(:user, :accountant, business: business) }
 
-      it "renders pending payroll actions and the Payroll section but no attendance blocks" do
+      it "renders pending actions but no attendance blocks and no payroll" do
         sign_in accountant
         get root_path
 
         expect(response).to have_http_status(:ok)
         expect(response.body).to     include(universal_marker)
         expect(response.body).to     include(pending_marker)
-        expect(response.body).to     include(payroll_marker)
+        expect(response.body).not_to include(payroll_marker)
         expect(response.body).not_to include(team_marker)
         expect(response.body).not_to include(kpis_marker)
         expect(response.body).not_to include(branches_marker)
@@ -390,7 +392,7 @@ RSpec.describe "Dashboard", type: :request do
         expect(response.body).to include(universal_marker)
         expect(response.body).to include(kpis_marker)
         expect(response.body).to include(pending_marker)
-        expect(response.body).to include(branches_marker)
+        expect(response.body).not_to include(branches_marker)
         # Owners must NOT see attendance/schedule/month personal widgets.
         expect(response.body).not_to include(schedule_marker)
         expect(response.body).not_to include(attendance_marker)
@@ -413,14 +415,14 @@ RSpec.describe "Dashboard", type: :request do
 
     # 7. User with shifts but no management permissions ─────────
     context "plain employee who has shift assignments" do
-      it "shows the schedule widget driven purely by assignment existence" do
+      it "shows the month widget driven purely by assignment existence" do
         employee_with_shift = create(:user, business: business)
         future_shift_for(employee_with_shift)
         sign_in employee_with_shift
         get root_path
 
         expect(response).to have_http_status(:ok)
-        expect(response.body).to     include(schedule_marker)
+        expect(response.body).not_to include(schedule_marker)
         # Upcoming assignment also gives an attendance context → month widget shows.
         expect(response.body).to     include(month_marker)
         # No management blocks without permissions.
@@ -452,7 +454,7 @@ RSpec.describe "Dashboard", type: :request do
         expect(response).to have_http_status(:ok)
         expect(response.body).to include(kpis_marker)
         expect(response.body).to include(pending_marker)
-        expect(response.body).to include(branches_marker)
+        expect(response.body).not_to include(branches_marker)
       end
     end
   end
@@ -499,9 +501,9 @@ RSpec.describe "Dashboard", type: :request do
       let!(:paid_period) { create(:payroll_period, :paid, business: business) }
       let!(:paid_entry)  { create(:payroll_entry, payroll_period: paid_period, user: employee) }
 
-      it "renders the latest-payroll widget" do
+      it "does not render a payslip widget on Home" do
         get root_path
-        expect(response.body).to include("payroll-summary-card")
+        expect(response.body).not_to include("payroll-summary-card")
       end
     end
   end

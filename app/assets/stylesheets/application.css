@@ -12443,27 +12443,22 @@ dialog.employee-export {
 }
 /* No text below 12px on Home. */
 .dashboard-compose .am-trend-day__pct,
-.dashboard-compose .am-trend-day__sub,
-.dashboard-compose .branch-health-card__stat-label { font-size: var(--text-xs); }
+.dashboard-compose .am-trend-day__sub { font-size: var(--text-xs); }
 
 /* ── Cards: one radius ── */
 .dashboard-compose .stat-card,
 .dashboard-compose .team-member,
-.dashboard-compose .payroll-summary-card,
 .dashboard-compose .request-review-list,
 .dashboard-compose .am-alert-item,
-.dashboard-compose .branch-health-card,
 .dashboard-compose .table-wrap,
 .dashboard-compose .birthday-strip,
 .dashboard-compose .missing-punch-alert,
 .dashboard-compose .attendance-hero,
-.dashboard-compose .trend-bar,
-.dashboard-compose .pdash-rec { border-radius: var(--radius); }
+.dashboard-compose .trend-bar { border-radius: var(--radius); }
 
 /* ── Badges: one pill ── */
 .dashboard-compose .badge,
 .dashboard-compose .team-status-badge,
-.dashboard-compose .am-health-badge,
 .dashboard-compose .am-approvals-pill {
   padding: 2px var(--space-2);
   font-size: var(--text-xs);
@@ -12487,7 +12482,7 @@ dialog.employee-export {
   background: var(--surface-2);
   border-radius: var(--radius);
 }
-.dashboard-compose .home-footnote { margin: 0; font-size: var(--text-xs); color: var(--text-3); }
+
 
 /* ── Sections ── */
 .dashboard-compose .home-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -12507,7 +12502,7 @@ dialog.employee-export {
 .dashboard-compose .home-section__link { margin-inline-start: auto; }
 .dashboard-compose .home-section__body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .dashboard-compose .home-subsection { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.dashboard-compose .home-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
 
 /* ── My day (personal widgets): 4 equal columns from 1440px ── */
 .dashboard-compose .home-myday { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: stretch; }
@@ -12540,22 +12535,11 @@ dialog.employee-export {
 .dashboard-compose .home-card--primary { box-shadow: var(--shadow-sm); }
 .dashboard-compose .home-card--slim { padding-block: var(--space-3); gap: var(--space-2); }
 .dashboard-compose .home-card .home-kpi,
-.dashboard-compose .home-card .home-insight-card,
-.dashboard-compose .home-card .home-stat-strip,
 .dashboard-compose .home-card .team-member,
 .dashboard-compose .home-card .trend-bar { background: var(--surface-2); }
 .dashboard-compose .home-card .home-kpi.stat-card--warning { background: rgba(var(--warning-rgb), 0.06); }
 .dashboard-compose .home-card .home-kpi.stat-card--danger  { background: rgba(var(--danger-rgb), 0.06); }
 .dashboard-compose .home-card .home-kpi.stat-card--accent  { background: rgba(var(--accent-rgb), 0.06); }
-/* The container frames the branch table: no second frame, and the table runs
-   edge to edge inside the card (full readable width, divided from the heading
-   by one rule). */
-.dashboard-compose .home-card .home-table-scroll {
-  margin-inline: calc(-1 * var(--home-card-pad));
-  border: 0;
-  border-block-start: 1px solid var(--border);
-  border-radius: 0;
-}
 .dashboard-compose .home-card .table-wrap { border-color: var(--border); }
 
 /* ── Business & Workforce Overview: A (KPIs) over B | C (employee lists) ── */
@@ -12613,11 +12597,10 @@ dialog.employee-export {
 .dashboard-compose .home-kpi:hover,
 .dashboard-compose .home-kpi:focus-visible { border-color: var(--accent); }
 
-/* ── Split bands: pending | alerts + 7-day trend; payroll paid | recommendations ── */
+/* ── Split band: needs your action | alerts & 7-day trend ── */
 .dashboard-compose .home-split { display: grid; gap: var(--space-6); align-items: start; }
 @media (min-width: 1280px) {
   .dashboard-compose .home-split--two { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-  .dashboard-compose .home-split--payroll.home-split--two { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 }
 .dashboard-compose .home-split__main,
 .dashboard-compose .home-split__side { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
@@ -12645,75 +12628,6 @@ dialog.employee-export {
 .dashboard-compose .am-trend-day__sub { position: static; }
 .dashboard-compose .am-trend-day__bar-wrap { flex: none; height: 96px; padding-top: 0; }
 
-/* ── Branch performance ── */
-.dashboard-compose .home-branch-cards { display: grid; }
-.dashboard-compose .home-branch-table { display: none; }
-@media (min-width: 768px) {
-  .dashboard-compose .home-branch-cards { display: none; }
-  .dashboard-compose .home-branch-table { display: block; }
-}
-.dashboard-compose .home-branch-card { color: inherit; text-decoration: none; }
-.dashboard-compose .home-branch-card:hover,
-.dashboard-compose .home-branch-card:focus-visible { box-shadow: 0 0 0 1px var(--accent); }
-
-/* Scroll region: the table never squeezes below its readable width; when it
-   is wider than the region, an edge shadow on the inline-end side shows that
-   more columns are to scroll to (local/scroll background attachment: the
-   cover travels with the content, the shadow stays at the edge). */
-.dashboard-compose .home-table-scroll {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background:
-    linear-gradient(to left, var(--surface) 40%, transparent) right center / 48px 100% no-repeat local,
-    radial-gradient(farthest-side at 100% 50%, rgba(var(--shadow-rgb), 0.22), transparent) right center / 16px 100% no-repeat scroll,
-    var(--surface);
-}
-[dir="rtl"] .dashboard-compose .home-table-scroll {
-  background:
-    linear-gradient(to right, var(--surface) 40%, transparent) left center / 48px 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, rgba(var(--shadow-rgb), 0.22), transparent) left center / 16px 100% no-repeat scroll,
-    var(--surface);
-}
-.dashboard-compose .home-table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.dashboard-compose .home-table-scroll table { min-width: 1080px; }
-.dashboard-compose .home-table-scroll thead th { padding: var(--space-2) var(--space-3); text-align: start; white-space: nowrap; }
-.dashboard-compose .home-table-scroll tbody td,
-.dashboard-compose .home-table-scroll tbody th { height: 48px; padding: var(--space-2) var(--space-3); vertical-align: middle; }
-.dashboard-compose .home-table__groups .home-table__group {
-  text-align: center;
-  border-bottom: 1px solid var(--border);
-  border-inline-start: 1px solid var(--border);
-  border-inline-end: 1px solid var(--border);
-}
-.dashboard-compose .home-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dashboard-compose .home-table-scroll thead th.home-num { text-align: end; }
-/* Pinned branch column (sticky at the inline start). */
-.dashboard-compose .home-table__pin {
-  position: sticky;
-  inset-inline-start: 0;
-  z-index: 1;
-  min-width: 168px;
-  text-align: start;
-  font-weight: 400;
-  background: var(--surface);
-  border-inline-end: 1px solid var(--border);
-}
-.dashboard-compose thead .home-table__pin { z-index: 2; background: var(--navy-800); }
-.dashboard-compose tbody tr:hover .home-table__pin { background: var(--navy-600); }
-.dashboard-compose tbody .home-table__pin { display: table-cell; }
-.dashboard-compose .home-table__rank {
-  display: inline-block;
-  min-width: 1.5em;
-  margin-inline-end: var(--space-2);
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-.dashboard-compose .home-table__pin > span:last-child { display: inline-flex; flex-direction: column; vertical-align: middle; }
-.dashboard-compose .home-branch-table__manager { font-size: var(--text-xs); color: var(--text-3); }
-.dashboard-compose .home-branch-table__pct { display: flex; align-items: center; gap: var(--space-2); min-width: 116px; }
-.dashboard-compose .home-branch-table__pct .am-inline-bar { flex: 1; }
-
 /* ── Rest of the team: equal rows, 1 → 2 → 3 columns ── */
 /* auto-fit: a short team fills its row instead of leaving empty columns;
    rows are at least 360px, so up to 2 columns from 1024px and 3 at 1600px+. */
@@ -12724,90 +12638,8 @@ dialog.employee-export {
 .dashboard-compose .home-team-more > summary { cursor: pointer; padding: var(--space-2) 0; font-size: var(--text-sm); }
 .dashboard-compose .home-team-more[open] > summary { margin-bottom: var(--space-2); }
 
-/* ── Insights: cards sized to their content (an empty one stays compact) ── */
-.dashboard-compose .home-insights-grid {
-  display: grid;
-  gap: var(--space-4);
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  align-items: start;
-}
-.dashboard-compose .home-insight-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.dashboard-compose .home-insight-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.dashboard-compose .home-insight-list__item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 40px;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--text-sm);
-}
-.dashboard-compose .home-insight-list__item:last-child { border-bottom: none; }
-.dashboard-compose .home-insight-list__name { font-weight: 600; color: var(--text-1); text-decoration: none; }
-.dashboard-compose .home-insight-list__name:hover { color: var(--accent); }
-.dashboard-compose .home-insight-list__sub {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-xs);
-  color: var(--text-2);
-}
-
-/* ── Payroll overview: one compact status strip ── */
-.dashboard-compose .home-stat-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.dashboard-compose .home-stat-strip__item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 1px solid var(--border);
-}
-.dashboard-compose .home-stat-strip__item:first-child { border-inline-start: 0; }
-.dashboard-compose .home-stat-strip__value {
-  font-size: var(--text-2xl);
-  font-weight: 700;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-1);
-}
-.dashboard-compose .home-stat-strip__label { font-size: 0.8125rem; color: var(--text-2); }
-.dashboard-compose .home-stat-strip__item--accent .home-stat-strip__value { color: var(--accent); }
-.dashboard-compose .home-recommendations { margin-bottom: 0; }
-
-/* ── Unified Payroll: summary strip, then my payslip | management ── */
-.dashboard-compose .home-payroll { display: grid; gap: var(--space-6); align-items: start; }
-@media (min-width: 1280px) {
-  .dashboard-compose .home-payroll--both { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
-}
-.dashboard-compose .home-payroll__mine,
-.dashboard-compose .home-payroll__manage { min-width: 0; }
+/* Subsection header: title and its link on one line. */
 .dashboard-compose .home-subsection__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-/* Payslip alone (no payroll management): one horizontal strip across the row. */
-.dashboard-compose .home-payroll--personal-only .payroll-summary-card {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--space-3) var(--space-6);
-  align-items: center;
-}
-.dashboard-compose .home-payroll--personal-only .payroll-summary-card > * { margin: 0; border: 0; padding: 0; }
-.dashboard-compose .home-payroll--personal-only .payroll-summary-card__row { flex-direction: column; justify-content: flex-start; gap: 2px; }
 
 /* ── Birthdays ────────────────────────────────────────────────────────
    Team strip (managers), greeting badge + once-a-day dialog (self).

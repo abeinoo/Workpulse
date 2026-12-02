@@ -1,8 +1,8 @@
 module Dashboard
-  # Branch-level data for the Home dashboard: the ranked branch performance
-  # table (today's status, coverage, month-to-date lateness/absence, health),
-  # the branch alerts (coverage shortage, no assignments) and the 7-day
-  # attendance trend — for the branches the viewer oversees.
+  # Branch-level data for the Home dashboard: today's per-branch status (for
+  # the busiest-branch chip), the branch alerts (coverage shortage, no
+  # assignments) and the 7-day attendance trend — for the branches the viewer
+  # oversees.
   #
   # Everything is derived from a fixed set of base queries, so the cost does not
   # grow per branch or per employee.
@@ -15,8 +15,7 @@ module Dashboard
   # Person-level alerts (absences, missing check-outs) are not built here: Home
   # derives them once from the viewer's employee scope.
   class AreaManagerData
-    Result = Struct.new(:managed_branches, :branch_health, :branch_ranking, :branch_alerts,
-                        :attendance_trend, keyword_init: true)
+    Result = Struct.new(:managed_branches, :branch_health, :branch_alerts, :attendance_trend, keyword_init: true)
 
     COVERAGE_SHORTAGE_PCT = 60
 
@@ -38,7 +37,6 @@ module Dashboard
       Result.new(
         managed_branches: managed_branches,
         branch_health:    branch_health,
-        branch_ranking:   branch_ranking,
         branch_alerts:    branch_alerts,
         attendance_trend: attendance_trend
       )
@@ -98,29 +96,6 @@ module Dashboard
         .to_a
     end
 
-    # Month-to-date late / absent counts per branch, where the work happened.
-    # One GROUP BY for all branches: { [branch_id, status] => count }.
-    def month_counts
-      @month_counts ||= AttendanceRecord
-        .active
-        .where(branch_id: branch_ids, work_date: today.beginning_of_month..today)
-        .group(:branch_id, :status)
-        .count
-    end
-
-    # Pending employee requests of each branch's members (one query).
-    def pending_by_branch
-      @pending_by_branch ||= begin
-        user_to_branch = {}
-        employees_by_branch.each { |bid, uids| uids.each { |uid| user_to_branch[uid] = bid } }
-        counts = Hash.new(0)
-        EmployeeRequest.pending.where(user_id: all_employee_ids).pluck(:user_id).each do |uid|
-          counts[user_to_branch[uid]] += 1
-        end
-        counts
-      end
-    end
-
     # For trend: user ids per date over the past 7 days (2 queries total).
     def week_checkins
       @week_checkins ||= AttendanceRecord
@@ -172,12 +147,6 @@ module Dashboard
             active_now:       active_now,
             late:             late,
             absent:           absent,
-            # Workforce coverage: shortfall / surplus against today's assignments.
-            gap:              [ assigned_uids.size - checked_in, 0 ].max,
-            surplus:          [ checked_in - assigned_uids.size, 0 ].max,
-            month_late:       AttendanceRecord::LATE_STATUSES.sum { |s| month_counts[[ branch.id, s ]].to_i },
-            month_absent:     month_counts[[ branch.id, "absent" ]].to_i,
-            pending_requests: pending_by_branch[branch.id],
             att_pct:          att_pct,
             health:           derive_health(att_pct, absent)
           }
@@ -189,11 +158,6 @@ module Dashboard
       return :green  if att_pct >= 80 && absent == 0
       return :red    if att_pct < COVERAGE_SHORTAGE_PCT || absent > 2
       :yellow
-    end
-
-    # Highest attendance first; ties keep alphabetical order.
-    def branch_ranking
-      branch_health.sort_by.with_index { |bh, i| [ -bh[:att_pct], i ] }
     end
 
     # ── Branch alerts ──────────────────────────────────────────────────────────

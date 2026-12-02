@@ -5,9 +5,8 @@
     Workflows keep their own rules: requests are approved/rejected inline
     exactly as on the Requests page (punch corrections open their review page);
     adjustments open their review page and may be removed where
-    PayrollAdjustmentPolicy#destroy? allows. Payroll items (unpaid periods,
-    line items) are listed in the Payroll section; one line links there. The
-    badge counts every pending item, payroll included. %>
+    PayrollAdjustmentPolicy#destroy? allows. Payroll periods and line items
+    are handled on the payroll pages, not here. %>
 
 <%= render layout: "dashboard/section",
            locals: { key: "pending", title: t("dashboard.home.needs_action"), badge: @pending_total,
@@ -97,18 +96,6 @@
             </div>
           </div>
         <% end %>
-      <% end %>
-
-      <%# Payroll items live in the Payroll section; one link line here. %>
-      <% if @pending_payroll_actions.to_i.positive? %>
-        <div class="request-review-row home-pending__payroll-link" data-testid="pending-payroll-link">
-          <div class="request-review-row__info">
-            <p class="request-review-row__name"><%= t("dashboard.home.payroll_items_pending", count: @pending_payroll_actions) %></p>
-          </div>
-          <div class="request-review-row__actions">
-            <%= link_to t("dashboard.home.open"), "#home-payroll-actions", class: "btn btn-sm btn-ghost" %>
-          </div>
-        </div>
       <% end %>
 
     </div>
