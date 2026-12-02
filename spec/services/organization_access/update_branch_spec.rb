@@ -1,7 +1,9 @@
 require "rails_helper"
 
-# Warehouse Architecture — PR 3: only a non-sales -> sales change provisions
-# the branch warehouse (atomically); every other update leaves warehouses alone.
+# Warehouse Architecture — PR 3 / 2026-12-02: an update of an ACTIVE branch
+# without a branch warehouse provisions one (every type, atomically); a rename
+# ALWAYS renames the branch warehouse; an inactive branch is provisioned only on
+# reactivation; a type change never touches the warehouse.
 RSpec.describe OrganizationAccess::UpdateBranch do
   let(:business) { create(:business) }
   let(:admin)    { user_with_stock_permissions(business, :manage_branches) }
@@ -55,7 +57,7 @@ RSpec.describe OrganizationAccess::UpdateBranch do
       expect(update(laundry, branch_type: "sales", name: "Wash 2")).to be_ok
 
       expect(Warehouse.where(branch_id: laundry.id).pluck(:id)).to eq([ warehouse.id ])
-      expect(warehouse.reload).to have_attributes(name: "Wash – المخزن", kind: "branch")
+      expect(warehouse.reload).to have_attributes(name: "Wash 2 – المخزن", kind: "branch") # renamed with the branch
       expect(warehouse_audits.count).to eq(1)
     end
   end
@@ -83,26 +85,61 @@ RSpec.describe OrganizationAccess::UpdateBranch do
     end
   end
 
-  describe "updates that are not a change to sales" do
-    it "a rename of an existing sales branch without a warehouse provisions nothing (left to the backfill)" do
-      sales = create(:branch, business: business, branch_type: "sales")
+  describe "any update of a branch without a warehouse" do
+    it "provisions the missing warehouse of an active branch of any type" do
+      hq = create(:branch, business: business, name: "HQ", branch_type: "headquarters")
 
-      expect(update(sales, name: "Renamed")).to be_ok
+      expect(update(hq, address: "New address")).to be_ok
+      expect(Warehouse.find_by!(branch_id: hq.id)).to have_attributes(kind: "branch", name: "HQ – المخزن")
+    end
+
+    it "never provisions an inactive branch (only its reactivation does)" do
+      closed = create(:branch, business: business, branch_type: "sales").tap { |b| b.update_column(:active, false) }
+
+      expect(update(closed, name: "Closed renamed")).to be_ok
       expect(Warehouse.count).to eq(0)
     end
 
-    it "an edit of a non-sales branch provisions nothing" do
-      hq = create(:branch, business: business, branch_type: "headquarters")
+    it "is idempotent: an unrelated edit of a provisioned branch writes no warehouse audit" do
+      hq = create(:branch, business: business, name: "HQ", branch_type: "headquarters")
+      update(hq, address: "A")
 
-      expect(update(hq, name: "HQ 2", branch_type: "maintenance")).to be_ok
-      expect(Warehouse.count).to eq(0)
+      expect { expect(update(hq, address: "B")).to be_ok }.not_to change(AuditLog.where(auditable_type: "Warehouse"), :count)
+      expect(Warehouse.where(branch_id: hq.id).count).to eq(1)
     end
+  end
 
-    it "a rename never renames or touches the existing branch warehouse" do
-      laundry = create(:branch, business: business, name: "Wash", branch_type: "laundry")
-      update(laundry, branch_type: "sales")
+  describe "a rename" do
+    let(:laundry) { create(:branch, business: business, name: "Wash", branch_type: "laundry") }
+
+    before { update(laundry, address: "provision first") }
+
+    it "always renames the branch warehouse in the same change, audited" do
+      warehouse = Warehouse.find_by!(branch_id: laundry.id)
 
       expect(update(laundry, name: "Wash Renamed")).to be_ok
+      expect(warehouse.reload.name).to eq("Wash Renamed – المخزن")
+      audit = AuditLog.where(auditable: warehouse, action: "rename").sole
+      expect(audit).to have_attributes(actor_id: admin.id)
+      expect(audit.diff).to eq(name: [ "Wash – المخزن", "Wash Renamed – المخزن" ])
+    end
+
+    it "renames the warehouse of an inactive branch too" do
+      warehouse = Warehouse.find_by!(branch_id: laundry.id)
+      laundry.update_column(:active, false)
+
+      expect(update(laundry, name: "Old Wash")).to be_ok
+      expect(warehouse.reload.name).to eq("Old Wash – المخزن")
+    end
+
+    it "rolls the whole update back when the new warehouse name is taken" do
+      business.warehouses.create!(name: "Taken – المخزن", kind: "central")
+
+      result = update(laundry, name: "Taken", address: "Changed")
+
+      expect(result).not_to be_ok
+      expect(result.error).to eq(:warehouse_provisioning_failed)
+      expect(laundry.reload).to have_attributes(name: "Wash")
       expect(Warehouse.find_by!(branch_id: laundry.id).name).to eq("Wash – المخزن")
     end
   end

@@ -1,16 +1,15 @@
 module OrganizationAccess
-  # Updates a branch of the actor's business from the Branch form. When the
-  # update turns a non-sales branch into a sales branch, its branch warehouse
-  # is provisioned in the same transaction through the
-  # OrganizationAccess::BranchProvisioning contract — if that fails, the whole
-  # update (type change, attributes, POS terminals) rolls back.
-  #
-  # Nothing else provisions: a sales branch staying a sales branch (a rename
-  # or any unrelated edit) and a sales branch leaving sales never touch
-  # warehouses — the warehouse of a former sales branch is kept as it is
-  # (stock, movements and classification untouched) for manual review.
-  # Existing sales branches without a warehouse are left to the separate
-  # backfill.
+  # Updates a branch of the actor's business from the Branch form, in one
+  # transaction with its branch warehouse (OrganizationAccess::
+  # BranchProvisioning contract, every branch type — 2026-12-02):
+  #   * an ACTIVE branch without a warehouse gets one (idempotent — a branch
+  #     that has one is left as it is); an inactive branch is provisioned only
+  #     when it is reactivated (OrganizationAccess::ReactivateBranch);
+  #   * a renamed branch's warehouse ALWAYS takes the new name
+  #     ("<Branch Name> – المخزن").
+  # If either is refused (e.g. the new warehouse name is taken), the whole
+  # update (type change, attributes, POS terminals) rolls back. A type change
+  # never touches the warehouse (its stock, movements and identity stay).
   #
   # Lock order: business, then branch (both FOR NO KEY UPDATE), the same order
   # as the other branch lifecycle services; the branch's type is read only
@@ -36,7 +35,6 @@ module OrganizationAccess
         branch   = business.branches.lock(LOCK).find(@branch_id)
         next outcome = Result.new(ok: false, record: branch, error: :not_authorized) unless BranchPolicy.new(@actor, branch).update?
 
-        was_sales = branch.branch_type_sales?
         # Captured under the lock, before the form is applied, for the
         # branch-manager lifecycle (audit + warehouse access revocation).
         previous  = { branch_manager_id: branch.branch_manager_id, active: branch.active, branch_type: branch.branch_type }
@@ -48,7 +46,8 @@ module OrganizationAccess
           raise ActiveRecord::Rollback
         end
 
-        BranchProvisioning.provision!(branch: branch, actor: @actor) if branch.branch_type_sales? && !was_sales
+        BranchProvisioning.provision!(branch: branch, actor: @actor) if branch.active?
+        BranchProvisioning.rename!(branch: branch, actor: @actor) if branch.saved_change_to_name?
         # Manager replaced / removed / assigned, or sales -> non-sales: audited
         # in this transaction (any failure rolls the edit back). Managing a
         # branch grants no warehouse access, so nothing is revoked.

@@ -28,11 +28,11 @@ RSpec.describe Inventory::BranchWarehouseBackfill do
   describe "#plan (read-only, the actor's business only)" do
     it "classifies the audited data exactly" do
       expect(by_branch.transform_values(&:status)).to eq(
-        shubra.id => "READY", bulaq.id => "READY", nasr.id => "READY", laundry.id => "NOT_ELIGIBLE"
+        shubra.id => "READY", bulaq.id => "READY", nasr.id => "READY", laundry.id => "READY" # every type (2026-12-02)
       )
       expect(by_branch[shubra.id]).to have_attributes(proposed_name: "صالون جدو - شارع شبرا – المخزن", existing_warehouse_id: nil,
                                                       business_name: "Gedo Salon", active: true)
-      expect(by_branch[laundry.id].proposed_name).to be_nil
+      expect(by_branch[laundry.id].proposed_name).to eq("دراي كلين – المخزن")
     end
 
     it "never plans or exposes another business's branches — not even when that business is listed as approved" do
@@ -54,9 +54,9 @@ RSpec.describe Inventory::BranchWarehouseBackfill do
       expect(candidates.to_h { |c| [ c.branch_id, c.status ] }).to eq(riyadh.id => "REQUIRES_MANUAL_REVIEW", jeddah.id => "REQUIRES_MANUAL_REVIEW")
     end
 
-    it "sends an inactive sales branch to manual review" do
+    it "sends an inactive branch to manual review" do
       nasr.update_column(:active, false)
-      expect(by_branch[nasr.id]).to have_attributes(status: "REQUIRES_MANUAL_REVIEW", reason: "inactive sales branch")
+      expect(by_branch[nasr.id]).to have_attributes(status: "REQUIRES_MANUAL_REVIEW", reason: "inactive branch")
     end
 
     it "reports a name collision — whatever the colliding warehouse is — and never proposes reusing it" do

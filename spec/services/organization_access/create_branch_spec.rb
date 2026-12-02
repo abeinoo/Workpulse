@@ -1,8 +1,9 @@
 require "rails_helper"
 
-# Warehouse Architecture — PR 3: a new sales branch gets its branch warehouse
-# in the same transaction (OrganizationAccess::BranchProvisioning, implemented
-# by Inventory::BranchWarehouseProvisioning); a non-sales branch gets none.
+# Warehouse Architecture — PR 3 / 2026-12-02: a new branch of ANY type gets
+# its branch warehouse in the same transaction (OrganizationAccess::
+# BranchProvisioning, implemented by Inventory::BranchWarehouseProvisioning).
+# Owning it grants nobody access (the branch_warehouse scope stays Sales-only).
 RSpec.describe OrganizationAccess::CreateBranch do
   let(:business)    { create(:business) }
   let(:other)       { create(:business) }
@@ -78,13 +79,24 @@ RSpec.describe OrganizationAccess::CreateBranch do
   end
 
   %w[laundry headquarters maintenance warehouse other].each do |type|
-    it "creates a #{type} branch with no warehouse" do
-      result = create_branch(type: type)
+    it "creates a #{type} branch with exactly one branch warehouse, audited in the same change" do
+      result = create_branch(name: "Unit", type: type)
 
       expect(result).to be_ok
-      expect(Warehouse.count).to eq(0)
-      expect(warehouse_audits).to be_empty
+      warehouse = Warehouse.find_by!(branch_id: result.record.id)
+      expect(Warehouse.where(branch_id: result.record.id).count).to eq(1)
+      expect(warehouse).to have_attributes(kind: "branch", name: "Unit – المخزن", business_id: business.id)
+      expect(warehouse_audits.sole.metadata).to include("source" => "branch_provisioning")
     end
+  end
+
+  it "grants nobody access through the new warehouse: a branch_warehouse scope still resolves only for Sales branches" do
+    laundry = create_branch(name: "Wash", type: "laundry").record
+    warehouse = Warehouse.find_by!(branch_id: laundry.id)
+
+    expect(Inventory::WarehouseAccess.scoped_warehouse_ids_for(admin, permission: "view_stock_issues", scope: "branch_warehouse"))
+      .not_to include(warehouse.id)
+    expect(admin.inventory_warehouse_ids("view_stock_issues")).to eq([])
   end
 
   it "refuses an unknown branch type as a form error, creating nothing" do

@@ -68,8 +68,8 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
                                        'name="classification[reason]"')
       expect(Nokogiri::HTML(response.body).at_css("#warehouse-classification-reason")["required"]).to be_present
       options = Nokogiri::HTML(response.body).css("#warehouse-classification-branch option").map(&:text)
-      expect(options).to include(eligible.name)
-      expect(options).not_to include("Taken", "Closed Sales", "Wash", "Foreign Sales")
+      expect(options).to include(eligible.name, "Wash") # any branch type
+      expect(options).not_to include("Taken", "Closed Sales", "Foreign Sales")
       expect(body).to include(I18n.t("inventory.warehouses.classification.permanent"))
       expect(response.body).to include("data-turbo-confirm")
     end
@@ -139,12 +139,11 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
       expect(legacy.reload.kind).to be_nil
     end
 
-    it "refuses another business's branch, an inactive branch and a non-sales branch" do
+    it "refuses another business's branch and an inactive branch" do
       foreign  = create(:branch, business: create(:business), branch_type: "sales")
-      inactive = create(:branch, business: business, branch_type: "sales").tap { |b| b.update_column(:active, false) }
-      laundry  = create(:branch, business: business, branch_type: "laundry")
+      inactive = create(:branch, business: business, branch_type: "laundry").tap { |b| b.update_column(:active, false) }
 
-      { foreign => :branch_not_found, inactive => :branch_inactive, laundry => :branch_not_sales }.each do |branch, code|
+      { foreign => :branch_not_found, inactive => :branch_inactive }.each do |branch, code|
         post_classification(as: owner, kind: "branch", branch_id: branch.id)
         expect(response).to have_http_status(:unprocessable_content)
         expect(body).to include(I18n.t("inventory.warehouses.errors.#{code}"))
