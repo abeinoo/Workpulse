@@ -300,12 +300,12 @@ account can be selected" — superseded by the September 2026 eligibility change
 1. **Purpose.** Answer cross-domain questions without owning business data.
 2. **Responsibilities.** Dashboards, reports, analytics and cross-domain aggregations only.
 3. **Models / 4. Tables.** None.
-5. **Controllers.** `dashboard` (home), `operations_dashboard`, `admin/dashboard`, `finance/dashboard` (+ PDF export), cross-domain `finance/reports` actions (`branch_profitability`), `laundry/reports/cost_summary` (Reporting UI under the laundry URL, Pilot 11).
-6. **Services.** `dashboard/{owner_data,area_manager_data}`, `finance/dashboard/*`, `finance/dashboard_filters`, `finance/reports/{branch_profitability,expense_sources,verified_revenue,laundry_cost_summary,expense_details,expense_details_csv_exporter}` (`laundry_cost_summary`: the whole laundry operating-cost report, reads AP + WF + FS + IP — Pilot 11; `expense_details` + its CSV: the per-source breakdown of profitability costs, cross-domain through `expense_sources` — classified in Batch R). The other `finance/reports/*` files are single-domain Finance & Sales reports and FS report infrastructure (D-R1). `Finance::ReportsController` is an FS controller hosting the two Reporting actions `branch_profitability` and `expense_details`.
+5. **Controllers.** `dashboard` (home — the single dashboard; `operations_dashboard` was merged into it on 2026-12-02), `admin/dashboard`, `finance/dashboard` (+ PDF export), cross-domain `finance/reports` actions (`branch_profitability`), `laundry/reports/cost_summary` (Reporting UI under the laundry URL, Pilot 11).
+6. **Services.** `dashboard/{area_manager_data,birthdays}`, `finance/dashboard/*`, `finance/dashboard_filters`, `finance/reports/{branch_profitability,expense_sources,verified_revenue,laundry_cost_summary,expense_details,expense_details_csv_exporter}` (`laundry_cost_summary`: the whole laundry operating-cost report, reads AP + WF + FS + IP — Pilot 11; `expense_details` + its CSV: the per-source breakdown of profitability costs, cross-domain through `expense_sources` — classified in Batch R). The other `finance/reports/*` files are single-domain Finance & Sales reports and FS report infrastructure (D-R1). `Finance::ReportsController` is an FS controller hosting the two Reporting actions `branch_profitability` and `expense_details`.
 7. **Queries.** The services above.
 8. **Jobs.** None.
-9. **Policies.** `operations_dashboard`, `finance/dashboard`.
-10. **Routes / API.** `/`, `/operations_dashboard`, `/admin`, `/finance`, `/finance/dashboard/export_pdf`, `/finance/reports/branch_profitability`, `/laundry/reports/cost_summary`. No API.
+9. **Policies.** `finance/dashboard`.
+10. **Routes / API.** `/`, `/admin`, `/finance`, `/finance/dashboard/export_pdf`, `/finance/reports/branch_profitability`, `/laundry/reports/cost_summary`. No API.
 11. **Business rules.** Presentation/aggregation only (section gating by permission, profitability composition, period resolution).
 12. **Dependencies.** Reads all five domains (today: AP 36 refs / 7 files, FS 34 / 12, WF 16 / 8, OA 16 / 8, IP 13 / 5).
 13. **Owns.** Nothing. 14. **May read.** Every domain via query interfaces. 15. **Must NOT modify.** Anything.
@@ -340,7 +340,7 @@ account can be selected" — superseded by the September 2026 eligibility change
 | `PaymentMethod` | **Finance & Sales** | All six foreign keys to `payment_methods` come from cash tables (`till_deposits`, `till_handover_amounts`, `till_session_amounts`, `till_refunds`, `remaining_deposit_balance_transactions`, `employee_reconciliation_summary_amounts`) |
 | `FinancialAdjustment` | **Finance & Sales** | Polymorphic `adjustable` points only at cash records (handover, deposit, remaining balance, session amount, DR); created by `Finance::TillHandoverAdjuster`; append-only |
 | `Advance` | **Attendance & Payroll** | Deducted and settled by payroll (`Payroll::AdvanceDeductor`, settlement at `paid` in `Payroll::Approver`); eligibility in `Salary::AdvanceEligibilityCalculator` |
-| `Employee::PerformanceScorer` (service) | **Attendance & Payroll** | Attendance-based score; callers are `OperationsDashboardController` (read by Reporting) and `Payroll::RecommendationEngine`; unrelated to `PerformanceReview` |
+| `Employee::PerformanceScorer` (service) | **Attendance & Payroll** | Attendance-based score; caller is `Payroll::RecommendationEngine` (its Reporting caller, `OperationsDashboardController`, was removed on 2026-12-02); unrelated to `PerformanceReview` |
 
 ## 11. Database Ownership
 

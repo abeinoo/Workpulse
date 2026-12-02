@@ -101,10 +101,12 @@ RSpec.describe "Payroll entry views", type: :request do
       expect_logged(source: "my_payslips", actor: emp_a, entries: [ entry_a ], auditable: entry_a)
     end
 
-    it "dashboard latest payslip widget" do
+    # Home no longer shows a payslip (2026-12-02), so it must not record a
+    # payslip view. Older "dashboard_latest_payslip" rows stay readable.
+    it "Home shows no payslip and records no payslip view" do
       sign_in emp_a
-      expect { get root_path }.to change(views, :count).by(1)
-      expect_logged(source: "dashboard_latest_payslip", actor: emp_a, entries: [ entry_a ], auditable: entry_a)
+      expect { get root_path }.not_to change(views, :count)
+      expect(response.body).not_to include("payroll-summary-card")
     end
 
     it "payroll dashboard: top earners only within the view_payroll scope" do

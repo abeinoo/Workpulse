@@ -1,0 +1,41 @@
+<%# ── Business & Workforce Overview (live) ──────────────────────────
+    The primary management section: one container with
+      A. Business Analytics — today's KPIs and the trend bar
+      B. Who's here now    — checked in and not checked out
+      C. Rest of the team  — absent (scheduled) → checked out → not scheduled
+    One employee set (attendance_employee_scope) and one classification
+    (DashboardController#classify_team): every employee appears exactly once
+    across B and C, in the same compact row format with the same actions and
+    checks. B and C sit side by side from 1280px; when one is empty it shrinks
+    to a one-line note and the other takes the full width. Business-wide
+    viewers see the title alone; scoped viewers also see their branches. %>
+
+<% can_fix    = policy(AttendanceRecord).update? %>
+<% absent_ids = @team_absent.map(&:id).to_set %>
+<% today      = business_today %>
+<% single     = @team_here.empty? || @team_rest.empty? %>
+<section class="home-section home-card home-card--primary" id="home-overview" aria-labelledby="home-overview-title">
+  <div class="home-section__summary">
+    <h2 class="mgr-dashboard__section-title home-title--primary" id="home-overview-title"><%= t("dashboard.home.business_workforce") %></h2>
+    <% if @overview_branch_names.any? %>
+      <span class="mgr-dashboard__section-sub" data-testid="overview-scope"><%= @overview_branch_names.to_sentence %></span>
+    <% end %>
+  </div>
+
+  <%# A. Business Analytics %>
+  <div class="home-subsection home-workforce__analytics">
+    <%= render "dashboard/today_kpis" %>
+    <%= render "dashboard/trend_bar" %>
+  </div>
+
+  <%# B. Who's here now · C. Rest of the team %>
+  <div class="home-workforce <%= single ? 'home-workforce--single' : 'home-workforce--two' %>">
+    <%= render "dashboard/workforce_list",
+               key: "who-here", title: t("dashboard.owner.section_who_here"), entries: @team_here,
+               empty_text: t("dashboard.owner.no_one_here"), absent_ids: absent_ids, can_fix: can_fix %>
+    <%= render "dashboard/workforce_list",
+               key: "rest", title: t("dashboard.home.rest_of_team"), entries: @team_rest,
+               empty_text: t("dashboard.home.everyone_here"), absent_ids: absent_ids, can_fix: can_fix,
+               link_label: t("dashboard.full_log"), link_url: attendance_records_path(date_from: today, date_to: today) %>
+  </div>
+</section>

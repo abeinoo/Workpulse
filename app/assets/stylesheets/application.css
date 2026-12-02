@@ -10108,156 +10108,6 @@ details:not([open]) .permission-group__chevron {
   margin-bottom: var(--space-4);
 }
 
-/* ── Operations dashboard ─────────────────────────────────────────────────── */
-.ops-recommendations {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
-}
-.ops-rec {
-  display: flex;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-lg);
-  border-inline-start: 3px solid var(--border);
-  background: var(--surface-2);
-}
-.ops-rec--danger  { border-color: var(--danger);  background: color-mix(in srgb, var(--danger)  8%, var(--surface-2)); }
-.ops-rec--warning { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, var(--surface-2)); }
-.ops-rec--info    { border-color: var(--accent);  background: color-mix(in srgb, var(--accent)  8%, var(--surface-2)); }
-.ops-rec__icon   { flex-shrink: 0; margin-top: 2px; color: var(--text-3); }
-.ops-rec__title  { font-weight: 600; font-size: var(--text-sm); color: var(--text-1); margin: 0 0 4px; }
-.ops-rec__body   { font-size: var(--text-sm); color: var(--text-2); margin: 0; line-height: 1.5; }
-
-.ops-kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
-}
-.ops-kpi {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: var(--space-4);
-  background: var(--surface-2);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  text-align: center;
-}
-.ops-kpi__value { font-size: var(--text-2xl); font-weight: 700; line-height: 1; }
-.ops-kpi__label { font-size: var(--text-xs); color: var(--text-3); }
-.ops-kpi--success .ops-kpi__value { color: var(--success); }
-.ops-kpi--warning .ops-kpi__value { color: var(--warning); }
-.ops-kpi--danger  .ops-kpi__value { color: var(--danger); }
-.ops-kpi--info    .ops-kpi__value { color: var(--accent); }
-.ops-kpi--neutral .ops-kpi__value { color: var(--text-1); }
-
-.ops-dash__grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-}
-
-.ops-panel {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.ops-panel--wide { grid-column: 1 / -1; }
-.ops-panel__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.ops-panel__title  { font-size: var(--text-base); font-weight: 600; color: var(--text-1); margin: 0; }
-.ops-panel__link   { font-size: var(--text-sm); color: var(--accent); text-decoration: none; }
-.ops-panel__empty  { color: var(--text-3); font-size: var(--text-sm); margin: 0; }
-
-.ops-employee-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.ops-employee-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-3);
-  border-radius: var(--radius);
-}
-.ops-employee-item__avatar { flex-shrink: 0; }
-.ops-employee-item__info   { flex: 1; min-width: 0; }
-.ops-employee-item__name   { display: block; font-size: var(--text-sm); font-weight: 500; color: var(--text-1); }
-.ops-employee-item__sub    { display: block; font-size: var(--text-xs); color: var(--text-3); }
-
-/* Branch health grid */
-.ops-branch-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--space-3);
-}
-.ops-branch-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3);
-  background: var(--surface-3);
-  border-radius: var(--radius);
-  border-inline-start: 3px solid var(--border);
-}
-.ops-branch-card--excellent { border-color: var(--success); }
-.ops-branch-card--good      { border-color: var(--accent); }
-.ops-branch-card--fair      { border-color: var(--warning); }
-.ops-branch-card--poor      { border-color: var(--danger); }
-.ops-branch-card__name      { font-size: var(--text-sm); font-weight: 600; color: var(--text-1); }
-.ops-branch-card__score     { display: flex; align-items: baseline; gap: 2px; }
-.ops-branch-card__score-val { font-size: var(--text-xl); font-weight: 700; color: var(--text-1); }
-.ops-branch-card__score-unit { font-size: var(--text-xs); color: var(--text-3); }
-.ops-branch-card__stats     { display: flex; flex-direction: column; gap: 2px; }
-.ops-branch-card__stats span { font-size: var(--text-xs); color: var(--text-3); }
-
-/* Payroll list in ops panel */
-.ops-payroll-list  { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.ops-payroll-item  { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.ops-payroll-item__label { font-size: var(--text-sm); color: var(--accent); text-decoration: none; font-weight: 500; }
-.ops-payroll-item__label:hover { text-decoration: underline; }
-
-/* Performance section */
-.ops-perf-grid      { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); }
-.ops-perf-section__title { font-size: var(--text-sm); font-weight: 600; color: var(--text-2); margin: 0 0 var(--space-3); }
-.ops-perf-section__title--top  { color: var(--success); }
-.ops-perf-section__title--risk { color: var(--warning); }
-
-.ops-rank-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 22px;
-  background: var(--navy-700);
-  border-radius: var(--radius);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--text-2);
-  flex-shrink: 0;
-}
-.ops-score-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 36px;
-  height: 24px;
-  border-radius: var(--radius);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  padding: 0 6px;
-  flex-shrink: 0;
-}
-.ops-score-badge--excellent { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
-.ops-score-badge--good      { background: color-mix(in srgb, var(--accent)  15%, transparent); color: var(--accent); }
-.ops-score-badge--fair      { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning); }
-.ops-score-badge--poor      { background: color-mix(in srgb, var(--danger)  15%, transparent); color: var(--danger); }
-
 /* Payroll dashboard recommendations */
 .pdash-recommendations {
   display: grid;
@@ -10277,26 +10127,15 @@ details:not([open]) .permission-group__chevron {
 .pdash-rec__title   { font-weight: 600; font-size: var(--text-sm); color: var(--text-1); margin: 0 0 4px; }
 .pdash-rec__body    { font-size: var(--text-sm); color: var(--text-2); margin: 0; line-height: 1.5; }
 
-/* ── RTL adjustments for ops dash ────────────────────────────────────────── */
-[dir="rtl"] .ops-rec,
-[dir="rtl"] .ops-branch-card,
+/* ── RTL adjustments for payroll dashboard recommendations ───────────────── */
 [dir="rtl"] .pdash-rec {
   border-inline-start: none;
   border-inline-end: 3px solid currentColor;
 }
 
 /* ── Mobile responsiveness ────────────────────────────────────────────────── */
-@media (max-width: 900px) {
-  .ops-kpi-strip { grid-template-columns: repeat(3, 1fr); }
-}
 @media (max-width: 640px) {
-  .ops-kpi-strip  { grid-template-columns: repeat(2, 1fr); }
-  .ops-dash__grid { grid-template-columns: 1fr; }
-  .ops-panel--wide { grid-column: 1; }
-  .ops-perf-grid  { grid-template-columns: 1fr; }
-  .ops-branch-grid { grid-template-columns: repeat(2, 1fr); }
-  .pdash-recommendations,
-  .ops-recommendations { grid-template-columns: 1fr; }
+  .pdash-recommendations { grid-template-columns: 1fr; }
 }
 
 /* ── Profile completion bar ───────────────────────────────────────────────── */
@@ -12517,8 +12356,8 @@ dialog.employee-export {
    so the greeting, quick actions, personal widgets and management sections all
    share one alignment instead of each partial's legacy width. */
 .dashboard-compose {
-  max-width: 1280px;
-  margin: 0 auto;
+  /* Fluid: Home fills the main area at every width (the former 1280px cap
+     left 26–61% of wide screens empty); its grids add columns instead. */
   width: 100%;
   padding: var(--space-5) var(--space-4) var(--space-10);
   display: flex;
@@ -12573,6 +12412,234 @@ dialog.employee-export {
 }
 /* Full-bleed widgets (alerts) span the whole personal grid. */
 .dash-widget--full { grid-column: 1 / -1; }
+
+/* ── Home: layout and visual system ────────────────────────────────────
+   EVERY rule here is scoped under .dashboard-compose (Home only). The shared
+   components it adapts — .stat-card, .team-member, .who-here-card,
+   .request-review-*, .am-alert-item, .branch-health-card, .badge … — are used
+   by other modules too and keep their own look there. Existing design tokens
+   only; logical properties only (RTL and LTR from the same rules).
+
+   Hierarchy: Business Analytics is the one raised panel (surface + shadow,
+   20px title); other sections are 18px titles on the page background;
+   personal widgets keep their 16px widget titles. */
+
+/* Content column: full width up to 1920px, centred on wider screens. */
+.dashboard-compose { max-width: 1920px; margin-inline: auto; }
+@media (min-width: 768px) { .dashboard-compose { gap: var(--space-8); } }
+
+/* ── Typography ── */
+.dashboard-compose .mgr-dashboard__section-title { font-size: var(--text-lg); font-weight: 600; }
+.dashboard-compose .home-title--primary { font-size: var(--text-xl); font-weight: 700; }
+.dashboard-compose .emp-dashboard__section-title { font-size: var(--text-base); font-weight: 600; }
+.dashboard-compose .home-subsection__title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+/* No text below 12px on Home. */
+.dashboard-compose .am-trend-day__pct,
+.dashboard-compose .am-trend-day__sub { font-size: var(--text-xs); }
+
+/* ── Cards: one radius ── */
+.dashboard-compose .stat-card,
+.dashboard-compose .team-member,
+.dashboard-compose .request-review-list,
+.dashboard-compose .am-alert-item,
+.dashboard-compose .table-wrap,
+.dashboard-compose .birthday-strip,
+.dashboard-compose .missing-punch-alert,
+.dashboard-compose .attendance-hero,
+.dashboard-compose .trend-bar { border-radius: var(--radius); }
+
+/* ── Badges: one pill ── */
+.dashboard-compose .badge,
+.dashboard-compose .team-status-badge,
+.dashboard-compose .am-approvals-pill {
+  padding: 2px var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+/* ── Quick actions: one height ── */
+.dashboard-compose .dashboard-quick-bar__action { min-height: 36px; }
+
+/* ── Empty states: compact, never stretched ── */
+.dashboard-compose .home-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+
+
+/* ── Sections ── */
+.dashboard-compose .home-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.dashboard-compose .home-section__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  list-style: none;
+}
+.dashboard-compose details.home-section > .home-section__summary { cursor: pointer; }
+.dashboard-compose .home-section__summary::-webkit-details-marker { display: none; }
+.dashboard-compose .home-section__summary .mgr-dashboard__section-title { display: flex; align-items: center; gap: var(--space-2); }
+.dashboard-compose .home-section__chevron { display: inline-flex; color: var(--text-3); transition: transform 0.15s ease; }
+.dashboard-compose details.home-section:not([open]) .home-section__chevron { transform: rotate(-90deg); }
+[dir="rtl"] .dashboard-compose details.home-section:not([open]) .home-section__chevron { transform: rotate(90deg); }
+.dashboard-compose .home-section__link { margin-inline-start: auto; }
+.dashboard-compose .home-section__body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.dashboard-compose .home-subsection { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+
+
+/* ── My day (personal widgets): 4 equal columns from 1440px ── */
+.dashboard-compose .home-myday { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: stretch; }
+@media (min-width: 768px)  { .dashboard-compose .home-myday { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1440px) { .dashboard-compose .home-myday { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.dashboard-compose .home-myday .dash-widget > .emp-dashboard__section { flex: 1; display: flex; flex-direction: column; }
+/* The grid follows the number of widgets rendered (home-myday--N): never an
+   empty column beside a lone widget. */
+.dashboard-compose .home-myday--1 { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1440px) {
+  .dashboard-compose .home-myday--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-compose .home-myday--3,
+  .dashboard-compose .home-myday--5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ── Section containers: one white card per major section ──
+   --surface is white in the light theme and the card navy in dark mode; the
+   page keeps --bg. Only the primary section (Business & Workforce Overview)
+   carries a shadow. Content inside a card uses the subtle --surface-2 fill,
+   so it reads as content of the section, not as cards on cards. */
+.dashboard-compose .home-card {
+  --home-card-pad: var(--space-5);
+  gap: var(--space-4);
+  padding: var(--home-card-pad);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+@media (min-width: 1024px) { .dashboard-compose .home-card { --home-card-pad: var(--space-6); } }
+.dashboard-compose .home-card--primary { box-shadow: var(--shadow-sm); }
+.dashboard-compose .home-card--slim { padding-block: var(--space-3); gap: var(--space-2); }
+.dashboard-compose .home-card .home-kpi,
+.dashboard-compose .home-card .team-member,
+.dashboard-compose .home-card .trend-bar { background: var(--surface-2); }
+.dashboard-compose .home-card .home-kpi.stat-card--warning { background: rgba(var(--warning-rgb), 0.06); }
+.dashboard-compose .home-card .home-kpi.stat-card--danger  { background: rgba(var(--danger-rgb), 0.06); }
+.dashboard-compose .home-card .home-kpi.stat-card--accent  { background: rgba(var(--accent-rgb), 0.06); }
+.dashboard-compose .home-card .table-wrap { border-color: var(--border); }
+
+/* ── Business & Workforce Overview: A (KPIs) over B | C (employee lists) ── */
+.dashboard-compose .home-workforce__analytics { gap: var(--space-3); }
+.dashboard-compose .home-workforce { display: grid; gap: var(--space-6); align-items: start; }
+@media (min-width: 1280px) {
+  .dashboard-compose .home-workforce--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.dashboard-compose .home-workforce__list { min-width: 0; }
+/* Rows within a list: one column beside the other list; when a list has the
+   full width (the other is empty) its rows use two columns from 1280px. */
+.dashboard-compose .home-workforce .home-team-list { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1280px) {
+  .dashboard-compose .home-workforce--single .home-team-list { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+}
+
+/* ── Alerts & attendance trend: stacked; side by side when the card spans the row ── */
+.dashboard-compose .home-alerts-trend { display: grid; gap: var(--space-6); align-items: start; }
+@media (min-width: 1280px) {
+  .dashboard-compose .home-alerts-trend--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* KPI cards: equal size, 30px figures, 13px labels in normal case. */
+.dashboard-compose .home-kpis { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 640px)  { .dashboard-compose .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .dashboard-compose .home-kpis { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } }
+/* Inside the full-width overview: every KPI on one row when there is room. */
+@media (min-width: 1760px) { .dashboard-compose .home-workforce__analytics .home-kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } }
+.dashboard-compose .home-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: 96px;
+  padding: var(--space-4);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+.dashboard-compose .home-kpi .stat-card__value {
+  font-size: var(--text-3xl);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-compose .home-kpi .stat-card__sub { margin: 0; font-size: var(--text-sm); }
+.dashboard-compose .home-kpi .stat-card__label {
+  margin: 0;
+  font-size: 0.8125rem; /* 13px */
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
+}
+.dashboard-compose .home-kpi:hover,
+.dashboard-compose .home-kpi:focus-visible { border-color: var(--accent); }
+
+/* ── Split band: needs your action | alerts & 7-day trend ── */
+.dashboard-compose .home-split { display: grid; gap: var(--space-6); align-items: start; }
+@media (min-width: 1280px) {
+  .dashboard-compose .home-split--two { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+}
+.dashboard-compose .home-split__main,
+.dashboard-compose .home-split__side { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+
+/* Pending actions groups. */
+.dashboard-compose .home-pending__group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.dashboard-compose .home-pending__breakdown { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+
+/* 7-day trend: percentage, bar, day and count in normal flow; fills its column. */
+.dashboard-compose .am-trend-chart { height: auto; padding-bottom: 0; gap: var(--space-3); }
+.dashboard-compose .am-trend-day { height: auto; gap: var(--space-1); }
+.dashboard-compose .am-trend-day__pct,
+.dashboard-compose .am-trend-day__label,
+.dashboard-compose .am-trend-day__sub { position: static; }
+.dashboard-compose .am-trend-day__bar-wrap { flex: none; height: 96px; padding-top: 0; }
+
+/* ── Rest of the team: equal rows, 1 → 2 → 3 columns ── */
+/* auto-fit: a short team fills its row instead of leaving empty columns;
+   rows are at least 360px, so up to 2 columns from 1024px and 3 at 1600px+. */
+.dashboard-compose .home-team-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+@media (min-width: 1024px) { .dashboard-compose .home-team-list { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); } }
+@media (min-width: 1600px) { .dashboard-compose .home-team-list { grid-template-columns: repeat(auto-fit, minmax(max(360px, calc((100% - 2 * var(--space-2)) / 3)), 1fr)); } }
+.dashboard-compose .team-member { min-height: 72px; padding: var(--space-3) var(--space-4); }
+.dashboard-compose .home-team-more > summary { cursor: pointer; padding: var(--space-2) 0; font-size: var(--text-sm); }
+.dashboard-compose .home-team-more[open] > summary { margin-bottom: var(--space-2); }
+
+/* Subsection header: title and its link on one line. */
+.dashboard-compose .home-subsection__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 
 /* ── Birthdays ────────────────────────────────────────────────────────
    Team strip (managers), greeting badge + once-a-day dialog (self).

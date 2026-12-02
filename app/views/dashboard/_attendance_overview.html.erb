@@ -1,0 +1,29 @@
+<%# ── 7-day attendance trend (live) ─────────────────────────────────
+    Attendance against assignments over the last seven days for the branches
+    the viewer oversees (Dashboard::AreaManagerData). Content of the
+    "Alerts & attendance trend" container (_alerts_and_trend). Today's change
+    vs yesterday is in the Business & Workforce Overview. %>
+
+<% if show_branches_today? && @attendance_trend.present? %>
+    <div class="home-subsection" id="home-attendance-overview" data-testid="attendance-trend">
+      <div class="home-subsection__head">
+        <h3 class="home-subsection__title"><%= t("dashboard.area_manager.section_trend") %></h3>
+        <%= link_to t("dashboard.view_attendance"), attendance_records_path(date_from: business_today, date_to: business_today),
+                    class: "mgr-dashboard__section-link" %>
+      </div>
+      <div class="am-trend-chart" data-testid="attendance-trend-7d">
+        <% @attendance_trend.each do |day| %>
+          <div class="am-trend-day">
+            <span class="am-trend-day__pct"><%= day[:pct] %>%</span>
+            <div class="am-trend-day__bar-wrap">
+              <div class="am-trend-day__bar am-trend-day__bar--<%= day[:pct] >= 80 ? 'success' : day[:pct] >= 60 ? 'warning' : day[:pct] > 0 ? 'danger' : 'empty' %>"
+                   style="height: <%= [ day[:pct], 5 ].max %>%"
+                   title="<%= t('dashboard.area_manager.trend.tooltip', present: day[:present], assigned: day[:assigned], pct: day[:pct]) %>"></div>
+            </div>
+            <span class="am-trend-day__label"><%= l(day[:date], format: :short_day) %></span>
+            <span class="am-trend-day__sub"><%= day[:present] %>/<%= day[:assigned] %></span>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>

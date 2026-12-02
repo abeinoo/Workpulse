@@ -1,20 +1,15 @@
-<%# Low-stock summary widget on the main dashboard. Warehouse-scoped users only
-    see alerts for the product stock viewers' own warehouse scope (owners: all). Collapses when nothing is low. %>
-<% return if @inventory_low_stock.blank? %>
+<%# ── Inventory: low stock ──────────────────────────────────────────
+    Notifiable low-stock alerts within the product stock viewers' own warehouse
+    scope (owners: all). Hidden when nothing is low. The Overview link needs
+    inventory report access. %>
+<% report_access = policy(:inventory_report).access? %>
 
-<div class="admin-page admin-page--section">
-
-  <div class="dashboard-section__banner flex items-center justify-between">
-    <h2 class="dashboard-section__title">
-      <%= t("dashboard.inventory.low_stock_title") %>
-      <span class="badge badge-warning"><%= @inventory_low_stock.size %></span>
-    </h2>
-    <% if policy(:inventory_report).access? %>
-      <%= link_to t("dashboard.inventory.view_all"), inventory_root_path, class: "link" %>
-    <% end %>
-  </div>
-
-  <div class="table-wrap table-wrap--cards">
+<%= render layout: "dashboard/section",
+           locals: { key: "inventory", title: t("dashboard.inventory.low_stock_title"), collapsible: true,
+                     badge: @inventory_low_stock_count,
+                     link_label: (t("dashboard.inventory.view_all") if report_access),
+                     link_url: (inventory_root_path if report_access) } do %>
+  <div class="table-wrap table-wrap--cards" data-testid="inventory-low-stock">
     <table>
       <thead><tr>
         <th><%= t("inventory.products.name") %></th>
@@ -36,4 +31,4 @@
       </tbody>
     </table>
   </div>
-</div>
+<% end %>

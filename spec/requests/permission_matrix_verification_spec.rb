@@ -211,8 +211,10 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
       expect(get_html(user, admin_permission_roles_path).status).to be_in([302, 403])
     end
 
-    it "is denied Operations Dashboard" do
-      expect(get_html(user, operations_dashboard_path).status).to be_in([302, 403])
+    it "has no Operations Dashboard route to reach (merged into Home)" do
+      expect(Rails.application.routes.url_helpers).not_to respond_to(:operations_dashboard_path)
+      expect { Rails.application.routes.recognize_path("/operations_dashboard") }
+        .to raise_error(ActionController::RoutingError)
     end
 
     it "can still see their own attendance (self-service)" do

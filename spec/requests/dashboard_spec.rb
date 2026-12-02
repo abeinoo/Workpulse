@@ -15,7 +15,7 @@ RSpec.describe "Dashboard", type: :request do
   before { sign_in employee }
 
   # ──────────────────────────────────────────────────────────────
-  # Payroll visibility — employees must never see draft payroll
+  # Payroll is not on Home (2026-12-02) — no payslip, draft or otherwise
   # ──────────────────────────────────────────────────────────────
   describe "GET / (employee dashboard) — payroll visibility" do
     context "when the only payroll entry is in a draft period" do
@@ -44,10 +44,10 @@ RSpec.describe "Dashboard", type: :request do
       let!(:final_period) { create(:payroll_period, :finalized, business: business) }
       let!(:final_entry)  { create(:payroll_entry, payroll_period: final_period, user: employee) }
 
-      it "renders the payroll snapshot card" do
+      it "does not render a payslip on Home" do
         get root_path
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include(final_period.period_label)
+        expect(response.body).not_to include(final_period.period_label)
       end
     end
 
@@ -55,10 +55,10 @@ RSpec.describe "Dashboard", type: :request do
       let!(:paid_period) { create(:payroll_period, :paid, business: business) }
       let!(:paid_entry)  { create(:payroll_entry, payroll_period: paid_period, user: employee) }
 
-      it "renders the payroll snapshot card" do
+      it "does not render a payslip on Home" do
         get root_path
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include(paid_period.period_label)
+        expect(response.body).not_to include(paid_period.period_label)
       end
     end
 
@@ -68,9 +68,9 @@ RSpec.describe "Dashboard", type: :request do
       let!(:draft_entry)  { create(:payroll_entry, payroll_period: draft_period, user: employee) }
       let!(:final_entry)  { create(:payroll_entry, payroll_period: final_period, user: employee) }
 
-      it "shows the finalized entry but not the draft period" do
+      it "shows neither period on Home" do
         get root_path
-        expect(response.body).to     include(final_period.period_label)
+        expect(response.body).not_to include(final_period.period_label)
         expect(response.body).not_to include(draft_period.period_label)
       end
     end
@@ -135,11 +135,12 @@ RSpec.describe "Dashboard", type: :request do
                effective_from: 3.days.from_now.to_date)
       end
 
-      it "shows the schedule widget with the upcoming shift" do
+      # My Schedule is not on Home; the upcoming shift still shows in the greeting.
+      it "shows the upcoming-shift pill but no schedule widget" do
         get root_path
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include(I18n.t("dashboard.my_schedule.title"))
-        expect(response.body).to include(shift.name)
+        expect(response.body).to include(I18n.t("dashboard.shift_status.upcoming"))
+        expect(response.body).not_to include(I18n.t("dashboard.my_schedule.title"))
       end
     end
 
@@ -260,15 +261,23 @@ RSpec.describe "Dashboard", type: :request do
   # section they qualify for; personal widgets are universal.
   # ──────────────────────────────────────────────────────────────
   describe "GET / — composable sections" do
-    # Section/widget markers (unique, stable strings rendered only by that area).
+    # Block markers (unique, stable hooks rendered only by that block).
     let(:universal_marker) { I18n.t("dashboard.quick_actions.new_request") } # quick bar — always
     let(:month_marker)     { I18n.t("dashboard.month_stats.title") }
     let(:schedule_marker)  { I18n.t("dashboard.my_schedule.title") }
     let(:attendance_marker){ I18n.t("dashboard.not_checked_in") }
-    let(:branch_marker)    { I18n.t("dashboard.sections.branch_management") }
-    let(:area_marker)      { I18n.t("dashboard.area_manager.section_branch_health") }
-    let(:payroll_marker)   { I18n.t("dashboard.accountant.generate_payroll_label") }
-    let(:analytics_marker) { I18n.t("dashboard.sections.business_analytics") }
+    let(:kpis_marker)      { 'data-testid="kpi-checked-in"' }   # today's numbers (team scope)
+    let(:pending_marker)   { 'id="home-pending"' }               # needs your action
+    # Left Home on 2026-12-02 (their own pages are unchanged) — never rendered.
+    let(:branches_marker)  { 'id="home-branches"' }
+    let(:payroll_marker)   { 'id="home-payroll"' }
+    let(:team_marker)      { I18n.t("dashboard.home.rest_of_team") }
+    let(:overview_marker)  { 'id="home-overview"' }               # Business Analytics + Who's here
+    # The old per-role section banners — their content now lives in Home's
+    # shared sections, so the banners themselves never render again.
+    let(:retired_markers) do
+      [ I18n.t("dashboard.sections.branch_management"), I18n.t("dashboard.area_manager.section_branch_health") ]
+    end
 
     let(:shift) { create(:shift, :fixed_time, business: business) }
 
@@ -280,9 +289,19 @@ RSpec.describe "Dashboard", type: :request do
              effective_from: 3.days.from_now.to_date)
     end
 
+    # A branch with someone assigned today, so branch / team data exists.
+    def staff_today(at_branch)
+      create(:shift_assignment, user: create(:user, business: business), shift: shift,
+                                branch: at_branch, effective_from: business_today - 1)
+    end
+
+    def expect_no_retired_sections
+      retired_markers.each { |m| expect(response.body).not_to include(m) }
+    end
+
     # 1. Employee only ──────────────────────────────────────────
     context "employee with no permissions and no shifts" do
-      it "renders only the universal personal area, no management sections" do
+      it "renders only the universal personal area, no management blocks" do
         sign_in create(:user, business: business)
         get root_path
 
@@ -291,10 +310,11 @@ RSpec.describe "Dashboard", type: :request do
         # No empty/irrelevant widgets when there is no data.
         expect(response.body).not_to include(month_marker)
         expect(response.body).not_to include(schedule_marker)
-        expect(response.body).not_to include(branch_marker)
-        expect(response.body).not_to include(area_marker)
-        expect(response.body).not_to include(payroll_marker)
-        expect(response.body).not_to include(analytics_marker)
+        expect(response.body).not_to include(kpis_marker)
+        expect(response.body).not_to include(overview_marker)
+        expect(response.body).not_to include(pending_marker)
+        expect(response.body).not_to include(branches_marker)
+        expect_no_retired_sections
       end
     end
 
@@ -302,19 +322,21 @@ RSpec.describe "Dashboard", type: :request do
     context "branch manager who also has an assigned shift" do
       let(:manager) { create(:user, :branch_manager, business: business) }
 
-      it "renders the personal schedule plus the branch & area management it oversees" do
+      it "renders today's numbers and pending actions; no schedule, branch table or payroll" do
         future_shift_for(manager)
+        staff_today(Branch.find_by!(branch_manager_id: manager.id))
         sign_in manager
         get root_path
 
         expect(response).to have_http_status(:ok)
-        # Personal schedule survives despite the management role (the Phase B fix).
-        expect(response.body).to include(schedule_marker)
-        # Management sections render additively for the branch they oversee.
-        expect(response.body).to include(branch_marker)
-        expect(response.body).to include(area_marker)
-        # Not business-wide → no analytics.
-        expect(response.body).not_to include(analytics_marker)
+        # Personal schedule survives despite the management role.
+        expect(response.body).not_to include(schedule_marker)
+        expect(response.body).to include(kpis_marker)
+        expect(response.body).to include(pending_marker)
+        expect(response.body).not_to include(branches_marker)
+        expect(response.body).to include(team_marker)
+        expect(response.body).not_to include(payroll_marker) # the trait grants view_payroll
+        expect_no_retired_sections
       end
     end
 
@@ -322,18 +344,18 @@ RSpec.describe "Dashboard", type: :request do
     context "area manager (no shifts)" do
       let(:area_mgr) { create(:user, :area_manager, business: business) }
 
-      it "renders the branch & area sections it oversees, and hides shift widgets" do
+      it "renders the team blocks it oversees, and hides shift widgets" do
+        staff_today(Branch.find_by!(area_manager_id: area_mgr.id))
         sign_in area_mgr
         get root_path
 
         expect(response).to have_http_status(:ok)
         expect(response.body).to     include(universal_marker)
-        expect(response.body).to     include(area_marker)
-        expect(response.body).to     include(branch_marker)
-        expect(response.body).not_to include(analytics_marker)
-        # No shifts → no schedule/attendance/month widgets.
+        expect(response.body).to     include(kpis_marker)
+        expect(response.body).not_to include(branches_marker)
         expect(response.body).not_to include(schedule_marker)
         expect(response.body).not_to include(month_marker)
+        expect_no_retired_sections
       end
     end
 
@@ -341,61 +363,45 @@ RSpec.describe "Dashboard", type: :request do
     context "accountant (no shifts)" do
       let(:accountant) { create(:user, :accountant, business: business) }
 
-      it "renders the payroll section but no attendance management sections" do
+      it "renders pending actions but no attendance blocks and no payroll" do
         sign_in accountant
         get root_path
 
         expect(response).to have_http_status(:ok)
         expect(response.body).to     include(universal_marker)
-        expect(response.body).to     include(payroll_marker)
-        expect(response.body).not_to include(branch_marker)
-        expect(response.body).not_to include(area_marker)
-        expect(response.body).not_to include(analytics_marker)
+        expect(response.body).to     include(pending_marker)
+        expect(response.body).not_to include(payroll_marker)
+        expect(response.body).not_to include(team_marker)
+        expect(response.body).not_to include(kpis_marker)
+        expect(response.body).not_to include(branches_marker)
         expect(response.body).not_to include(schedule_marker)
+        expect_no_retired_sections
       end
     end
 
     # 5. Owner ──────────────────────────────────────────────────
     context "owner (no shifts)" do
       let(:owner) { create(:user, :owner, business: business) }
-      # Business-wide scope needs a branch + an employee to have data to show.
-      let!(:a_branch)   { branch }
-      let!(:an_employee) { create(:user, business: business) }
 
-      it "renders the UNION of business-wide sections and hides shift widgets" do
+      it "renders the business-wide blocks and hides shift widgets" do
+        staff_today(branch)
         sign_in owner
         get root_path
 
         expect(response).to have_http_status(:ok)
         expect(response.body).to include(universal_marker)
-        # Business-wide permission ⇒ sees every section, no relationship needed.
-        expect(response.body).to include(branch_marker)
-        expect(response.body).to include(area_marker)
-        expect(response.body).to include(analytics_marker)
-        # Phase C: owners must NOT see attendance/schedule/month personal widgets.
+        expect(response.body).to include(kpis_marker)
+        expect(response.body).to include(pending_marker)
+        expect(response.body).not_to include(branches_marker)
+        # Owners must NOT see attendance/schedule/month personal widgets.
         expect(response.body).not_to include(schedule_marker)
         expect(response.body).not_to include(attendance_marker)
         expect(response.body).not_to include(month_marker)
+        expect_no_retired_sections
       end
     end
 
-    # 6. Branch Manager + Payroll permissions ───────────────────
-    context "branch manager who also has payroll permission" do
-      let(:manager) { create(:user, :branch_manager, business: business) }
-
-      it "renders both the branch management and payroll sections" do
-        # The branch_manager trait already grants view_payroll.
-        expect(manager.can?(:view_payroll)).to be(true)
-        sign_in manager
-        get root_path
-
-        expect(response).to have_http_status(:ok)
-        expect(response.body).to include(branch_marker)
-        expect(response.body).to include(payroll_marker)
-      end
-    end
-
-    # 7. User with no shifts ────────────────────────────────────
+    # 6. User with no shifts ────────────────────────────────────
     context "user with no shift assignments" do
       it "renders the dashboard without the schedule widget and does not crash" do
         sign_in create(:user, business: business)
@@ -407,122 +413,75 @@ RSpec.describe "Dashboard", type: :request do
       end
     end
 
-    # 8. User with shifts but no management permissions ─────────
+    # 7. User with shifts but no management permissions ─────────
     context "plain employee who has shift assignments" do
-      it "shows the schedule widget driven purely by assignment existence" do
+      it "shows the month widget driven purely by assignment existence" do
         employee_with_shift = create(:user, business: business)
         future_shift_for(employee_with_shift)
         sign_in employee_with_shift
         get root_path
 
         expect(response).to have_http_status(:ok)
-        expect(response.body).to     include(schedule_marker)
+        expect(response.body).not_to include(schedule_marker)
         # Upcoming assignment also gives an attendance context → month widget shows.
         expect(response.body).to     include(month_marker)
-        # No management sections without permissions.
-        expect(response.body).not_to include(branch_marker)
-        expect(response.body).not_to include(area_marker)
-        expect(response.body).not_to include(payroll_marker)
-        expect(response.body).not_to include(analytics_marker)
+        # No management blocks without permissions.
+        expect(response.body).not_to include(kpis_marker)
+        expect(response.body).not_to include(pending_marker)
+        expect(response.body).not_to include(branches_marker)
       end
     end
 
-    # 9. Admin — business-wide permission, NO branch/area relationship ──
-    # This is the regression target: previously the relationship/FK gates hid
-    # these sections from a permission-holder with no assignment.
+    # 8. Admin — business-wide permission, NO branch/area relationship ──
     context "admin with business-wide permissions but no relationship assignments" do
       let(:admin_role) do
         create(:permission_role, business: business,
-               permissions: %w[view_attendance view_payroll view_requests approve_requests view_employees view_dashboard],
+               permissions: %w[view_attendance view_payroll view_requests approve_requests view_employees],
                permission_scopes: { "view_attendance" => "business_wide" })
       end
       let(:admin) { create(:user, business: business, permission_role: admin_role) }
-      let!(:a_branch)    { branch }
       let!(:an_employee) { create(:user, business: business) }
 
-      it "sees the UNION of all permitted sections without any relationship" do
-        # Not a branch/area manager, not an owner.
+      it "sees every permitted block without any relationship" do
         expect(admin.managed_branch_ids).to be_empty
         expect(admin.area_managed_branch_ids).to be_empty
         expect(admin.owner?).to be(false)
+        staff_today(branch)
 
         sign_in admin
         get root_path
 
         expect(response).to have_http_status(:ok)
-        expect(response.body).to include(branch_marker)    # team / branch mgmt
-        expect(response.body).to include(area_marker)       # branch health / alerts
-        expect(response.body).to include(payroll_marker)    # payroll
-        expect(response.body).to include(analytics_marker)  # business analytics
-      end
-
-      # Business analytics is gated by view_dashboard on top of business-wide
-      # attendance (DashboardController#show_analytics_section?, b84dde3).
-      it "does not see business analytics without view_dashboard, even with business-wide attendance" do
-        admin_role.update!(permissions: admin_role.permissions - %w[view_dashboard])
-        sign_in admin
-        get root_path
-
-        expect(response).to have_http_status(:ok)
-        expect(response.body).to include(area_marker)
-        expect(response.body).not_to include(analytics_marker)
-      end
-    end
-
-    # 10. Multi-role — branch manager + payroll + business-wide attendance ──
-    context "multi-role user (branch manager + business-wide attendance + payroll)" do
-      let(:multi_role) do
-        create(:permission_role, business: business,
-               permissions: %w[view_attendance view_payroll view_requests approve_requests view_shifts assign_shifts view_dashboard],
-               permission_scopes: { "view_attendance" => "business_wide" })
-      end
-      let(:user) { create(:user, business: business, permission_role: multi_role) }
-      let!(:a_branch)    { branch }
-      let!(:an_employee) { create(:user, business: business) }
-
-      it "renders every applicable section together" do
-        future_shift_for(user)
-        sign_in user
-        get root_path
-
-        expect(response).to have_http_status(:ok)
-        expect(response.body).to include(schedule_marker)   # personal (assignment-driven)
-        expect(response.body).to include(branch_marker)
-        expect(response.body).to include(area_marker)
-        expect(response.body).to include(payroll_marker)
-        expect(response.body).to include(analytics_marker)
+        expect(response.body).to include(kpis_marker)
+        expect(response.body).to include(pending_marker)
+        expect(response.body).not_to include(branches_marker)
       end
     end
   end
 
   # ──────────────────────────────────────────────────────────────
-  # Phase C — Quick Actions bar (permission-driven) & empty-widget hiding
+  # Quick actions — only what is not already one tap away
   # ──────────────────────────────────────────────────────────────
   describe "GET / — quick actions bar" do
-    it "shows only universal shortcuts for a plain employee" do
+    def quick_bar = Nokogiri::HTML(response.body).at_css(".dashboard-quick-bar")
+
+    it "shows only the new-request shortcut for a plain employee" do
       sign_in create(:user, business: business)
       get root_path
 
-      expect(response.body).to     include(I18n.t("dashboard.quick_actions.new_request"))
-      expect(response.body).to     include(I18n.t("dashboard.quick_actions.my_attendance"))
-      # No management shortcuts without the permissions.
-      expect(response.body).not_to include(I18n.t("dashboard.quick_actions.employees"))
-      expect(response.body).not_to include(I18n.t("dashboard.quick_actions.approvals"))
+      expect(quick_bar.css("a").map { |a| a["href"] }).to eq([ new_employee_request_path ])
     end
 
-    it "shows permissioned shortcuts for an owner" do
+    it "adds each task shortcut with its own permission and never repeats sidebar modules" do
       sign_in create(:user, :owner, business: business)
       get root_path
 
-      expect(response.body).to include(I18n.t("dashboard.quick_actions.employees"))
-      expect(response.body).to include(I18n.t("dashboard.quick_actions.approvals"))
-      expect(response.body).to include(I18n.t("dashboard.quick_actions.payroll"))
-    end
-
-    it "shows the assign-shift shortcut only with :assign_shifts permission" do
-      sign_in create(:user, :branch_manager, business: business)
-      get root_path
-      expect(response.body).to include(I18n.t("dashboard.quick_actions.assign_shift"))
+      expect(quick_bar.css("a").map { |a| a["href"] })
+        .to eq([ new_employee_request_path, new_shift_assignment_path, new_shift_assignment_path(temporary: true),
+                 new_adjustment_path, new_payroll_period_path, new_admin_attendance_import_path, new_admin_user_path ])
+      # No pure navigation (My attendance, Approvals, Employees, Payroll).
+      expect(quick_bar.css("a").map { |a| a["href"] })
+        .not_to include(attendance_records_path, employee_requests_path, admin_users_path, payroll_periods_path)
     end
   end
 
@@ -542,9 +501,9 @@ RSpec.describe "Dashboard", type: :request do
       let!(:paid_period) { create(:payroll_period, :paid, business: business) }
       let!(:paid_entry)  { create(:payroll_entry, payroll_period: paid_period, user: employee) }
 
-      it "renders the latest-payroll widget" do
+      it "does not render a payslip widget on Home" do
         get root_path
-        expect(response.body).to include("payroll-summary-card")
+        expect(response.body).not_to include("payroll-summary-card")
       end
     end
   end

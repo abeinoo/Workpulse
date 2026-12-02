@@ -3,11 +3,11 @@ require "rails_helper"
 # Payroll analytics follow the view_payroll scope (decision of 2026-10-19,
 # option A — as the Finance reports and the API payroll report): the payroll
 # dashboard (recent totals, trend, branch breakdown, top earners,
-# recommendations), the payroll-period list totals and the operations
-# dashboard's payroll-derived recommendations are computed only from the
-# entries the viewer may see (PayrollEntryPolicy::Scope), and the branch
+# recommendations) and the payroll-period list totals are computed only from
+# the entries the viewer may see (PayrollEntryPolicy::Scope), and the branch
 # breakdown lists only branches of that scope. Without view_payroll: nothing.
-# No request parameter widens it.
+# No request parameter widens it. (The Operations dashboard, which also showed
+# the recommendations, was merged into Home on 2026-12-02.)
 RSpec.describe "Payroll analytics scope", type: :request do
   let(:business) { create(:business) }
   let(:alpha)    { create(:branch, business: business, name: "Alpha Branch") }
@@ -161,32 +161,6 @@ RSpec.describe "Payroll analytics scope", type: :request do
       sign_in create(:user, :owner, business: business)
       period_list
       body_has("7,778")
-    end
-  end
-
-  describe "operations dashboard recommendations" do
-    def operations
-      get operations_dashboard_path
-      expect(response).to have_http_status(:ok)
-    end
-
-    it "without view_payroll: no payroll-derived recommendation" do
-      role = business.permission_roles.create!(name: "Reports", permissions: %w[view_reports])
-      sign_in create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
-      operations
-      body_lacks(overtime_alert(charlie))
-    end
-
-    it "with view_payroll outside Charlie: no Charlie overtime alert" do
-      sign_in manager(scope: "branch", extra: %w[view_reports])
-      operations
-      body_lacks(overtime_alert(charlie))
-    end
-
-    it "with view_payroll covering Charlie: the alert as before" do
-      sign_in analyst(scope: "business", extra: %w[view_reports])
-      operations
-      body_has(overtime_alert(charlie))
     end
   end
 end

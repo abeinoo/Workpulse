@@ -248,14 +248,20 @@ RSpec.describe "Branch Manager reviews punch corrections", type: :request do
         .to include(I18n.t("requests.show.review_correction"))
     end
 
-    it "offers no Approve/Reject on a request the manager submitted, and says why" do
+    # Home lists only requests the viewer can act on (consolidation of
+    # 2026-12-02): one the manager submitted is left out entirely; its own page
+    # still explains that another approver must review it.
+    it "does not list a request the manager submitted; its page says why" do
       on_behalf = correction_for(employee_a, submitted_by: branch_manager)
       doc = dashboard
 
       expect(approve_forms(doc, on_behalf)).to be_empty
       expect(reject_forms(doc, on_behalf)).to be_empty
-      expect(doc.css("[data-testid='awaiting-other-reviewer']").map(&:text))
-        .to include(I18n.t("requests.awaiting_other_reviewer"))
+      expect(doc.css("a[href='#{employee_request_path(on_behalf)}']")).to be_empty
+
+      get employee_request_path(on_behalf)
+      expect(Nokogiri::HTML(response.body).css("[data-testid='awaiting-other-reviewer']").map(&:text).map(&:strip))
+        .to include(I18n.t("requests.show.awaiting_other_reviewer"))
     end
 
     it "keeps one-click Approve/Reject for other approvable request types" do

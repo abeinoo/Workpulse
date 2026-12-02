@@ -17,27 +17,15 @@
           workspaces: one entry each here, their pages live in the workspace's
           own navigation (WorkspaceHelper). %>
 
-      <%# ── 1. HOME ─────────────────────────────────────────────────────── %>
-      <% home_active = current_page?(root_path) || controller_name == "operations_dashboard" %>
-      <%= render layout: "layouts/sidebar_group",
-            locals: { key: "home", label: t("nav.home"), active: home_active, default_open: true,
-                    items: current_user.can?(:view_reports) ? 2 : 1 } do %>
+      <%# ── 1. HOME — the single dashboard: one entry, no sub-pages ─────── %>
+      <div class="sidebar__section" data-sidebar-section-key="home">
         <%= link_to root_path,
               class: "sidebar__nav-item #{current_page?(root_path) ? 'is-active' : ''}",
               data: { action: "click->sidebar#close" } do %>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          <%= t("nav.dashboard") %>
+          <%= t("nav.home") %>
         <% end %>
-
-        <% if current_user.can?(:view_reports) %>
-          <%= link_to operations_dashboard_path,
-                class: "sidebar__nav-item #{controller_name == 'operations_dashboard' ? 'is-active' : ''}",
-                data: { action: "click->sidebar#close" } do %>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            <%= t("nav.operations") %>
-          <% end %>
-        <% end %>
-      <% end %>
+      </div>
 
       <%# ── 2. EMPLOYEES (people + payroll + requests, then the employee
           workspaces: Attendance & Shifts and Performance) ─────────────── %>
@@ -241,7 +229,7 @@
             class: "sidebar__nav-item #{current_page?(root_path) ? 'is-active' : ''}",
             data: { action: "click->sidebar#close" } do %>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-        <%= t("nav.dashboard") %>
+        <%= t("nav.home") %>
       <% end %>
 
       <%= link_to attendance_records_path,

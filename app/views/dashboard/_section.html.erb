@@ -1,0 +1,51 @@
+<%#
+  One Home section — one white container (home-card). Used as a layout:
+  render layout: "dashboard/section", locals: { key:, title:, link_label: nil,
+  link_url: nil, badge: nil, collapsible: false, modifier: nil }.
+  modifier adds home-card--<modifier> (e.g. "slim" for a one-line section).
+
+  Collapsible sections are a native <details>, rendered OPEN; the user may
+  collapse them and the choice is remembered for the session (the generic
+  disclosure controller the sidebar groups use). Non-collapsible sections are
+  the always-visible core (today's numbers, pending actions, alerts).
+%>
+<% collapsible = local_assigns.fetch(:collapsible, false) %>
+<% link_label  = local_assigns[:link_label] %>
+<% link_url    = local_assigns[:link_url] %>
+<% badge       = local_assigns[:badge] %>
+<% card_class  = [ "home-section", "home-card", ("home-card--#{local_assigns[:modifier]}" if local_assigns[:modifier]) ].compact.join(" ") %>
+<% heading = capture do %>
+  <h2 class="mgr-dashboard__section-title" id="home-<%= key %>-title">
+    <%= title %>
+    <% if badge.to_i.positive? %><span class="am-badge-count"><%= badge %></span><% end %>
+  </h2>
+<% end %>
+
+<% if collapsible %>
+  <details class="<%= card_class %>" id="home-<%= key %>" open
+           data-controller="sidebar-group"
+           data-sidebar-group-key-value="home-<%= key %>"
+           data-sidebar-group-active-value="false"
+           data-action="toggle->sidebar-group#onToggle">
+    <summary class="home-section__summary" data-sidebar-group-target="summary" aria-expanded="true">
+      <%= heading %>
+      <span class="home-section__chevron" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </span>
+      <% if link_url %>
+        <%= link_to link_label, link_url, class: "mgr-dashboard__section-link home-section__link" %>
+      <% end %>
+    </summary>
+    <div class="home-section__body"><%= yield %></div>
+  </details>
+<% else %>
+  <section class="<%= card_class %>" id="home-<%= key %>" aria-labelledby="home-<%= key %>-title">
+    <div class="home-section__summary">
+      <%= heading %>
+      <% if link_url %>
+        <%= link_to link_label, link_url, class: "mgr-dashboard__section-link home-section__link" %>
+      <% end %>
+    </div>
+    <div class="home-section__body"><%= yield %></div>
+  </section>
+<% end %>

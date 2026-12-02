@@ -1,0 +1,70 @@
+<%# One roster row. Locals: emp, rec (today's record or nil), expected (has a
+    shift today), can_fix (AttendanceRecordPolicy#update?), can_request
+    (employee inside the viewer's request-on-behalf scope). %>
+<%
+  if rec.nil?
+    status_key   = expected ? "absent" : "neutral"
+    status_label = expected ? t("dashboard.area_manager.branch.absent") : t("dashboard.team.no_record_today")
+  elsif rec.counts_as_late?
+    status_key   = "late"
+    status_label = t("attendance.statuses.#{rec.status}")
+  elsif rec.status == "early_leave"
+    status_key   = "early_leave"
+    status_label = t("attendance.statuses.early_leave")
+  elsif rec.checked_out?
+    status_key   = "present"
+    status_label = t("dashboard.owner.status_out")
+  elsif rec.check_in_at.present?
+    status_key   = "present"
+    status_label = t("dashboard.owner.status_active")
+  else
+    status_key   = "neutral"
+    status_label = t("attendance.statuses.#{rec.status}", default: rec.status.humanize)
+  end
+  minutes_in = rec&.check_in_at ? (((rec.check_out_at || Time.current) - rec.check_in_at) / 60).round : 0
+%>
+<div class="team-member team-member--<%= status_key %>" data-testid="team-member">
+  <div class="team-member__avatar">
+    <% if (photo_url = profile_photo_url(emp, size: :thumb)) %>
+      <img src="<%= photo_url %>" alt="" class="team-member__avatar__img" loading="lazy">
+    <% else %>
+      <%= emp.first_name.to_s.first&.upcase %>
+    <% end %>
+  </div>
+
+  <div class="team-member__info">
+    <p class="team-member__name"><%= emp.full_name %></p>
+    <% if rec %>
+      <p class="team-member__times">
+        <span><%= rec.branch&.name || t("dashboard.owner.no_branch") %></span>
+        &middot; <%= t("dashboard.time_in") %> <strong><%= local_time(rec.check_in_at) %></strong>
+        <% if rec.checked_out? %>
+          &middot; <%= t("dashboard.time_out") %> <strong><%= local_time(rec.check_out_at) %></strong>
+        <% end %>
+        <% if minutes_in.positive? %>
+          &middot; <%= t("dashboard.owner.duration", hours: minutes_in / 60, minutes: minutes_in % 60) %>
+        <% end %>
+        <% if rec.counts_as_late? && rec.late_minutes.to_i.positive? %>
+          &middot; <span class="text-warning"><%= t("dashboard.owner.late_by", minutes: rec.late_minutes) %></span>
+        <% end %>
+      </p>
+    <% else %>
+      <p class="team-member__times team-member__times--absent">
+        <%= expected ? t("dashboard.team.not_clocked_in") : t("dashboard.team.no_record_today") %>
+      </p>
+    <% end %>
+  </div>
+
+  <div class="team-member__right">
+    <span class="team-status-badge team-status-badge--<%= status_key %>"><%= status_label %></span>
+    <div class="team-member__actions">
+      <% if rec && can_fix %>
+        <%= link_to t("dashboard.team.edit"), edit_attendance_record_path(rec), class: "team-action-link team-action-link--edit" %>
+      <% end %>
+      <%= link_to t("dashboard.team.history"), attendance_records_path(user_id: emp.id), class: "team-action-link" %>
+      <% if can_request %>
+        <%= link_to t("dashboard.team.request"), new_employee_request_path(for_user_id: emp.id), class: "team-action-link" %>
+      <% end %>
+    </div>
+  </div>
+</div>

@@ -112,7 +112,7 @@ module ArchitectureSpecs
       ],
       "Reporting" => %w[
         app/services/dashboard/**/*.rb app/services/finance/dashboard/**/*.rb app/services/finance/reports/**/*.rb
-        app/controllers/{dashboard,operations_dashboard}_controller.rb
+        app/controllers/dashboard_controller.rb
         app/controllers/finance/{dashboard,reports}_controller.rb app/views/finance/dashboard/**/*.erb
         app/views/finance/reports/**/*.erb app/views/dashboard/**/*.erb
       ]
