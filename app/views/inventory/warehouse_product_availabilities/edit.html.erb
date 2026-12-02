@@ -34,6 +34,13 @@
           </div>
           <p class="form-hint"><%= t("product_availability.edit.notify_hint") %></p>
         </div>
+        <div class="form-group">
+          <div class="form-check">
+            <%= f.check_box :exclude_from_low_stock_alerts, class: "form-check-input", data: { testid: "exclude-low-stock-alerts" } %>
+            <%= f.label :exclude_from_low_stock_alerts, t("product_availability.alert_exclusion.label"), class: "form-check-label" %>
+          </div>
+          <p class="form-hint"><%= t("product_availability.alert_exclusion.hint") %></p>
+        </div>
       <% else %>
         <div class="alert alert-info"><%= t("product_availability.edit.untracked") %></div>
         <div class="form-group">

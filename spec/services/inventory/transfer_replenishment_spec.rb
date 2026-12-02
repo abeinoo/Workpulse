@@ -98,9 +98,10 @@ RSpec.describe Inventory::TransferReplenishment do
     expect(suggestions.last).to eq(row) # unavailable rows after the selectable ones
   end
 
-  it "ignores inactive or zero-threshold settings, archived products and products above the level" do
+  it "ignores inactive settings, archived products and products above the level (threshold 0 included)" do
     a = product("a")
     setting(a, low: 0)
+    stock(a, dest, 1) # above a threshold of 0
     b = product("b")
     setting(b, low: 5, status: "inactive")
     c = product("c")
@@ -109,6 +110,24 @@ RSpec.describe Inventory::TransferReplenishment do
     d = product("d")
     setting(d, low: 5)
     stock(d, dest, 6)
+    expect(suggestions).to be_empty
+  end
+
+  it "suggests a product with threshold 0 once its position is 0 (the deficit, minimum 1)" do
+    empty = product("empty")
+    setting(empty, low: 0)
+    stock(empty, source, 10)
+    row = for_product(empty)
+    expect([ row.position, row.suggested, row.status ]).to eq([ 0, 1, :ok ])
+  end
+
+  it "leaves out a pair excluded from low-stock alerts, and untracked products" do
+    excluded = product("excluded")
+    setting(excluded, low: 5).update!(exclude_from_low_stock_alerts: true)
+    stock(excluded, source, 10)
+    untracked = product("untracked")
+    setting(untracked, low: 0)
+    untracked.update_column(:track_inventory, false)
     expect(suggestions).to be_empty
   end
 

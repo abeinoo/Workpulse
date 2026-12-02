@@ -6,13 +6,15 @@ module Inventory
   # lock). Its own calculation, scoped to transfers: Inventory::LowStockQuery
   # and the low-stock alerts are unchanged.
   #
-  # Candidates: Active availability rows of the destination with a
-  # low_stock_level above 0, for active products. For each:
+  # Candidates: the destination's availability rows that take part in
+  # low-stock detection (ProductWarehouseSetting.low_stock_monitored: Active,
+  # not excluded from low-stock alerts — any threshold, 0 included), for
+  # active, inventory-tracked products. For each:
   #
   #   position  = on hand − reserved + incoming          (destination)
   #   incoming  = in transit toward the destination (dispatched − received − resolved)
   #             + pending / approved-not-dispatched transfers toward it
-  #   eligible  when position <= low_stock_level
+  #   eligible  when ProductWarehouseSetting#low_stock_at?(position)
   #   suggested = reorder_quantity when > 0, otherwise the deficit to reach
   #               low_stock_level (minimum 1)
   #   proposed  = suggested capped at the source's available (on hand − reserved)
@@ -54,7 +56,7 @@ module Inventory
           rows = settings.map do |setting|
             build(setting, on_hand, reserved, incoming)
           end
-          rows.select { |row| row.position <= row.low_stock_level }
+          rows.select { |row| row.setting.low_stock_at?(row.position) }
               .sort_by { |row| [ row.selectable? ? 0 : 1, row.position - row.low_stock_level, row.product.name.to_s ] }
         end
       end
@@ -63,9 +65,8 @@ module Inventory
     private
 
     def candidate_settings
-      ProductWarehouseSetting.where(business_id: @business.id, warehouse_id: @destination_id, status: "active")
-                             .where("product_warehouse_settings.low_stock_level > 0")
-                             .joins(:product).merge(Product.transactable)
+      ProductWarehouseSetting.low_stock_monitored.where(business_id: @business.id, warehouse_id: @destination_id)
+                             .joins(:product).merge(Product.transactable).merge(Product.inventory_tracked)
                              .includes(:product).to_a
     end
 

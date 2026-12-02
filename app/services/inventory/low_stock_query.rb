@@ -1,13 +1,14 @@
 module Inventory
   # Computes low-stock alerts, evaluated PER WAREHOUSE only.
   #
-  # Every Active per-warehouse row (ProductWarehouseSetting) with a threshold
-  # above 0 is checked independently against its own low_stock_level and
-  # suggests its own reorder_quantity — so a branch warehouse at zero stock
-  # alerts even when another warehouse is well stocked. Threshold 0 = no alert
-  # there. A product/warehouse pair without an Active row never alerts: there
-  # is no product-level threshold, reorder quantity or notification flag, and
-  # no fallback to one.
+  # Every Active per-warehouse row (ProductWarehouseSetting) not excluded from
+  # low-stock alerts is checked independently against its own low_stock_level
+  # (ProductWarehouseSetting#low_stock_at? — threshold 0 included: stock at 0
+  # alerts) and suggests its own reorder_quantity — so a branch warehouse at
+  # zero stock alerts even when another warehouse is well stocked. A row with
+  # exclude_from_low_stock_alerts never alerts. A product/warehouse pair
+  # without an Active row never alerts: there is no product-level threshold,
+  # reorder quantity or notification flag, and no fallback to one.
   #
   # Two aggregate queries only (movement levels grouped by product+warehouse,
   # plus the products with their settings) — no per-row N+1.
@@ -43,9 +44,9 @@ module Inventory
         settings = product.product_warehouse_settings
         settings = settings.select { |s| @warehouse_ids.include?(s.warehouse_id) } if @warehouse_ids
 
-        warehouse_alerts = settings.select { |s| s.status_active? && s.low_stock_level.to_d.positive? }.filter_map do |setting|
+        warehouse_alerts = settings.filter_map do |setting|
           on_hand = levels[[ product.id, setting.warehouse_id ]] || 0
-          next unless on_hand <= setting.low_stock_level
+          next unless setting.low_stock_at?(on_hand)
 
           Alert.new(
             product:          product,

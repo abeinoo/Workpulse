@@ -20,6 +20,7 @@ en:
       low_stock_level: Low-stock at
       reorder_quantity: Reorder qty
       notifications: Alerts
+      low_stock_alerts: Low-stock alerts
       actions: Actions
     actions:
       add: Add
@@ -40,7 +41,7 @@ en:
       include: Include again
       include_hint: The product becomes available in this warehouse again, with its previous low-stock settings.
       unsaved: Unsaved changes
-      threshold_hint: Low-stock level 0 = no low-stock alert. Reorder quantity 0 = no suggested quantity.
+      threshold_hint: 'Low-stock level 0 = alert when stock here reaches 0. Reorder quantity 0 = no suggested quantity. To keep a product out of low-stock alerts, tick "Exclude this product from low-stock alerts".'
       legacy_alerts_off: Dashboard alerts were turned off for this branch earlier; that setting is kept.
       central_badge: Central warehouse
       groups:
@@ -58,6 +59,10 @@ en:
           empty: None.
       not_included_note: This warehouse is inactive or not used for normal product inventory, so its settings are shown read-only. Manage them from the warehouse's Products tab.
     low_stock: Low stock
+    alert_exclusion:
+      label: Exclude this product from low-stock alerts
+      hint: 'This warehouse only: the product never appears in low-stock alerts, reports, dashboards, purchasing or Get Low-Stock Products here, whatever its stock and low-stock level. Its availability here does not change.'
+      badge: No low-stock alerts
     no_suggestion: No suggestion
     notifications_on: 'On'
     notifications_off: 'Off'
@@ -66,7 +71,7 @@ en:
     inactive_since_html: Inactive since %{date} (<bdi>%{user}</bdi>)
     reactivate_confirm: Reactivate %{product} in %{warehouse}? Its previous low-stock settings are restored and incoming stock is allowed again.
     index:
-      included_by_default: Every product is included in this warehouse by default, with no low-stock alert until a level is set. This list shows the products with their own settings here, or excluded from this warehouse.
+      included_by_default: Every product is included in this warehouse by default, with no low-stock alert until its settings are saved. This list shows the products with their own settings here, or excluded from this warehouse.
       title: Products in this warehouse
       hint: Only products added to this warehouse are listed. Low-stock settings here apply to this warehouse only.
       add: Add products
@@ -95,7 +100,7 @@ en:
       select_product: Select %{product}
       already_active: Already in this warehouse
       inactive_hint: Inactive here — reactivate it from the Products tab instead
-      settings_hint: Low-stock level 0 means no low-stock alert; reorder quantity 0 means no suggested quantity. You can change both later.
+      settings_hint: Low-stock level 0 alerts when stock here reaches 0; tick Low-stock alerts to exclude a product from them. Reorder quantity 0 means no suggested quantity. You can change these later.
       page_hint: Only the products ticked on this page are added. Add them, then go to the next page.
       submit: Add selected
       empty:
@@ -105,7 +110,7 @@ en:
     edit:
       title: "%{product} in %{warehouse}"
       hint: These settings apply to this warehouse only.
-      low_stock_hint: Alert when on-hand stock here falls to this level or below. 0 = no alert.
+      low_stock_hint: Alert when on-hand stock here falls to this level or below. 0 = alert when stock reaches 0.
       reorder_hint: Suggested quantity when reordering for this warehouse. 0 = no suggestion.
       notify_label: Show low-stock alerts for this warehouse on dashboards
       notify_hint: Turning this off only hides dashboard alerts. Reports, this page and purchasing still show the product as low on stock.
@@ -132,7 +137,7 @@ en:
       draft_goods_receipt_lines: Draft goods receipt lines
       open_stock_count_lines: Open stock count lines
     card:
-      default_settings_hint: Included by default — no low-stock alert until a level is set
+      default_settings_hint: Included by default — no low-stock alert until its settings are saved
       title: Warehouse availability
       hint: Where this product is used, with each warehouse's own low-stock settings. A warehouse it has not been added to has no settings.
       empty: This product has not been added to any of your warehouses and has no stock in them.

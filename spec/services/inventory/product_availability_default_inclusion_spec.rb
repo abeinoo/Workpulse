@@ -138,14 +138,18 @@ RSpec.describe "Product availability — default inclusion in every active wareh
   end
 
   describe Inventory::LowStockQuery do
-    it "detects nothing for a threshold of 0, and nothing for an Excluded branch" do
+    it "detects a threshold of 0 at 0 stock unless excluded from alerts, and nothing for an Excluded branch" do
       other = business.products.create!(name: "Mask", sku: "MK-1", initial_cost_price: 1, average_cost_price: 1)
       manager.save_settings(product_id: product.id, warehouse_id: nasr.id, low_stock_level: 0, reorder_quantity: 0)
       manager.save_settings(product_id: other.id, warehouse_id: nasr.id, low_stock_level: 5, reorder_quantity: 0)
 
-      alerts = described_class.new(business).alerts
-      # Threshold 0 at the branch: no alert (and no product-level total alert).
-      expect(alerts.map { |a| [ a.product.name, a.warehouse_id ] }).to eq([ [ "Mask", nasr.id ] ])
+      # Threshold 0 at the branch with no stock: an alert (and no product-level total alert).
+      expect(described_class.new(business).alerts.map { |a| [ a.product.name, a.warehouse_id ] })
+        .to contain_exactly([ product.name, nasr.id ], [ "Mask", nasr.id ])
+
+      manager.save_settings(product_id: product.id, warehouse_id: nasr.id, low_stock_level: 0, reorder_quantity: 0,
+                            exclude_from_low_stock_alerts: true)
+      expect(described_class.new(business).alerts.map { |a| [ a.product.name, a.warehouse_id ] }).to eq([ [ "Mask", nasr.id ] ])
 
       manager.exclude(product_id: other.id, warehouse_id: nasr.id)
       expect(described_class.new(business).alerts).to be_empty

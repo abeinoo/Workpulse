@@ -3,15 +3,24 @@
 #
 #   no row             Not Configured — the product is not used there
 #   status "active"    Active — used there; low_stock_level / reorder_quantity /
-#                      receive_low_stock_notification apply to that warehouse only
+#                      receive_low_stock_notification / exclude_from_low_stock_alerts
+#                      apply to that warehouse only
 #   status "inactive"  Inactive — no longer used there; the settings are kept
 #                      so a reactivation restores them (status_changed_*; status_reason
 #                      when one was given — required to deactivate, never asked to exclude)
 #
 # There is no product-wide default: a warehouse without a row never inherits
-# another warehouse's values (products have no stock settings). A threshold of 0
-# means no low-stock detection for that warehouse. receive_low_stock_notification
-# controls dashboard notification surfaces only — never detection.
+# another warehouse's values (products have no stock settings).
+#
+# Low-stock detection (2026-12-02) has ONE rule, #low_stock_at?, read by every
+# surface (LowStockQuery, AvailabilityFigures, TransferReplenishment): an Active
+# pair not excluded from low-stock alerts is low when the quantity is at or
+# below its threshold. A threshold of 0 takes part like any other (stock at 0
+# or below is low); leaving a pair out is the explicit
+# exclude_from_low_stock_alerts flag, independent of the threshold, of the
+# pair's status (warehouse exclusion) and of inventory tracking.
+# receive_low_stock_notification controls dashboard notification surfaces only
+# — never detection.
 #
 # State changes go through Inventory::ProductAvailabilityManager (audited).
 class ProductWarehouseSetting < ApplicationRecord
@@ -44,6 +53,15 @@ class ProductWarehouseSetting < ApplicationRecord
 
   scope :for_business, ->(business) { where(business_id: business.respond_to?(:id) ? business.id : business) }
 
+  # Rows that take part in low-stock detection (SQL form of #low_stock_monitored?).
+  scope :low_stock_monitored, -> { where(status: "active", exclude_from_low_stock_alerts: false) }
+
+  def low_stock_monitored? = status_active? && !exclude_from_low_stock_alerts?
+
+  # The low-stock rule: quantity (on hand, or a transfer's stock position) at
+  # or below the threshold — 0 included — on a monitored row.
+  def low_stock_at?(quantity) = low_stock_monitored? && quantity.to_d <= low_stock_level.to_d
+
   private
 
   # While a row stays Inactive its warehouse and kept settings don't change
@@ -51,7 +69,8 @@ class ProductWarehouseSetting < ApplicationRecord
   def inactive_row_unchanged
     return unless status_in_database == "inactive" && !will_save_change_to_status?
 
-    frozen = %w[product_id warehouse_id business_id low_stock_level reorder_quantity receive_low_stock_notification]
+    frozen = %w[product_id warehouse_id business_id low_stock_level reorder_quantity receive_low_stock_notification
+                exclude_from_low_stock_alerts]
     errors.add(:base, :inactive_row_locked) if frozen.any? { |attr| will_save_change_to_attribute?(attr) }
   end
 

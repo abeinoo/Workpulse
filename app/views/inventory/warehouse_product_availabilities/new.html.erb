@@ -50,6 +50,7 @@
               <th><%= t("product_availability.columns.low_stock_level") %></th>
               <th><%= t("product_availability.columns.reorder_quantity") %></th>
               <th><%= t("product_availability.columns.notifications") %></th>
+              <th><%= t("product_availability.columns.low_stock_alerts") %></th>
             </tr>
           </thead>
           <tbody>
@@ -86,9 +87,9 @@
                 </td>
                 <td style="text-align: end;" data-label="<%= t("product_availability.columns.on_hand") %>"><%= availability_quantity(pair.on_hand) %></td>
                 <% if pair.configured? %>
-                  <td colspan="3" class="td-secondary">—</td>
+                  <td colspan="4" class="td-secondary">—</td>
                 <% elsif !pair.tracked? %>
-                  <td colspan="3" class="td-secondary" data-label="<%= t("product_availability.columns.low_stock_level") %>"><%= t("product_availability.untracked") %></td>
+                  <td colspan="4" class="td-secondary" data-label="<%= t("product_availability.columns.low_stock_level") %>"><%= t("product_availability.untracked") %></td>
                 <% else %>
                   <td data-label="<%= t("product_availability.columns.low_stock_level") %>">
                     <%= number_field_tag field.call(:low_stock_level), submitted["low_stock_level"].presence || 0, min: 0, step: "0.001",
@@ -106,6 +107,15 @@
                           submitted.key?("receive_low_stock_notification") ? submitted["receive_low_stock_notification"] == "1" : true,
                           id: field_id.call(:notify), class: "form-check-input",
                           aria: { label: "#{t("product_availability.columns.notifications")} — #{product.name}" } %>
+                  </td>
+                  <td data-label="<%= t("product_availability.columns.low_stock_alerts") %>">
+                    <%= hidden_field_tag field.call(:exclude_from_low_stock_alerts), "0", id: nil %>
+                    <label class="form-check" style="margin: 0;">
+                      <%= check_box_tag field.call(:exclude_from_low_stock_alerts), "1", submitted["exclude_from_low_stock_alerts"] == "1",
+                            id: field_id.call(:exclude_from_low_stock_alerts), class: "form-check-input",
+                            aria: { label: "#{t("product_availability.alert_exclusion.label")} — #{product.name}" } %>
+                      <span class="form-check-label"><%= t("product_availability.alert_exclusion.label") %></span>
+                    </label>
                   </td>
                 <% end %>
               </tr>
