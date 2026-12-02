@@ -2,14 +2,13 @@
 
 <%# Home — the single, comprehensive dashboard. Order:
       header + quick actions
-      notices: today's team birthdays, then my latest payslip's deductions
-      personal action bar (only when the viewer must act: missing check-out,
-                           not checked in for today's shift)
-      1 Business Analytics + Who's here now   6 performance & attendance insights (lazy)
-      2 branch performance                    7 payroll overview (+ recommendations, lazy)
-      3 pending actions + alerts              8 inventory (low stock)
-      4 attendance overview (7-day trend)     9 personal widgets
-      5 rest of the team
+      today's team birthdays
+      my day: missing check-out alert, my attendance (check-in/out), my
+              schedule, latest payroll, month stats, my requests
+      1 Business Analytics + Who's here now   5 rest of the team
+      2 branch performance                    6 performance & attendance insights (lazy)
+      3 pending actions + alerts              7 payroll overview (+ recommendations, lazy)
+      4 attendance overview (7-day trend)     8 inventory (low stock)
     Every section renders only when the viewer is permitted AND it has data.
     Each employee and each figure appears once: one employee set
     (attendance_employee_scope), one classification (here / checked out /
@@ -22,11 +21,34 @@
     <%= render "dashboard/quick_actions" %>
   </header>
 
-  <%# ── Notices, in this order: team birthdays, then my payslip deductions ── %>
+  <%# ── Today's birthdays (team, permission + scope gated) ── %>
   <%= render "dashboard/team_birthdays" if show_team_birthdays? %>
-  <%= render "dashboard/my_deductions" if @latest_payroll && @latest_payroll.total_deductions.positive? %>
 
-  <%= render "dashboard/personal_action_bar" %>
+  <%# ── My day: personal widgets (self-owned, data-gated, responsive grid) ── %>
+  <% if @has_personal_widgets %>
+    <div class="dashboard-personal">
+      <% if @missing_checkout %>
+        <div class="dash-widget dash-widget--full"><%= render "dashboard/widget_missing_checkout" %></div>
+      <% end %>
+      <%# Also for a scheduled user without mobile check-in: the widget then
+          explains that instead of offering a check-in button. %>
+      <% if @today_record || @today_branches.any? || @current_shift %>
+        <div class="dash-widget" id="my-attendance"><%= render "dashboard/widget_my_attendance" %></div>
+      <% end %>
+      <% if @current_shift || @upcoming_shifts.any? %>
+        <div class="dash-widget"><%= render "dashboard/widget_my_schedule" %></div>
+      <% end %>
+      <% if @latest_payroll %>
+        <div class="dash-widget"><%= render "dashboard/widget_latest_payroll" %></div>
+      <% end %>
+      <% if @has_attendance_context %>
+        <div class="dash-widget"><%= render "dashboard/widget_month_stats" %></div>
+      <% end %>
+      <% if @recent_requests.any? %>
+        <div class="dash-widget"><%= render "dashboard/widget_my_requests" %></div>
+      <% end %>
+    </div>
+  <% end %>
 
   <%# ── 1. Business Analytics + Who's here now ── %>
   <%= render "dashboard/business_overview" if show_team_today? %>
@@ -57,27 +79,6 @@
 
   <%# ── 8. Inventory ── %>
   <%= render "dashboard/inventory_section" if show_inventory_section? && @inventory_low_stock.any? %>
-
-  <%# ── 9. Personal widgets (the missing check-out alert is in the action bar) ── %>
-  <% if @has_personal_widgets %>
-    <div class="dashboard-personal">
-      <% if @today_record || @today_branches.any? %>
-        <div class="dash-widget" id="my-attendance"><%= render "dashboard/widget_my_attendance" %></div>
-      <% end %>
-      <% if @current_shift || @upcoming_shifts.any? %>
-        <div class="dash-widget"><%= render "dashboard/widget_my_schedule" %></div>
-      <% end %>
-      <% if @has_attendance_context %>
-        <div class="dash-widget"><%= render "dashboard/widget_month_stats" %></div>
-      <% end %>
-      <% if @recent_requests.any? %>
-        <div class="dash-widget"><%= render "dashboard/widget_my_requests" %></div>
-      <% end %>
-      <% if @latest_payroll %>
-        <div class="dash-widget"><%= render "dashboard/widget_latest_payroll" %></div>
-      <% end %>
-    </div>
-  <% end %>
 
 </div>
 

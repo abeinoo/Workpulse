@@ -233,13 +233,12 @@ class DashboardController < ApplicationController
                                   .first
     Payroll::EntryViewAudit.record(actor: current_user, entries: [ @latest_payroll ], source: "dashboard_latest_payslip")
 
-    # Whether any bottom personal widget will render — lets the view skip the
-    # personal grid wrapper entirely for users with nothing personal to show,
-    # e.g. owners. The missing check-out alert is not one of them: it is in the
-    # personal action bar under the header. Derived from already-loaded values
-    # (a current or upcoming shift implies @has_attendance_context).
+    # Whether any personal widget will render — lets the view skip the personal
+    # grid wrapper entirely (and its surrounding gap) for users with nothing
+    # personal to show, e.g. owners. Derived from already-loaded values.
     @has_personal_widgets =
-      @has_attendance_context || @recent_requests.any? || @latest_payroll.present?
+      @missing_checkout.present? || @has_attendance_context ||
+      @recent_requests.any? || @latest_payroll.present?
   end
 
   # ── Birthdays ─────────────────────────────────────────────────────────────
