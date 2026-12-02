@@ -47,6 +47,13 @@ module Inventory
     # managed by Manage Warehouses in its own scope (2026-11-29).
     # manage_inventory never manages it (narrow operation).
     PRODUCT_AVAILABILITY = %w[manage_warehouses].freeze
+    # Excluding a product from a warehouse and including it again — the
+    # product Edit page's "Exclude this product from this warehouse"
+    # (ProductWarehouseSettingPolicy#exclude?, 2026-12-01): Manage Warehouses
+    # or Manage Products, each in ITS OWN warehouse scope (manage_products'
+    # scope is optional and limits only this operation). Never
+    # manage_inventory, never a view scope.
+    PRODUCT_EXCLUSION = %w[manage_warehouses manage_products].freeze
     # Who sees a warehouse's availability list (the warehouse Products tab).
     AVAILABILITY_VISIBLE = %w[view_warehouses manage_warehouses manage_inventory].freeze
     # Opening stock on product import / the product form: a stock movement,

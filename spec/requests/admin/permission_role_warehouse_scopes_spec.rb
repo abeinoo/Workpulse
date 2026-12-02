@@ -76,7 +76,10 @@ RSpec.describe "Role Edit inventory warehouse scopes", type: :request do
       expect(response.body).not_to include("all_warehouses")
       expect(html.at_css("select[name='permission_role[permission_scopes][view_employees]']").css("option").map { _1["value"] })
         .not_to include("branch_warehouse")
-      expect(html.at_css("select[name='permission_role[permission_scopes][manage_products]']")).to be_nil
+      expect(html.at_css("select[name='permission_role[permission_scopes][manage_suppliers]']")).to be_nil
+      # Manage Products: the same two options (its scope is optional).
+      expect(html.at_css("select[name='permission_role[permission_scopes][manage_products]']").css("option").map { _1["value"] })
+        .to eq([ "", "branch_warehouse", "selected_warehouses" ])
     end
 
     # P6.2: one shared picker lists, per permission, the warehouses grantable

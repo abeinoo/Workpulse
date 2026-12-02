@@ -44,7 +44,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
       find("[data-testid='bulk-start']").click
       expect(page).to have_css("[data-testid='bulk-target-create_goods_receipts']", visible: :visible)
       expect(bulk_target(:confirm_goods_receipts)).to be_disabled           # not granted
-      expect(page).to have_no_css("[data-testid='bulk-target-manage_products']", visible: :all) # business-wide
+      expect(page).to have_no_css("[data-testid='bulk-target-manage_suppliers']", visible: :all) # business-wide
 
       include!(:create_goods_receipts, :view_goods_receipts)
       expect(find("[data-testid='bulk-count']")).to have_text(I18n.t("admin.permission_roles.inventory_bulk.included", count: 2))

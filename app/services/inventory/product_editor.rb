@@ -114,7 +114,8 @@ module Inventory
         end
       elsif !exclude && excluded_now
         section do
-          result = manager.reactivate(setting_id: row.id)
+          # Same gate as Exclude (#exclude?: manage_warehouses or manage_products, own scope).
+          result = manager.include_pair(product_id: @product.id, warehouse_id: warehouse.id)
           @availability_errors[warehouse.id] = ProductAvailabilityManager.message(result.error, warehouse) unless result.ok?
           result.ok?
         end

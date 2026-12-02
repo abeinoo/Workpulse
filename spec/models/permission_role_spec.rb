@@ -340,4 +340,41 @@ RSpec.describe PermissionRole, type: :model do
       expect(role.user_count).to eq(2)
     end
   end
+
+  # 2026-12-01: manage_products has an OPTIONAL warehouse scope (only for
+  # excluding a product from a warehouse); every other scopable inventory
+  # permission still needs one.
+  describe "optional warehouse scope (manage_products)" do
+    let(:business) { create(:business) }
+
+    it "is scopable but not required" do
+      expect(described_class.warehouse_scopable?("manage_products")).to be(true)
+      expect(described_class.optional_warehouse_scope?("manage_products")).to be(true)
+      expect(described_class.optional_warehouse_scope?("view_products")).to be(false)
+      expect(described_class::REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS).to include("view_products")
+      expect(described_class::REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS).not_to include("manage_products")
+      expect(described_class.scope_options_for("manage_products")).to eq(%w[branch_warehouse selected_warehouses])
+    end
+
+    it "saves a role holding manage_products without a scope, and with one" do
+      role = described_class.new(business: business, name: "Catalogue", permissions: %w[view_products manage_products],
+                                 permission_scopes: { "view_products" => "branch_warehouse" })
+      expect(role).to be_valid
+      expect(role.warehouse_scope_for("manage_products")).to be_nil
+
+      role.permission_scopes = role.permission_scopes.merge("manage_products" => "branch_warehouse")
+      expect(role).to be_valid
+      expect(role.warehouse_scope_for("manage_products")).to eq("branch_warehouse")
+
+      role.permission_scopes = role.permission_scopes.merge("manage_products" => "business")
+      expect(role).not_to be_valid # only the warehouse options
+    end
+
+    it "still refuses a missing mandatory scope" do
+      role = described_class.new(business: business, name: "Catalogue", permissions: %w[view_products manage_products])
+      expect(role).not_to be_valid
+      expect(role.errors[:permission_scopes].join).to include(I18n.t("admin.permission_roles.permissions.view_products"))
+      expect(role.errors[:permission_scopes].join).not_to include(I18n.t("admin.permission_roles.permissions.manage_products"))
+    end
+  end
 end

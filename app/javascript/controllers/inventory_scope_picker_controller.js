@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { words, scopeSelect, scopeIds, savedIds, writeScopeIds, scopeAllowed, offeredOptions, isActive,
-         isGranted, scopeState } from "lib/inventory_scope_fields"
+         isGranted, scopeState, scopeOptional } from "lib/inventory_scope_fields"
 
 // P6.2 (2026-11-28): the ONE warehouse scope picker of Role Edit.
 //
@@ -18,8 +18,12 @@ import { words, scopeSelect, scopeIds, savedIds, writeScopeIds, scopeAllowed, of
 // inactive warehouse can be kept when the permission already has it, never
 // newly added. The server (OrganizationAccess::RoleWarehouseScopes) checks
 // everything again on save.
+//
+// "None" (an empty kind) is offered only on a row whose scope is OPTIONAL
+// (data-scope-optional): applying it empties the scope value and the
+// warehouse list, so the saved role has no scope for that permission.
 export default class extends Controller {
-  static targets = ["row", "dialog", "permissionName", "kind", "listPanel", "search", "count",
+  static targets = ["row", "dialog", "permissionName", "kind", "noneKind", "listPanel", "search", "count",
                     "option", "noMatch", "noOptions"]
   static values  = { labels: Object }
 
@@ -39,6 +43,11 @@ export default class extends Controller {
     this.pending   = { kind: scopeSelect(row).value, ids: new Set(scopeIds(row)) }
 
     this.permissionNameTarget.textContent = row.dataset.permissionName || row.dataset.forPerm
+    if (this.hasNoneKindTarget) {
+      const optional = scopeOptional(row)
+      this.noneKindTarget.hidden = !optional
+      this.noneKindTarget.querySelector("input").disabled = !optional
+    }
     this.kindTargets.forEach(radio => { radio.checked = radio.value === this.pending.kind })
     if (this.hasSearchTarget) this.searchTarget.value = ""
     this._renderOptions()
@@ -67,7 +76,8 @@ export default class extends Controller {
     const select  = scopeSelect(row)
     const kind    = scopeAllowed(row, this.pending.kind) ? this.pending.kind : select.value
     const offered = offeredOptions(this.element, row.dataset.forPerm).map(o => o.dataset.id)
-    const ids     = offered.filter(id => this.pending.ids.has(id)) // in list order; only this permission's offer
+    // None (optional scope): no warehouse list either.
+    const ids     = kind === "" && scopeOptional(row) ? [] : offered.filter(id => this.pending.ids.has(id)) // in list order; only this permission's offer
     const changed = kind !== select.value || ids.join(" ") !== scopeIds(row).join(" ")
 
     if (changed) {

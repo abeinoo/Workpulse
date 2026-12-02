@@ -3,7 +3,8 @@ require "rails_helper"
 # Catalogue access (2026-11-29) on Role Edit: Access & Catalogue shows View
 # (read-only) and Manage per resource; ticking Manage ticks its View (the
 # dependency), unticking View unticks its Manage; View / Manage Warehouses and
-# View Products need a warehouse scope, Manage Products and suppliers are
+# View Products need a warehouse scope, Manage Products' scope is optional
+# (only for Exclude from warehouse, 2026-12-01) and suppliers are
 # business-wide; saving stores the keys as chosen.
 RSpec.describe "Role Edit — catalogue View / Manage (browser)", type: :system do
   let(:business) { create(:business) }
@@ -32,7 +33,10 @@ RSpec.describe "Role Edit — catalogue View / Manage (browser)", type: :system 
 
     tick(:manage_products)
     expect(box(:view_products)).to be_checked
-    expect(find("[data-testid='scope-business-wide-manage_products']")).to be_present
+    # 2026-12-01: Manage Products' warehouse scope is optional (only for
+    # Exclude from warehouse): unset is valid — no warning, the role saves.
+    expect(scope_chip(:manage_products)).to have_text(I18n.t("admin.permission_roles.warehouse_scope.chip.unscoped"))
+    expect(find("[data-testid='warehouse-scope-manage_products']")[:class]).not_to include("permission-scope-row--required")
     # View Products shows available stock in its own warehouse scope: it needs one.
     expect(scope_chip(:view_products)).to have_text(I18n.t("admin.permission_roles.warehouse_scope.chip.missing"))
     choose_warehouse_scope(:view_products, "selected_warehouses", warehouses: [ main ])
@@ -58,6 +62,7 @@ RSpec.describe "Role Edit — catalogue View / Manage (browser)", type: :system 
     expect(role.reload.permissions).to include("view_products", "manage_products", "view_warehouses", "manage_warehouses")
     expect(role.permissions).not_to include("manage_suppliers", "view_suppliers")
     expect(OrganizationAccess::RoleWarehouseScopes.selections_for(role: role)["manage_warehouses"]).to eq([ main.id ])
+    expect(role.warehouse_scope_for("manage_products")).to be_nil # saved without its optional scope
   end
 
   it "renders the groups in Arabic (RTL)" do

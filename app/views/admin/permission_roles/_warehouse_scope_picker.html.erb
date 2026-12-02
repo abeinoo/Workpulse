@@ -24,6 +24,19 @@
 
   <fieldset class="scope-picker__kinds">
     <legend class="sr-only"><%= t("#{s}.label") %></legend>
+    <%# None — only for an OPTIONAL scope (PermissionRole::OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS);
+        shown and enabled by the controller on such a row only. Applying it
+        empties the scope value and the warehouse list. %>
+    <label class="scope-picker__kind" data-inventory-scope-picker-target="noneKind" hidden>
+      <input type="radio" name="scope_picker_kind" form="<%= detached %>" value=""
+             data-inventory-scope-picker-target="kind"
+             data-action="change->inventory-scope-picker#chooseKind"
+             data-testid="scope-picker-kind-none" disabled>
+      <span>
+        <strong><%= t("#{s}.options.none") %></strong>
+        <span class="scope-picker__hint"><%= t("#{s}.none_hint") %></span>
+      </span>
+    </label>
     <% PermissionRole::WAREHOUSE_SCOPE_OPTIONS.each do |kind| %>
       <label class="scope-picker__kind">
         <input type="radio" name="scope_picker_kind" form="<%= detached %>" value="<%= kind %>"

@@ -18,14 +18,16 @@
 <% branch_owner_only = !current_user.owner? %>
 <% offered = options.select { |option| option[:grantable_for].include?(perm) } %>
 <% carried = offered.select { |option| selected_ids.include?(option[:id]) }.map { _1[:id] } %>
+<% optional = PermissionRole.optional_warehouse_scope?(perm) %>
 <% summary = inventory_scope_summary(granted: permission_role.has_permission?(perm), scope: current,
-                                     selected_ids: carried, offered: offered) %>
+                                     selected_ids: carried, offered: offered, optional: optional) %>
 <div class="permission-scope-row permission-scope-row--warehouse"
      data-permission-role-form-target="scopeRow"
      data-inventory-scope-picker-target="row"
      data-for-perm="<%= perm %>"
      data-permission-name="<%= t("admin.permission_roles.permissions.#{perm}") %>"
      data-saved-ids="<%= carried.join(" ") %>"
+     <% if optional %>data-scope-optional="true"<% end %>
      data-testid="warehouse-scope-<%= perm %>">
   <%= select_tag "permission_role[permission_scopes][#{perm}]",
         options_for_select(
@@ -55,4 +57,7 @@
     <span data-role="scope-chip-label"><%= summary[:label] %></span>
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
   </button>
+  <% if optional %>
+    <p class="form-hint permission-scope-row__hint" data-testid="optional-scope-hint-<%= perm %>"><%= t("admin.permission_roles.warehouse_scope.optional_hint.#{perm}") %></p>
+  <% end %>
 </div>

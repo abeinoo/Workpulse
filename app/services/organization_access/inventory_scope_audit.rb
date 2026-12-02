@@ -49,7 +49,10 @@ module OrganizationAccess
         relation = relation.where(business_id: business_ids) if business_ids
         active_by_business = {}
         relation.filter_map do |role|
+          # An OPTIONAL scope left unset is not a gap (the permission works
+          # business-wide without one), so it is not reported.
           scopable = (role.permissions - PermissionRole::RETIRED_PERMISSIONS).select { PermissionRole.warehouse_scopable?(_1) }
+                                                                             .reject { optional_unset?(role, _1) }
           next if scopable.empty?
 
           active = (active_by_business[role.business_id] ||= active_warehouse_ids(role.business))
@@ -71,6 +74,10 @@ module OrganizationAccess
       end
 
       private
+
+      def optional_unset?(role, permission)
+        PermissionRole.optional_warehouse_scope?(permission) && role.permission_scopes.to_h[permission].blank?
+      end
 
       def entry_for(role, scopable, active)
         selections = RoleWarehouseScopes.selections_for(role: role)

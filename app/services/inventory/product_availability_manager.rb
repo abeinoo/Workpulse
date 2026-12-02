@@ -12,7 +12,9 @@ module Inventory
   #   exclude      the product page's branch card: Included -> Excluded, no
   #                reason asked. In a sales branch warehouse, Excluded IS the
   #                Inactive state (same row, same rules); without a row one is
-  #                created Inactive. Undone with reactivate (settings kept)
+  #                created Inactive. Undone with include_pair (settings kept)
+  #   include_pair the product page's card: Excluded -> Included (the
+  #                Inactive row reactivated with its kept settings)
   #   update       an Active pair's low-stock settings
   #   deactivate   Active -> Inactive, reason required; settings kept;
   #                returns the pair's dependency summary (N5: allowed with
@@ -21,8 +23,10 @@ module Inventory
   #   dependencies read-only dependency summary of a pair
   #
   # Every call takes ids, loads them within the actor's business, authorizes
-  # through ProductWarehouseSettingPolicy (manage_warehouses + the
-  # actor's warehouse scope), locks what it changes, and writes a fail-closed
+  # through ProductWarehouseSettingPolicy (manage_warehouses + the actor's
+  # warehouse scope; exclude / include_pair: #exclude? — manage_warehouses or
+  # manage_products, each in its own warehouse scope), locks what it changes,
+  # and writes a fail-closed
   # audit entry (log_audit!) per changed pair in the same transaction: if any
   # entry cannot be written, nothing changes.
   #
@@ -138,14 +142,7 @@ module Inventory
         return failure(:already_active, row) if row.status_active?
         return failure(:inactive_warehouse, row) unless row.warehouse.active?
 
-        row.update!(status: "active", status_reason: reason, status_changed_at: Time.current,
-                    status_changed_by: @actor, updated_by: @actor)
-        log_audit!(actor: @actor, auditable: row, action: "availability_reactivate",
-                   changes: { "status" => %w[inactive active] },
-                   metadata: { product_id: row.product_id, warehouse_id: row.warehouse_id, reason: reason,
-                               kept_settings: { low_stock_level: row.low_stock_level.to_s, reorder_quantity: row.reorder_quantity.to_s,
-                                                receive_low_stock_notification: row.receive_low_stock_notification } }.compact)
-        Result.new(ok: true, record: row)
+        reactivate_row!(row, reason)
       end
     end
 
@@ -190,7 +187,7 @@ module Inventory
     # go out, nothing is cancelled. Incoming stock is refused from then on.
     # No reason is asked: the row records who excluded it and when.
     def exclude(product_id:, warehouse_id:)
-      with_pair(product_id, warehouse_id) do |product, warehouse, row|
+      with_pair(product_id, warehouse_id, gate: :exclude?) do |product, warehouse, row|
         if row
           return failure(:already_inactive, warehouse) unless row.status_active?
 
@@ -212,13 +209,26 @@ module Inventory
       end
     end
 
-    # Read-only dependency summary of a pair that may have no row yet.
+    # Undoes #exclude from the product page: the pair's Inactive row back to
+    # Active with its kept settings (no reason asked), audited like
+    # #reactivate. Same gate as #exclude.
+    def include_pair(product_id:, warehouse_id:)
+      with_pair(product_id, warehouse_id, gate: :exclude?) do |_product, warehouse, row|
+        return failure(:already_active, warehouse) if row.nil? || row.status_active?
+        return failure(:inactive_warehouse, warehouse) unless warehouse.active?
+
+        reactivate_row!(row, nil)
+      end
+    end
+
+    # Read-only dependency summary of a pair that may have no row yet — for
+    # whoever may see the pair or exclude it (the exclusion confirmation).
     def pair_dependencies(product_id:, warehouse_id:)
       return failure(:not_authorized) if @actor.nil?
 
       warehouse = Warehouse.operational.where(business_id: @actor.business_id).find_by(id: warehouse_id)
       product   = Product.where(business_id: @actor.business_id).find_by(id: product_id)
-      return failure(:not_authorized) unless warehouse && product && policy(warehouse).show?
+      return failure(:not_authorized) unless warehouse && product && (policy(warehouse).show? || policy(warehouse).exclude?)
 
       Result.new(ok: true, dependencies: dependency_summary_for(product.id, warehouse.id))
     end
@@ -253,13 +263,14 @@ module Inventory
     # Loads (business), locks (warehouse, then the pair's row) and authorizes
     # one product/warehouse pair; yields product, warehouse and the row (nil =
     # no row). Any product of the business; an archived product (already out
-    # of operations) gets no new row.
-    def with_pair(product_id, warehouse_id)
+    # of operations) gets no new row. gate: the policy question (:manage? for
+    # settings, :exclude? for exclude / include_pair).
+    def with_pair(product_id, warehouse_id, gate: :manage?)
       return failure(:not_authorized) if @actor.nil?
 
       ActiveRecord::Base.transaction do
         warehouse = Warehouse.operational.where(business_id: @actor.business_id).lock.find_by(id: warehouse_id)
-        return failure(:not_authorized, warehouse) unless warehouse && policy(warehouse).manage?
+        return failure(:not_authorized, warehouse) unless warehouse && policy(warehouse).public_send(gate)
 
         product = Product.where(business_id: @actor.business_id).find_by(id: product_id)
         return failure(:invalid_product, warehouse) if product.nil?
@@ -276,6 +287,18 @@ module Inventory
       end
     rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, AuditLoggable::AuditWriteFailed => e
       failure(error_code(e))
+    end
+
+    # Inactive -> Active with the kept settings (#reactivate, #include_pair).
+    def reactivate_row!(row, reason)
+      row.update!(status: "active", status_reason: reason, status_changed_at: Time.current,
+                  status_changed_by: @actor, updated_by: @actor)
+      log_audit!(actor: @actor, auditable: row, action: "availability_reactivate",
+                 changes: { "status" => %w[inactive active] },
+                 metadata: { product_id: row.product_id, warehouse_id: row.warehouse_id, reason: reason,
+                             kept_settings: { low_stock_level: row.low_stock_level.to_s, reorder_quantity: row.reorder_quantity.to_s,
+                                              receive_low_stock_notification: row.receive_low_stock_notification } }.compact)
+      Result.new(ok: true, record: row)
     end
 
     # reason: required by #deactivate; nil from #exclude (no reason key audited).
