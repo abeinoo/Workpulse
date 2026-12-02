@@ -234,7 +234,13 @@ module Inventory
                         .each_with_object(Hash.new(0)) do |((warehouse_id, reason, direction), qty), acc|
           bucket = case reason
           when "goods_receipt" then :receipts
-          when "transfer_in" then :transfers_in
+          # A dispatched quantity returned to its source from transit (the
+          # resolution of a transfer discrepancy) comes back IN to that
+          # warehouse like a transfer in — without it the source's closing
+          # would not reconcile with Current Stock. transit_in / transit_out /
+          # transfer_loss only ever touch the transit warehouse, which is never
+          # an operational row.
+          when "transfer_in", "transfer_return" then :transfers_in
           when "transfer_out" then :transfers_out
           when "adjustment", "opening_balance" then direction == "in" ? :adjustments_in : :adjustments_out
           when "stock_issue", "laundry_consumption" then :consumption
