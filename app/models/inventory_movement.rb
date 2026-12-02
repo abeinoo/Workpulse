@@ -78,6 +78,9 @@ class InventoryMovement < ApplicationRecord
   # documents refuse earlier with their own message (RequiresActiveWarehouse).
   validate  :warehouse_active_for_new_stock, on: :create
   validate  :transit_legs_paired, on: :create
+  # A movement's branch attribution is history: never changed once written
+  # (mirrored by the inventory_movements_branch_frozen trigger).
+  validate  :branch_unchanged, on: :update
 
   scope :for_business, ->(business) { where(business: business) }
   scope :chronological, -> { order(:occurred_on, :id) }
@@ -113,5 +116,9 @@ class InventoryMovement < ApplicationRecord
 
     errors.add(:product_id, :other_business)   if product   && product.business_id   != business_id
     errors.add(:warehouse_id, :other_business) if warehouse && warehouse.business_id != business_id
+  end
+
+  def branch_unchanged
+    errors.add(:branch_id, :immutable) if will_save_change_to_branch_id?
   end
 end

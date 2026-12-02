@@ -6094,6 +6094,9 @@ ar:
         requested_check_in_time: "وقت الحضور"
         requested_check_out_time: "وقت الانصراف"
         notes: "ملاحظات"
+      stock_issue:
+        cost_attribution: "نوع النسبة"
+        unallocated_reason: "سبب عدم التخصيص"
       goods_receipt:
         funding_source_kind: "مصدر التمويل"
         warehouse: "المستودع"
@@ -6147,6 +6150,8 @@ ar:
       messages:
         required: "يجب اختياره"
         blank: "مطلوب"
+        present: "يجب أن يكون فارغاً"
+        immutable: "لا يمكن تغييره"
         taken: "محجوز مسبقاً"
         other_business: "ينتمي إلى منشأة أخرى"
         branch_inactive: "غير نشط ولا يقبل عمليات جديدة"

@@ -106,6 +106,21 @@ class StockIssue < ApplicationRecord
   validate  :quick_issue_single_product, on: :create, if: :quick_issue?
   validates :warehouse_source, inclusion: { in: WAREHOUSE_SOURCES }
 
+  # Cost attribution (2026-12-02) — the source warehouse and the beneficiary
+  # branch are separate facts. Set only by Inventory::IssueAttribution:
+  #   warehouse_owner  branch-owned source → its owning branch (no choice)
+  #   beneficiary      central / non-branch source → an active branch chosen
+  #   unallocated      central / non-branch source, chosen explicitly, with a
+  #                    mandatory unallocated_reason
+  #   nil              recorded before these rules (legacy) — never back-filled
+  # Mirrored by the database (stock_issues_cost_attribution_* check constraints,
+  # stock_issues_attribution_matches_source / _frozen triggers).
+  COST_ATTRIBUTIONS = %w[warehouse_owner beneficiary unallocated].freeze
+  validates :cost_attribution, inclusion: { in: COST_ATTRIBUTIONS }, allow_nil: true
+  validate  :cost_attribution_shape
+  # Once issued, the beneficiary and its attribution never change.
+  validate  :attribution_unchanged_once_issued, on: :update
+
   before_create :assign_issue_number
 
   scope :for_business,  ->(business)     { where(business: business) }
@@ -163,6 +178,9 @@ class StockIssue < ApplicationRecord
 
   def quick_issue? = workflow == "quick_issue"
 
+  # Recorded before the attribution rules (2026-12-02): no cost_attribution.
+  def legacy_attribution? = cost_attribution.nil?
+
   # Sets the cost-attribution branch from the warehouse — for a new issue, or
   # when an edit changes the warehouse; a historical issue whose warehouse is
   # unchanged keeps the branch it was recorded with.
@@ -207,6 +225,26 @@ class StockIssue < ApplicationRecord
 
   def quick_issue_single_product
     errors.add(:base, :quick_issue_single_product) unless items.reject(&:marked_for_destruction?).size == 1
+  end
+
+  def cost_attribution_shape
+    return if cost_attribution.nil? && unallocated_reason.nil?
+
+    if cost_attribution == "unallocated"
+      errors.add(:branch_id, :present) if branch_id.present?
+      errors.add(:unallocated_reason, :blank) if unallocated_reason.to_s.strip.empty?
+    else
+      errors.add(:branch_id, :blank) if cost_attribution.present? && branch_id.blank?
+      errors.add(:unallocated_reason, :present) if unallocated_reason.present?
+    end
+  end
+
+  def attribution_unchanged_once_issued
+    return unless status_in_database == "issued"
+
+    %i[branch_id cost_attribution unallocated_reason].each do |attribute|
+      errors.add(attribute, :immutable) if will_save_change_to_attribute?(attribute)
+    end
   end
 
   def issue_reason_unchanged
