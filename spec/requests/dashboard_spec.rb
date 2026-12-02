@@ -476,7 +476,7 @@ RSpec.describe "Dashboard", type: :request do
 
       expect(quick_bar.css("a").map { |a| a["href"] })
         .to eq([ new_employee_request_path, new_shift_assignment_path, new_shift_assignment_path(temporary: true),
-                 new_adjustment_path, new_payroll_period_path, new_admin_user_path ])
+                 new_adjustment_path, new_payroll_period_path, new_admin_attendance_import_path, new_admin_user_path ])
       # No pure navigation (My attendance, Approvals, Employees, Payroll).
       expect(quick_bar.css("a").map { |a| a["href"] })
         .not_to include(attendance_records_path, employee_requests_path, admin_users_path, payroll_periods_path)

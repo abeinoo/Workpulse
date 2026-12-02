@@ -2,12 +2,13 @@
 
 <%# Home — the single, comprehensive dashboard. Order:
       header + quick actions
+      notices: today's team birthdays, then my latest payslip's deductions
       personal action bar (only when the viewer must act: missing check-out,
                            not checked in for today's shift)
       1 Business Analytics + Who's here now   6 performance & attendance insights (lazy)
       2 branch performance                    7 payroll overview (+ recommendations, lazy)
       3 pending actions + alerts              8 inventory (low stock)
-      4 attendance overview (7-day trend)     9 personal widgets, then birthdays
+      4 attendance overview (7-day trend)     9 personal widgets
       5 rest of the team
     Every section renders only when the viewer is permitted AND it has data.
     Each employee and each figure appears once: one employee set
@@ -20,6 +21,10 @@
     <%= render "dashboard/greeting" %>
     <%= render "dashboard/quick_actions" %>
   </header>
+
+  <%# ── Notices, in this order: team birthdays, then my payslip deductions ── %>
+  <%= render "dashboard/team_birthdays" if show_team_birthdays? %>
+  <%= render "dashboard/my_deductions" if @latest_payroll && @latest_payroll.total_deductions.positive? %>
 
   <%= render "dashboard/personal_action_bar" %>
 
@@ -73,9 +78,6 @@
       <% end %>
     </div>
   <% end %>
-
-  <%# ── Today's birthdays (team, permission + scope gated) ── %>
-  <%= render "dashboard/team_birthdays" if show_team_birthdays? %>
 
 </div>
 

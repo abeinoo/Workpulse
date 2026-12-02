@@ -169,6 +169,7 @@ en:
       attendance_overview: "Attendance overview"
       busiest_branch: "Busiest branch"
       branch_performance: "Branch performance"
+      my_deductions_title: "Deductions on your latest payslip"
       rest_of_team: "Rest of the team"
       everyone_here: "Everyone in your team is at work right now."
       action_check_in: "You haven't checked in for today's shift."

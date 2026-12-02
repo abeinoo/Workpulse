@@ -9,6 +9,7 @@
 <% clock    = '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>' %>
 <% sliders  = '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>' %>
 <% card     = '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' %>
+<% upload   = '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>' %>
 <% person   = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>' %>
 
 <nav class="dashboard-quick-bar" aria-label="<%= t("dashboard.quick_actions.title") %>">
@@ -35,6 +36,12 @@
   <% if policy(PayrollPeriod).create? %>
     <%= link_to new_payroll_period_path, class: "dashboard-quick-bar__action" do %>
       <%= icon.call(card) %><span><%= t("dashboard.accountant.generate_payroll_label") %></span>
+    <% end %>
+  <% end %>
+
+  <% if policy(AttendanceImportLog).new? %>
+    <%= link_to new_admin_attendance_import_path, class: "dashboard-quick-bar__action" do %>
+      <%= icon.call(upload) %><span><%= t("dashboard.owner.qa_import") %></span>
     <% end %>
   <% end %>
 

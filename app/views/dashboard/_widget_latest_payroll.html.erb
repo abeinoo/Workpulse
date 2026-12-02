@@ -1,6 +1,7 @@
 <%# ── Widget: Latest Payroll ────────────────────────────────────────
     Rendered only when the user has a visible (finalized/paid) payroll entry
-    (@latest_payroll). Never shows draft payroll. %>
+    (@latest_payroll). Never shows draft payroll. Its deductions are shown
+    once, in the "My deductions" notice at the top of Home (_my_deductions). %>
 
 <div class="emp-dashboard__section">
   <div class="emp-dashboard__section-header">
@@ -22,12 +23,6 @@
       <div class="payroll-summary-card__row payroll-summary-card__row--addition">
         <span class="payroll-summary-card__label"><%= t("payroll.overtime") %></span>
         <span>+ <%= format_currency(@latest_payroll.total_overtime, precision: 0) %></span>
-      </div>
-    <% end %>
-    <% if @latest_payroll.total_deductions > 0 %>
-      <div class="payroll-summary-card__row payroll-summary-card__row--deduction">
-        <span class="payroll-summary-card__label"><%= t("payroll.deductions") %></span>
-        <span>&minus; <%= format_currency(@latest_payroll.total_deductions, precision: 0) %></span>
       </div>
     <% end %>
     <div class="payroll-summary-card__row payroll-summary-card__row--net">

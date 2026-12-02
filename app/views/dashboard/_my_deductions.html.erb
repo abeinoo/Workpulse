@@ -1,0 +1,25 @@
+<%# ── My deductions (personal) ──────────────────────────────────────
+    The deductions on the viewer's own latest visible payslip (@latest_payroll:
+    finalized/paid periods only, never draft — the Latest Payroll widget's data
+    and audit). Shown only when there is a deduction; the payslip widget no
+    longer repeats the figure. %>
+<% entry = @latest_payroll %>
+<section class="home-deduction" aria-labelledby="home-deduction-title" data-testid="my-deductions">
+  <div class="home-deduction__head">
+    <span class="home-deduction__icon" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+    </span>
+    <div class="home-deduction__text">
+      <h2 class="home-deduction__title" id="home-deduction-title"><%= t("dashboard.home.my_deductions_title") %></h2>
+      <p class="home-deduction__sub">
+        <%= current_user.full_name %> &middot; <%= entry.payroll_period.period_label %>
+        <span class="badge <%= entry.payroll_period.paid? ? 'badge-success' : 'badge-neutral' %>"><%= t("payroll.statuses.#{entry.payroll_period.status}") %></span>
+      </p>
+    </div>
+  </div>
+  <div class="home-deduction__amount">
+    <span class="home-deduction__label"><%= t("payroll.deductions") %></span>
+    <strong>&minus; <%= format_currency(entry.total_deductions, precision: 0) %></strong>
+  </div>
+  <%= link_to t("dashboard.view_all"), payroll_periods_path, class: "home-deduction__link" %>
+</section>

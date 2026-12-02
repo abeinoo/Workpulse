@@ -410,6 +410,65 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     end
   end
 
+  describe "top notices: team birthdays, then my payslip deductions" do
+    around { |ex| travel_to(Time.zone.local(2026, 11, 20, 9, 0)) { ex.run } }
+
+    let(:owner) { create(:user, :owner, business: business) }
+    def html_ids = html.css(".dashboard-compose .birthday-strip, .dashboard-compose [data-testid='my-deductions'], #home-overview")
+                       .map { _1["data-testid"] || _1["id"] || "birthdays" }
+
+    def birthday_today!
+      staff(own_branch, "Cake").update!(date_of_birth: today.change(year: 1990))
+    end
+
+    def deductions!(amount, status: :paid)
+      period = create(:payroll_period, status, business: business)
+      create(:payroll_entry, payroll_period: period, user: owner, total_deductions: amount)
+    end
+
+    it "shows birthdays first, then deductions, then Business Analytics" do
+      birthday_today!
+      checked_in(staff(own_branch, "Here"), own_branch)
+      deductions!(350)
+      sign_in owner
+      get root_path
+
+      expect(html_ids).to eq([ "birthdays", "my-deductions", "home-overview" ])
+      expect(html.at_css('[data-testid="my-deductions"]').text).to include(I18n.t("payroll.deductions"), "350")
+    end
+
+    it "starts with the deductions when nobody has a birthday, and with birthdays when there is no deduction" do
+      checked_in(staff(own_branch, "Here"), own_branch)
+      deductions!(120)
+      sign_in owner
+      get root_path
+      expect(html_ids).to eq([ "my-deductions", "home-overview" ])
+
+      PayrollEntry.update_all(total_deductions: 0)
+      birthday_today!
+      get root_path
+      expect(html_ids).to eq([ "birthdays", "home-overview" ])
+    end
+
+    it "shows the deduction once (not again in the payslip widget) and never from draft payroll" do
+      deductions!(200)
+      sign_in owner
+      get root_path
+      expect(html.css('[data-testid="my-deductions"]').size).to eq(1)
+      expect(html.at_css(".payroll-summary-card").text).not_to include(I18n.t("payroll.deductions"))
+
+      PayrollPeriod.update_all(status: "draft")
+      get root_path
+      expect(html.at_css('[data-testid="my-deductions"]')).to be_nil
+    end
+
+    it "renders nothing — and leaves no gap — when there is neither" do
+      sign_in owner
+      get root_path
+      expect(html.at_css(".birthday-strip, [data-testid='my-deductions']")).to be_nil
+    end
+  end
+
   describe "personal action bar" do
     def bar = Nokogiri::HTML(response.body).at_css('[data-testid="personal-action-bar"]')
 

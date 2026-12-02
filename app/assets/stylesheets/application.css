@@ -12467,6 +12467,27 @@ dialog.employee-export {
 .home-branch-card:focus-visible { box-shadow: 0 0 0 1px var(--accent); }
 .home-kpi--static:hover { border-color: var(--border); }
 
+/* My deductions notice (own latest payslip). Logical properties: RTL-safe. */
+.home-deduction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  background: rgba(var(--danger-rgb), 0.06);
+  border: 1px solid rgba(var(--danger-rgb), 0.22);
+  border-radius: var(--radius);
+}
+.home-deduction__head { display: flex; align-items: center; gap: var(--space-3); flex: 1; min-width: 220px; }
+.home-deduction__icon { display: inline-flex; color: var(--danger); }
+.home-deduction__title { margin: 0; font-size: var(--text-sm); font-weight: 700; color: var(--text-1); }
+.home-deduction__sub { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--text-2); }
+.home-deduction__amount { display: flex; flex-direction: column; align-items: flex-end; }
+.home-deduction__label { font-size: var(--text-xs); color: var(--text-3); }
+.home-deduction__amount strong { font-size: var(--text-lg); color: var(--danger); }
+.home-deduction__link { font-size: var(--text-sm); color: var(--accent); text-decoration: none; }
+.home-deduction__link:hover { text-decoration: underline; }
+
 /* Personal action bar: only when the viewer must act. */
 .home-action-bar { display: flex; flex-direction: column; gap: var(--space-2); }
 
