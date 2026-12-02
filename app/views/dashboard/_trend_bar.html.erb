@@ -1,0 +1,32 @@
+<%# ── Trend bar: change vs yesterday, busiest branch, average work time ──
+    Team scope (@team_trends) plus the busiest overseen branch. Shown under the
+    KPIs in the Business Analytics overview. %>
+
+<% trends   = @team_trends %>
+<% busiest  = show_branches_today? ? @busiest_branch : nil %>
+<% chip = lambda do |delta, label, worse_when_up: false| %>
+  <% cls = if delta.zero? then "same"
+          elsif worse_when_up then (delta.positive? ? "warn" : "up")
+          else (delta.positive? ? "up" : "down")
+          end %>
+  <% arrow = delta.positive? ? "↑" : delta.negative? ? "↓" : "→" %>
+  <% capture do %>
+    <span class="trend-chip trend-chip--<%= cls %>"><%= arrow %> <%= delta.abs %> <span class="trend-chip__label"><%= label %></span></span>
+  <% end %>
+<% end %>
+
+<div class="trend-bar" data-testid="attendance-trends">
+  <%= chip.(trends[:checked_in_delta], "#{t("dashboard.stats.checked_in_today")} #{t("dashboard.trends.vs_yesterday_checkin")}") %>
+  <div class="trend-bar__divider" aria-hidden="true"></div>
+  <%= chip.(trends[:late_delta], "#{t("dashboard.stats.late_today")} #{t("dashboard.trends.vs_yesterday_checkin")}", worse_when_up: true) %>
+  <% if busiest %>
+    <div class="trend-bar__divider" aria-hidden="true"></div>
+    <span class="trend-chip trend-chip--same">
+      <%= t("dashboard.home.busiest_branch") %>: <%= busiest[:branch].name %>
+      <span class="trend-chip__label">(<%= busiest[:active_now] %> <%= t("dashboard.owner.working_now") %>)</span>
+    </span>
+  <% end %>
+  <% if (avg = trends[:avg_work_mins]) %>
+    <span class="trend-bar__avg"><%= t("dashboard.trends.avg_work") %>: <strong><%= t("dashboard.owner.duration", hours: avg / 60, minutes: avg % 60) %></strong></span>
+  <% end %>
+</div>

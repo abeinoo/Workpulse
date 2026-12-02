@@ -169,8 +169,10 @@ en:
       attendance_overview: "Attendance overview"
       busiest_branch: "Busiest branch"
       branch_performance: "Branch performance"
-      team_status: "Team status"
-      show_full_team: "Show full team (%{count})"
+      rest_of_team: "Rest of the team"
+      everyone_here: "Everyone in your team is at work right now."
+      action_check_in: "You haven't checked in for today's shift."
+      action_check_in_cta: "Check in"
       line_items_pending:
         one: "1 payroll line item awaiting review"
         other: "%{count} payroll line items awaiting review"

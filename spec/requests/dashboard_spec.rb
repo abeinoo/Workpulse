@@ -269,12 +269,12 @@ RSpec.describe "Dashboard", type: :request do
     let(:pending_marker)   { 'id="home-pending"' }               # needs your action
     let(:branches_marker)  { I18n.t("dashboard.home.branch_performance") }
     let(:payroll_marker)   { I18n.t("dashboard.home.payroll_overview") }
-    let(:team_marker)      { I18n.t("dashboard.home.team_status") }
+    let(:team_marker)      { I18n.t("dashboard.home.rest_of_team") }
+    let(:overview_marker)  { 'id="home-overview"' }               # Business Analytics + Who's here
     # The old per-role section banners — their content now lives in Home's
     # shared sections, so the banners themselves never render again.
     let(:retired_markers) do
-      [ I18n.t("dashboard.sections.branch_management"), I18n.t("dashboard.sections.business_analytics"),
-        I18n.t("dashboard.area_manager.section_branch_health") ]
+      [ I18n.t("dashboard.sections.branch_management"), I18n.t("dashboard.area_manager.section_branch_health") ]
     end
 
     let(:shift) { create(:shift, :fixed_time, business: business) }
@@ -309,6 +309,7 @@ RSpec.describe "Dashboard", type: :request do
         expect(response.body).not_to include(month_marker)
         expect(response.body).not_to include(schedule_marker)
         expect(response.body).not_to include(kpis_marker)
+        expect(response.body).not_to include(overview_marker)
         expect(response.body).not_to include(pending_marker)
         expect(response.body).not_to include(branches_marker)
         expect_no_retired_sections

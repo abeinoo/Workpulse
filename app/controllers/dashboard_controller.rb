@@ -62,7 +62,8 @@ class DashboardController < ApplicationController
                 :show_payroll_recommendations?,
                 :show_inventory_section?,
                 :show_team_birthdays?,
-                :business_today
+                :business_today,
+                :business_wide_attendance?
 
   # Team today (numbers, attendance alerts, roster): anyone who can view
   # attendance and oversees branches or other employees. Employee-only users
@@ -232,12 +233,13 @@ class DashboardController < ApplicationController
                                   .first
     Payroll::EntryViewAudit.record(actor: current_user, entries: [ @latest_payroll ], source: "dashboard_latest_payslip")
 
-    # Whether any personal widget will render — lets the view skip the personal
-    # grid wrapper entirely (and its surrounding gap) for users with nothing
-    # personal to show, e.g. owners. Derived from already-loaded values.
+    # Whether any bottom personal widget will render — lets the view skip the
+    # personal grid wrapper entirely for users with nothing personal to show,
+    # e.g. owners. The missing check-out alert is not one of them: it is in the
+    # personal action bar under the header. Derived from already-loaded values
+    # (a current or upcoming shift implies @has_attendance_context).
     @has_personal_widgets =
-      @missing_checkout.present? || @has_attendance_context ||
-      @recent_requests.any? || @latest_payroll.present?
+      @has_attendance_context || @recent_requests.any? || @latest_payroll.present?
   end
 
   # ── Birthdays ─────────────────────────────────────────────────────────────
@@ -261,10 +263,11 @@ class DashboardController < ApplicationController
   end
 
   # ── Team today ────────────────────────────────────────────────────────────
-  # Today's KPIs, the trends vs yesterday, the attendance alerts and the team
-  # roster all come from ONE employee set — attendance_employee_scope — so the
-  # numbers always agree.
-  TEAM_VISIBLE_LIMIT = 10
+  # Business Analytics (KPIs, trends), Who's here now, the rest of the team and
+  # the attendance alerts all come from ONE employee set —
+  # attendance_employee_scope — and ONE classification, so every employee
+  # appears exactly once and the numbers always match the lists.
+  REST_VISIBLE_LIMIT = 10
 
   def load_team_today
     today     = business_today
@@ -277,67 +280,72 @@ class DashboardController < ApplicationController
                 .to_a
     member_ids = members.map(&:id)
 
-    records = AttendanceRecord.active
-                              .where(user_id: member_ids, date: today)
-                              .includes(:branch)
-                              .index_by(&:user_id)
+    # All of today's records per employee. A user has at most one active record
+    # per work_date, but two different work_dates can share today's business
+    # date, so never assume one record per user.
+    records_by_user = AttendanceRecord.active
+                                      .where(user_id: member_ids, date: today)
+                                      .includes(:branch)
+                                      .group_by(&:user_id)
 
-    # Expected today = holds a shift assignment active today. Absent = expected
-    # but no attendance record yet.
-    assigned_ids = ShiftAssignment.active_on(today)
-                                  .where(user_id: member_ids)
-                                  .distinct
-                                  .pluck(:user_id)
-    absent_ids = assigned_ids - records.keys
+    # Scheduled today = holds a shift assignment active today.
+    scheduled_ids = ShiftAssignment.active_on(today)
+                                   .where(user_id: member_ids)
+                                   .distinct
+                                   .pluck(:user_id)
+                                   .to_set
+
+    groups = classify_team(members, records_by_user, scheduled_ids)
+    @team_here          = groups[:here].sort_by { |_, rec| rec.check_in_at }
+    @team_rest          = groups[:absent] + groups[:checked_out] + groups[:off]
+    @rest_visible_limit = REST_VISIBLE_LIMIT
+    @team_absent        = groups[:absent].map(&:first)
 
     # Yesterday: one query for the trend deltas, incomplete ones for alerts.
     yesterday_rows = AttendanceRecord.active
                                      .where(user_id: member_ids, date: yesterday)
-                                     .pluck(:id, :check_in_at, :status)
+                                     .pluck(:id, :user_id, :status)
     incomplete_ids = yesterday_rows.select { |_, _, status| status == "incomplete" }.map(&:first)
     @team_missing_checkouts = AttendanceRecord.where(id: incomplete_ids)
                                               .includes(:user)
                                               .order(:check_in_at)
                                               .to_a
 
-    today_list  = records.values
-    checked_in  = today_list.count { |r| r.check_in_at.present? }
-    late        = today_list.count(&:counts_as_late?)
-    total       = member_ids.size
-    worked      = today_list.filter_map(&:worked_minutes)
+    attended_today = (groups[:here] + groups[:checked_out]).map(&:first).map(&:id)
+    attended_recs  = attended_today.flat_map { |uid| records_by_user[uid].reject(&:absent?) }
+    checked_in     = attended_today.size
+    late           = attended_today.count { |uid| records_by_user[uid].any?(&:counts_as_late?) }
+    total          = member_ids.size
+    worked         = attended_recs.filter_map(&:worked_minutes)
 
     @team_kpis = {
       checked_in:        checked_in,
       total:             total,
-      active_now:        today_list.count { |r| r.check_in_at.present? && !r.checked_out? },
-      checked_out:       today_list.count(&:checked_out?),
+      active_now:        groups[:here].size,
+      checked_out:       groups[:checked_out].size,
       late:              late,
-      absent:            absent_ids.size,
+      absent:            groups[:absent].size,
       missing_checkouts: @team_missing_checkouts.size,
       attendance_pct:    total.zero? ? 0 : (checked_in * 100.0 / total).round,
       on_time_pct:       total.zero? ? 0 : ([ checked_in - late, 0 ].max * 100.0 / total).round
     }
 
+    # Same per-employee rule for yesterday (an "absent" record is not attendance).
+    yesterday_attended = yesterday_rows.reject { |_, _, status| status == "absent" }
     @team_trends = {
-      checked_in_delta: checked_in - yesterday_rows.count { |_, check_in_at, _| check_in_at.present? },
-      late_delta:       late - yesterday_rows.count { |_, _, status| AttendanceRecord::LATE_STATUSES.include?(status) },
+      checked_in_delta: checked_in - yesterday_attended.map { _2 }.uniq.size,
+      late_delta:       late - yesterday_attended.select { |_, _, status| AttendanceRecord::LATE_STATUSES.include?(status) }
+                                                 .map { _2 }.uniq.size,
       avg_work_mins:    worked.empty? ? nil : (worked.sum / worked.size.to_f).round
     }
 
-    members_by_id = members.index_by(&:id)
-    @team_absent  = absent_ids.filter_map { members_by_id[_1] }
-
-    # Full roster, those needing attention first (absent → late → working now →
-    # checked out → off today), alphabetical within each group.
-    ranked = members.sort_by.with_index do |m, i|
-      [ team_status_rank(records[m.id], absent_ids.include?(m.id)), i ]
-    end
-    @team_roster        = ranked.map { |m| [ m, records[m.id], absent_ids.include?(m.id) ] }
-    @team_visible_limit = TEAM_VISIBLE_LIMIT
+    # Business Analytics subtitle: the branches a non-business-wide viewer covers.
+    @overview_branch_names =
+      business_wide_attendance? ? [] : Branch.where(id: accessible_branch_ids).order(:name).pluck(:name)
 
     # "Request on behalf": EmployeeRequestPolicy#create? for another employee is
     # approve_requests + the employee inside the approver scope — resolved once
-    # for the whole roster instead of once per row.
+    # for the whole team instead of once per row.
     @request_on_behalf_ids =
       if current_user.can?(:approve_requests)
         EmployeeScope.new(current_user)
@@ -350,12 +358,31 @@ class DashboardController < ApplicationController
       end
   end
 
-  def team_status_rank(record, expected)
-    return (expected ? 0 : 4) if record.nil?
-    return 1 if record.counts_as_late?
-    return 3 if record.checked_out?
+  # Every member lands in exactly one group, from all of today's records:
+  #   here        — an attended record (status ≠ absent) checked in, not out
+  #   checked_out — attended record(s) today, all checked out
+  #   absent      — scheduled today with no attended record, or an "absent" record
+  #   off         — not scheduled, no record
+  # Each entry is [user, record] (record = the open one, the latest checked-out
+  # one, or nil). Members keep their alphabetical order within a group.
+  def classify_team(members, records_by_user, scheduled_ids)
+    groups = { here: [], checked_out: [], absent: [], off: [] }
+    members.each do |member|
+      records  = records_by_user[member.id] || []
+      attended = records.reject(&:absent?)
+      open     = attended.find { |r| r.check_in_at.present? && r.check_out_at.nil? }
 
-    2
+      if open
+        groups[:here] << [ member, open ]
+      elsif attended.any?
+        groups[:checked_out] << [ member, attended.max_by(&:check_out_at) ]
+      elsif scheduled_ids.include?(member.id) || records.any?
+        groups[:absent] << [ member, nil ]
+      else
+        groups[:off] << [ member, nil ]
+      end
+    end
+    groups
   end
 
   # ── Branches today ────────────────────────────────────────────────────────

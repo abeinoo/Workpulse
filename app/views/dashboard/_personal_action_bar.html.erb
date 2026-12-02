@@ -1,0 +1,33 @@
+<%# ── Personal action bar ───────────────────────────────────────────
+    Shown right under the header ONLY when the viewer has a personal
+    attendance action pending; nothing renders otherwise (e.g. owners and
+    users without shifts). The full personal widgets stay at the bottom.
+      * missing check-out from yesterday → the existing missing-checkout alert
+      * scheduled today (active shift assignment) but not checked in → a slim
+        bar linking to the My Attendance widget, which holds the check-in
+        form (geolocation, branch choice); when mobile check-in is not
+        available to the user, the bar says so instead of linking. %>
+
+<% not_checked_in = @current_shift.present? && @today_record.nil? %>
+<% if @missing_checkout || not_checked_in %>
+  <div class="home-action-bar" data-testid="personal-action-bar">
+    <%= render "dashboard/widget_missing_checkout" if @missing_checkout %>
+    <% if not_checked_in %>
+      <div class="am-alert-item am-alert-item--warning home-action-bar__item" role="status" data-testid="personal-check-in-reminder">
+        <div class="am-alert-item__icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <div class="am-alert-item__body">
+          <p class="am-alert-item__title"><%= t("dashboard.home.action_check_in") %></p>
+          <% unless @today_branches.any? %>
+            <%# Same notice the My Attendance widget gives: no mobile check-in for this user. %>
+            <p class="am-alert-item__names"><%= t("dashboard.mobile_attendance_disabled") %></p>
+          <% end %>
+        </div>
+        <% if @today_branches.any? %>
+          <%= link_to t("dashboard.home.action_check_in_cta"), "#my-attendance", class: "am-alert-item__action" %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

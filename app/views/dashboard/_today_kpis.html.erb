@@ -1,4 +1,4 @@
-<%# ── Today's KPIs (live) ───────────────────────────────────────────
+<%# ── Today's KPIs (live) — rendered inside the Business Analytics overview ──
     One row, one employee set (attendance_employee_scope — see
     DashboardController#load_team_today), so the numbers always agree. Each
     card opens the page that explains it. Colour only when a value needs
@@ -16,17 +16,17 @@
   <% end %>
 <% end %>
 
-<%= render layout: "dashboard/section", locals: { key: "today", title: t("dashboard.home.today") } do %>
-  <div class="home-kpis">
+<h3 class="home-subsection__title"><%= t("dashboard.home.today") %></h3>
+<div class="home-kpis" id="home-today">
     <%= card.(testid: "kpi-checked-in", label: t("dashboard.stats.checked_in_today"),
               url: attendance_records_path(day), value: kpi[:checked_in], sub: "/ #{kpi[:total]}") %>
     <%= card.(testid: "kpi-active-now", label: t("dashboard.stats.active_now"),
-              url: attendance_records_path(day.merge(missing_checkout: 1)), value: kpi[:active_now]) %>
+              url: "#home-who-here", value: kpi[:active_now]) %>
     <%= card.(testid: "kpi-late", label: t("dashboard.stats.late_today"),
               url: attendance_records_path(day.merge(late: 1)), value: kpi[:late],
               tone: ("warning" if kpi[:late].positive?)) %>
     <%= card.(testid: "kpi-absent", label: t("dashboard.stats.absent_today"),
-              url: "#home-alerts", value: kpi[:absent], tone: ("danger" if kpi[:absent].positive?)) %>
+              url: "#home-rest", value: kpi[:absent], tone: ("danger" if kpi[:absent].positive?)) %>
     <%= card.(testid: "kpi-checked-out", label: t("dashboard.stats.checked_out_today"),
               url: attendance_records_path(day), value: kpi[:checked_out]) %>
     <%= card.(testid: "kpi-missing-checkouts", label: t("dashboard.area_manager.stats.missing_checkouts"),
@@ -40,5 +40,4 @@
       <%= card.(testid: "kpi-pending", label: t("dashboard.home.pending_actions"), url: "#home-pending",
                 value: @pending_total, tone: ("accent" if @pending_total.positive?)) %>
     <% end %>
-  </div>
-<% end %>
+</div>

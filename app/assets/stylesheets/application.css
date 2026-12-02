@@ -12467,6 +12467,26 @@ dialog.employee-export {
 .home-branch-card:focus-visible { box-shadow: 0 0 0 1px var(--accent); }
 .home-kpi--static:hover { border-color: var(--border); }
 
+/* Personal action bar: only when the viewer must act. */
+.home-action-bar { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* Business Analytics + Who's here now: one overview. KPIs and the trend bar
+   on one side, the people at work on the other from 1280px; stacked below.
+   Everyone at work is listed — no expanding needed. */
+.home-overview { display: grid; gap: var(--space-5); align-items: start; }
+@media (min-width: 1280px) {
+  .home-overview { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .home-overview .home-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 2200px) {
+  .home-overview { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+}
+.home-overview__kpis,
+.home-overview__here { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.home-overview__here .home-subsection__title { display: flex; align-items: center; gap: var(--space-2); }
+.home-who-here-grid { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+.who-here-card__actions { margin-top: var(--space-1); }
+
 /* Sections: a header row + body. Collapsible ones are native <details>. */
 .home-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .home-section__summary {

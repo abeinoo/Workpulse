@@ -1,31 +1,35 @@
-<%# ── Team status (live) ────────────────────────────────────────────
-    The full roster of the viewer's attendance scope (attendance_employee_scope)
-    with who is here now: branch, in/out, time worked, minutes late. Those who
-    need attention come first; the first rows are always visible and the rest
-    of the team is one click away. Replaces "My Team", "Who is here now" and
-    the Operations late-arrivals list. %>
+<%# ── Rest of the team (live) ───────────────────────────────────────
+    Everyone in the viewer's attendance scope who is NOT currently at work
+    (Who's here now holds those): absent although scheduled first, then those
+    who checked out today, then those not scheduled today — each employee
+    exactly once (DashboardController#classify_team). The first rows are always
+    visible; the rest is one click away. %>
 
-<% today       = business_today %>
-<% can_fix     = policy(AttendanceRecord).update? %>
-<% visible     = @team_roster.first(@team_visible_limit) %>
-<% rest        = @team_roster.drop(@team_visible_limit) %>
-<% row = ->(emp, rec, expected) { render("dashboard/team_member", emp: emp, rec: rec, expected: expected, can_fix: can_fix, can_request: @request_on_behalf_ids.include?(emp.id)) } %>
+<% today   = business_today %>
+<% can_fix = policy(AttendanceRecord).update? %>
+<% visible = @team_rest.first(@rest_visible_limit) %>
+<% more    = @team_rest.drop(@rest_visible_limit) %>
+<% absent_ids = @team_absent.map(&:id).to_set %>
+<% row = lambda do |emp, rec|
+     render("dashboard/team_member", emp: emp, rec: rec, expected: absent_ids.include?(emp.id),
+                                     can_fix: can_fix, can_request: @request_on_behalf_ids.include?(emp.id))
+   end %>
 
 <%= render layout: "dashboard/section",
-           locals: { key: "team", title: t("dashboard.home.team_status"), collapsible: true,
+           locals: { key: "rest", title: t("dashboard.home.rest_of_team"), collapsible: true, badge: @team_rest.size,
                      link_label: t("dashboard.full_log"),
                      link_url: attendance_records_path(date_from: today, date_to: today) } do %>
-  <% if @team_roster.empty? %>
-    <p class="home-empty"><%= t("dashboard.team.no_employees") %></p>
+  <% if @team_rest.empty? %>
+    <p class="home-empty"><%= t("dashboard.home.everyone_here") %></p>
   <% else %>
     <div class="team-list home-team-list">
-      <% visible.each do |emp, rec, expected| %><%= row.(emp, rec, expected) %><% end %>
+      <% visible.each do |emp, rec| %><%= row.(emp, rec) %><% end %>
     </div>
-    <% if rest.any? %>
+    <% if more.any? %>
       <details class="home-team-more" data-testid="team-full-roster">
-        <summary class="link"><%= t("dashboard.home.show_full_team", count: @team_roster.size) %></summary>
+        <summary class="link"><%= t("dashboard.home.view_all_count", count: @team_rest.size) %></summary>
         <div class="team-list home-team-list">
-          <% rest.each do |emp, rec, expected| %><%= row.(emp, rec, expected) %><% end %>
+          <% more.each do |emp, rec| %><%= row.(emp, rec) %><% end %>
         </div>
       </details>
     <% end %>

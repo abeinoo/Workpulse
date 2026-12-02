@@ -129,7 +129,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(kpi.call("kpi-late")).to eq("1")
       expect(kpi.call("kpi-absent")).to eq("1")
 
-      team = html.css('[data-testid="team-member"]').map(&:text).join(" ")
+      team = html.css('[data-testid="who-here-card"], [data-testid="team-member"]').map(&:text).join(" ")
       expect(team).to include("Punctual Staff", "Tardy Staff", "Missing Staff")
       expect(team).not_to include("Elsewhere Staff", "Gone Staff")
       expect(html.at_css('[data-testid="alert-absences"]').text).to include("Missing Staff")
@@ -168,7 +168,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(html.css('[data-testid="attendance-trend-7d"] .am-trend-day').size).to eq(7)
       expect(html.css('[data-testid="branch-row"]').map(&:text).join(" ")).to include(own_branch.name)
       expect(html.at_css('[data-testid="branch-table"] thead').text).to include(I18n.t("dashboard.home.month_late"))
-      expect(html.css('[data-testid="team-member"]').map(&:text).join(" ")).to include("Punctual Staff", "Tardy Staff")
+      expect(html.css('[data-testid="who-here-card"]').map(&:text).join(" ")).to include("Punctual Staff", "Tardy Staff")
     end
 
     it "keeps every roster member reachable beyond the first rows" do
@@ -176,7 +176,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       sign_in create(:user, :owner, business: business)
       get root_path
 
-      expect(html.css('[data-testid="team-member"]').size).to be >= 14
+      expect(html.css('[data-testid="who-here-card"], [data-testid="team-member"]').size).to be >= 14
       expect(html.at_css('[data-testid="team-full-roster"]')).to be_present
     end
 
@@ -319,6 +319,122 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     end
   end
 
+  describe "Business Analytics, Who's here now and the rest of the team" do
+    def here_names  = html.css('[data-testid="who-here-card"] .who-here-card__name').map(&:text).map(&:squish)
+    def rest_names  = html.css('[data-testid="team-member"] .team-member__name').map(&:text).map(&:squish)
+    def kpi(id)     = html.at_css(%([data-testid="#{id}"] .stat-card__value)).text.squish
+
+    let(:owner) { create(:user, :owner, business: business) }
+
+    def unscheduled(first_name) = create(:user, business: business, first_name: first_name, last_name: "Staff")
+
+    it "puts every employee in exactly one place, by today's attendance state" do
+      working   = staff(own_branch, "Working")
+      checked_in(working, own_branch)
+      done      = staff(own_branch, "Done")
+      checked_in(done, own_branch).update!(check_out_at: Time.current - 1.hour, status: "present")
+      missing   = staff(own_branch, "Missing")                       # scheduled, no record
+      marked    = staff(own_branch, "Marked")
+      checked_in(marked, own_branch, status: "absent")                  # an "absent" record
+      off       = unscheduled("Off")                                    # not scheduled, no record
+      # Two records on today's business date (different work_dates): one closed, one open.
+      double    = staff(own_branch, "Double")
+      checked_in(double, own_branch).update!(work_date: today - 1, check_out_at: Time.current - 3.hours)
+      create(:attendance_record, user: double, branch: own_branch, date: today, work_date: today,
+                                 shift_assignment: double.shift_assignments.first, check_in_at: Time.current - 1.hour)
+
+      sign_in owner
+      get root_path
+
+      expect(here_names).to contain_exactly("Working Staff", "Double Staff")
+      expect(rest_names).to include("Done Staff", "Missing Staff", "Marked Staff", "Off Staff")
+      all = here_names + rest_names
+      expect(all.tally.values.uniq).to eq([ 1 ])
+      expect(all).to include(working.full_name, done.full_name, missing.full_name, marked.full_name, off.full_name, double.full_name)
+
+      # Absent (scheduled) first, then checked out, then not scheduled today.
+      expect(rest_names.index("Missing Staff")).to be < rest_names.index("Done Staff")
+      expect(rest_names.index("Marked Staff")).to be < rest_names.index("Done Staff")
+      expect(rest_names.index("Done Staff")).to be < rest_names.index("Off Staff")
+
+      # The numbers are the lists.
+      expect(kpi("kpi-active-now")).to eq(here_names.size.to_s)
+      expect(kpi("kpi-checked-out")).to eq("1")
+      expect(kpi("kpi-absent")).to eq("2")
+      expect(kpi("kpi-checked-in")).to start_with("3 /")
+    end
+
+    it "keeps Edit / History / Request on the who's-here cards with their checks" do
+      present = staff(own_branch, "Present")
+      record  = checked_in(present, own_branch)
+      sign_in manager
+      get root_path
+
+      card = html.css('[data-testid="who-here-card"]').find { _1.text.include?("Present Staff") }
+      expect(card.css("a").map { _1["href"] })
+        .to include(edit_attendance_record_path(record), attendance_records_path(user_id: present.id),
+                    new_employee_request_path(for_user_id: present.id))
+
+      role = business.permission_roles.create!(name: "View only", permissions: %w[view_attendance])
+      viewer = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
+      own_branch.update_column(:branch_manager_id, viewer.id)
+      sign_in viewer
+      get root_path
+      card = html.css('[data-testid="who-here-card"]').find { _1.text.include?("Present Staff") }
+      expect(card.css("a").map { _1["href"] }).to eq([ attendance_records_path(user_id: present.id) ])
+    end
+
+    it "is the first section, in the approved order" do
+      checked_in(staff(own_branch, "Someone"), own_branch)
+      create(:payroll_period, business: business)
+      sign_in owner
+      get root_path
+
+      ids = html.css(".dashboard-compose [id^='home-']").map { _1["id"] }
+      order = %w[home-overview home-branches home-pending home-attendance-overview home-rest home-payroll]
+      expect(ids & order).to eq(order)
+    end
+
+    it "titles the section by scope: plain for business-wide, with branch names for scoped viewers" do
+      staff(own_branch, "Inside")
+      staff(other_branch, "Beyond")
+      sign_in owner
+      get root_path
+      expect(html.at_css("#home-overview-title").text.squish).to eq(I18n.t("dashboard.sections.business_analytics"))
+      expect(html.at_css('[data-testid="overview-scope"]')).to be_nil
+
+      sign_in manager
+      get root_path
+      expect(html.at_css('[data-testid="overview-scope"]').text).to include(own_branch.name)
+      expect(html.at_css('[data-testid="overview-scope"]').text).not_to include(other_branch.name)
+    end
+  end
+
+  describe "personal action bar" do
+    def bar = Nokogiri::HTML(response.body).at_css('[data-testid="personal-action-bar"]')
+
+    it "appears only when the viewer has a personal attendance action" do
+      sign_in create(:user, :owner, business: business)
+      get root_path
+      expect(bar).to be_nil
+
+      employee = staff(own_branch, "Shifty")
+      sign_in employee
+      get root_path
+      expect(bar.at_css('[data-testid="personal-check-in-reminder"]')).to be_present
+
+      checked_in(employee, own_branch)
+      get root_path
+      expect(bar).to be_nil
+
+      create(:attendance_record, user: employee, branch: own_branch, date: today - 1, work_date: today - 1,
+                                 shift_assignment: employee.shift_assignments.first, check_in_at: Time.current - 26.hours)
+      get root_path
+      expect(bar.at_css(".missing-punch-alert")).to be_present
+      expect(Nokogiri::HTML(response.body).css(".missing-punch-alert").size).to eq(1)
+    end
+  end
+
   describe "the Operations page" do
     it "no longer exists and has no navigation entry" do
       sign_in create(:user, :owner, business: business)
@@ -342,7 +458,9 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(response.body).to include(I18n.t("dashboard.home.today", locale: :ar),
                                        I18n.t("dashboard.home.needs_action", locale: :ar),
                                        I18n.t("dashboard.home.branch_performance", locale: :ar),
-                                       I18n.t("dashboard.home.team_status", locale: :ar))
+                                       I18n.t("dashboard.home.rest_of_team", locale: :ar),
+                                       I18n.t("dashboard.sections.business_analytics", locale: :ar),
+                                       I18n.t("dashboard.owner.section_who_here", locale: :ar))
       expect(html.css(".sidebar a").map { |a| a.text.squish }).to include(I18n.t("nav.home", locale: :ar))
     end
   end

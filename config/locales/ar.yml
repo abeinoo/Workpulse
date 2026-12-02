@@ -168,8 +168,10 @@ ar:
       attendance_overview: "نظرة عامة على الحضور"
       busiest_branch: "الفرع الأكثر نشاطاً"
       branch_performance: "أداء الفروع"
-      team_status: "حالة الفريق"
-      show_full_team: "عرض الفريق كاملاً (%{count})"
+      rest_of_team: "بقية الفريق"
+      everyone_here: "جميع أفراد فريقك في العمل الآن."
+      action_check_in: "لم تسجّل حضورك لوردية اليوم بعد."
+      action_check_in_cta: "تسجيل الحضور"
       line_items_pending:
         one: "بند رواتب واحد بانتظار المراجعة"
         other: "%{count} بنود رواتب بانتظار المراجعة"

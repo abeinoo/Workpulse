@@ -1,0 +1,41 @@
+<%# ── Business Analytics + Who's here now (live) ────────────────────
+    The primary management overview: today's KPIs and the trend bar beside the
+    people currently at work. One employee set (attendance_employee_scope) and
+    one classification (DashboardController#classify_team): Who's here lists
+    exactly the "active now" people; everyone else is in "Rest of the team".
+    Business-wide viewers see the title alone; scoped viewers also see the
+    branches they cover. %>
+
+<% can_fix = policy(AttendanceRecord).update? %>
+<section class="home-section home-overview-section" id="home-overview" aria-labelledby="home-overview-title">
+  <div class="home-section__summary">
+    <h2 class="mgr-dashboard__section-title" id="home-overview-title"><%= t("dashboard.sections.business_analytics") %></h2>
+    <% if @overview_branch_names.any? %>
+      <span class="mgr-dashboard__section-sub" data-testid="overview-scope"><%= @overview_branch_names.to_sentence %></span>
+    <% end %>
+  </div>
+
+  <div class="home-overview">
+    <div class="home-overview__kpis">
+      <%= render "dashboard/today_kpis" %>
+      <%= render "dashboard/trend_bar" %>
+    </div>
+
+    <div class="home-overview__here" id="home-who-here">
+      <h3 class="home-subsection__title">
+        <%= t("dashboard.owner.section_who_here") %>
+        <span class="am-badge-count"><%= @team_here.size %></span>
+      </h3>
+      <% if @team_here.empty? %>
+        <p class="home-empty"><%= t("dashboard.owner.no_one_here") %></p>
+      <% else %>
+        <div class="who-here-grid home-who-here-grid">
+          <% @team_here.each do |emp, rec| %>
+            <%= render "dashboard/who_here_card", emp: emp, rec: rec, can_fix: can_fix,
+                                                  can_request: @request_on_behalf_ids.include?(emp.id) %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</section>
