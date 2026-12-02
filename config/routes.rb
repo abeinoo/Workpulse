@@ -240,8 +240,7 @@ Rails.application.routes.draw do
     end
   end
 
-  get  "payroll_dashboard",    to: "payroll_dashboard#index",    as: :payroll_dashboard
-  get  "operations_dashboard", to: "operations_dashboard#index", as: :operations_dashboard
+  get "payroll_dashboard", to: "payroll_dashboard#index", as: :payroll_dashboard
 
   resources :payroll_periods, only: [ :index, :show, :new, :create, :destroy ] do
     member do

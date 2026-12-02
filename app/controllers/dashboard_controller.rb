@@ -1,90 +1,76 @@
 class DashboardController < ApplicationController
   before_action :authenticate_user!
 
-  # The dashboard is composed of independent sections. Each section decides
-  # for itself whether it renders, based on permissions (visibility) and the
-  # user's relationships (data scope). A user with multiple responsibilities
-  # sees every section they qualify for — sections are additive, never
-  # mutually-exclusive. Personal/self-owned widgets are universal.
+  # Home — the single operational starting point of the application.
+  #
+  # One page, ordered by what needs the viewer's attention:
+  #   greeting + quick actions → personal widgets → today's numbers →
+  #   pending actions → alerts → branches today → team today → birthdays.
+  #
+  # Every block decides for itself whether it renders. Permissions decide
+  # visibility; the viewer's configured scope decides which data it shows; an
+  # empty data set hides the block. Each fact is shown once: today's numbers
+  # come from one employee set (attendance_employee_scope), every pending
+  # request appears in a single list, and alerts are not repeated as cards.
   def index
     load_personal_data
     load_birthday_data
-    load_branch_management_data if show_branch_management_section?
-    load_area_management_data   if show_area_management_section?
-    load_payroll_data           if show_payroll_section?
-    load_analytics_data         if show_analytics_section?
-    load_inventory_data         if show_inventory_section?
+    load_team_today     if show_team_today?
+    load_branches_today if show_branches_today?
+    load_pending_actions
+    load_inventory_data if show_inventory_section?
   end
 
   private
 
-  # ── Section visibility gates ──────────────────────────────────────────────
-  # Visibility is PERMISSION-DRIVEN. A user sees the UNION of every section they
-  # have access to; no gate depends on another section, and no gate is keyed to
-  # a specific role/relationship FK (which previously hid sections from
-  # admins/owners who hold the permission but aren't assigned as a branch/area
-  # manager). Relationships and the user's configured permission scope only
-  # decide *which data* a section shows — for business-wide users that is the
-  # whole business. Empty data still collapses a section.
+  # ── Visibility gates ──────────────────────────────────────────────────────
 
-  helper_method :show_branch_management_section?,
-                :show_area_management_section?,
-                :show_payroll_section?,
-                :show_analytics_section?,
+  helper_method :show_team_today?,
+                :show_branches_today?,
+                :show_pending_requests?,
+                :show_pending_adjustments?,
+                :show_pending_payroll?,
+                :show_pending_actions?,
                 :show_inventory_section?,
-                :show_team_birthdays?
+                :show_team_birthdays?,
+                :business_today
 
-  # Inventory low-stock summary: the product stock viewers (view_products /
-  # manage_inventory), within each permission's own
-  # warehouse scope (I4; no view_inventory_reports needed).
+  # Team today (numbers, attendance alerts, roster): anyone who can view
+  # attendance and oversees branches or other employees. Employee-only users
+  # (self scope, no management relationship) get neither and see nothing here.
+  def show_team_today?
+    return @show_team_today if defined?(@show_team_today)
+
+    @show_team_today =
+      current_user.can?(:view_attendance) &&
+      (accessible_branch_ids.any? || attendance_employee_scope.exists?)
+  end
+
+  # Branches today (per-branch status + coverage alerts): attendance viewers
+  # who oversee at least one branch.
+  def show_branches_today?
+    return @show_branches_today if defined?(@show_branches_today)
+
+    @show_branches_today = current_user.can?(:view_attendance) && accessible_branch_ids.any?
+  end
+
+  # Pending actions — each workflow keeps its own permission and its own
+  # authorization scope; Home only presents them together.
+  def show_pending_requests?    = current_user.can?(:approve_requests)
+  def show_pending_adjustments? = current_user.can?(:approve_adjustments)
+  def show_pending_payroll?     = current_user.can?(:view_payroll)
+
+  def show_pending_actions?
+    show_pending_requests? || show_pending_adjustments? || show_pending_payroll?
+  end
+
+  # Inventory low-stock alerts: the product stock viewers (view_products /
+  # manage_inventory), within each permission's own warehouse scope.
   def show_inventory_section?
     return @show_inventory_section if defined?(@show_inventory_section)
 
     @show_inventory_section =
       Inventory::WarehousePermissions::PRODUCT_STOCK.any? { current_user.can?(_1) }
-  end
-
-  def load_inventory_data
-    # A notification surface: only notifiable alerts (a pair whose dashboard
-    # alerts were turned off stays off; reports still list every detected one).
-    @inventory_low_stock = Inventory::LowStockQuery.new(
-      current_user.business, warehouse_ids: current_user.inventory_warehouse_ids(*Inventory::WarehousePermissions::PRODUCT_STOCK)
-    ).alerts.select(&:notifiable?).first(8)
-    # Product thumbnails read preloaded images only (ProductThumbnailHelper).
-    products = @inventory_low_stock.map(&:product).uniq(&:object_id)
-    ActiveRecord::Associations::Preloader.new(records: products, associations: Product::IMAGE_PRELOAD).call if products.any?
-  end
-
-  # Team / branch management (roster, pending requests/adjustments): anyone who
-  # manages at least one branch or can see other employees via the business-wide
-  # attendance scope. Employee-only users (no management role, self/branch-only
-  # scope) get neither condition and see nothing here.
-  def show_branch_management_section?
-    return @show_branch_management_section if defined?(@show_branch_management_section)
-
-    @show_branch_management_section =
-      current_user.can?(:view_attendance) &&
-      (accessible_branch_ids.any? || attendance_employee_scope.exists?)
-  end
-
-  # Branch oversight analytics (branch health, ranking, coverage, trend, critical
-  # alerts): anyone who can view attendance for one or more branches in scope.
-  def show_area_management_section?
-    return @show_area_management_section if defined?(@show_area_management_section)
-
-    @show_area_management_section =
-      current_user.can?(:view_attendance) && accessible_branch_ids.any?
-  end
-
-  def show_payroll_section?
-    current_user.can?(:view_payroll)
-  end
-
-  # Business-wide operational analytics — requires view_dashboard in addition
-  # to business-wide attendance access. This is the management analytics tier
-  # (KPIs, branch rankings, trends) that view_dashboard specifically gates.
-  def show_analytics_section?
-    current_user.can?(:view_dashboard) && business_wide_attendance?
   end
 
   # ── Scope helpers (data scope — never visibility) ─────────────────────────
@@ -125,11 +111,15 @@ class DashboardController < ApplicationController
       end
   end
 
-  # ── Personal section (universal) ──────────────────────────────────────────
+  def business_today
+    @business_today ||= BusinessDay.current(context: current_user.business)
+  end
+
+  # ── Personal widgets (universal) ──────────────────────────────────────────
   # Self-owned widgets shown to every user regardless of role: attendance,
   # schedule (assignment-driven), month stats, personal requests/payroll.
   def load_personal_data
-    today = BusinessDay.current(context: current_user.business)
+    today = business_today
 
     @today_record    = AttendanceRecord.active.find_by(user: current_user, date: today)
     @current_shift   = ShiftAssignment.current
@@ -213,7 +203,7 @@ class DashboardController < ApplicationController
   end
 
   def load_birthday_data
-    today = BusinessDay.current(context: current_user.business)
+    today = business_today
 
     @birthday_today = current_user.birthday_on?(today)
     @show_birthday_celebration =
@@ -224,92 +214,142 @@ class DashboardController < ApplicationController
       show_team_birthdays? ? Dashboard::Birthdays.team(policy_scope(User), viewer: current_user, date: today) : []
   end
 
-  # ── Branch management section ─────────────────────────────────────────────
-  def load_branch_management_data
-    # Branches and employees both come from the permission-aware scope helpers,
-    # so a business-wide permission holder (owner/admin) sees the whole business
-    # even without a branch_manager/area_manager relationship.
-    @managed_branches = Branch.where(id: accessible_branch_ids).active.order(:name)
+  # ── Team today ────────────────────────────────────────────────────────────
+  # Today's numbers, the attendance alerts and the roster all come from ONE
+  # employee set — attendance_employee_scope — so the numbers always agree.
+  TEAM_LIST_LIMIT = 10
 
-    today     = BusinessDay.current(context: current_user.business)
+  def load_team_today
+    today     = business_today
     yesterday = today - 1
 
-    # Team: every active employee the user can view (scope-driven, not FK-driven)
-    @managed_employees = attendance_employee_scope
-                           .where(active: true)
-                           .includes(profile_photo_attachment: :blob)
-                           .order(:first_name, :last_name)
+    members = attendance_employee_scope
+                .where(active: true)
+                .includes(profile_photo_attachment: :blob)
+                .order(:first_name, :last_name)
+                .to_a
+    member_ids = members.map(&:id)
 
-    managed_ids = @managed_employees.map(&:id)
+    records = AttendanceRecord.active
+                              .where(user_id: member_ids, date: today)
+                              .index_by(&:user_id)
 
-    # Keyed hash for O(1) lookup in the view: user_id → today's record
-    @managed_today_records = AttendanceRecord
-      .active
-      .where(user_id: managed_ids, date: today)
-      .index_by(&:user_id)
+    # Expected today = holds a shift assignment active today. Absent = expected
+    # but no attendance record yet.
+    assigned_ids = ShiftAssignment.active_on(today)
+                                  .where(user_id: member_ids)
+                                  .distinct
+                                  .pluck(:user_id)
+    absent_ids = assigned_ids - records.keys
 
-    @branch_employee_count = managed_ids.size
-    @checked_in_count = @managed_today_records.count { |_, r| r.check_in_at.present? }
+    @team_missing_checkouts = AttendanceRecord.active
+                                              .where(user_id: member_ids, date: yesterday, status: "incomplete")
+                                              .includes(:user)
+                                              .order(:check_in_at)
+                                              .to_a
 
-    # Employees with an open check-in from yesterday (forgot to check out)
-    @missing_checkouts = AttendanceRecord
-      .active
-      .where(user_id: managed_ids, date: yesterday, status: "incomplete")
-      .includes(:user)
+    @team_kpis = {
+      checked_in:        records.count { |_, r| r.check_in_at.present? },
+      total:             member_ids.size,
+      late:              records.count { |_, r| r.counts_as_late? },
+      absent:            absent_ids.size,
+      missing_checkouts: @team_missing_checkouts.size
+    }
 
-    @pending_requests = EmployeeRequest
-      .pending
-      .where(user_id: attendance_employee_scope.select(:id))
-      .includes(:user)
-      .order(created_at: :asc)
+    members_by_id  = members.index_by(&:id)
+    @team_absent   = absent_ids.filter_map { members_by_id[_1] }
 
-    @pending_adjustments = PayrollAdjustment
-      .pending
-      .where(user_id: managed_ids)
-      .includes(:user, :created_by)
-      .order(created_at: :desc)
-      .limit(10)
+    # Roster: only people working or expected today, those needing attention
+    # first (absent → missing check-out → late → others).
+    working = members.select { |m| records.key?(m.id) || absent_ids.include?(m.id) }
+    ranked  = working.sort_by.with_index { |m, i| [ team_status_rank(records[m.id]), i ] }
+    @team_today_total   = working.size
+    @team_today         = ranked.first(TEAM_LIST_LIMIT).map { |m| [ m, records[m.id] ] }
   end
 
-  # ── Area management section ───────────────────────────────────────────────
-  def load_area_management_data
-    # Scope the oversight analytics to the branches this user can reach
-    # (all branches for business-wide users) rather than only area-managed ones.
+  def team_status_rank(record)
+    return 0 if record.nil?
+    return 1 if record.status == "incomplete"
+    return 2 if record.counts_as_late?
+
+    3
+  end
+
+  # ── Branches today ────────────────────────────────────────────────────────
+  def load_branches_today
     data = Dashboard::AreaManagerData.call(current_user, branch_scope: accessible_branch_ids)
 
-    @area_branches      = data.managed_branches
-    @branch_health      = data.branch_health
-    @critical_alerts    = data.critical_alerts
-    @branch_ranking     = data.branch_ranking
-    @pending_approvals  = data.pending_approvals
-    @workforce_coverage = data.workforce_coverage
-    @attendance_trend   = data.attendance_trend
-    @area_stats         = data.stats
+    @branch_health = data.branch_health
+    @branch_alerts = data.branch_alerts
   end
 
-  # ── Payroll section ───────────────────────────────────────────────────────
-  def load_payroll_data
-    @draft_periods = policy_scope(PayrollPeriod)
-      .where(status: :draft)
-      .includes(:branch)
-      .order(period_year: :desc, period_month: :desc)
-      .limit(5)
-    @approved_periods = policy_scope(PayrollPeriod)
-      .where(status: :finalized)
-      .includes(:branch)
-      .order(period_year: :desc, period_month: :desc)
-      .limit(5)
+  # ── Pending actions (HR + Payroll) ────────────────────────────────────────
+  # Each list is the workflow's own authorization scope; Home only presents it.
+  PENDING_LIST_LIMIT = 6
+
+  def load_pending_actions
+    load_pending_requests    if show_pending_requests?
+    load_pending_adjustments if show_pending_adjustments?
+    load_pending_payroll     if show_pending_payroll?
+
+    @pending_total = @pending_requests_count.to_i + @pending_adjustments_count.to_i + @pending_payroll_count.to_i
   end
 
-  # ── Business analytics section ────────────────────────────────────────────
-  def load_analytics_data
-    data = Dashboard::OwnerData.call(current_user.business)
+  # Only requests this user may approve or reject — EmployeeRequestPolicy#approve?
+  # expressed as one query: the request is in policy scope and its employee is in
+  # the approver scope (approve_requests → view_requests → view_employees), and
+  # the viewer neither owns nor submitted it. A request therefore appears once,
+  # with one set of actions; the view re-checks approve? per displayed row.
+  def load_pending_requests
+    me             = current_user.id
+    approver_scope = EmployeeScope.new(current_user)
+                                  .for_permissions(:approve_requests, :view_requests, :view_employees)
+                                  .select(:id)
+    base = policy_scope(EmployeeRequest)
+             .pending
+             .where(user_id: approver_scope)
+             .where.not(user_id: me)
+             .where("employee_requests.submitted_by_id IS NULL OR employee_requests.submitted_by_id <> ?", me)
 
-    @stats                    = data.stats
-    @trends                   = data.trends
-    @active_now               = data.active_now
-    @branch_snapshots         = data.branch_snapshots
-    @recent_payroll_periods   = data.recent_payroll_periods
-    @business_missing_checkouts = data.missing_checkouts
+    @pending_requests_count = base.count
+    @pending_requests       = base.includes(:user).order(created_at: :asc).limit(PENDING_LIST_LIMIT).to_a
+  end
+
+  # Pending adjustments within the Adjustments policy scope (view/manage
+  # adjustments + its configured scope), excluding the viewer's own creations
+  # (creator ≠ approver, Payroll::AdjustmentApproval). Reviewed on its own page.
+  def load_pending_adjustments
+    base = policy_scope(PayrollAdjustment)
+             .pending
+             .where("payroll_adjustments.created_by_id IS NULL OR payroll_adjustments.created_by_id <> ?", current_user.id)
+
+    @pending_adjustments_count = base.count
+    @pending_adjustments       = base.includes(:user).order(created_at: :asc).limit(PENDING_LIST_LIMIT).to_a
+  end
+
+  # Payroll periods not yet paid, within the payroll policy scope.
+  PENDING_PAYROLL_STATUSES = %w[draft under_review branch_review_completed finalized].freeze
+
+  def load_pending_payroll
+    base = policy_scope(PayrollPeriod).where(status: PENDING_PAYROLL_STATUSES)
+
+    @pending_payroll_count = base.count
+    @pending_payroll       = base.includes(:branch)
+                                 .order(period_year: :asc, period_month: :asc)
+                                 .limit(PENDING_LIST_LIMIT)
+                                 .to_a
+  end
+
+  # ── Inventory alerts ──────────────────────────────────────────────────────
+  LOW_STOCK_LIMIT = 5
+
+  def load_inventory_data
+    # A notification surface: only notifiable alerts (a pair whose dashboard
+    # alerts were turned off stays off; reports still list every detected one).
+    alerts = Inventory::LowStockQuery.new(
+      current_user.business, warehouse_ids: current_user.inventory_warehouse_ids(*Inventory::WarehousePermissions::PRODUCT_STOCK)
+    ).alerts.select(&:notifiable?)
+    @inventory_low_stock_count = alerts.size
+    @inventory_low_stock       = alerts.first(LOW_STOCK_LIMIT)
   end
 end

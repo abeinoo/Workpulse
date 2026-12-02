@@ -195,14 +195,17 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
     it "orders the sections by workflow with the expected headings" do
       get root_path
       expect(section_keys).to eq(%w[home employees workspaces administration])
+      # Home is a single entry (the unified dashboard), not a headed group.
       expect(html.css(".sidebar .sidebar__group-label").map(&:text))
-        .to eq(%w[nav.home nav.section_employees nav.section_workspaces nav.section_administration].map { |k| I18n.t(k) })
+        .to eq(%w[nav.section_employees nav.section_workspaces nav.section_administration].map { |k| I18n.t(k) })
+      home = html.css('.sidebar [data-sidebar-section-key="home"] a.sidebar__nav-item')
+      expect(home.map { |a| a.text.strip }).to eq([ I18n.t("nav.home") ])
     end
 
     it "makes multi-item sections collapsible; a one-item section is a plain heading + link with no chevron" do
       get root_path
-      expect(collapsible_keys).to eq(%w[home employees workspaces administration])
-      expect(plain_keys).to be_empty
+      expect(collapsible_keys).to eq(%w[employees workspaces administration])
+      expect(plain_keys).to eq(%w[home])
 
       sign_in user_with(:view_requests)
       get root_path
@@ -214,7 +217,9 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
 
     it "puts each page in its section, in order, with workspaces as single entries" do
       get root_path
-      expect(section_hrefs("home")).to eq([ root_path, operations_dashboard_path ])
+      # Home is one link: no separate Dashboard / Operations entries.
+      expect(section_hrefs("home")).to eq([ root_path ])
+      expect(html.css(".sidebar a").map { |a| a.text.strip }).not_to include(I18n.t("nav.dashboard"))
       # Employee pages, then the two employee workspaces (Attendance & Shifts
       # opens on its first section, attendance logs; Performance on its dashboard).
       expect(section_hrefs("employees")).to eq([ admin_users_path, employee_data_requests_path,
@@ -241,7 +246,7 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
 
     it "starts the everyday groups open and Administration closed" do
       get root_path
-      expect(open_keys).to eq(%w[home employees workspaces])
+      expect(open_keys).to eq(%w[employees workspaces])
     end
 
     {

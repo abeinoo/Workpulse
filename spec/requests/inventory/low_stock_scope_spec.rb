@@ -34,7 +34,8 @@ RSpec.describe "Low stock surfaces — data scope (I4)", type: :request do
     end
   end
 
-  def widget = Nokogiri::HTML(response.body).css(".dashboard-section__banner").find { _1.text.include?(I18n.t("dashboard.inventory.low_stock_title")) }&.parent
+  # Home shows low stock as one entry in its Alerts block.
+  def widget = Nokogiri::HTML(response.body).at_css('[data-testid="alert-low-stock"]')
   def picker = Nokogiri::HTML(response.body).at_css("[data-purchase-request-form-target='lowStockModal']")
 
   describe "the home dashboard widget (View Products)" do

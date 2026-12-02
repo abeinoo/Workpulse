@@ -1,11 +1,9 @@
 <% content_for :title, t("dashboard.page_title") %>
 
-<%# Composable, widget-based dashboard. A single content container
-    (.dashboard-compose) gives every part one shared alignment and width. Each
-    widget/section still decides for itself whether it renders, based on
-    permissions, shift-assignment existence, and actual data availability —
-    empty cards are never shown. Personal widgets tile in a responsive grid;
-    management sections render additively and expand to the full width. %>
+<%# Home — the single dashboard. Ordered by what needs attention:
+    header → personal widgets → today's numbers → pending actions + alerts →
+    branches today → team today → birthdays. Every block renders only when the
+    viewer is permitted AND it has data; each fact appears exactly once. %>
 
 <div class="dashboard-compose">
 
@@ -13,9 +11,6 @@
     <%= render "dashboard/greeting" %>
     <%= render "dashboard/quick_actions" %>
   </header>
-
-  <%# ── Today's birthdays (team, permission + scope gated) ── %>
-  <%= render "dashboard/team_birthdays" if show_team_birthdays? %>
 
   <%# ── Personal widgets (self-owned, data-gated, responsive grid) ── %>
   <% if @has_personal_widgets %>
@@ -41,12 +36,24 @@
     </div>
   <% end %>
 
-  <%# ── Management sections (permission-gated, scope-driven) ───────── %>
-  <%= render "dashboard/branch_management_section" if show_branch_management_section? %>
-  <%= render "dashboard/area_management_section"   if show_area_management_section? %>
-  <%= render "dashboard/payroll_section"           if show_payroll_section? %>
-  <%= render "dashboard/analytics_section"         if show_analytics_section? %>
-  <%= render "dashboard/inventory_section"         if show_inventory_section? %>
+  <%# ── Today's numbers (team scope) ── %>
+  <%= render "dashboard/today_kpis" if show_team_today? %>
+
+  <%# ── What needs attention: pending actions + alerts side by side ── %>
+  <% alerts_html = render("dashboard/alerts") %>
+  <% if show_pending_actions? || alerts_html.present? %>
+    <div class="home-attention <%= 'owner-two-col' if show_pending_actions? && alerts_html.present? %>">
+      <%= render "dashboard/pending_actions" if show_pending_actions? %>
+      <%= alerts_html %>
+    </div>
+  <% end %>
+
+  <%# ── Status: branches, then the people working today ── %>
+  <%= render "dashboard/branches_today" if show_branches_today? && @branch_health.any? %>
+  <%= render "dashboard/team_today"     if show_team_today? && @team_today.any? %>
+
+  <%# ── Today's birthdays (team, permission + scope gated) ── %>
+  <%= render "dashboard/team_birthdays" if show_team_birthdays? %>
 
 </div>
 

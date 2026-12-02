@@ -1,0 +1,47 @@
+<%# ── Today's numbers ───────────────────────────────────────────────
+    One row, one employee set (attendance_employee_scope — see
+    DashboardController#load_team_today), so the numbers always agree. Each
+    card opens the page that explains it. Colour only when a value needs
+    attention. %>
+
+<% kpi = @team_kpis %>
+<% today = business_today %>
+<section class="mgr-dashboard__section" aria-labelledby="home-today-title">
+  <div class="mgr-dashboard__section-header">
+    <h2 class="mgr-dashboard__section-title" id="home-today-title"><%= t("dashboard.home.today") %></h2>
+  </div>
+
+  <div class="home-kpis">
+    <%= link_to attendance_records_path(date_from: today, date_to: today),
+          class: "stat-card home-kpi", data: { testid: "kpi-checked-in" } do %>
+      <p class="stat-card__value"><%= kpi[:checked_in] %> <span class="stat-card__sub">/ <%= kpi[:total] %></span></p>
+      <p class="stat-card__label"><%= t("dashboard.stats.checked_in_today") %></p>
+    <% end %>
+
+    <%= link_to attendance_records_path(date_from: today, date_to: today, late: 1),
+          class: "stat-card home-kpi #{'stat-card--warning' if kpi[:late].positive?}", data: { testid: "kpi-late" } do %>
+      <p class="stat-card__value"><%= kpi[:late] %></p>
+      <p class="stat-card__label"><%= t("dashboard.stats.late_today") %></p>
+    <% end %>
+
+    <%= link_to "#home-alerts",
+          class: "stat-card home-kpi #{'stat-card--danger' if kpi[:absent].positive?}", data: { testid: "kpi-absent" } do %>
+      <p class="stat-card__value"><%= kpi[:absent] %></p>
+      <p class="stat-card__label"><%= t("dashboard.stats.absent_today") %></p>
+    <% end %>
+
+    <%= link_to attendance_records_path(date_from: today - 1, date_to: today - 1, missing_checkout: 1),
+          class: "stat-card home-kpi #{'stat-card--warning' if kpi[:missing_checkouts].positive?}", data: { testid: "kpi-missing-checkouts" } do %>
+      <p class="stat-card__value"><%= kpi[:missing_checkouts] %></p>
+      <p class="stat-card__label"><%= t("dashboard.area_manager.stats.missing_checkouts") %></p>
+    <% end %>
+
+    <% if show_pending_actions? %>
+      <%= link_to "#home-pending",
+            class: "stat-card home-kpi #{'stat-card--accent' if @pending_total.positive?}", data: { testid: "kpi-pending" } do %>
+        <p class="stat-card__value"><%= @pending_total %></p>
+        <p class="stat-card__label"><%= t("dashboard.home.pending_actions") %></p>
+      <% end %>
+    <% end %>
+  </div>
+</section>

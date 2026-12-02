@@ -36,6 +36,10 @@ class PermissionRole < ApplicationRecord
     adjustments:           %w[view_adjustments manage_adjustments approve_adjustments edit_approved_adjustments],
     requests:              %w[view_requests approve_requests],
     shifts:                %w[view_shifts manage_shifts assign_shifts manage_holidays],
+    # view_dashboard / view_reports: temporarily unused since the Home consolidation
+    # (2026-12-02) — Operations and the Home analytics section were merged into the
+    # permission-driven Home. Kept (and role assignments untouched) until a separate
+    # retirement task decides their fate.
     reports:               %w[view_dashboard view_reports export_reports],
     # Catalogue access (2026-11-29): View (read-only) and Manage per resource —
     # warehouses, products, suppliers — and a View per inventory document.

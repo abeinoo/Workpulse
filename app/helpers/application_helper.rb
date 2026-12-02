@@ -475,16 +475,6 @@ module ApplicationHelper
                          approved:   format_minutes(entry.payable_overtime_minutes)))
   end
 
-  # Returns a CSS modifier key for a branch health score (0–100).
-  def branch_health_grade(score)
-    case score
-    when 85..100 then "excellent"
-    when 65..84  then "good"
-    when 45..64  then "fair"
-    else              "poor"
-    end
-  end
-
   # Returns a CSS modifier for a performance grade symbol.
   def performance_grade_class(grade)
     { excellent: "success", good: "accent", fair: "warning", poor: "danger" }

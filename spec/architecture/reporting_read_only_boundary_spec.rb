@@ -28,15 +28,13 @@ module ArchitectureSpecs
 
     REPORTING_CONTROLLERS = {
       "app/controllers/dashboard_controller.rb"                => "home dashboard: composes sections from every domain",
-      "app/controllers/operations_dashboard_controller.rb"     => "operations dashboard: attendance, payroll and workforce signals",
       "app/controllers/admin/dashboard_controller.rb"          => "admin overview: pending requests and payroll period counts",
       "app/controllers/finance/dashboard_controller.rb"        => "finance executive dashboard (+ PDF export): revenue, profitability, payroll cost",
       "app/controllers/laundry/reports/cost_summary_controller.rb" => "laundry operating-cost report UI (Pilot 11)"
     }.freeze
 
     REPORTING_SERVICES = {
-      "app/services/dashboard/owner_data.rb"                          => "owner dashboard aggregation",
-      "app/services/dashboard/area_manager_data.rb"                   => "area manager dashboard aggregation",
+      "app/services/dashboard/area_manager_data.rb"                   => "home dashboard: per-branch status and branch alerts",
       "app/services/finance/dashboard_filters.rb"                     => "finance dashboard period / branch filters",
       "app/services/finance/dashboard/activity_presenter.rb"          => "finance dashboard: recent activity from AuditLog (read)",
       "app/services/finance/dashboard/capabilities.rb"                => "finance dashboard: section gating",
@@ -52,7 +50,6 @@ module ArchitectureSpecs
 
     REPORTING_VIEW_DIRS = %w[
       app/views/dashboard/
-      app/views/operations_dashboard/
       app/views/admin/dashboard/
       app/views/finance/dashboard/
       app/views/laundry/reports/cost_summary/

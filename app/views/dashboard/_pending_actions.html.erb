@@ -1,0 +1,122 @@
+<%# ── Needs your action ─────────────────────────────────────────────
+    One list of what is waiting for this user, grouped by workflow. Each group
+    is that workflow's own authorization scope (DashboardController
+    #load_pending_*), so a request appears once, with one set of actions.
+    Workflows keep their own rules: requests are approved/rejected inline
+    exactly as on the Requests page (punch corrections open their review page);
+    adjustments and payroll periods open their own pages. %>
+
+<section class="mgr-dashboard__section" id="home-pending" aria-labelledby="home-pending-title">
+  <div class="mgr-dashboard__section-header">
+    <h2 class="mgr-dashboard__section-title" id="home-pending-title">
+      <%= t("dashboard.home.needs_action") %>
+      <% if @pending_total.positive? %><span class="am-badge-count"><%= @pending_total %></span><% end %>
+    </h2>
+  </div>
+
+  <% if @pending_total.zero? %>
+    <p class="home-empty" data-testid="pending-all-clear"><%= t("dashboard.home.all_clear") %></p>
+  <% else %>
+    <div class="request-review-list">
+
+      <%# Employee requests ─────────────────────────────────────── %>
+      <% if @pending_requests.present? %>
+        <div class="home-pending__group">
+          <span><%= t("dashboard.sections.pending_requests") %></span>
+          <%= link_to t("dashboard.home.view_all_count", count: @pending_requests_count),
+                employee_requests_path(status: "pending"), class: "mgr-dashboard__section-link" %>
+        </div>
+        <% @pending_requests.each do |req| %>
+          <div class="request-review-row" data-testid="pending-request">
+            <div class="request-review-row__info">
+              <p class="request-review-row__name"><%= req.user.full_name %></p>
+              <p class="request-review-row__meta">
+                <span class="badge badge-neutral"><%= t("requests.types.#{req.request_type}") %></span>
+                <span class="request-review-row__date"><%= local_short_date(req.requested_for_date) %></span>
+                <span class="request-review-row__date">· <%= t("dashboard.home.submitted_on", date: local_short_date(req.created_at)) %></span>
+              </p>
+              <% if req.reason.present? %>
+                <p class="request-review-row__reason"><%= truncate(req.reason, length: 70) %></p>
+              <% end %>
+            </div>
+            <div class="request-review-row__actions">
+              <% if !policy(req).approve? %>
+                <%# Same rule as the controller: no actions without approve? %>
+                <%= link_to t("dashboard.home.open"), employee_request_path(req), class: "btn btn-sm btn-ghost" %>
+              <% elsif req.punch_correction? %>
+                <%# Punch corrections need time review — full page %>
+                <%= link_to t("requests.show.review_correction"), employee_request_path(req), class: "btn btn-sm btn-primary" %>
+              <% else %>
+                <%= button_to t("requests.approve"), approve_employee_request_path(req),
+                      method: :patch,
+                      class: "btn btn-sm btn-primary",
+                      data: { turbo_confirm: t("requests.confirm_approve") } %>
+                <%= button_to t("requests.reject"), reject_employee_request_path(req),
+                      method: :patch,
+                      class: "btn btn-sm btn-ghost",
+                      data: { turbo_confirm: t("requests.confirm_reject") } %>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      <% end %>
+
+      <%# Payroll adjustments ───────────────────────────────────── %>
+      <% if @pending_adjustments.present? %>
+        <div class="home-pending__group">
+          <span><%= t("dashboard.sections.pending_adjustments") %></span>
+          <%= link_to t("dashboard.home.view_all_count", count: @pending_adjustments_count),
+                adjustments_path(review_status: "pending_review"), class: "mgr-dashboard__section-link" %>
+        </div>
+        <% @pending_adjustments.each do |adj| %>
+          <div class="request-review-row" data-testid="pending-adjustment">
+            <div class="request-review-row__info">
+              <p class="request-review-row__name"><%= adj.user.full_name %></p>
+              <p class="request-review-row__meta">
+                <span class="badge <%= adjustment_type_badge_class(adj) %>"><%= t("adjustments.types.#{adj.adjustment_type}") %></span>
+                <span class="<%= adj.positive? ? 'text-success' : 'text-danger' %>"><%= adj.positive? ? "+" : "-" %><%= format_currency(adj.amount) %></span>
+                <span class="request-review-row__date">· <%= t("dashboard.home.submitted_on", date: local_short_date(adj.created_at)) %></span>
+              </p>
+              <% if adj.reason.present? %>
+                <p class="request-review-row__reason"><%= truncate(adj.reason, length: 70) %></p>
+              <% end %>
+            </div>
+            <div class="request-review-row__actions">
+              <%= link_to t("dashboard.home.review"), adjustment_path(adj), class: "btn btn-sm btn-primary" %>
+            </div>
+          </div>
+        <% end %>
+      <% end %>
+
+      <%# Payroll periods not yet paid ──────────────────────────── %>
+      <% if @pending_payroll.present? %>
+        <div class="home-pending__group">
+          <span><%= t("dashboard.sections.payroll") %></span>
+          <%= link_to t("dashboard.home.view_all_count", count: @pending_payroll_count),
+                payroll_periods_path, class: "mgr-dashboard__section-link" %>
+        </div>
+        <% @pending_payroll.each do |period| %>
+          <div class="request-review-row" data-testid="pending-payroll-period">
+            <div class="request-review-row__info">
+              <p class="request-review-row__name"><%= period.period_label %></p>
+              <p class="request-review-row__meta">
+                <span class="badge <%= period.finalized? ? 'badge-accent' : 'badge-neutral' %>"><%= t("payroll.statuses.#{period.status}") %></span>
+                <span class="request-review-row__date"><%= period.branch&.name || t("payroll.all_branches") %></span>
+              </p>
+            </div>
+            <div class="request-review-row__actions">
+              <% if period.draft? && policy(period).finalize? %>
+                <%= button_to t("payroll.finalize"), finalize_payroll_period_path(period),
+                      method: :patch,
+                      class: "btn btn-sm btn-primary",
+                      data: { turbo_confirm: t("payroll.finalize_confirm") } %>
+              <% end %>
+              <%= link_to t("dashboard.home.open"), payroll_period_path(period), class: "btn btn-sm btn-ghost" %>
+            </div>
+          </div>
+        <% end %>
+      <% end %>
+
+    </div>
+  <% end %>
+</section>

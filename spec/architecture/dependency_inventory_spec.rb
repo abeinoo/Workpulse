@@ -141,7 +141,7 @@ RSpec.describe "Architecture: domain dependency inventory (enforced)" do
     it "allows the §12.1 directions and never reports same-domain or shared references" do
       expect(refs("app/services/payroll/x.rb", "ShiftAssignment.current\nUser.find(1)\n").map(&:status)).to eq(%i[allowed allowed])
       expect(refs("app/services/payroll/x.rb", "PayrollEntry.first\nBusinessDay.current(context: b)\n")).to be_empty
-      expect(refs("app/services/dashboard/owner_data.rb", "Expense.count\n  has_many :payroll_entries\n").map(&:status))
+      expect(refs("app/services/dashboard/area_manager_data.rb", "Expense.count\n  has_many :payroll_entries\n").map(&:status))
         .to eq(%i[allowed allowed])
     end
 
