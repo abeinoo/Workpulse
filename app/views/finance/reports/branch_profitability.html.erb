@@ -107,6 +107,9 @@
         <h2 class="section-title--exec"><%= t("finance.reports.breakdown.table_title") %></h2>
       </div>
       <%= render "table", table: @table %>
+      <% if @table.non_sales? %>
+        <p class="form-hint" data-testid="non-sales-note"><%= t("finance.reports.non_sales_operational_note") %></p>
+      <% end %>
     </div>
   </div>
 </div>
