@@ -32,6 +32,9 @@ module Inventory
   #
   # Never touched: existing warehouses (an unclassified warehouse stays
   # unclassified, a central one stays central), stock, movements, documents.
+  # While the business still has an unclassified warehouse, no branch is READY
+  # (REQUIRES_MANUAL_REVIEW): those are reviewed and classified first
+  # (Inventory::WarehouseClassificationPlan), never duplicated.
   class BranchWarehouseBackfill
     SOURCE = "branch_backfill".freeze
     LOCK   = "FOR NO KEY UPDATE".freeze
@@ -64,6 +67,21 @@ module Inventory
 
       return verdict.call("REQUIRES_MANUAL_REVIEW", "business not approved for this backfill") unless approved
       return verdict.call("REQUIRES_MANUAL_REVIEW", "inactive branch") unless branch.active?
+
+      # Rollout rule (2026-12-02): every unclassified warehouse is reviewed and
+      # classified BEFORE any branch warehouse is created, so an existing site
+      # is classified to its branch instead of getting an empty duplicate
+      # (Inventory::WarehouseClassificationPlan; WarehouseManager#classify).
+      unclassified = Warehouse.where(business_id: branch.business_id, kind: nil).order(:id).to_a
+      if unclassified.any?
+        mine   = unclassified.select { |w| WarehouseClassificationPlan.matches?(w.name, branch.name) }
+        detail = if mine.any?
+          "warehouse #{mine.map { |w| "##{w.id}" }.join(', ')} may be this branch's site — classify it first"
+        else
+          "classify the unclassified warehouse(s) #{unclassified.map { |w| "##{w.id}" }.join(', ')} first"
+        end
+        return verdict.call("REQUIRES_MANUAL_REVIEW", detail)
+      end
 
       taken = Warehouse.where(business_id: branch.business_id).where("LOWER(name) = LOWER(?)", proposed).pick(:id)
       return verdict.call("NAME_COLLISION", "warehouse ##{taken} already has the name", name_taken_by_id: taken) if taken

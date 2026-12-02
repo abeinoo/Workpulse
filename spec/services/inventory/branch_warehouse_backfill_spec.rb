@@ -25,7 +25,31 @@ RSpec.describe Inventory::BranchWarehouseBackfill do
   def plan(actor: owner, approved: [ business.id ]) = described_class.new(actor: actor, approved_business_ids: approved).plan
   def by_branch(**args) = plan(**args).index_by(&:branch_id)
 
+  # Rollout step 1 (docs/inventory/branch_warehouse_rollout.md): while any
+  # warehouse of the business is unclassified, no branch is READY — an
+  # existing site is classified to its branch, never duplicated.
+  describe "#plan while an unclassified warehouse remains" do
+    it "sends every branch without a warehouse to manual review, naming what to classify first" do
+      expect(by_branch.values_at(shubra.id, bulaq.id, nasr.id, laundry.id).map { |c| [ c.status, c.reason ] })
+        .to all(eq([ "REQUIRES_MANUAL_REVIEW", "classify the unclassified warehouse(s) ##{legacy.id} first" ]))
+    end
+
+    it "names an unclassified warehouse that may be the branch's own site" do
+      site = business.warehouses.create!(name: "مخزن دراي كلين")
+
+      expect(by_branch[laundry.id]).to have_attributes(status: "REQUIRES_MANUAL_REVIEW",
+                                                       reason: "warehouse ##{site.id} may be this branch's site — classify it first")
+    end
+
+    it "still reports a branch that already has its warehouse" do
+      existing = business.warehouses.create!(kind: "branch", name: "Shubra own", branch: shubra)
+      expect(by_branch[shubra.id]).to have_attributes(status: "ALREADY_PROVISIONED", existing_warehouse_id: existing.id)
+    end
+  end
+
   describe "#plan (read-only, the actor's business only)" do
+    before { legacy.update!(kind: "central") } # step 1 done: the legacy warehouse was reviewed and classified
+
     it "classifies the audited data exactly" do
       expect(by_branch.transform_values(&:status)).to eq(
         shubra.id => "READY", bulaq.id => "READY", nasr.id => "READY", laundry.id => "READY" # every type (2026-12-02)
@@ -61,11 +85,11 @@ RSpec.describe Inventory::BranchWarehouseBackfill do
 
     it "reports a name collision — whatever the colliding warehouse is — and never proposes reusing it" do
       business.warehouses.create!(name: "صالون جدو - مدينة نصر – المخزن", kind: "central")
-      unclassified = business.warehouses.create!(name: "X")
-      unclassified.update_columns(name: "صالون جدو - الترعة البولاقية – المخزن")
+      other_branch_wh = business.warehouses.create!(name: "X", kind: "branch", branch: laundry)
+      other_branch_wh.update_columns(name: "صالون جدو - الترعة البولاقية – المخزن")
 
       expect(by_branch[nasr.id].status).to eq("NAME_COLLISION")
-      expect(by_branch[bulaq.id]).to have_attributes(status: "NAME_COLLISION", name_taken_by_id: unclassified.id)
+      expect(by_branch[bulaq.id]).to have_attributes(status: "NAME_COLLISION", name_taken_by_id: other_branch_wh.id)
     end
 
     it "recognizes an existing valid branch warehouse and an inconsistent one" do

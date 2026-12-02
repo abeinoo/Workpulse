@@ -22,7 +22,10 @@ RSpec.describe "inventory:branch_warehouse_backfill" do
   let!(:other)     { create(:business, name: "Unrelated Tenant Co") }
   let!(:other_hq)  { create(:branch, business: other, name: "Unrelated Secret Branch", branch_type: "sales") }
 
-  before { task.reenable }
+  before do
+    task.reenable
+    legacy.update!(kind: "central") # rollout step 1 done (inventory:warehouse_classification_plan)
+  end
 
   def run(env)
     stub_const("ENV", ENV.to_h.merge(env.transform_values(&:to_s)))
@@ -39,7 +42,7 @@ RSpec.describe "inventory:branch_warehouse_backfill" do
     expect { output = run(base_env) }.not_to change { [ Warehouse.count, AuditLog.count ] }
 
     expect(output).to include("READY", "Shubra – المخزن", "Wash – المخزن", "DRY RUN — nothing was written") # every branch type
-    expect(legacy.reload.kind).to be_nil
+    expect(legacy.reload.kind).to eq("central")
   end
 
   [ "true", "0", "yes", "1 ", "TRUE", "" ].each do |value|
