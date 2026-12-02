@@ -5,7 +5,8 @@ RSpec.describe "Laundry towel transfers and batches", type: :request do
   let(:sales_branch)   { create(:branch, business: business, branch_type: "sales") }
   let(:laundry_branch) { create(:branch, business: business, branch_type: "laundry") }
   let(:towel_type) { business.towel_types.create!(name: "Bath Towel") }
-  let(:warehouse)  { business.warehouses.create!(name: "Laundry Warehouse") }
+  # The laundry branch's own branch warehouse — the only one batch consumption uses.
+  let(:warehouse)  { business.warehouses.create!(name: "Laundry Warehouse", kind: "branch", branch: laundry_branch) }
 
   def user_with(*perms, scopes: {})
     role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms,

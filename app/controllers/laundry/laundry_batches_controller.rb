@@ -11,7 +11,7 @@ class Laundry::LaundryBatchesController < Laundry::BaseController
     @laundry_batch = find_batch
     authorize @laundry_batch
     @consumptions = @laundry_batch.consumptions.includes(:product)
-    @laundry_warehouse = laundry_warehouse
+    @laundry_warehouse = Laundry::LaundryBatchService.new(@laundry_batch).consumption_warehouse
   end
 
   def new
@@ -78,12 +78,6 @@ class Laundry::LaundryBatchesController < Laundry::BaseController
       redirect_to laundry_laundry_batch_path(@laundry_batch), alert: result.error
     end
   end
-
-  def laundry_warehouse
-    current_user.business.warehouses.operational.find_by(name: "Laundry Warehouse") ||
-      current_user.business.warehouses.operational.first
-  end
-  helper_method :laundry_warehouse
 
   def load_options
     @laundry_branches = current_user.business.branches.branch_type_laundry.active

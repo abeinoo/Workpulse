@@ -116,25 +116,32 @@
       <div class="card" style="margin-bottom: var(--space-5);">
         <div class="card-header"><h2 class="card-title"><%= t("laundry.batches.section_consumption") %></h2></div>
         <div style="padding: var(--space-4) var(--space-5);">
-          <%= form_with url: laundry_laundry_batch_consumptions_path(@laundry_batch), method: :post,
-                style: "display: flex; gap: var(--space-2); align-items: flex-end; flex-wrap: wrap;" do %>
-            <div class="form-group" style="margin: 0; min-width: 200px;">
-              <%= label_tag :product_id, t("laundry.batches.product"), class: "form-label" %>
-              <%= select_tag :product_id,
-                    options_from_collection_for_select(current_user.business.products.transactable.ordered, :id, :name),
-                    include_blank: "— #{t('laundry.batches.product')}", class: "form-control", required: true %>
+          <% if @laundry_warehouse.nil? %>
+            <%# Blocking state: no own laundry warehouse yet — never another warehouse. %>
+            <div class="alert alert-warning" data-testid="laundry-warehouse-missing">
+              <%= t("laundry.batches.laundry_warehouse_missing_hint", branch: @laundry_batch.laundry_branch.name) %>
             </div>
-            <div class="form-group" style="margin: 0; min-width: 160px;">
-              <%= label_tag :warehouse_id, t("laundry.batches.warehouse"), class: "form-label" %>
-              <%= select_tag :warehouse_id,
-                    options_from_collection_for_select(current_user.business.warehouses.operational.order(:name), :id, :name, laundry_warehouse&.id),
-                    class: "form-control", required: true %>
-            </div>
-            <div class="form-group" style="margin: 0;">
-              <%= label_tag :quantity, t("laundry.common.quantity"), class: "form-label" %>
-              <%= number_field_tag :quantity, nil, min: 0.001, step: 0.001, class: "form-control", required: true %>
-            </div>
-            <%= submit_tag t("laundry.batches.actions.record_consumption"), class: "btn btn-secondary" %>
+          <% else %>
+            <%= form_with url: laundry_laundry_batch_consumptions_path(@laundry_batch), method: :post,
+                  style: "display: flex; gap: var(--space-2); align-items: flex-end; flex-wrap: wrap;" do %>
+              <div class="form-group" style="margin: 0; min-width: 200px;">
+                <%= label_tag :product_id, t("laundry.batches.product"), class: "form-label" %>
+                <%= select_tag :product_id,
+                      options_from_collection_for_select(current_user.business.products.transactable.ordered, :id, :name),
+                      include_blank: "— #{t('laundry.batches.product')}", class: "form-control", required: true %>
+              </div>
+              <div class="form-group" style="margin: 0; min-width: 160px;">
+                <span class="form-label"><%= t("laundry.batches.warehouse") %></span>
+                <%# Read-only: the batch's own laundry branch warehouse is the only source. %>
+                <span class="form-control" data-testid="laundry-consumption-warehouse" aria-readonly="true"><%= @laundry_warehouse.name %></span>
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <%= label_tag :quantity, t("laundry.common.quantity"), class: "form-label" %>
+                <%= number_field_tag :quantity, nil, min: 0.001, step: 0.001, class: "form-control", required: true %>
+              </div>
+              <%= submit_tag t("laundry.batches.actions.record_consumption"), class: "btn btn-secondary" %>
+            <% end %>
+            <p class="form-hint"><%= t("laundry.batches.laundry_warehouse_hint") %></p>
           <% end %>
         </div>
 
