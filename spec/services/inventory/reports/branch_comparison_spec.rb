@@ -1,27 +1,35 @@
 require "rails_helper"
 require "csv"
 
-# Branch comparison: consumption per (branch, supplying warehouse) from
-# Inventory::ConsumptionLedger; stock per warehouse shown once, reconciled
-# against StockLevels. Warehouse ↔ branch supply is derived from the ledger.
+# Branch comparison (2026-12-02 model): consumption per branch from
+# Inventory::ConsumptionLedger (attributed on the transaction, wherever issued
+# from); a branch's stock and coverage are those of its OWN warehouse
+# (Warehouse.branch_id); central stock is shown once, in the warehouse section,
+# never on a branch row. No supply links, configured or inferred.
 RSpec.describe Inventory::Reports::BranchComparison, type: :model do
   let(:business) { create(:business) }
   let(:user)     { create(:user, :super_admin, business: business) }
-  let(:main)     { business.warehouses.create!(name: "Main") }     # shared: supplies Nasr + Shubra
-  let(:outlet)   { business.warehouses.create!(name: "Outlet") }   # separate: supplies Zamalek only
-  let(:nasr)     { business.branches.create!(name: "Nasr", active: true) }
-  let(:shubra)   { business.branches.create!(name: "Shubra", active: true) }
-  let(:zamalek)  { business.branches.create!(name: "Zamalek", active: true) }
-  let(:quiet)    { business.branches.create!(name: "Quiet", active: true) } # supplied, but not this product
+  let(:from)  { Date.new(2026, 9, 1) }
+  let(:to)    { Date.new(2026, 9, 10) } # 10 days
+  let(:today) { to }
+  let(:nasr)     { business.branches.create!(name: "Nasr", active: true) }    # consumes from central only
+  let(:shubra)   { business.branches.create!(name: "Shubra", active: true) }  # consumes from central only
+  let(:zamalek)  { business.branches.create!(name: "Zamalek", active: true) } # owns Outlet
+  let(:quiet)    { business.branches.create!(name: "Quiet", active: true) }   # owns a warehouse, no consumption of this product
+  let(:main)     { business.warehouses.create!(name: "Main", kind: "central") }
+  let(:outlet)   { branch_warehouse("Outlet", zamalek) }
+  let(:quiet_wh) { branch_warehouse("Quiet store", quiet) }
   let(:product) do
     business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 10, average_cost_price: 10)
   end
   let(:other_product) do
     business.products.create!(name: "Wax", sku: "WX-1", initial_cost_price: 4, average_cost_price: 4)
   end
-  let(:from)  { Date.new(2026, 9, 1) }
-  let(:to)    { Date.new(2026, 9, 10) } # 10 days
-  let(:today) { to }
+
+  # A branch's own warehouse, existing since before the period.
+  def branch_warehouse(name, branch)
+    business.warehouses.create!(name: name, kind: "branch", branch: branch).tap { |w| w.update_column(:created_at, from - 30) }
+  end
 
   def receive(qty:, wh: main, on: from, item: product)
     r = business.goods_receipts.build(warehouse: wh, received_on: on)
@@ -29,6 +37,7 @@ RSpec.describe Inventory::Reports::BranchComparison, type: :model do
     Inventory::GoodsReceiptPoster.new(r).call.tap { |res| expect(res.ok?).to be(true) }.receipt
   end
 
+  # The issue's branch is its recorded beneficiary (a central issue may name one).
   def issue(qty:, branch:, wh: main, on: from + 1, item: product)
     i = business.stock_issues.build(warehouse: wh, branch: branch, issued_on: on)
     i.items.build(product: item, quantity: qty)
@@ -58,47 +67,65 @@ RSpec.describe Inventory::Reports::BranchComparison, type: :model do
   def wh_row(r, wh)     = r.warehouse_rows.find { |row| row.warehouse == wh }
 
   before do
+    quiet_wh
     receive(qty: 5, on: from - 10)                 # opening stock before the period (main)
     receive(qty: 100)                              # main +100
     receive(qty: 20, wh: outlet)                   # outlet +20
     receive(qty: 30, item: other_product)
-    issue(qty: 30, branch: nasr)                   # main → Nasr
-    issue(qty: 12, branch: shubra)                 # main → Shubra
-    issue(qty: 6,  branch: zamalek, wh: outlet)    # outlet → Zamalek
-    issue(qty: 2,  branch: quiet, item: other_product) # main supplies Quiet (other product only)
-    transfer(qty: 15)                              # main −15 / outlet +15
+    issue(qty: 30, branch: nasr)                   # central → beneficiary Nasr
+    issue(qty: 12, branch: shubra)                 # central → beneficiary Shubra
+    issue(qty: 6,  branch: zamalek, wh: outlet)    # Zamalek's own warehouse
+    issue(qty: 2,  branch: quiet, item: other_product) # other product only
+    transfer(qty: 15)                              # main −15 / outlet +15 (replenishment, not consumption)
     adjust(diff: 4)                                # main +4
     adjust(diff: -3)                               # main −3
   end
 
   describe "branch rows" do
-    it "one row per branch with its supplying warehouse and branch-attributed consumption" do
+    it "one row per branch: its own warehouse (if any) and branch-attributed consumption" do
       r = report
-      expect(r.branch_rows.map { |row| [ row.branch.name, row.warehouse.name, row.net_consumption ] })
-        .to eq([ [ "Nasr", "Main", 30 ], [ "Shubra", "Main", 12 ], [ "Zamalek", "Outlet", 6 ], [ "Quiet", "Main", 0 ] ])
+      expect(r.branch_rows.map { |row| [ row.branch.name, row.warehouse&.name, row.net_consumption ] })
+        .to eq([ [ "Nasr", nil, 30 ], [ "Shubra", nil, 12 ], [ "Zamalek", "Outlet", 6 ], [ "Quiet", "Quiet store", 0 ] ])
       expect(r.total_consumption).to eq(48)
       expect(branch_row(r, nasr).share.round(2)).to eq(62.5)
       expect(branch_row(r, nasr).avg_daily_consumption).to eq(3)
     end
 
-    it "marks branches that share a warehouse and does not give them branch-level coverage" do
+    it "never puts central stock on a branch row — it is counted once, in the warehouse section" do
       r = report
-      expect(branch_row(r, nasr)).to be_shared
-      expect(branch_row(r, shubra)).to be_shared
-      expect(branch_row(r, nasr).warehouse_stock).to be_nil # shared stock is not repeated per branch
-      expect(branch_row(r, nasr).coverage_days).to be_nil
-      expect(r.total_stock).to eq(product.current_stock) # counted once, not per branch
+      expect(branch_row(r, nasr)).to have_attributes(warehouse: nil, warehouse_stock: nil, coverage_days: nil)
+      expect(r.total_stock).to eq(product.current_stock)
     end
 
-    it "gives a branch with its own warehouse a coverage of stock / daily consumption" do
+    it "gives a branch its own warehouse's stock and coverage = own stock / daily consumption issued from it" do
       row = branch_row(report, zamalek)
-      expect(row).not_to be_shared
       expect(row.warehouse_stock).to eq(29)         # 20 + 15 − 6
-      expect(row.avg_daily_consumption).to eq(0.6)  # 6 / 10
+      expect(row.own_warehouse_consumption).to eq(6)
+      expect(row.coverage_days.round(2)).to eq(48.33) # 29 / (6 / 10)
+    end
+
+    it "keeps coverage on the own warehouse even when the branch also consumes from central" do
+      issue(qty: 4, branch: zamalek, wh: main) # central issue whose beneficiary is Zamalek
+      row = branch_row(report, zamalek)
+      expect(row.net_consumption).to eq(10)          # all consumption attributed to Zamalek
+      expect(row.own_warehouse_consumption).to eq(6) # only what left its own warehouse
       expect(row.coverage_days.round(2)).to eq(48.33)
     end
 
-    it "lists a supplied branch with no consumption of this product as zero, excluded from highest/lowest" do
+    it "takes a warehouse that came into use inside the period over its own days only" do
+      maadi = business.branches.create!(name: "Maadi", active: true)
+      store = travel_to(Time.zone.local(2026, 9, 6, 9)) { business.warehouses.create!(name: "Maadi store", kind: "branch", branch: maadi) }
+      t = business.stock_transfers.build(source_warehouse: main, destination_warehouse: store, transferred_on: from + 5)
+      t.items.build(product: product, quantity: 10)
+      expect(post_stock_transfer(t)).to be_ok
+      issue(qty: 2, branch: maadi, wh: store, on: from + 7)
+
+      row = branch_row(report, maadi)
+      expect(row.warehouse_stock).to eq(8)
+      expect(row.coverage_days).to eq(20) # 8 / (2 / 5 days: 6–10 Sep), not 8 / (2 / 10)
+    end
+
+    it "lists a branch owning a warehouse but not consuming this product as zero, excluded from highest/lowest" do
       r = report
       expect(branch_row(r, quiet).net_consumption).to eq(0)
       expect(branch_row(r, quiet)).not_to be_consuming
@@ -123,64 +150,12 @@ RSpec.describe Inventory::Reports::BranchComparison, type: :model do
       end
       expect(branch_row(report, nasr).net_consumption).to eq(30)
     end
-  end
 
-  describe "explicit supply links" do
-    def link(branch, wh, active: true)
-      Inventory::WarehouseSupplyAssigner.new(branch_id: branch.id, warehouse_id: wh.id, active: active, actor: user).call
-    end
-
-    it "one warehouse → multiple branches: stock is never repeated per branch (no 3× the units)" do
-      [ nasr, shubra, quiet ].each { |b| link(b, main) }
+    it "shows central consumption with no beneficiary once, on the Unallocated line" do
+      issue(qty: 3, branch: nil)
       r = report
-      rows = [ nasr, shubra, quiet ].map { |b| branch_row(r, b) }
-      expect(rows.map(&:source).uniq).to eq([ :explicit ])
-      expect(rows.map(&:shared?).uniq).to eq([ true ])
-      expect(rows.map(&:warehouse_stock).uniq).to eq([ nil ])
-      expect(rows.map(&:coverage_days).uniq).to eq([ nil ])
-      expect(wh_row(r, main).branches).to contain_exactly(nasr, shubra, quiet)
-      expect(r.total_stock).to eq(product.current_stock) # each warehouse counted once
-    end
-
-    it "one warehouse → one branch: stock and coverage = warehouse stock / branch daily consumption" do
-      link(zamalek, outlet)
-      row = branch_row(report, zamalek)
-      expect([ row.source, row.exclusive? ]).to eq([ :explicit, true ])
-      expect(row.warehouse_stock).to eq(product.stock_in(outlet))
-      expect(row.coverage_days).to eq(product.stock_in(outlet) / (6 / 10r))
-    end
-
-    it "multiple warehouses → multiple branches" do
-      link(nasr, main)
-      link(shubra, outlet)
-      link(zamalek, outlet)
-      r = report
-      # Main supplies Nasr (explicit) and Quiet (inferred, no explicit link) → shared.
-      expect(branch_row(r, nasr)).to be_shared
-      expect(wh_row(r, main).branches).to contain_exactly(nasr, quiet)
-      expect(branch_row(r, shubra).warehouses).to eq([ outlet ])
-      expect(branch_row(r, shubra)).to be_shared
-      expect(wh_row(r, outlet).branches).to contain_exactly(shubra, zamalek)
-    end
-
-    it "explicit link takes priority over the inferred one; consumption still comes from the ledger" do
-      link(shubra, outlet) # ledger shows Main supplied Shubra
-      row = branch_row(report, shubra)
-      expect([ row.warehouses, row.source ]).to eq([ [ outlet ], :explicit ])
-      expect(row.net_consumption).to eq(12) # unchanged: the link never alters consumption
-      expect(wh_row(report, main).branches).not_to include(shubra)
-    end
-
-    it "a branch without an explicit link falls back to the inferred warehouse" do
-      link(nasr, main)
-      row = branch_row(report, shubra)
-      expect([ row.warehouses, row.source ]).to eq([ [ main ], :inferred ])
-    end
-
-    it "a warehouse-scoped view hides branches explicitly linked to other warehouses" do
-      link(zamalek, main) # pinned to Main
-      r = report(warehouse_ids: [ outlet.id ])
-      expect(r.selectable_branches).not_to include(zamalek)
+      expect(r.unallocated_row.net_consumption).to eq(3)
+      expect(r.total_consumption).to eq(51)
     end
   end
 
@@ -204,13 +179,19 @@ RSpec.describe Inventory::Reports::BranchComparison, type: :model do
       expect(r.warehouse_rows.sum(&:closing)).to eq(current.on_hand)
     end
 
-    it "shows each warehouse once with the branches it supplies" do
+    it "shows each warehouse once with its owner: central has none, a branch warehouse its branch" do
       r = report
-      expect(r.warehouse_rows.map(&:warehouse)).to eq([ main, outlet ])
-      expect(wh_row(r, main).branches).to contain_exactly(nasr, shubra, quiet)
-      expect(wh_row(r, main)).to be_shared
-      expect(wh_row(r, outlet)).not_to be_shared
-      expect(wh_row(r, main).coverage_days).to eq(product.stock_in(main) / 4.2) # (30 + 12) / 10 days
+      expect(r.warehouse_rows.map(&:warehouse)).to eq([ main, outlet ]) # Quiet store holds none of this product
+      expect(wh_row(r, main)).to have_attributes(owner: nil, central?: true)
+      expect(wh_row(r, outlet)).to have_attributes(owner: zamalek, central?: false)
+    end
+
+    it "covers a central warehouse by its outflow (consumption + transfers out), a branch warehouse by its consumption" do
+      r = report
+      main_row = wh_row(r, main)
+      expect(main_row.avg_daily_outflow).to eq(5.7)                             # (30 + 12 + 15) / 10
+      expect(main_row.coverage_days).to eq(product.stock_in(main) / 5.7r)
+      expect(wh_row(r, outlet).coverage_days).to eq(product.stock_in(outlet) / 0.6r) # 6 / 10, transfers in are not outflow
     end
 
     it "closing is the balance at the end of the period, not today's, for a past period" do
@@ -225,17 +206,25 @@ RSpec.describe Inventory::Reports::BranchComparison, type: :model do
   describe "filters" do
     it "date range limits flows and consumption but not current stock" do
       r = report(from: from + 2, to: to)
-      expect(branch_row(r, nasr).net_consumption).to eq(0)
+      expect(branch_row(r, nasr)).to be_nil # no consumption in the window and no warehouse of its own
       expect(wh_row(r, main).opening).to eq(5 + 100 - 30 - 12) # this product only, before from+2
       expect(wh_row(r, main).current_stock).to eq(product.stock_in(main))
     end
 
-    it "warehouse filter keeps only that warehouse and the branches it supplies" do
+    it "a branch-warehouse filter keeps that warehouse, its owner and what was issued from it" do
       r = report(warehouse_ids: [ outlet.id ])
       expect(r.warehouse_rows.map(&:warehouse)).to eq([ outlet ])
       expect(r.branch_rows.map(&:branch)).to eq([ zamalek ])
       expect(r.selectable_branches).to eq([ zamalek ])
       expect(r.total_consumption).to eq(6)
+    end
+
+    it "a central-warehouse filter keeps the beneficiaries of its issues and never another branch's own warehouse" do
+      r = report(warehouse_ids: [ main.id ])
+      expect(r.branch_rows.map(&:branch)).to eq([ nasr, shubra ])
+      expect(r.branch_rows.map(&:warehouse).uniq).to eq([ nil ])
+      expect(r.selectable_branches).to contain_exactly(nasr, shubra, quiet) # quiet: attributed issue of another product
+      expect(r.selectable_branches).not_to include(zamalek)
     end
 
     it "branch filter keeps that branch only" do
@@ -263,10 +252,14 @@ RSpec.describe Inventory::Reports::BranchComparison, type: :model do
     it "CSV and XLSX contain the branch rows and warehouse rows as computed" do
       r = report
       export = Inventory::Reports::BranchComparisonExport.new(r)
-      csv = CSV.parse(export.to_csv.delete_prefix("﻿"))
+      csv = CSV.parse(export.to_csv.delete_prefix("\uFEFF"))
       expect(csv.first).to eq([ "Shampoo", "SH-1", from.iso8601, to.iso8601 ])
       branch_block = csv[3, r.branch_rows.size]
-      expect(branch_block.map { |row| [ row[0], row[7].to_d ] }).to eq(r.branch_rows.map { |b| [ b.branch.name, b.net_consumption ] })
+      expect(branch_block.map { |row| [ row[0], row[1], row[5].to_d ] })
+        .to eq(r.branch_rows.map { |b| [ b.branch.name, b.warehouse&.name, b.net_consumption ] })
+      warehouse_header = csv.index { |row| row.first == I18n.t("inventory.reports.branch_comparison.export.columns.warehouse") }
+      expect(csv[warehouse_header + 1][0, 2]).to eq([ "Main", I18n.t("inventory.reports.branch_comparison.export.owner.central") ])
+      expect(csv[warehouse_header + 2][0, 2]).to eq([ "Outlet", "Zamalek" ])
 
       book = Roo::Excelx.new(StringIO.new(export.to_xlsx))
       expect(book.sheets.size).to eq(2)

@@ -90,6 +90,13 @@ module Inventory
                     .reject { |branch_id, _| branch_id.nil? }
     end
 
+    # Every branch the posted ledger attributes consumption to (within the
+    # warehouse / product filters; ignores the date window). A fact of the
+    # ledger, not a supply relationship.
+    def attributed_branch_ids
+      without_window.relation.where(direction: "out").distinct.pluck(Arel.sql(BRANCH_SQL)).compact
+    end
+
     # { [branch_id, …] => latest occurred_on } of consumption still in force.
     def last_consumed_by(*groups)
       relation.where(direction: "out").where(consumption_issues: { voided_at: nil })

@@ -178,7 +178,8 @@ RSpec.describe "Inventory::Reports", type: :request do
     let!(:shubra)  { business.branches.create!(name: "Shubra Branch", active: true) }
     let!(:zamalek) { business.branches.create!(name: "Zamalek Branch", active: true) }
 
-    # Warehouse A supplies Nasr + Shubra (shared); Warehouse B supplies Zamalek.
+    # Issues from Warehouse A attributed to Nasr + Shubra; from Warehouse B to Zamalek
+    # (attribution is on the issue — no supply links).
     before do
       [ [ wh_a, nasr, 3 ], [ wh_a, shubra, 1 ], [ wh_b, zamalek, 2 ] ].each do |wh, branch, qty|
         i = business.stock_issues.build(warehouse: wh, branch: branch, issued_on: Date.current)
@@ -196,14 +197,15 @@ RSpec.describe "Inventory::Reports", type: :request do
       expect(response.body).to include('data-controller="product-combobox"', 'data-product-combobox-kind-value="tracked"')
     end
 
-    it "renders branches, the shared-warehouse marker, reconciliation and the chart" do
+    it "renders branches, the attribution note, reconciliation and the chart" do
       sign_in owner
       get inventory_branch_comparison_report_path, params: filters
       expect(response).to have_http_status(:ok)
       body = response.body
       expect(body).not_to include("translation missing")
       expect(body).to include("Nasr Branch", "Shubra Branch", "Zamalek Branch", "Warehouse A", "Warehouse B")
-      expect(body).to include(I18n.t("inventory.reports.branch_comparison.shared_hint"))
+      expect(body).to include(ERB::Util.html_escape(I18n.t("inventory.reports.branch_comparison.branches_hint")))
+      expect(body).not_to include("Shared", "Supplying")
       expect(body).to include(I18n.t("inventory.reports.branch_comparison.reconciled"))
       expect(body).not_to include(I18n.t("inventory.reports.branch_comparison.not_reconciled"))
       expect(body.scan('data-chart-single-hue-value="true"').size).to eq(1)
@@ -233,7 +235,7 @@ RSpec.describe "Inventory::Reports", type: :request do
       expect(Roo::Excelx.new(StringIO.new(response.body)).sheet(0).last_row).to eq(4)
     end
 
-    it "a warehouse-scoped user sees only their warehouse and the branches it supplies" do
+    it "a warehouse-scoped user sees only their warehouse and the branches its consumption is attributed to" do
       manager = create(:user, business: business)
       role = inventory_role!(business, name: "WhMgr2", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_inventory_reports])
       manager.update_column(:permission_role_id, role.id)
@@ -258,7 +260,7 @@ RSpec.describe "Inventory::Reports", type: :request do
       sign_in owner
       get inventory_branch_comparison_report_path, params: filters
       expect(response.body).to match(/<html[^>]*dir="rtl"/)
-      expect(response.body).to include("تقرير مقارنة المخزون بين الفروع", "مقارنة الفروع", "مشترك")
+      expect(response.body).to include("تقرير مقارنة المخزون بين الفروع", "مقارنة الفروع", "مخزن الفرع", "الفرع المالك")
       expect(response.body).not_to include("translation missing")
       expect(response.body.scan("table-wrap table-wrap--cards").size).to be >= 2
     end
