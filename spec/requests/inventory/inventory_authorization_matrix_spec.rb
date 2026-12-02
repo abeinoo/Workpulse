@@ -148,7 +148,6 @@ RSpec.describe "Inventory authorization matrix (I7)", type: :request do
     [ "products index",             %w[view_products],                              nil,                ->(_) { inventory_products_path } ],
     [ "suppliers index",            %w[view_suppliers],                              nil,                ->(_) { inventory_suppliers_path } ],
     [ "inventory settings",         %w[view_products],                              nil,                ->(_) { inventory_settings_path } ],
-    [ "warehouse supplies",         %w[view_warehouses],                              nil,                ->(_) { inventory_warehouse_supplies_path } ],
     [ "goods receipts index",       %w[view_goods_receipts],                              nil,                ->(_) { inventory_goods_receipts_path } ],
     [ "goods receipt show",         %w[view_goods_receipts],                              :goods_receipt,     ->(r) { inventory_goods_receipt_path(r) } ],
     [ "goods receipt new",          %w[view_goods_receipts create_goods_receipts],        nil,                ->(_) { new_inventory_goods_receipt_path } ],

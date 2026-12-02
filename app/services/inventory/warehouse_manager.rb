@@ -47,7 +47,9 @@ module Inventory
       # table and its foreign key stay until the prepared drop migration is
       # applied, so a warehouse it still references is not deletable.
       warehouse_assignments:      ->(id) { retained_history("warehouse_assignments", id) },
-      warehouse_branch_supplies:  ->(id) { WarehouseBranchSupply.where(warehouse_id: id) },
+      # Retired warehouse → branch supply links (no model since 2026-12-02):
+      # kept as history, so a warehouse they reference is not deletable.
+      warehouse_branch_supplies:  ->(id) { retained_history("warehouse_branch_supplies", id) },
       # Retired packaging / unit-conversion history: the tables (and their
       # foreign keys to warehouses) are kept as history with no model, so they
       # are checked directly — a warehouse they reference is never deletable.

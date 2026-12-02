@@ -80,16 +80,6 @@ module Inventory
       totals_by(Arel.sql(BRANCH_SQL), "inventory_movements.warehouse_id")
     end
 
-    # [[branch_id, warehouse_id], ...] — every (branch, supplying warehouse)
-    # pair the posted ledger records, i.e. the warehouse ↔ branch supply
-    # relationship. There is no stored link between the two; this is derived
-    # from where consumption was actually issued from. Ignores the date window.
-    def supply_pairs
-      without_window.relation.where(direction: "out")
-                    .distinct.pluck(Arel.sql(BRANCH_SQL), "inventory_movements.warehouse_id")
-                    .reject { |branch_id, _| branch_id.nil? }
-    end
-
     # Every branch the posted ledger attributes consumption to (within the
     # warehouse / product filters; ignores the date window). A fact of the
     # ledger, not a supply relationship.

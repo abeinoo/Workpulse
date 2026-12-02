@@ -60,8 +60,6 @@ module Inventory
     # so manage_inventory's scope (manage_products is catalogue-only and has
     # no warehouse).
     PRODUCT_IMPORT = %w[manage_inventory].freeze
-    BRANCH_SUPPLY = %w[manage_inventory].freeze
-    BRANCH_SUPPLY_VISIBLE = %w[view_warehouses manage_inventory].freeze # WarehouseBranchSupplyPolicy#index?
     # Classifying, editing, deleting one warehouse (WarehousePolicy).
     # Warehouse catalogue (2026-11-29): which warehouses a user sees on the
     # Warehouses pages, and may edit / delete — each permission in its own

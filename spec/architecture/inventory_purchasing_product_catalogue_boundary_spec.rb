@@ -78,7 +78,7 @@ module ArchitectureSpecs
       },
       "app/helpers/workspace_helper.rb" => {
         kind: "navigation (UI shell: the inventory Settings entry, gated by the catalogue policies' index?)",
-        shapes: [ /\A\[ :settings,\s+t\("KEY"\),\s+inventory_settings_path,\s+:settings,\s+false, policy\(ProductCategory\)\.index\? \|\| policy\(Brand\)\.index\? \|\| policy\(WarehouseBranchSupply\)\.index\? \]\z/ ]
+        shapes: [ /\A\[ :settings,\s+t\("KEY"\),\s+inventory_settings_path,\s+:settings,\s+false, policy\(ProductCategory\)\.index\? \|\| policy\(Brand\)\.index\? \]\z/ ]
       },
       "app/services/finance/reports/expense_sources.rb" => {
         kind: "Reporting read (module-boundaries.md §9): a consumed product's category name in the expense breakdown",
