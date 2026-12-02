@@ -217,6 +217,10 @@ RSpec.describe "Characterization: POS terminals through the branch form", type: 
 
     describe "G7 — terminal changes are NOT audited (existing behaviour)" do
       it "writes no AuditLog row for adding, editing or removing terminals" do
+        # Every branch owns its branch warehouse (2026-12-02); an update of an
+        # active branch without one provisions it (an audited Warehouse
+        # "create"). Provisioned first, so this edit is about terminals only.
+        Branch.transaction { OrganizationAccess::BranchProvisioning.provision!(branch: branch, actor: manager) }
         extra = create(:pos_terminal, business: business, branch: branch, terminal_id: "TERM-B")
 
         expect {

@@ -84,12 +84,12 @@ RSpec.describe Inventory::BranchWarehouseBackfill, "#execute" do
 
     outcomes = execute([ laundry.id, bulaq.id, nasr.id, shubra.id ]).index_by(&:branch_id)
 
-    expect(outcomes[laundry.id]).to have_attributes(status: "FAILED", reason: "NOT_ELIGIBLE: not a sales branch (laundry)")
+    expect(outcomes[laundry.id].status).to eq("CREATED") # every branch type (2026-12-02)
     expect(outcomes[bulaq.id].status).to eq("FAILED")
     expect(outcomes[bulaq.id].reason).to start_with("NAME_COLLISION")
-    expect(outcomes[nasr.id]).to have_attributes(status: "FAILED", reason: "REQUIRES_MANUAL_REVIEW: inactive sales branch")
+    expect(outcomes[nasr.id]).to have_attributes(status: "FAILED", reason: "REQUIRES_MANUAL_REVIEW: inactive branch")
     expect(outcomes[shubra.id].status).to eq("CREATED")
-    expect(Warehouse.where(kind: "branch").pluck(:branch_id)).to eq([ shubra.id ])
+    expect(Warehouse.where(kind: "branch").pluck(:branch_id)).to match_array([ laundry.id, shubra.id ])
   end
 
   it "rolls back only the failing branch (its warehouse and audit entry) and reports it" do

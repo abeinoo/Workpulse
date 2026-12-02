@@ -13,7 +13,7 @@ class WarehousePolicy < ApplicationPolicy
   # or manage_inventory (approved 2026-11-27 / 2026-11-29). A new warehouse is reachable by nobody but the owner
   # until it is added to a role permission's Selected Warehouses (or is the
   # branch warehouse of someone's shift branch), so creating one grants no
-  # access. Branch warehouses of sales branches are provisioned by the branch
+  # access. Branch warehouses (every branch type) are provisioned by the branch
   # lifecycle, not through this gate.
   def create?  = Inventory::WarehousePermissions::MANAGE_WAREHOUSES.any? { can?(_1) }
 

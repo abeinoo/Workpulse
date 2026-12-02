@@ -1,11 +1,11 @@
 module OrganizationAccess
-  # Creates a branch of the actor's business from the Branch form. A sales
-  # branch gets its branch warehouse in the same transaction, through the
-  # OrganizationAccess::BranchProvisioning contract (Inventory & Purchasing
-  # implements it): the branch, its POS terminals, the warehouse and the
-  # warehouse's audit entry commit together or not at all — a sales branch is
-  # never committed without its warehouse. A non-sales branch (laundry,
-  # headquarters, maintenance, warehouse, other) gets none.
+  # Creates a branch of the actor's business from the Branch form. Every
+  # branch — whatever its type (2026-12-02) — gets its branch warehouse in the
+  # same transaction, through the OrganizationAccess::BranchProvisioning
+  # contract (Inventory & Purchasing implements it): the branch, its POS
+  # terminals, the warehouse and the warehouse's audit entry commit together
+  # or not at all — an active branch is never committed without its warehouse.
+  # (Owning a warehouse grants nobody access to it.)
   #
   # Lock order: business row first (FOR NO KEY UPDATE — it serializes with the
   # other branch lifecycle services, which lock the business FOR UPDATE, without
@@ -37,7 +37,7 @@ module OrganizationAccess
           raise ActiveRecord::Rollback
         end
 
-        BranchProvisioning.provision!(branch: branch, actor: @actor) if branch.branch_type_sales?
+        BranchProvisioning.provision!(branch: branch, actor: @actor) if branch.active?
         outcome = Result.new(ok: true, record: branch)
       end
       outcome

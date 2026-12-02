@@ -9,7 +9,12 @@ module OrganizationAccess
   # * every other table referencing branches has a foreign key without
   #   ON DELETE (pinned by spec/models/branch_deletion_constraints_spec.rb), so
   #   the database raises ActiveRecord::InvalidForeignKey;
-  # * a branch with lifecycle audit entries (e.g. once deactivated) has history.
+  # * a branch with lifecycle audit entries (e.g. once deactivated) has history;
+  # * its branch warehouse (every branch has one, 2026-12-02) must be EMPTY —
+  #   no stock and no inventory record of any kind. It is deleted first,
+  #   through the OrganizationAccess::BranchProvisioning contract (release!);
+  #   a non-empty one refuses the deletion (:warehouse_not_empty, with what
+  #   holds it) and nothing is deleted or cascaded.
   # Any refusal rolls the whole transaction back.
   #
   # The last active branch of a business is never deleted. Locks business →
@@ -18,7 +23,7 @@ module OrganizationAccess
   class DeleteBranch
     include AuditLoggable
 
-    Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
+    Result = Struct.new(:ok, :record, :error, :message, keyword_init: true) { def ok? = ok }
 
     def initialize(branch_id, actor:, reason:)
       @branch_id = branch_id
@@ -37,6 +42,7 @@ module OrganizationAccess
         next if outcome
 
         snapshot = branch.slice(:name, :branch_type, :address, :active)
+        BranchProvisioning.release!(branch: branch, actor: @actor, reason: @reason)
         unless branch.destroy
           outcome = Result.new(ok: false, record: branch, error: :has_history)
           raise ActiveRecord::Rollback
@@ -46,6 +52,8 @@ module OrganizationAccess
         outcome = Result.new(ok: true, record: branch)
       end
       outcome
+    rescue BranchProvisioning::Failed => e
+      Result.new(ok: false, error: :warehouse_not_empty, message: e.message)
     rescue ActiveRecord::InvalidForeignKey, ActiveRecord::DeleteRestrictionError
       Result.new(ok: false, error: :has_history)
     rescue AuditLoggable::AuditWriteFailed

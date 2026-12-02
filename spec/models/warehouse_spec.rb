@@ -71,13 +71,17 @@ RSpec.describe Warehouse, type: :model do
         .to include(I18n.t("activerecord.errors.models.warehouse.attributes.branch_id.already_has_warehouse"))
     end
 
+    # Every branch type owns exactly one branch warehouse (2026-12-02).
     %w[laundry headquarters maintenance warehouse other].each do |type|
-      it "rejects a branch warehouse for a #{type} branch" do
+      it "accepts the branch warehouse of a #{type} branch, and still only one" do
         branch = create(:branch, business: business, branch_type: type)
         warehouse = build_warehouse(kind: "branch", branch: branch)
 
-        expect(warehouse).not_to be_valid
-        expect(warehouse.errors.details[:branch]).to include(error: :not_sales_branch)
+        expect(warehouse).to be_valid
+        warehouse.save!
+        second = build_warehouse(kind: "branch", branch: branch)
+        expect(second).not_to be_valid
+        expect(second.errors.of_kind?(:branch_id, :taken)).to be(true)
       end
     end
 

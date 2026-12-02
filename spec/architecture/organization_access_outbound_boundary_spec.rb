@@ -183,22 +183,32 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
       expect(boundary.matches_in(provisioning_contract, inventory_reference)).to be_empty
     end
 
-    it "the narrow provisioning entry point is reached only through the contract implementation" do
-      callers = boundary.source_files.reject { |file| file == "app/services/inventory/warehouse_manager.rb" }
-                        .flat_map { |file| boundary.matches_in(file, /\bprovision_branch_warehouse\b/) }
-      expect(callers.map { |line| line.split(":").first }.uniq).to eq([ provisioning_impl ])
+    it "the narrow branch-warehouse entry points are reached only through the contract implementation" do
+      %w[provision_branch_warehouse rename_branch_warehouse release_branch_warehouse].each do |entry|
+        callers = boundary.source_files.reject { |file| file == "app/services/inventory/warehouse_manager.rb" }
+                          .flat_map { |file| boundary.matches_in(file, /\b#{entry}\b/) }
+        expect(callers.map { |line| line.split(":").first }.uniq).to eq([ provisioning_impl ]), entry
+      end
     end
 
-    it "only CreateBranch and UpdateBranch invoke the contract (they lock business -> branch first)" do
-      invocation = /\bBranchProvisioning\.provision!/
-      callers = (boundary.source_files + boundary.source_files("config"))
-                .flat_map { |file| boundary.matches_in(file, invocation) }
-                .map { |line| line.split(":").first }.uniq.sort
-      expect(callers).to eq(%w[app/services/organization_access/create_branch.rb app/services/organization_access/update_branch.rb])
+    # Each operation has its fixed callers, all of which lock business -> branch first.
+    {
+      "provision!" => %w[app/services/organization_access/create_branch.rb app/services/organization_access/reactivate_branch.rb
+                         app/services/organization_access/update_branch.rb],
+      "rename!"    => %w[app/services/organization_access/update_branch.rb],
+      "release!"   => %w[app/services/organization_access/delete_branch.rb]
+    }.each do |operation, expected|
+      it "only #{expected.map { |f| File.basename(f, '.rb') }.join(', ')} invoke the contract's #{operation}" do
+        invocation = /\bBranchProvisioning\.#{Regexp.escape(operation)}/
+        callers = (boundary.source_files + boundary.source_files("config"))
+                  .flat_map { |file| boundary.matches_in(file, invocation) }
+                  .map { |line| line.split(":").first }.uniq.sort
+        expect(callers).to eq(expected)
 
-      # Self-test: the pattern sees a planted invocation (qualified or not).
-      expect("OrganizationAccess::BranchProvisioning.provision!(branch: b, actor: a)").to match(invocation)
-      expect("BranchProvisioning.provision!(branch: b, actor: a)").to match(invocation)
+        # Self-test: the pattern sees a planted invocation (qualified or not).
+        expect("OrganizationAccess::BranchProvisioning.#{operation}(branch: b, actor: a)").to match(invocation)
+        expect("BranchProvisioning.#{operation}(branch: b, actor: a)").to match(invocation)
+      end
     end
 
     it "adds no Branch -> Warehouse association" do

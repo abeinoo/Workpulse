@@ -81,7 +81,7 @@ namespace :inventory do
   end
 
   desc <<~DESC
-    Warehouse Architecture PR 4 — give EXISTING sales branches their branch
+    Warehouse Architecture PR 4 — give EXISTING branches (every type) their branch
     warehouse ("<Branch Name> – المخزن", kind branch, empty) through the
     existing provisioning path (Inventory::BranchWarehouseBackfill).
 

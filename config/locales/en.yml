@@ -2647,7 +2647,7 @@ en:
         reactivate_confirm: "Reactivate this branch?"
         delete: "Delete permanently"
         delete_title: "Permanently delete %{name}"
-        delete_hint: "Only a branch that was never used can be deleted. A branch with any history must be deactivated instead."
+        delete_hint: "Only a branch that was never used can be deleted, and its branch warehouse must be empty (no stock and no inventory records). A branch with any history must be deactivated instead."
         delete_confirm: "Permanently delete this branch? This cannot be undone."
         reason_label: "Reason"
         reason_placeholder: "Why is this being done?"
@@ -2656,6 +2656,8 @@ en:
           last_active_branch: "This is the business's last active branch. Activate or create another branch first."
           active_assignments: "Staff are still assigned to this branch (current or upcoming shift assignments). End or move those assignments first, then deactivate the branch."
           has_history: "This branch has history (attendance, payroll, shifts, cash or financial records), so it cannot be permanently deleted. Deactivate it instead."
+          warehouse_not_empty: "The branch cannot be deleted because its branch warehouse is not empty — nothing was deleted. %{reason} Deactivate the branch instead."
+          warehouse_provisioning_failed: "The branch was not reactivated because its branch warehouse could not be created: %{reason}"
           already_inactive: "This branch is already inactive."
           already_active: "This branch is already active."
           not_authorized: "You are not allowed to change this branch."
@@ -4667,7 +4669,6 @@ en:
         in_use: "This warehouse cannot be deleted because it is still referenced by: %{references}."
         audit_failed: "The change was not saved because its audit entry could not be recorded. Please try again."
         name_taken: "A warehouse named \"%{name}\" already exists in this business."
-        branch_not_sales: "Only a sales branch gets a branch warehouse."
         branch_warehouse_inconsistent: "This branch is linked to a warehouse that is not a valid branch warehouse — review it before continuing."
         provisioning_outside_transaction: "Branch warehouse provisioning must run inside the branch change."
         invalid_provisioning_source: "Unknown branch warehouse provisioning source."
@@ -6298,7 +6299,6 @@ en:
           attributes:
             branch:
               only_for_branch_warehouse: "can only be set on a branch warehouse"
-              not_sales_branch: "must be a sales branch — only sales branches have a branch warehouse"
             branch_id:
               already_has_warehouse: "already has a branch warehouse"
               immutable: "cannot be changed once the warehouse is classified"

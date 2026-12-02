@@ -159,8 +159,11 @@ class Admin::BranchesController < Admin::BaseController
     current_user.business.branches.find(params[:id])
   end
 
+  # reason: what the branch warehouse step reported (a non-empty warehouse's
+  # contents, a provisioning refusal) — nil for every other lifecycle error.
   def redirect_with_lifecycle_error(result)
-    redirect_to admin_branch_path(@branch), alert: t("admin.branches.lifecycle.errors.#{result.error}"), status: :see_other
+    redirect_to admin_branch_path(@branch), alert: t("admin.branches.lifecycle.errors.#{result.error}", reason: result.try(:message)),
+                                            status: :see_other
   end
 
   def load_managers

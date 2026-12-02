@@ -17,7 +17,7 @@ RSpec.describe Inventory::BranchWarehouseProvisioning do
     expect(OrganizationAccess::BranchProvisioning.handler).to equal(described_class)
   end
 
-  it "creates the branch warehouse for a sales branch, attributed to the branch-changing user" do
+  it "creates the branch warehouse of a branch, attributed to the branch-changing user" do
     warehouse = provision
 
     expect(warehouse).to have_attributes(kind: "branch", branch_id: branch.id, business_id: business.id,
@@ -60,13 +60,103 @@ RSpec.describe Inventory::BranchWarehouseProvisioning do
     expect(Warehouse.where(branch_id: branch.id).count).to eq(1)
   end
 
+  # Every branch type gets exactly one branch warehouse (2026-12-02).
   %w[laundry headquarters maintenance warehouse other].each do |type|
-    it "refuses a #{type} branch" do
-      non_sales = create(:branch, business: business, branch_type: type)
+    it "provisions the branch warehouse of a #{type} branch, once" do
+      non_sales = create(:branch, business: business, name: "Unit #{type}", branch_type: type)
 
-      expect { provision(non_sales) }.to raise_error(OrganizationAccess::BranchProvisioning::Failed,
-                                                     I18n.t("inventory.warehouses.errors.branch_not_sales"))
-      expect(Warehouse.count).to eq(0)
+      warehouse = provision(non_sales)
+      expect(warehouse).to have_attributes(kind: "branch", branch_id: non_sales.id, name: "Unit #{type} – المخزن")
+      expect(provision(non_sales)).to eq(warehouse)
+      expect(Warehouse.where(branch_id: non_sales.id).count).to eq(1)
+    end
+  end
+
+  describe "rename!" do
+    def rename(target = branch) = Branch.transaction { described_class.rename!(branch: target, actor: actor) }
+
+    it "gives the branch warehouse the branch's new name, audited" do
+      warehouse = provision
+      branch.update!(name: "Shubra North")
+
+      expect(rename).to eq(warehouse)
+      expect(warehouse.reload.name).to eq("Shubra North – المخزن")
+      audit = AuditLog.where(auditable: warehouse, action: "rename").sole
+      expect(audit).to have_attributes(actor_id: actor.id)
+      expect(audit.diff).to eq(name: [ "Shubra – المخزن", "Shubra North – المخزن" ])
+      expect(audit.metadata).to include("source" => "branch_rename")
+    end
+
+    it "always renames — even a warehouse whose name was changed by hand" do
+      warehouse = provision
+      warehouse.update!(name: "Hand-picked name")
+      branch.update!(name: "Renamed")
+
+      rename
+      expect(warehouse.reload.name).to eq("Renamed – المخزن")
+    end
+
+    it "writes nothing when the name already matches, or when the branch has no warehouse" do
+      provision
+      expect { rename }.not_to change(AuditLog, :count)
+
+      bare = create(:branch, business: business, name: "Bare")
+      expect(rename(bare)).to be_nil
+      expect(Warehouse.where(branch_id: bare.id)).to be_empty
+    end
+
+    it "fails clearly when the new name is taken, and changes nothing" do
+      warehouse = provision
+      business.warehouses.create!(name: "Taken – المخزن", kind: "central")
+      branch.update!(name: "Taken")
+
+      expect { rename }.to raise_error(OrganizationAccess::BranchProvisioning::Failed,
+                                       I18n.t("inventory.warehouses.errors.name_taken", name: "Taken – المخزن"))
+      expect(warehouse.reload.name).to eq("Shubra – المخزن")
+    end
+  end
+
+  describe "release!" do
+    def release(target = branch) = Branch.transaction { described_class.release!(branch: target, actor: actor, reason: "Created by mistake") }
+
+    let(:product) { business.products.create!(name: "Soap", sku: "SOAP-1", initial_cost_price: 0, average_cost_price: 0) }
+
+    it "deletes an empty branch warehouse, audited with the reason, and leaves Selected Warehouses lists" do
+      warehouse = provision
+      role = business.permission_roles.create!(name: "Scoped #{SecureRandom.hex(2)}", permissions: [])
+      PermissionRoleWarehouseScope.create!(business: business, permission_role_id: role.id,
+                                           permission: "view_stock_issues", warehouse: warehouse)
+
+      release
+      expect(Warehouse.exists?(warehouse.id)).to be(false)
+      expect(PermissionRoleWarehouseScope.where(warehouse_id: warehouse.id)).to be_empty
+      audit = AuditLog.where(auditable_type: "Warehouse", auditable_id: warehouse.id, action: "destroy").sole
+      expect(audit.metadata).to include("source" => "branch_deletion", "reason" => "Created by mistake")
+    end
+
+    it "is a no-op for a branch without a warehouse" do
+      expect(release).to be_nil
+    end
+
+    it "refuses a warehouse that holds stock or any inventory record, and deletes nothing" do
+      warehouse = provision
+      business.inventory_movements.create!(product: product, warehouse: warehouse, direction: "in", reason: "adjustment",
+                                           quantity: 1, unit_cost: 1, occurred_on: Date.current)
+
+      expect { release }.to raise_error(OrganizationAccess::BranchProvisioning::Failed, /#{I18n.t("inventory.warehouses.references.stock_on_hand")}/)
+      expect(Warehouse.exists?(warehouse.id)).to be(true)
+    end
+
+    it "refuses a warehouse with history even when nothing is on hand" do
+      warehouse = provision
+      [ [ "in", 2 ], [ "out", 2 ] ].each do |direction, quantity|
+        business.inventory_movements.create!(product: product, warehouse: warehouse, direction: direction,
+                                             reason: "adjustment", quantity: quantity, unit_cost: 1, occurred_on: Date.current)
+      end
+
+      expect { release }.to raise_error(OrganizationAccess::BranchProvisioning::Failed,
+                                        /#{I18n.t("inventory.warehouses.references.inventory_movements")}/)
+      expect(Warehouse.exists?(warehouse.id)).to be(true)
     end
   end
 
@@ -91,12 +181,12 @@ RSpec.describe Inventory::BranchWarehouseProvisioning do
       expect(Warehouse.count).to eq(0)
     end
 
-    it "re-reads the branch type under its own business -> branch locks, never trusting the in-memory record" do
-      laundry = create(:branch, business: business, branch_type: "laundry")
-      laundry.branch_type = "sales" # in memory only — the database still says laundry
+    it "re-reads the branch under its own business -> branch locks, never trusting the in-memory record" do
+      foreign = create(:branch, business: other)
+      foreign.business_id = business.id # in memory only — the database still says the other business
 
-      result = Branch.transaction { manager.provision_branch_warehouse(branch: laundry) }
-      expect(result.code).to eq(:branch_not_sales)
+      result = Branch.transaction { manager.provision_branch_warehouse(branch: foreign) }
+      expect(result.code).to eq(:branch_not_found)
       expect(Warehouse.count).to eq(0)
     end
 

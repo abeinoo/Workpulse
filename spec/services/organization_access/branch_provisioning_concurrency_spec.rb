@@ -4,13 +4,15 @@ require "rails_helper"
 # connections. The first operation is paused (blocking Queue handshake, no
 # sleeps) inside its transaction while it holds its locks; the competing one is
 # started and observed waiting on a lock (pg_stat_activity). Each example
-# asserts the SAFE outcome: exactly one warehouse per sales branch, never one
-# for a non-sales branch, never two warehouses with the same name.
+# asserts the SAFE outcome: exactly one warehouse per branch (every type,
+# 2026-12-02), never two warehouses with the same name, nothing deleted that
+# holds anything.
 #
 # Lock order exercised: business -> branch -> warehouse name lock, everywhere —
-# OrganizationAccess::CreateBranch / UpdateBranch, Inventory::WarehouseManager#create
-# for a branch warehouse, and DeactivateBranch / DeleteBranch (business ->
-# branch). No path inverts it, so none of these races can deadlock.
+# OrganizationAccess::CreateBranch / UpdateBranch / ReactivateBranch,
+# Inventory::WarehouseManager#create for a branch warehouse, and
+# DeactivateBranch / DeleteBranch (business -> branch). No path inverts it, so
+# none of these races can deadlock.
 #
 # Not transactional: refuses to start unless the test database is empty and
 # truncates every table afterwards — the harness of
@@ -196,7 +198,7 @@ RSpec.describe "Branch warehouse provisioning concurrency (two connections)" do
     expect(warehouse_audits.count).to eq(1)
   end
 
-  it "a direct provisioning racing a sales -> non-sales change creates nothing", :aggregate_failures do
+  it "a direct provisioning racing a type change (which provisions too) leaves exactly one", :aggregate_failures do
     branch_id = sales.id
     reached, release = pause_first_branch_save
 
@@ -207,8 +209,25 @@ RSpec.describe "Branch warehouse provisioning concurrency (two connections)" do
 
     release << true
     expect(result_of(change)).to be_ok
-    expect(result_of(direct).code).to eq(:branch_not_sales) # the type is re-read under the lock
-    expect(Warehouse.where(branch_id: branch_id)).to be_empty
+    expect(result_of(direct)).to be_ok # finds the committed warehouse (idempotent)
+    expect(Warehouse.where(branch_id: branch_id).count).to eq(1)
+    expect(warehouse_audits.count).to eq(1)
+  end
+
+  it "a reactivation (which provisions) racing a rename: no deadlock, one warehouse with the new name", :aggregate_failures do
+    branch_id = laundry.id
+    laundry.update_column(:active, false)
+    reached, release = pause_first_warehouse_audit
+
+    reactivation = on_other_connection { OrganizationAccess::ReactivateBranch.new(branch_id, actor: admin).call }
+    wait_for(reached)
+    rename = on_other_connection { update_branch(branch_id, admin2, name: "Wash 2") }
+    expect(wait_until_lock_waits("businesses")).to be_present
+
+    release << true
+    expect(result_of(reactivation)).to be_ok
+    expect(result_of(rename)).to be_ok
+    expect(Warehouse.where(branch_id: branch_id).pluck(:name)).to eq([ "Wash 2 – المخزن" ])
   end
 
   it "provisioning racing a sales -> non-sales change keeps the provisioned warehouse", :aggregate_failures do
@@ -316,7 +335,7 @@ RSpec.describe "Branch warehouse provisioning concurrency (two connections)" do
     expect(Warehouse.where(branch_id: branch_id).count).to eq(1)
   end
 
-  it "a branch-warehouse creation racing DeleteBranch: no deadlock, and the branch keeps its warehouse", :aggregate_failures do
+  it "a branch-warehouse creation racing DeleteBranch: no deadlock; the empty warehouse is released with the branch", :aggregate_failures do
     branch_id = sales.id
     reached, release = pause_first_warehouse_insert
 
@@ -327,9 +346,34 @@ RSpec.describe "Branch warehouse provisioning concurrency (two connections)" do
 
     release << true
     expect(result_of(creation)).to be_ok
-    expect(result_of(deletion).error).to eq(:has_history) # the warehouse now references it
-    expect(Branch.exists?(branch_id)).to be(true)
-    expect(Warehouse.where(branch_id: branch_id).count).to eq(1)
+    expect(result_of(deletion)).to be_ok # the committed warehouse is empty, so it goes first
+    expect(Branch.exists?(branch_id)).to be(false)
+    expect(Warehouse.where(branch_id: branch_id)).to be_empty
+    expect(AuditLog.where(auditable_type: "Warehouse", action: "destroy").sole.metadata).to include("source" => "branch_deletion")
+  end
+
+  it "DeleteBranch holding its locks makes a branch-warehouse creation wait, which then finds no branch", :aggregate_failures do
+    branch_id = sales.id
+    reached, release = handshake
+    allow_any_instance_of(Branch).to receive(:destroy).and_wrap_original do |original, *args|
+      reached << true # business + branch locked, not yet deleted
+      release.pop
+      original.call(*args)
+    end
+
+    deletion = on_other_connection { OrganizationAccess::DeleteBranch.new(branch_id, actor: admin2, reason: "never used").call }
+    wait_for(reached)
+    creation = on_other_connection do
+      create_branch_warehouse(branch_id)
+    rescue ActiveRecord::RecordNotFound => e
+      e
+    end
+    expect(wait_until_lock_waits("businesses")).to be_present
+
+    release << true
+    expect(result_of(deletion)).to be_ok
+    expect(result_of(creation)).to be_a(ActiveRecord::RecordNotFound).or have_attributes(code: :branch_not_found)
+    expect(Warehouse.where(branch_id: branch_id)).to be_empty
   end
 
   it "names PostgreSQL considers equal share one effective name lock (review finding C2)", :aggregate_failures do
@@ -371,7 +415,7 @@ RSpec.describe "Branch warehouse provisioning concurrency (two connections)" do
     Inventory::BranchWarehouseBackfill.new(actor: actor, approved_business_ids: [ business.id ]).execute(branch_ids: [ branch_id ]).sole
   end
 
-  it "the backfill waits for a sales -> non-sales change holding the branch, then refuses it", :aggregate_failures do
+  it "the backfill waits for a branch update holding the branch, then finds the warehouse that update provisioned", :aggregate_failures do
     branch_id = sales.id
     reached, release = pause_first_branch_save
 
@@ -383,8 +427,8 @@ RSpec.describe "Branch warehouse provisioning concurrency (two connections)" do
     release << true
     expect(result_of(change)).to be_ok
     outcome = result_of(run)
-    expect(outcome).to have_attributes(status: "FAILED", reason: "NOT_ELIGIBLE: not a sales branch (laundry)")
-    expect(Warehouse.where(branch_id: branch_id)).to be_empty
+    expect(outcome.status).to eq("ALREADY_PROVISIONED") # every type has one now; never a second
+    expect(Warehouse.where(branch_id: branch_id).count).to eq(1)
   end
 
   it "a sales -> non-sales change waits for the backfill, which commits; the warehouse is kept", :aggregate_failures do

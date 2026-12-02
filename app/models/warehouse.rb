@@ -13,7 +13,9 @@ class Warehouse < ApplicationRecord
   enum :status, { active: "active", inactive: "inactive" }
 
   # central — owned by no branch; may supply any branch (including Laundry).
-  # branch  — the one warehouse of exactly one sales branch.
+  # branch  — the one warehouse of exactly one branch, whatever its type
+  #           (every branch has exactly one — 2026-12-02; ownership never
+  #           grants access: Inventory::WarehouseAccess decides that).
   # nil     — not yet classified (every warehouse that predates the warehouse
   #           architecture). Classification is an explicit, audited decision
   #           made later, never inferred. The database enforces the same
@@ -48,10 +50,6 @@ class Warehouse < ApplicationRecord
   validate  :branch_only_for_branch_kind
   validates :branch_id, uniqueness: { message: :already_has_warehouse }, allow_nil: true
   validate  :branch_in_same_business, if: :will_save_change_to_branch_id?
-  # Only sales branches get a branch warehouse. Checked when the link is set,
-  # so a warehouse whose branch later changes type stays valid (it is never
-  # deleted or detached automatically).
-  validate  :branch_is_sales, if: :will_save_change_to_branch_id?
   # Structural identity: a warehouse never moves to another business, and once
   # classified its kind and owning branch are fixed — a branch warehouse is
   # never re-parented or turned central, a central one never becomes a branch
@@ -88,9 +86,10 @@ class Warehouse < ApplicationRecord
   # 2026-11-20). A product is left out only by an explicit exclusion (an
   # Inactive availability row). Not included automatically: inactive
   # warehouses, warehouses not classified yet (kind NULL — reviewed
-  # separately; an existing row there keeps its state), and a branch
-  # warehouse whose branch is no longer a sales branch (Laundry, HQ… — the
-  # type is checked only when the link is set, so it is re-checked here).
+  # separately; an existing row there keeps its state), and the branch
+  # warehouse of a non-Sales branch (Laundry, HQ, Maintenance, Warehouse,
+  # Other — 2026-12-02: they own a warehouse too, but add the products they
+  # stock explicitly; owning a warehouse is not availability).
   def availability_included_by_default?
     return false unless active?
     return true if kind_central?
@@ -177,12 +176,6 @@ class Warehouse < ApplicationRecord
     return if branch.nil? || business_id.nil?
 
     errors.add(:branch, :other_business) if branch.business_id != business_id
-  end
-
-  def branch_is_sales
-    return if branch.nil?
-
-    errors.add(:branch, :not_sales_branch) unless branch.branch_type_sales?
   end
 
   def name_lock_needed?

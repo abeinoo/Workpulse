@@ -193,6 +193,33 @@ RSpec.describe "Branch lifecycle services (BUG-026)" do
       expect(audit.metadata).to include("reason" => "Reopened")
     end
 
+    # Inactive branches are not backfilled — they get their branch warehouse
+    # when they are reactivated (2026-12-02).
+    it "provisions the branch warehouse of a branch that has none, in the same change" do
+      expect(reactivate).to be_ok
+      expect(Warehouse.where(branch_id: branch.id).sole).to have_attributes(kind: "branch", name: "Retiring – المخزن")
+      expect(AuditLog.where(auditable_type: "Warehouse", action: "create").sole.metadata).to include("source" => "branch_provisioning")
+    end
+
+    it "keeps an existing branch warehouse as it is" do
+      reactivate
+      branch.update_column(:active, false)
+      existing = Warehouse.find_by!(branch_id: branch.id)
+
+      expect { expect(reactivate).to be_ok }.not_to change(AuditLog.where(auditable_type: "Warehouse"), :count)
+      expect(Warehouse.where(branch_id: branch.id).pluck(:id)).to eq([ existing.id ])
+    end
+
+    it "is not reactivated when its warehouse cannot be provisioned (name taken) — nothing changes" do
+      business.warehouses.create!(name: "Retiring – المخزن", kind: "central")
+
+      result = reactivate
+      expect(result.error).to eq(:warehouse_provisioning_failed)
+      expect(result.message).to eq(I18n.t("inventory.warehouses.errors.name_taken", name: "Retiring – المخزن"))
+      expect(branch.reload).not_to be_active
+      expect(branch_audits).to be_empty
+    end
+
     it "refuses an already active branch without an audit entry" do
       branch.update_column(:active, true)
 
@@ -266,6 +293,72 @@ RSpec.describe "Branch lifecycle services (BUG-026)" do
     it "refuses a user without manage_branches" do
       expect(delete_branch(actor: create(:user, business: business)).error).to eq(:not_authorized)
       expect(Branch.exists?(branch.id)).to be(true)
+    end
+
+    # Every branch owns a branch warehouse (2026-12-02): deletion is allowed
+    # only while it is empty, and never cascades.
+    describe "with its branch warehouse" do
+      let(:product) { business.products.create!(name: "Soap", sku: "S-#{SecureRandom.hex(2)}", initial_cost_price: 0, average_cost_price: 0) }
+      let!(:warehouse) do
+        Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: branch, actor: owner) }
+      end
+
+      def movement(direction, quantity)
+        business.inventory_movements.create!(product: product, warehouse: warehouse, direction: direction,
+                                             reason: "adjustment", quantity: quantity, unit_cost: 1, occurred_on: Date.current)
+      end
+
+      it "deletes the branch together with its empty warehouse, both audited" do
+        expect(delete_branch).to be_ok
+        expect(Branch.exists?(branch.id)).to be(false)
+        expect(Warehouse.exists?(warehouse.id)).to be(false)
+        expect(AuditLog.where(auditable_type: "Warehouse", auditable_id: warehouse.id, action: "destroy").sole.metadata)
+          .to include("source" => "branch_deletion", "reason" => "Created by mistake")
+        expect(branch_audits("destroy")).to exist
+      end
+
+      it "refuses while the warehouse holds stock, saying why, and deletes nothing" do
+        movement("in", 3)
+
+        result = delete_branch
+        expect(result.error).to eq(:warehouse_not_empty)
+        expect(result.message).to include(I18n.t("inventory.warehouses.references.stock_on_hand"))
+        expect(Branch.exists?(branch.id)).to be(true)
+        expect(Warehouse.exists?(warehouse.id)).to be(true)
+        expect(InventoryMovement.where(warehouse_id: warehouse.id).count).to eq(1)
+        expect(branch_audits).to be_empty
+      end
+
+      it "refuses a warehouse with movement history even at zero on hand — history is never cascaded" do
+        movement("in", 3)
+        movement("out", 3)
+
+        result = delete_branch
+        expect(result.error).to eq(:warehouse_not_empty)
+        expect(result.message).to include(I18n.t("inventory.warehouses.references.inventory_movements"))
+        expect(InventoryMovement.where(warehouse_id: warehouse.id).count).to eq(2)
+        expect(Warehouse.exists?(warehouse.id)).to be(true)
+      end
+
+      it "refuses a warehouse with only availability settings — any inventory record counts" do
+        ProductWarehouseSetting.create!(product: product, warehouse: warehouse, status: "active")
+
+        expect(delete_branch.error).to eq(:warehouse_not_empty)
+        expect(Warehouse.exists?(warehouse.id)).to be(true)
+      end
+
+      it "keeps the empty warehouse when the branch itself has history (one transaction)" do
+        with_history
+
+        expect(delete_branch.error).to eq(:has_history)
+        expect(Warehouse.exists?(warehouse.id)).to be(true)
+        expect(AuditLog.where(auditable_type: "Warehouse", action: "destroy")).to be_empty
+      end
+
+      it "refuses an unauthorized user before touching the warehouse" do
+        expect(delete_branch(actor: create(:user, business: business)).error).to eq(:not_authorized)
+        expect(Warehouse.exists?(warehouse.id)).to be(true)
+      end
     end
   end
 end

@@ -78,10 +78,14 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
       expect_refused(classify("branch", branch_id: foreign.id), :branch_not_found)
     end
 
+    # Every branch type owns a branch warehouse (2026-12-02): an existing
+    # unclassified warehouse that IS a non-Sales branch's site is classified
+    # to it instead of provisioning a duplicate.
     %w[laundry headquarters maintenance warehouse other].each do |type|
-      it "refuses a #{type} branch" do
+      it "classifies to an active #{type} branch" do
         branch = create(:branch, business: business, branch_type: type)
-        expect_refused(classify("branch", branch_id: branch.id), :branch_not_sales)
+        expect(classify("branch", branch_id: branch.id)).to be_ok
+        expect(legacy.reload).to have_attributes(kind: "branch", branch_id: branch.id)
       end
     end
 
@@ -247,7 +251,7 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
   end
 
   describe "#classifiable_branches" do
-    it "offers only active sales branches of the actor's business without a warehouse" do
+    it "offers only active branches (any type) of the actor's business without a warehouse" do
       taken    = create(:branch, business: business, name: "Taken", branch_type: "sales")
       Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: taken, actor: actor) }
       inactive = create(:branch, business: business, name: "Closed", branch_type: "sales").tap { |b| b.update_column(:active, false) }
@@ -255,8 +259,8 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
       foreign  = create(:branch, business: other_business, name: "Foreign", branch_type: "sales")
 
       offered = manager.classifiable_branches
-      expect(offered).to include(shubra)
-      expect(offered).not_to include(taken, inactive, laundry, foreign)
+      expect(offered).to include(shubra, laundry)
+      expect(offered).not_to include(taken, inactive, foreign)
     end
   end
 end

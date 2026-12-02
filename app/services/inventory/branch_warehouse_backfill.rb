@@ -1,7 +1,8 @@
 module Inventory
-  # Warehouse Architecture — PR 4: gives EXISTING sales branches their branch
-  # warehouse ("<Branch Name> – المخزن", kind "branch", empty). New and
-  # newly-sales branches are provisioned by the branch lifecycle
+  # Warehouse Architecture — PR 4: gives EXISTING branches — every type
+  # (2026-12-02) — their branch warehouse ("<Branch Name> – المخزن", kind
+  # "branch", empty). New and reactivated branches are provisioned by the
+  # branch lifecycle
   # (OrganizationAccess::BranchProvisioning); this is the one-off remediation
   # for branches that predate it, run by an operator through
   # `bin/rails inventory:branch_warehouse_backfill` (dry run unless EXECUTE=1).
@@ -12,8 +13,8 @@ module Inventory
   #
   #   plan    — read-only: classifies every branch of the actor's business
   #             (READY, ALREADY_PROVISIONED, NAME_COLLISION, INCONSISTENT_STATE,
-  #             NOT_ELIGIBLE, REQUIRES_MANUAL_REVIEW). Writes nothing, ever.
-  #             A business not in approved_business_ids, and an inactive sales
+  #             REQUIRES_MANUAL_REVIEW). Writes nothing, ever.
+  #             A business not in approved_business_ids, and an inactive
   #             branch, are REQUIRES_MANUAL_REVIEW.
   #   execute — provisions only the explicitly listed branches, each in its
   #             OWN transaction, re-classified under its business -> branch
@@ -53,8 +54,6 @@ module Inventory
                      proposed_name: proposed }
       verdict = lambda { |status, reason, **extra| Candidate.new(**attributes.merge(extra), status: status, reason: reason) }
 
-      return verdict.call("NOT_ELIGIBLE", "not a sales branch (#{branch.branch_type})", proposed_name: nil) unless branch.branch_type_sales?
-
       existing = Warehouse.find_by(branch_id: branch.id)
       if existing
         valid = existing.kind_branch? && existing.business_id == branch.business_id
@@ -64,7 +63,7 @@ module Inventory
       end
 
       return verdict.call("REQUIRES_MANUAL_REVIEW", "business not approved for this backfill") unless approved
-      return verdict.call("REQUIRES_MANUAL_REVIEW", "inactive sales branch") unless branch.active?
+      return verdict.call("REQUIRES_MANUAL_REVIEW", "inactive branch") unless branch.active?
 
       taken = Warehouse.where(business_id: branch.business_id).where("LOWER(name) = LOWER(?)", proposed).pick(:id)
       return verdict.call("NAME_COLLISION", "warehouse ##{taken} already has the name", name_taken_by_id: taken) if taken
