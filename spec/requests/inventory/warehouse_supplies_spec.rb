@@ -131,11 +131,13 @@ RSpec.describe "Inventory warehouse → branch supply links", type: :request do
       sign_in owner
     end
 
-    it "narrows alerts to the branch's supplying warehouse" do
+    # Supply links no longer drive any report (2026-12-02): a branch narrows
+    # Low Stock to its OWN warehouse only. Shubra owns none here, so it is not
+    # offered and the link is ignored — both warehouses stay listed.
+    it "is no longer narrowed by a supply link" do
       get inventory_low_stock_report_path, params: { branch_id: shubra.id }
       table = response.body[/<tbody>.*<\/tbody>/m]
-      expect(table).to include("North Warehouse")
-      expect(table).not_to include("Main Warehouse")
+      expect(table).to include("North Warehouse", "Main Warehouse")
     end
   end
 end
