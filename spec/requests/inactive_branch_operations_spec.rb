@@ -75,10 +75,23 @@ RSpec.describe "New operations at an inactive branch (BUG-029)", type: :request 
       expect {
         post inventory_stock_issues_path, params: { stock_issue: {
           warehouse_id: warehouse.id, branch_id: sales.id, issued_on: Date.current.to_s,
+          beneficiary: "unallocated", unallocated_reason: "Shared stock", # central: the choice is required
           items_attributes: { "0" => { product_id: product.id, quantity: 1 } }
         } }
       }.to change(StockIssue, :count).by(1)
-      expect(StockIssue.last).to have_attributes(warehouse_id: warehouse.id, branch_id: nil)
+      expect(StockIssue.last).to have_attributes(warehouse_id: warehouse.id, branch_id: nil, cost_attribution: "unallocated")
+    end
+
+    it "refuses an inactive branch named as the beneficiary" do
+      deactivate(sales)
+
+      expect {
+        post inventory_stock_issues_path, params: { stock_issue: {
+          warehouse_id: warehouse.id, issued_on: Date.current.to_s, beneficiary: sales.id.to_s,
+          items_attributes: { "0" => { product_id: product.id, quantity: 1 } }
+        } }
+      }.not_to change(StockIssue, :count)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "refuses a manual stock issue from an inactive warehouse" do
