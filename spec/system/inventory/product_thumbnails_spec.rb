@@ -78,6 +78,21 @@ RSpec.describe "Product thumbnails", type: :system do
     Capybara.raise_server_errors = original
   end
 
+  it "registers the fallback before any module script, so an image that fails early is still caught" do
+    sign_in owner
+    visit inventory_products_path
+    order = page.evaluate_script(<<~JS)
+      (() => {
+        const scripts = Array.from(document.head.querySelectorAll("script"));
+        const listener = scripts.findIndex((s) => !s.type && s.textContent.includes("pthumb--empty"));
+        const firstModule = scripts.findIndex((s) => s.type === "module" || s.type === "importmap");
+        return { listener, firstModule };
+      })()
+    JS
+    expect(order["listener"]).to be >= 0
+    expect(order["listener"]).to be < order["firstModule"]
+  end
+
   it "shows thumbnails in the product picker's search results" do
     sign_in owner
     visit new_inventory_purchase_request_path

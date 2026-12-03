@@ -130,6 +130,24 @@ RSpec.describe "Role Edit — compact rows and shared scope picker (browser)", t
       expect(unsaved_visible?).to be(false)
     end
 
+    # BUG-078: closing queues the dialog's close event as a separate task. A
+    # picker reopened for another permission before that task runs must stay
+    # open — the stale event used to close it. Done in ONE script, so the
+    # stale event always arrives after the reopen (deterministic).
+    %w[scope-picker-cancel scope-picker-apply].each do |closer|
+      it "stays open when reopened for another permission right after #{closer.delete_prefix('scope-picker-')}" do
+        page.execute_script(<<~JS)
+          document.querySelector("[data-testid='scope-chip-create_goods_receipts']").click();
+          document.querySelector("[data-testid='#{closer}']").click();
+          document.querySelector("[data-testid='scope-chip-view_goods_receipts']").click();
+        JS
+        sleep 0.3 # let the queued close event run
+        expect(page).to have_css("[data-testid='scope-picker'][open]")
+        expect(scope_picker.find("[data-testid='scope-picker-permission']"))
+          .to have_text(I18n.t("admin.permission_roles.permissions.view_goods_receipts"))
+      end
+    end
+
     it "never carries one permission's pending edits to the next target" do
       picker = open_scope_picker(:create_goods_receipts)
       picker_option(beta).find("input").check

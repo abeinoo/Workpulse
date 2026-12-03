@@ -21,6 +21,21 @@
       })();
     </script>
 
+    <%# Product thumbnails (ProductThumbnailHelper / searchable product
+        dropdowns): an image that fails to load is replaced by the CSS
+        placeholder — never a broken image. One capture-phase listener (error
+        events don't bubble), registered here, before <body> is parsed, so no
+        image can fail before it exists (a deferred module could miss one).
+        The document outlives Turbo visits, so it covers later pages too. %>
+    <script>
+      document.addEventListener("error", function (event) {
+        var img = event.target;
+        if (!(img instanceof HTMLImageElement) || !img.classList.contains("pthumb__img")) return;
+        if (img.parentElement) img.parentElement.classList.add("pthumb--empty");
+        img.remove();
+      }, true);
+    </script>
+
     <%# PWA / mobile meta %>
     <meta name="theme-color" content="#54C6F9">
     <meta name="apple-mobile-web-app-capable" content="yes">

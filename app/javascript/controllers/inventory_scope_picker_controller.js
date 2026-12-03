@@ -65,8 +65,12 @@ export default class extends Controller {
   }
 
   // The dialog closed some other way (e.g. a repeated Escape): discard too.
+  // The close event is delivered as a separate task, after the close that
+  // queued it: when Apply / Cancel / Escape closed the picker and another chip
+  // opened it again before that task ran, the dialog is open once more and the
+  // stale event must not close the new target (BUG-078).
   closed() {
-    if (this.activeRow) this._finish()
+    if (this.activeRow && !this.dialogTarget.open) this._finish()
   }
 
   apply() {

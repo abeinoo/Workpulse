@@ -2037,14 +2037,31 @@ here only so its stable ID and history are kept.
 
 ## BUG-078 — Role Edit scope-picker browser specs fail intermittently in CI
 
-* **Source:** CI of the inventory architecture PRs. **Discovered:** 2026-12-02. **Status:** **Open** — not fixed.
+* **Source:** CI of the inventory architecture PRs. **Discovered:** 2026-12-02. **Status:** **Resolved** 2026-12-03 — a
+  real race in the picker, not a test-timing issue (fix branch `fix/browser-race-conditions`).
 * **Observed:** headless-Chrome system specs of the Role Edit scope picker intermittently fail to find the picker
   (`Capybara::ElementNotFound` for `[data-testid='scope-picker']`, or no `[data-testid='scope-picker'][open]`), with
   no related code change: `spec/system/inventory/permission_role_scope_picker_spec.rb:133` failed on `main` itself
   (runs 46621913867, 46856850665) and on PR #168 (run 46888959935, twice), `permission_role_optional_scope_reset_spec.rb:33`
   on PR #168, and `permission_role_inventory_sections_spec.rb:30` on `feature/unified-home-dashboard` (run
   46808323314). The same examples pass locally and on re-runs.
-* **Likely cause (unverified):** the specs open the shared picker before its Stimulus controller has connected /
-  the dialog has finished opening; they assert on the first frame instead of waiting for the opened state.
-* **Fix direction:** wait for the controller-ready / opened marker before interacting (Capybara `have_css` on a
-  ready attribute set by the controller), and pin it with repeated runs.
+* **Root cause (confirmed):** `inventory_scope_picker_controller.js` closes the dialog on Apply / Cancel / Escape;
+  the browser delivers the dialog's `close` event as a separate task. When another chip opened the picker before that
+  task ran (every failing example reopens it right after closing it), `open()` set the new target and called
+  `showModal()`, and the stale `close` event then reached `closed()`, which saw an active row and closed the NEW
+  picker. A fast user could hit the same: the picker would vanish right after opening. Also explains
+  `permission_role_live_summary_spec.rb:74` (PR #168 run 46888959935) and `permission_role_inventory_sections_spec.rb:30`.
+* **Fix:** `closed()` ignores a close event once the dialog is open again. Pinned deterministically by two browser
+  examples that close (Cancel / Apply) and reopen on another chip in ONE script, so the stale event always arrives
+  after the reopen: both fail on the old code every run, pass with the fix.
+
+## BUG-079 — A product thumbnail that fails to load before the page's module script runs stays a broken image
+
+* **Source:** CI of PR #175 (`product_thumbnails_spec.rb:63`, run 46927431037). **Discovered:** 2026-12-03.
+  **Status:** **Resolved** 2026-12-03 (fix branch `fix/browser-race-conditions`).
+* **Root cause:** the capture-phase `error` listener that swaps a failed `.pthumb__img` for the placeholder was
+  registered in `application.js`, an ES module (deferred). An image whose request failed before the module ran fired
+  its `error` event with no listener, so it stayed broken; whether it did depended on network timing.
+* **Fix:** the listener moved to a classic inline script in the layout's `<head>`, before `<body>` is parsed and
+  before any module, so no thumbnail can fail before it exists; the document outlives Turbo visits. A browser
+  example pins that order.
