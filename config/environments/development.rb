@@ -1,4 +1,5 @@
 require "active_support/core_ext/integer/time"
+require_relative "../../lib/development/stale_boot_guard"
 
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
@@ -8,6 +9,11 @@ Rails.application.configure do
 
   # Do not eager load code on boot.
   config.eager_load = false
+
+  # Initializers run only at boot: a reload never runs one added or changed
+  # since, so its contract handler would be missing (NotRegistered). Stop with
+  # "restart the server" instead (lib/development/stale_boot_guard.rb).
+  config.middleware.insert_after ActionDispatch::Callbacks, Development::StaleBootGuard
 
   # Show full error reports.
   config.consider_all_requests_local = true

@@ -120,6 +120,41 @@ RSpec.describe "Admin: Location form and its optional associated warehouse", typ
     end
   end
 
+  # The NotRegistered incident: the edit page reaches Inventory only through the
+  # handler registered at boot (no stub here), for every kind of location.
+  describe "edit page through the registered handler" do
+    it "uses the Inventory implementation wired by the composition root" do
+      expect(OrganizationAccess::LocationWarehouse.handler).to eq(Inventory::LocationWarehouseAssociation)
+    end
+
+    it "opens for a location without a warehouse, offering No warehouse first" do
+      get edit_admin_branch_path(shubra)
+      expect(response).to have_http_status(:ok)
+      expect(options.first).to eq([ "No warehouse", "", false ]) # first, so the browser's default
+      expect(options.map(&:last)).to all(be(false))
+      expect(options.map(&:first)).to include("Central Store", "Spare Store")
+      expect(options.map(&:first)).not_to include("Nasr Store")
+    end
+
+    it "opens for a location that already has one, and for a non-sales location" do
+      get edit_admin_branch_path(nasr)
+      expect(response).to have_http_status(:ok)
+      expect(options.find { |_, _, selected| selected }&.first).to eq("Nasr Store")
+
+      wash = create(:branch, business: business, name: "Wash", branch_type: "laundry")
+      get edit_admin_branch_path(wash)
+      expect(response).to have_http_status(:ok)
+      expect(page.css("select#branch_associated_warehouse_id")).to be_present
+    end
+
+    it "opens in Arabic" do
+      owner.update_column(:preferred_locale, "ar")
+      get edit_admin_branch_path(shubra)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("المخزن المرتبط", "بلا مخزن")
+    end
+  end
+
   it "is closed to a user without manage_branches" do
     viewer = user_with_stock_permissions(business, *inventory_viewer_permissions)
     sign_in viewer
