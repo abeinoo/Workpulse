@@ -178,7 +178,7 @@ RSpec.describe "Stock transfer reservations (two connections)" do
 
   it "2. a transfer submission and a stock issue approval cannot both take the same stock", :aggregate_failures do
     transfer = draft(70)
-    issue = business.stock_issues.build(warehouse: source, issued_on: Date.current)
+    issue = business.stock_issues.build(warehouse: source, issued_on: Date.current, cost_attribution: "unallocated", unallocated_reason: "Shared stock")
     issue.items.build(product: product, quantity: 70)
     issue = save_stock_issue_in_status!(issue, :pending_approval)
     reached, release = pause_first_call(Inventory::StockAvailability, :validate_transfer!)
@@ -280,7 +280,7 @@ RSpec.describe "Stock transfer reservations (two connections)" do
 
   it "7. a dispatch and a stock issue approval cannot both take the same stock", :aggregate_failures do
     transfer = approved(70)
-    issue = business.stock_issues.build(warehouse: source, issued_on: Date.current)
+    issue = business.stock_issues.build(warehouse: source, issued_on: Date.current, cost_attribution: "unallocated", unallocated_reason: "Shared stock")
     issue.items.build(product: product, quantity: 40)
     issue = save_stock_issue_in_status!(issue, :pending_approval)
     # The transfer already reserves 70: the issue fits only if it takes no more than 30 — paused dispatch holds the products.

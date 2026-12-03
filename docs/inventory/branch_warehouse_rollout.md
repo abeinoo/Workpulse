@@ -138,6 +138,30 @@ Laundry batches consume materials only from the laundry branch's own warehouse. 
 ordinary **Stock Transfer** (central → laundry warehouse), approved / dispatched / received as usual — never by an
 opening balance, an adjustment or a Stock Issue.
 
+## Step 8 — open Stock Issues: the beneficiary rule (normal operations, no data change)
+
+Since the Stock Issue attribution rules (decided 2026-12-02), a **draft** or **pending** issue from a central or
+unclassified warehouse must name its beneficiary branch — or Unallocated with a reason — before it can be submitted
+or approved. Its page shows a banner with a link to choose it; editing a pending issue returns it to draft (it
+reserved nothing). Without a choice, a pending issue can still be rejected and a draft deleted or cancelled, as before. **Approved** and issued issues stay exactly as
+recorded (legacy) and are confirmed without one. A branch warehouse's issue is always its owner's: nothing to do.
+Nothing is backfilled: the choice is made by the people handling each issue, in the app, and audited.
+
+```sql
+-- S1 Open central issues that still need a beneficiary (expect these to block at submit / approve)
+SELECT si.business_id, si.id, si.issue_number, si.status, w.name AS warehouse, si.created_at
+FROM stock_issues si JOIN warehouses w ON w.id = si.warehouse_id
+WHERE si.status IN ('draft', 'pending_approval') AND si.cost_attribution IS NULL
+  AND w.kind IS DISTINCT FROM 'branch'
+ORDER BY 1, 4, 6;
+
+-- S2 Approved issues kept as legacy (no action; confirmed as recorded)
+SELECT si.business_id, COUNT(*) FROM stock_issues si
+WHERE si.status = 'approved' AND si.cost_attribution IS NULL GROUP BY 1;
+```
+
+Share S1 with each business's issue approvers before the release reaches them, so open work is not a surprise.
+
 ## Verification (read-only)
 
 ```sql

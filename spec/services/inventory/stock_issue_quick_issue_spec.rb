@@ -39,11 +39,11 @@ RSpec.describe Inventory::StockIssueQuickIssue do
   end
 
   # warehouse: omitted = let the service pick the actor's only warehouse.
-  def quick_issue(product, quantity, user: actor, warehouse: :auto, reason: "internal_use", notes: nil)
+  def quick_issue(product, quantity, user: actor, warehouse: :auto, reason: "internal_use", notes: nil, attribution: {})
     location = warehouse == :auto ? {} : { warehouse_id: warehouse.respond_to?(:id) ? warehouse.id.to_s : warehouse }
     described_class.new(actor: user, **location, product_id: product.respond_to?(:id) ? product.id.to_s : product,
                         quantity: quantity.is_a?(Array) ? quantity : quantity.to_s, reason: reason,
-                        notes: notes).call
+                        notes: notes, attribution: attribution).call
   end
 
   def on_hand(product, warehouse = main) = Inventory::StockLevels.new(product).in_warehouse(warehouse).to_d
@@ -269,9 +269,15 @@ RSpec.describe Inventory::StockIssueQuickIssue do
       assign_warehouse!(actor, annex)
       expect(quick_issue(shampoo, 1).field_errors[:warehouse]).to eq(I18n.t("inventory.issue_warehouse.errors.required"))
 
-      expect(quick_issue(shampoo, 3, warehouse: annex)).to be_ok
+      # Central: the beneficiary is required (no default), reported beside its field; nothing is issued.
+      refused = quick_issue(shampoo, 3, warehouse: annex)
+      expect(refused.field_errors[:beneficiary]).to eq(I18n.t("inventory.stock_issues.attribution.errors.beneficiary_required", warehouse: "Annex"))
+      expect(on_hand(shampoo, annex)).to eq(4)
+
+      expect(quick_issue(shampoo, 3, warehouse: annex, attribution: { unallocated: "1", unallocated_reason: "Shared stock" })).to be_ok
       expect([ on_hand(shampoo, annex), on_hand(shampoo) ]).to eq([ 1, 10 ])
-      expect(StockIssue.order(:id).last).to have_attributes(warehouse_id: annex.id, branch_id: nil) # central: unattributed
+      expect(StockIssue.order(:id).last).to have_attributes(warehouse_id: annex.id, branch_id: nil, cost_attribution: "unallocated",
+                                                            unallocated_reason: "Shared stock")
     end
 
     it "refuses an unauthorized, inactive or foreign warehouse — never falling back to the authorized one" do

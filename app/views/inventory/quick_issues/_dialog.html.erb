@@ -51,7 +51,8 @@
     <%= hidden_field_tag :return_to, @return_to, id: nil %>
 
     <%# 2. Issue from: warehouse + available quantity %>
-    <section class="qi__section" data-testid="quick-issue-warehouse" aria-labelledby="quick-issue-source-title">
+    <section class="qi__section" data-testid="quick-issue-warehouse" aria-labelledby="quick-issue-source-title"
+             data-controller="issue-beneficiary">
       <h3 class="qi__section-title" id="quick-issue-source-title"><%= t("#{scope}.section_source") %></h3>
 
       <% if @warehouses.size == 1 %>
@@ -59,7 +60,8 @@
           <span class="qi__fixed-label"><%= t("#{scope}.warehouse") %></span>
           <span class="qi__fixed-value" data-testid="quick-issue-warehouse-name"><%= @warehouses.first.name %></span>
         </div>
-        <%= f.hidden_field :warehouse_id, value: @warehouses.first.id, id: nil %>
+        <%= f.hidden_field :warehouse_id, value: @warehouses.first.id, id: nil,
+              data: { issue_beneficiary_target: "warehouse", owner: @warehouses.first.owning_branch&.name.to_s } %>
       <% elsif @warehouses.any? %>
         <div class="form-group">
           <%= f.label :warehouse_id, t("#{scope}.warehouse"), class: "form-label form-label--required" %>
@@ -68,13 +70,15 @@
                   @warehouses.map do |warehouse|
                     [ warehouse.name, warehouse.id,
                       { "data-available" => @availability.fetch(warehouse.id).to_s("F"),
-                        "data-available-label" => stock_quantity(@availability.fetch(warehouse.id)) } ]
+                        "data-available-label" => stock_quantity(@availability.fetch(warehouse.id)),
+                        "data-owner" => warehouse.owning_branch&.name.to_s } ]
                   end, @form[:warehouse_id]
                 ),
                 { include_blank: t("#{scope}.select_warehouse") },
                 class: "form-control #{'is-invalid' if @field_errors[:warehouse].present?}", required: true,
                 aria: { describedby: "quick-issue-warehouse-hint" },
-                data: { quick_issue_form_target: "warehouse", action: "quick-issue-form#warehouseChanged" } %>
+                data: { quick_issue_form_target: "warehouse", issue_beneficiary_target: "warehouse",
+                        action: "quick-issue-form#warehouseChanged issue-beneficiary#sync" } %>
           <p class="form-hint" id="quick-issue-warehouse-hint"><%= t("#{scope}.warehouse_hint") %></p>
         </div>
       <% else %>
@@ -95,6 +99,13 @@
           <%= t("#{scope}.available_in", warehouse: selected.name) if selected %>
         </span>
       </div>
+
+      <%# The beneficiary: the source's owner (read-only), or a required choice for a central source. %>
+      <% source = selected || (@warehouses.first if @warehouses.one?) %>
+      <%= render "inventory/stock_issues/beneficiary_field", select_name: "quick_issue[beneficiary]",
+            reason_name: "quick_issue[unallocated_reason]", branches: @beneficiary_branches,
+            selected: @form[:beneficiary].to_s, reason: @form[:unallocated_reason],
+            owner_name: source&.owning_branch&.name.to_s, error: @field_errors[:beneficiary] %>
     </section>
 
     <%# 3. Quantity + reason %>

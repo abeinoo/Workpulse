@@ -77,7 +77,7 @@
           </div>
 
           <div class="filter-bar__field">
-            <%= f.label :branch_id, t("inventory.stock_issues.cost_branch"), class: "filter-bar__label" %>
+            <%= f.label :branch_id, t("inventory.stock_issues.beneficiary.label"), class: "filter-bar__label" %>
             <%= f.select :branch_id,
                   options_for_select(
                     [[ t("inventory.stock_issues.all_branches"), "" ]] + @filter_branches.map { |b| [ b.name, b.id ] },
@@ -198,7 +198,7 @@
                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;">
                     <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
                   </svg>
-                  <%= issue.branch&.name || "—" %>
+                  <span data-testid="stock-issue-row-beneficiary"><%= issue_beneficiary_label(issue) %></span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 5px; font-size: var(--text-xs); color: var(--text-2); margin-top: 3px;">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"

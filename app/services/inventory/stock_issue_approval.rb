@@ -178,7 +178,10 @@ module Inventory
         end
         # The stored cost attribution, re-validated under the lock (the
         # beneficiary may have been deactivated since the issue was drafted).
-        if to == "approved" && (error = IssueAttribution.recheck(issue, actor: @actor))
+        # A central issue pending from before the attribution rules must get
+        # its beneficiary first (edit it: it returns to draft — pending issues
+        # reserve nothing). Rejecting needs no beneficiary.
+        if to == "approved" && (error = IssueAttribution.recheck(issue, actor: @actor, require_choice: true))
           raise ActiveRecord::Rollback
         end
 

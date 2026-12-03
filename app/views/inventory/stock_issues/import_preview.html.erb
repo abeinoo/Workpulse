@@ -34,6 +34,11 @@
         <div class="detail-list__row"><dt><%= t("inventory.imports.file") %></dt><dd><bdi><%= @file_name %></bdi></dd></div>
       <% end %>
       <div class="detail-list__row"><dt><%= t("inventory.imports.warehouse") %></dt><dd><%= @warehouse.name %></dd></div>
+      <%# The beneficiary as chosen — validated again when the import runs (Inventory::IssueAttribution). %>
+      <div class="detail-list__row" data-testid="import-preview-beneficiary">
+        <dt><%= t("inventory.stock_issues.beneficiary.label") %></dt>
+        <dd><%= @preview_beneficiary || "—" %><% if params[:beneficiary].to_s == "unallocated" && @warehouse.owning_branch.nil? && params[:unallocated_reason].present? %> — <bdi><%= params[:unallocated_reason] %></bdi><% end %></dd>
+      </div>
       <% if params[:notes].present? %>
         <div class="detail-list__row" id="preview-issue-notes">
           <dt><%= t("inventory.imports.stock_issues.issue_notes_label") %></dt>
@@ -53,6 +58,8 @@
     <%= hidden_field_tag :file_name, @file_name %>
     <%= hidden_field_tag :warehouse_id, @warehouse.id %>
     <%= hidden_field_tag :notes, params[:notes] %>
+    <%= hidden_field_tag :beneficiary, params[:beneficiary] %>
+    <%= hidden_field_tag :unallocated_reason, params[:unallocated_reason] %>
 
     <%# ── Step 2: Match Columns ─────────────────────────────────────────── %>
     <section class="card" style="padding: var(--space-5); margin-bottom: var(--space-5);" aria-labelledby="match-columns-title">

@@ -5355,6 +5355,23 @@ ar:
           reason_required: "يجب إدخال سبب لعكس التسوية."
           receipt_voided: "إذن الاستلام ملغى، وقد تم عكس تسوياته بالفعل."
     stock_issues:
+      beneficiary:
+        label: "الفرع المستفيد"
+        source: "المخزن المصروف منه"
+        attribution: "نوع النسبة"
+        reason: "سبب عدم التخصيص"
+        owner_hint: "الصرف من مخزن الفرع نفسه يُنسب دائماً إلى ذلك الفرع."
+        choose: "اختر الفرع المستفيد"
+        choice_hint: "يحدد على من تُحمَّل تكلفة هذا الصرف. لا يمنح أي صلاحية على ذلك الفرع أو مخزنه."
+        unallocated: "غير مخصص"
+        legacy: "مُسجَّل قبل قواعد النسبة"
+        needed: "الصرف من %{warehouse} يحتاج إلى فرع مستفيد (أو «غير مخصص» مع ذكر السبب) قبل إرساله أو اعتماده."
+        choose_now: "اختر الفرع المستفيد"
+        attributions:
+          warehouse_owner: "فرع المخزن"
+          beneficiary: "فرع مستفيد مختار"
+          unallocated: "غير مخصص"
+          legacy: "مُسجَّل قبل قواعد النسبة"
       attribution:
         errors:
           warehouse_required: "اختر المخزن الذي سيُصرف منه أولاً."
@@ -5481,6 +5498,8 @@ ar:
       activity_timeline: "السجل الزمني للنشاط"
       no_history: "لا يوجد نشاط مسجل بعد."
       timeline:
+        attributed: "تحديد الفرع المستفيد"
+        attribution_detail: "%{reason}"
         created: "إنشاء الإذن"
         submitted: "إرسال للاعتماد"
         reopened: "إعادة إلى مسودة للتعديل"

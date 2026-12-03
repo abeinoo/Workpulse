@@ -62,7 +62,8 @@ RSpec.describe "Stock transfer reservations" do
     end
 
     it "adds pending transfers to approved stock issue reservations" do
-      issue = business.stock_issues.build(warehouse: source, issued_on: Date.current, created_by: owner)
+      issue = business.stock_issues.build(warehouse: source, issued_on: Date.current, created_by: owner,
+                                      cost_attribution: "unallocated", unallocated_reason: "Shared stock")
       issue.items.build(product: product, quantity: 15)
       save_stock_issue_in_status!(issue, :approved)
       pending({ product => 25 })
@@ -187,7 +188,8 @@ RSpec.describe "Stock transfer reservations" do
 
   describe "Stock Issue compatibility" do
     def issue(qty, status = :pending_approval)
-      i = business.stock_issues.build(warehouse: source, issued_on: Date.current, created_by: owner)
+      i = business.stock_issues.build(warehouse: source, issued_on: Date.current, created_by: owner,
+                                      cost_attribution: "unallocated", unallocated_reason: "Shared stock")
       i.items.build(product: product, quantity: qty)
       save_stock_issue_in_status!(i, status)
     end

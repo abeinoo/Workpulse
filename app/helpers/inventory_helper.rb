@@ -492,4 +492,36 @@ module InventoryHelper
       selected_id
     )
   end
+
+  # The beneficiary select's value for a Stock Issue form: what was just
+  # submitted (a re-rendered form), else what the issue has — a branch id or
+  # "unallocated"; "" (no default) for a new / not-yet-attributed issue.
+  def beneficiary_selection(issue, submitted = nil)
+    sent = submitted.respond_to?(:[]) ? submitted[:beneficiary] : nil
+    return sent.to_s unless sent.nil?
+
+    case issue&.cost_attribution
+    when "unallocated" then "unallocated"
+    when "beneficiary" then issue.branch_id.to_s
+    else ""
+    end
+  end
+
+  # A Stock Issue's beneficiary for display: the branch, "Unallocated" (with
+  # its reason shown separately), or — for an issue recorded before the
+  # attribution rules — a clear legacy label (plus the branch it carries, if any).
+  def issue_beneficiary_label(issue)
+    scope = "inventory.stock_issues.beneficiary"
+    case issue.cost_attribution
+    when "unallocated" then t("#{scope}.unallocated")
+    when "warehouse_owner", "beneficiary" then issue.branch&.name
+    else
+      legacy = t("#{scope}.legacy")
+      issue.branch ? "#{issue.branch.name} (#{legacy})" : legacy
+    end
+  end
+
+  def issue_attribution_label(issue)
+    t("inventory.stock_issues.beneficiary.attributions.#{issue.cost_attribution || 'legacy'}")
+  end
 end

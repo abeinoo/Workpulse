@@ -19,7 +19,7 @@ RSpec.describe Inventory::StockIssueApproval, type: :model do
   end
 
   def pending_issue(submitted_by: requester)
-    i = business.stock_issues.build(warehouse: warehouse, branch: branch, issued_on: Date.current, created_by: submitted_by)
+    i = business.stock_issues.build(warehouse: warehouse, branch: branch, cost_attribution: "beneficiary", issued_on: Date.current, created_by: submitted_by)
     i.items.build(product: product, quantity: 1)
     i.status = :pending_approval
     i.submitted_by = submitted_by
@@ -116,6 +116,33 @@ RSpec.describe Inventory::StockIssueApproval, type: :model do
       issue = pending_issue
       approval_for(issue, actor: approver).reject!(reason: "no")
       expect(issue.inventory_movements.count).to eq(0)
+    end
+  end
+
+  # Rollout of the attribution rules (decision 2026-12-02): a central issue
+  # pending from before the rules is not approved until it names its
+  # beneficiary (editing returns it to draft); it can still be rejected.
+  describe "the beneficiary rule" do
+    def legacy_pending
+      i = business.stock_issues.build(warehouse: warehouse, issued_on: Date.current, created_by: requester,
+                                      status: :pending_approval, submitted_by: requester, submitted_at: Time.current)
+      i.items.build(product: product, quantity: 1)
+      i.save!
+      i
+    end
+
+    it "refuses to approve a central pending issue without a beneficiary, reserving nothing" do
+      issue  = legacy_pending
+      result = approval_for(issue, actor: approver).approve!
+      expect(result.error).to eq(I18n.t("inventory.stock_issues.attribution.errors.beneficiary_required", warehouse: "Main"))
+      expect(issue.reload).to be_pending_approval
+      expect(issue.approved_by_id).to be_nil
+    end
+
+    it "still lets it be rejected" do
+      issue = legacy_pending
+      expect(approval_for(issue, actor: approver).reject!(reason: "no beneficiary")).to be_ok
+      expect(issue.reload).to be_rejected
     end
   end
 end

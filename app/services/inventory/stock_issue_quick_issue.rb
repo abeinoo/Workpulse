@@ -95,7 +95,7 @@ module Inventory
     # (Inventory::IssueAttribution::PARAMS) — resolved by the draft step.
     def initialize(actor:, product_id:, quantity:, reason:, warehouse_id: nil, notes: nil, attribution: {})
       @actor        = actor
-      @attribution  = attribution
+      @attribution  = attribution.to_h.symbolize_keys.slice(*IssueAttribution::PARAMS)
       @warehouse_id = warehouse_id
       @product_id   = product_id
       @quantity     = quantity
@@ -111,6 +111,12 @@ module Inventory
 
       warehouse = authorized_warehouse
       return field_failure(:warehouse, @warehouse_error) unless warehouse
+
+      # A Quick Issue goes straight to "issued": a central source must name its
+      # beneficiary (or Unallocated with a reason) now. Resolved again by the
+      # draft step — this only reports it next to the field.
+      attribution = IssueAttribution.resolve(actor: @actor, warehouse: warehouse, require_choice: true, **@attribution)
+      return field_failure(:beneficiary, attribution.error) unless attribution.ok?
 
       reason_error = validate_reason
       return failure(reason_error) if reason_error
@@ -147,7 +153,7 @@ module Inventory
     # Each step is the regular workflow service, called with CONTEXT; returns
     # the first error message, or nil when the issue ended up "issued".
     def run_workflow(issue)
-      draft = StockIssueDraftService.new(issue, actor: @actor, context: CONTEXT, attribution: @attribution,
+      draft = StockIssueDraftService.new(issue, actor: @actor, context: CONTEXT, attribution: @attribution, require_choice: true,
                                                 audit_metadata: { workflow: "quick_issue", issue_reason: @reason,
                                                                   issue_reason_note: @reason_note }.compact).call
       return issue.errors.full_messages.to_sentence.presence || I18n.t("inventory.quick_issue.errors.failed") unless draft.ok?

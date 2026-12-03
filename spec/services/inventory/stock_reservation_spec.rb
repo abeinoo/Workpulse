@@ -21,7 +21,7 @@ RSpec.describe "Stock issue reservations", type: :model do
   end
 
   def build_issue(qty, product: sugar, from: warehouse, status: :pending_approval)
-    i = business.stock_issues.build(warehouse: from, branch: branch, issued_on: Date.current, created_by: requester)
+    i = business.stock_issues.build(warehouse: from, branch: branch, cost_attribution: "beneficiary", issued_on: Date.current, created_by: requester)
     i.items.build(product: product, quantity: qty)
     if status != :draft
       i.submitted_by = requester

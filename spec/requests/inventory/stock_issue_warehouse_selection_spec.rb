@@ -23,6 +23,7 @@ RSpec.describe "Stock Issue warehouse selection", type: :request do
   def create_issue(warehouse_id)
     post inventory_stock_issues_path, params: { stock_issue: {
       warehouse_id: warehouse_id, branch_id: nasr.id, issued_on: Date.current,
+      beneficiary: "unallocated", unallocated_reason: "Shared stock", # central: the choice is required
       items_attributes: { "0" => { product_id: product.id, quantity: 1 } }
     } }
   end
@@ -55,7 +56,8 @@ RSpec.describe "Stock Issue warehouse selection", type: :request do
     it "creates the draft in the selected warehouse, ignoring any submitted branch" do
       restrict_to_warehouses!(user, central, annex)
       expect { create_issue(annex.id) }.to change(StockIssue, :count).by(1)
-      expect(StockIssue.last).to have_attributes(warehouse_id: annex.id, branch_id: nil, warehouse_source: "selected")
+      expect(StockIssue.last).to have_attributes(warehouse_id: annex.id, branch_id: nil, cost_attribution: "unallocated",
+                                                 warehouse_source: "selected")
     end
 
     it "rejects a tampered, unauthorized, inactive or foreign warehouse id" do
