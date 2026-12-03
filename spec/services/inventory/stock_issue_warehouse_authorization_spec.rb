@@ -3,8 +3,9 @@ require "rails_helper"
 # Stock Issue — warehouse-based authorization (approved Nov 24 2026): stock is
 # issued from a warehouse the actor is authorized to use
 # (Inventory::IssueWarehouseReach, built on the approved warehouse-access rule).
-# No consuming branch is selected; the issue's branch is cost attribution
-# derived from its warehouse. Every service re-checks the warehouse.
+# The warehouse is the SOURCE; the issue's branch is cost attribution — the
+# owner of a branch warehouse, or for a central one the beneficiary chosen
+# (Inventory::IssueAttribution, 2026-12-02). Every service re-checks the warehouse.
 RSpec.describe "Stock Issue warehouse authorization" do
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :owner, business: business) }
@@ -27,10 +28,10 @@ RSpec.describe "Stock Issue warehouse authorization" do
 
   def on_hand(warehouse) = Inventory::StockLevels.new(shampoo).in_warehouse(warehouse).to_d
 
-  def draft!(warehouse_id, actor: requester, quantity: 2)
+  def draft!(warehouse_id, actor: requester, quantity: 2, attribution: {})
     issue = business.stock_issues.build(warehouse_id: warehouse_id, issued_on: Date.current, created_by: actor)
     issue.items.build(product: shampoo, quantity: quantity)
-    [ issue, Inventory::StockIssueDraftService.new(issue, actor: actor).call ]
+    [ issue, Inventory::StockIssueDraftService.new(issue, actor: actor, attribution: attribution).call ]
   end
 
   before do
@@ -119,7 +120,7 @@ RSpec.describe "Stock Issue warehouse authorization" do
   describe "the lifecycle keeps the selected warehouse" do
     let(:issue) do
       restrict_to_warehouses!(requester, central, annex)
-      draft!(annex.id).first
+      draft!(annex.id, attribution: { beneficiary_branch_id: nasr.id.to_s }).first # central: a beneficiary is required to submit
     end
 
     def submit!(i = issue) = Inventory::StockIssueSubmission.new(stock_issue_id: i.id, actor: requester).call
@@ -133,7 +134,7 @@ RSpec.describe "Stock Issue warehouse authorization" do
 
       expect([ on_hand(annex), on_hand(central), on_hand(nasr_wh) ]).to eq([ 28, 20, 10 ])
       movement = issue.reload.inventory_movements.sole
-      expect(movement).to have_attributes(warehouse_id: annex.id, direction: "out", branch_id: nil)
+      expect(movement).to have_attributes(warehouse_id: annex.id, direction: "out", branch_id: nasr.id) # the beneficiary, as cost attribution
       expect(movement.unit_cost.to_d).to eq(10)
       expect(AuditLog.for_auditable(issue).order(:id).map(&:action)).to eq(%w[create submit_for_approval approve confirm])
     end
@@ -188,9 +189,10 @@ RSpec.describe "Stock Issue warehouse authorization" do
       expect(update.changes_json["warehouse_id"]).to eq([ annex.id, central.id ])
     end
 
-    it "ignores a submitted branch on edit" do
-      Inventory::StockIssueEditor.new(stock_issue_id: issue.id, actor: requester, attributes: { branch_id: nasr.id, notes: "x" }).call
-      expect(issue.reload).to have_attributes(branch_id: nil, notes: "x")
+    it "ignores a submitted branch on edit — only the resolved beneficiary is stored" do
+      giza = business.branches.create!(name: "Giza", active: true)
+      Inventory::StockIssueEditor.new(stock_issue_id: issue.id, actor: requester, attributes: { branch_id: giza.id, notes: "x" }).call
+      expect(issue.reload).to have_attributes(branch_id: nasr.id, cost_attribution: "beneficiary", notes: "x")
     end
 
     it "keeps cancellation and void tied to the issue's warehouse access" do
@@ -238,13 +240,17 @@ RSpec.describe "Stock Issue warehouse authorization" do
   describe "CSV import" do
     let(:rows) { [ { row_number: 2, "sku" => "SH-1", "quantity" => "1" } ] }
 
-    def import(warehouse, user: requester) = Inventory::Imports::StockIssueImporter.new(business, rows, warehouse: warehouse, user: user).call
+    def import(warehouse, user: requester)
+      Inventory::Imports::StockIssueImporter.new(business, rows, warehouse: warehouse, user: user,
+                                                 attribution: { unallocated: "1", unallocated_reason: "Shared stock" }).call
+    end
 
     it "accepts an authorized warehouse and submits for approval" do
       restrict_to_warehouses!(requester, central)
       result = import(central)
       expect(result.issue).to be_pending_approval
-      expect(result.issue).to have_attributes(warehouse_id: central.id, branch_id: nil, warehouse_source: "selected")
+      expect(result.issue).to have_attributes(warehouse_id: central.id, branch_id: nil, cost_attribution: "unallocated",
+                                              warehouse_source: "selected")
     end
 
     it "refuses an unauthorized, inactive or foreign warehouse, writing nothing" do

@@ -28,10 +28,10 @@ RSpec.describe "Central warehouse consumption stays Unallocated" do
   end
 
   # Through the real workflow (the owner may approve their own issue).
-  def issue!(warehouse, quantity)
+  def issue!(warehouse, quantity, attribution: {})
     issue = business.stock_issues.build(warehouse: warehouse, issued_on: Date.current, created_by: owner)
     issue.items.build(product: product, quantity: quantity)
-    expect(Inventory::StockIssueDraftService.new(issue, actor: owner).call).to be_ok
+    expect(Inventory::StockIssueDraftService.new(issue, actor: owner, attribution: attribution).call).to be_ok
     expect(Inventory::StockIssueSubmission.new(stock_issue_id: issue.id, actor: owner).call).to be_ok
     expect(Inventory::StockIssueApproval.new(stock_issue_id: issue.id, actor: owner).approve!).to be_ok
     expect(Inventory::StockIssueConfirmationService.new(stock_issue_id: issue.id, actor: owner).call).to be_ok
@@ -49,11 +49,12 @@ RSpec.describe "Central warehouse consumption stays Unallocated" do
     old.reload
   end
   let!(:branch_issue)  { issue!(nasr_wh, 3) }
-  let!(:central_issue) { issue!(central, 5) }
+  # Central: Unallocated, chosen explicitly with its reason (decision 2026-12-02).
+  let!(:central_issue) { issue!(central, 5, attribution: { unallocated: "1", unallocated_reason: "Shared stock" }) }
 
   it "records the attribution on the issue and its movements" do
-    expect(branch_issue.branch_id).to eq(nasr.id)
-    expect(central_issue.branch_id).to be_nil
+    expect(branch_issue).to have_attributes(branch_id: nasr.id, cost_attribution: "warehouse_owner")
+    expect(central_issue).to have_attributes(branch_id: nil, cost_attribution: "unallocated")
     expect(central_issue.inventory_movements.pluck(:branch_id)).to eq([ nil ])
     expect(historical.reload.branch_id).to eq(maadi.id)
     expect(historical.inventory_movements.pluck(:branch_id)).to eq([ maadi.id ])

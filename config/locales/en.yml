@@ -5294,6 +5294,23 @@ en:
           reason_required: "A reason is required to reverse a settlement."
           receipt_voided: "This goods receipt is voided; its settlements were already reversed."
     stock_issues:
+      beneficiary:
+        label: "Beneficiary branch"
+        source: "Source warehouse"
+        attribution: "Attribution"
+        reason: "Unallocated reason"
+        owner_hint: "Stock issued from a branch's own warehouse is always attributed to that branch."
+        choose: "Choose the beneficiary"
+        choice_hint: "Records whose cost this issue is. It gives no access to that branch or its warehouse."
+        unallocated: "Unallocated"
+        legacy: "Recorded before attribution rules"
+        needed: "Stock issued from %{warehouse} needs a beneficiary branch (or Unallocated with a reason) before it can be submitted or approved."
+        choose_now: "Choose the beneficiary"
+        attributions:
+          warehouse_owner: "Source branch"
+          beneficiary: "Chosen beneficiary"
+          unallocated: "Unallocated"
+          legacy: "Recorded before attribution rules"
       attribution:
         errors:
           warehouse_required: "Choose the warehouse to issue from first."
@@ -5420,6 +5437,8 @@ en:
       activity_timeline: "Activity Timeline"
       no_history: "No activity recorded yet."
       timeline:
+        attributed: "Beneficiary set"
+        attribution_detail: "%{reason}"
         created: "Issue Created"
         submitted: "Submitted for Approval"
         reopened: "Returned to Draft for Editing"

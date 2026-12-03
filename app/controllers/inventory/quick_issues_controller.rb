@@ -34,7 +34,8 @@ class Inventory::QuickIssuesController < Inventory::BaseController
       # another one. Only the product step itself (step=1) may re-offer it.
       @product_locked = params[:step].blank?
     end
-    @form = { warehouse_id: warehouse_reach.default_warehouse_id, quantity: nil, issue_reason: nil, notes: nil }
+    @form = { warehouse_id: warehouse_reach.default_warehouse_id, quantity: nil, issue_reason: nil, notes: nil,
+              beneficiary: nil, unallocated_reason: nil }
     @field_errors = {}
     load_options
   end
@@ -45,7 +46,7 @@ class Inventory::QuickIssuesController < Inventory::BaseController
     result = Inventory::StockIssueQuickIssue.new(
       actor: current_user, warehouse_id: form_params[:warehouse_id],
       product_id: form_params[:product_id], quantity: form_params[:quantity],
-      reason: form_params[:issue_reason], notes: form_params[:notes]
+      reason: form_params[:issue_reason], notes: form_params[:notes], attribution: attribution_params
     ).call
     result.ok? ? posted(result.issue) : rejected(result)
   end
@@ -87,7 +88,7 @@ class Inventory::QuickIssuesController < Inventory::BaseController
   def rejected(result)
     @product      = find_product(form_params[:product_id]) unless form_params[:product_id].respond_to?(:each)
     @product_locked = true # a submitted popup is tied to its product: never offer another
-    @form         = form_params.to_h.symbolize_keys.slice(:warehouse_id, :quantity, :issue_reason, :notes)
+    @form         = form_params.to_h.symbolize_keys.slice(:warehouse_id, :quantity, :issue_reason, :notes, :beneficiary, :unallocated_reason)
     @field_errors = result.field_errors || {}
     @error        = result.error if @field_errors.empty? || @product.nil?
     load_options
@@ -96,6 +97,7 @@ class Inventory::QuickIssuesController < Inventory::BaseController
 
   def load_options
     @warehouses        = warehouse_reach.warehouses.to_a
+    @beneficiary_branches = current_user.business.branches.active.order(:name).to_a
     @warehouse_message = warehouse_reach.message if @warehouses.empty?
     @availability      = warehouse_availability(@product) if @product
     @return_to      = return_path
@@ -111,7 +113,16 @@ class Inventory::QuickIssuesController < Inventory::BaseController
   end
 
   def form_params
-    params.fetch(:quick_issue, {}).permit(:product_id, :quantity, :warehouse_id, :issue_reason, :notes)
+    params.fetch(:quick_issue, {}).permit(:product_id, :quantity, :warehouse_id, :issue_reason, :notes, :beneficiary, :unallocated_reason)
+  end
+
+  # The beneficiary select ("unallocated" | a branch id) as
+  # Inventory::IssueAttribution inputs — resolved and enforced by the service.
+  def attribution_params
+    choice = form_params[:beneficiary].to_s
+    return { unallocated: true, unallocated_reason: form_params[:unallocated_reason] } if choice == "unallocated"
+
+    { beneficiary_branch_id: choice.presence }
   end
 
   def several_products_refusal

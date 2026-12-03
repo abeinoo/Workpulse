@@ -133,7 +133,7 @@ RSpec.describe "Inventory", type: :request do
 
       post inventory_stock_issues_path, params: {
         stock_issue: {
-          warehouse_id: warehouse.id, branch_id: branch.id, issued_on: Date.current,
+          warehouse_id: warehouse.id, branch_id: branch.id, issued_on: Date.current, beneficiary: branch.id.to_s,
           items_attributes: { "0" => { product_id: product.id, quantity: 5 } }
         }
       }

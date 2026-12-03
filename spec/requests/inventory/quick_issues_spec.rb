@@ -88,7 +88,10 @@ RSpec.describe "Quick Issue", type: :request do
     it "has Notes as its only free-text field — no Description — optional until Other is chosen" do
       open_popup
       expect(html.css("[name='quick_issue[issue_reason_note]']")).to be_empty
-      expect(html.css("textarea, input[type='text']").map { |f| f["name"] }).to eq([ "quick_issue[notes]" ])
+      # Besides Notes, only the beneficiary's Unallocated reason — part of the
+      # attribution choice, disabled (never sent) unless Unallocated is chosen.
+      expect(html.css("textarea, input[type='text']").map { |f| f["name"] }).to eq([ "quick_issue[unallocated_reason]", "quick_issue[notes]" ])
+      expect(html.at_css("textarea[name='quick_issue[unallocated_reason]']")["disabled"]).to be_present
       expect(html.at_css("textarea[name='quick_issue[notes]']")["required"]).to be_nil
       expect(html.at_css("[data-testid='quick-issue-notes-hint']").text.strip).to eq(I18n.t("inventory.quick_issue.notes_hint"))
     end

@@ -98,6 +98,18 @@
     </div>
   <% end %>
 
+  <%# Rollout of the attribution rules (2026-12-02): a draft / pending issue from a
+      central warehouse must name its beneficiary before it can be submitted or
+      approved — editing it (a pending one returns to draft; it reserved nothing). %>
+  <% if (@stock_issue.draft? || @stock_issue.pending_approval?) && @stock_issue.legacy_attribution? && !@stock_issue.warehouse&.kind_branch? %>
+    <div class="alert alert-warning" role="alert" data-testid="stock-issue-beneficiary-needed" style="margin-bottom: var(--space-5);">
+      <%= t("inventory.stock_issues.beneficiary.needed", warehouse: @stock_issue.warehouse&.name) %>
+      <% if policy(@stock_issue).update? %>
+        <%= link_to t("inventory.stock_issues.beneficiary.choose_now"), edit_inventory_stock_issue_path(@stock_issue), class: "btn btn-primary btn-sm" %>
+      <% end %>
+    </div>
+  <% end %>
+
   <% if @stock_issue.approved? && policy(@stock_issue).confirm? %>
     <details id="confirm-issue-panel" class="card" style="padding: var(--space-5); margin-bottom: var(--space-5); border-inline-start: 3px solid var(--success, #16a34a);">
       <summary class="btn btn-primary" style="cursor: pointer; display: inline-flex;">
@@ -108,7 +120,7 @@
         <dl class="detail-list">
           <div class="detail-list__row"><dt><%= t("inventory.stock_issues.number") %></dt><dd><%= @stock_issue.issue_number %></dd></div>
           <div class="detail-list__row"><dt><%= t("inventory.stock_issues.warehouse") %></dt><dd><%= @stock_issue.warehouse.name %></dd></div>
-          <div class="detail-list__row"><dt><%= t("inventory.stock_issues.cost_branch") %></dt><dd><%= @stock_issue.branch&.name || "—" %></dd></div>
+          <div class="detail-list__row"><dt><%= t("inventory.stock_issues.beneficiary.label") %></dt><dd><%= issue_beneficiary_label(@stock_issue) %></dd></div>
           <div class="detail-list__row"><dt><%= t("inventory.stock_issues.items_count") %></dt><dd><%= @items.size %></dd></div>
           <div class="detail-list__row"><dt><%= t("inventory.stock_issues.total_quantity") %></dt><dd><%= @items.sum { |i| i.quantity.to_i } %></dd></div>
           <div class="detail-list__row"><dt><%= t("inventory.stock_issues.total") %></dt><dd><%= format_currency(@stock_issue.total_value) %></dd></div>
@@ -160,8 +172,16 @@
   <div class="card" style="padding: var(--space-5); margin-bottom: var(--space-5);">
     <dl class="detail-list">
       <div class="detail-list__row"><dt><%= t("inventory.stock_issues.date") %></dt><dd><%= local_date(@stock_issue.issued_on) %></dd></div>
-      <div class="detail-list__row"><dt><%= t("inventory.stock_issues.warehouse") %></dt><dd><%= @stock_issue.warehouse.name %></dd></div>
-      <div class="detail-list__row"><dt><%= t("inventory.stock_issues.cost_branch") %></dt><dd><%= @stock_issue.branch&.name || "—" %></dd></div>
+      <%# Source and beneficiary are separate facts (Inventory::IssueAttribution). %>
+      <div class="detail-list__row"><dt><%= t("inventory.stock_issues.beneficiary.source") %></dt><dd><%= @stock_issue.warehouse.name %></dd></div>
+      <div class="detail-list__row" data-testid="stock-issue-beneficiary"><dt><%= t("inventory.stock_issues.beneficiary.label") %></dt>
+        <dd><%= issue_beneficiary_label(@stock_issue) %></dd></div>
+      <div class="detail-list__row" data-testid="stock-issue-attribution"><dt><%= t("inventory.stock_issues.beneficiary.attribution") %></dt>
+        <dd><span class="badge <%= @stock_issue.legacy_attribution? ? 'badge-neutral' : 'badge-accent' %>"><%= issue_attribution_label(@stock_issue) %></span></dd></div>
+      <% if @stock_issue.cost_attribution == "unallocated" %>
+        <div class="detail-list__row" data-testid="stock-issue-unallocated-reason"><dt><%= t("inventory.stock_issues.beneficiary.reason") %></dt>
+          <dd><bdi style="white-space: pre-line;"><%= @stock_issue.unallocated_reason %></bdi></dd></div>
+      <% end %>
       <% if @stock_issue.quick_issue? %>
         <div class="detail-list__row" data-testid="stock-issue-workflow"><dt><%= t("inventory.stock_issues.workflow") %></dt>
           <dd><span class="badge badge-warning"><%= t("inventory.stock_issues.workflows.quick_issue") %></span></dd></div>
@@ -281,7 +301,7 @@
                 · <%= event[:time] ? l(event[:time], format: :short) : "—" %>
               </p>
               <% if event[:data].present? %>
-                <p class="activity-timeline__meta"><%= t("inventory.stock_issues.timeline.reason", reason: event[:data]) %></p>
+                <p class="activity-timeline__meta"><%= t(event[:detail] == :attribution ? "inventory.stock_issues.timeline.attribution_detail" : "inventory.stock_issues.timeline.reason", reason: event[:data]) %></p>
               <% end %>
             </div>
           </li>
