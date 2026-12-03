@@ -6,7 +6,7 @@ class Laundry::LaundryBatchConsumptionsController < Laundry::BaseController
 
     product = current_user.business.products.find(params[:product_id])
     # The warehouse is never taken from the request (2026-12-02): consumption
-    # comes only from the batch's own laundry branch warehouse, resolved — and
+    # comes only from the warehouse associated with the Laundry location, resolved — and
     # its reach for record_batch_consumption checked — by the service.
     result = Laundry::LaundryBatchService.new(@laundry_batch)
                                          .record_consumption(actor: current_user, product: product, quantity: params[:quantity])
