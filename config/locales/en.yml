@@ -4153,6 +4153,9 @@ en:
           transfers_in: "Transfers in"
           transfers_out: "Transfers out"
           adjustments: "Adjustments"
+          in_transit: "In transit (change)"
+          in_transit_hint: "Dispatched between warehouses minus received, returned and written off during the period. Still part of the business's stock."
+          transit_losses: "Written off in transit: %{amount} (%{units})"
           net: "Net movement"
         units:
           one: "%{count} unit"

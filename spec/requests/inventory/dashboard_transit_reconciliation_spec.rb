@@ -98,13 +98,59 @@ RSpec.describe "Dashboard inventory reconciliation with stock in transit", type:
       expect(Nokogiri::HTML(response.body).at_css("[data-testid='warehouse-summary-transit']").text).to include("بالطريق")
     end
 
-    it "never shows it to a viewer limited to some warehouses (their total excludes it too)" do
-      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions)
-      assign_warehouse!(scoped, main)
-      assign_warehouse!(scoped, annex)
-      sign_in scoped
+    # A reports viewer (the dashboard's gate) limited to some warehouses.
+    def scoped_viewer(*warehouses)
+      user_with_stock_permissions(business, *inventory_viewer_permissions, "view_inventory_reports", warehouses: warehouses)
+    end
+
+    def dashboard_as(user)
+      sign_in user
       get inventory_root_path
-      expect(Nokogiri::HTML(response.body).at_css("[data-testid='warehouse-summary-transit']")).to be_nil
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body)
+    end
+
+    it "never shows it to a viewer limited to some warehouses (their total excludes it too)" do
+      doc = dashboard_as(scoped_viewer(main, annex))
+      expect(doc.at_css("[data-testid='warehouse-summary-transit']")).to be_nil
+      # BUG-077: nor the In transit movement flow — even with both ends of the transfer in scope.
+      expect(doc.at_css("[data-testid='movement-flow-in_transit']")).to be_nil
+      expect(doc.at_css("[data-testid='movement-flow-transfers_out']").text).to include("300")
+    end
+
+    it "gives a source-only viewer their own warehouse's net (the dispatch out), never the transit figures" do
+      doc = dashboard_as(scoped_viewer(main))
+      expect(doc.at_css("[data-testid='movement-flow-in_transit']")).to be_nil
+      expect(doc.at_css("[data-testid='movement-flow-net']").text).to include("-300")
+      expect(response.body).not_to include("Annex")
+    end
+
+    # BUG-077: the movement summary keeps the dispatched 30 in the business.
+    it "shows the dispatched quantity as In transit and a net movement of zero" do
+      sign_in owner
+      get inventory_root_path
+      doc = Nokogiri::HTML(response.body)
+      flow = doc.at_css("[data-testid='movement-flow-in_transit']")
+      expect(flow.text).to include(I18n.t("inventory.dashboard.overview.flows.in_transit"), "300", "30")
+      expect(doc.at_css("[data-testid='movement-flow-transfers_out']").text).to include("300")
+      net = doc.at_css("[data-testid='movement-flow-net']").text
+      expect(net).not_to include("-300")
+      expect(net).to include("0")
+      expect(doc.at_css("[data-testid='movement-flow-transit-losses']")).to be_nil
+    end
+
+    it "shows a write-off in transit under In transit, in Arabic too" do
+      t = business.stock_transfers.via_transit.order(:id).last
+      item = t.items.first
+      svc(Inventory::StockTransferReceiving, t, quantities: { item.id => 28 }, close_shortfall: true)
+      svc(Inventory::StockTransferDiscrepancyResolution, t.reload, entries: { item.id => { "write_off" => 2 } }, reason: "lost")
+      owner.update_column(:preferred_locale, "ar")
+      sign_in owner
+      get inventory_root_path
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css("[data-testid='movement-flow-in_transit']").text).to include("بالطريق")
+      expect(doc.at_css("[data-testid='movement-flow-transit-losses']").text).to include("المشطوب أثناء النقل")
+      expect(doc.at_css("[data-testid='movement-flow-net']").text).to include("-20")
     end
   end
 end
