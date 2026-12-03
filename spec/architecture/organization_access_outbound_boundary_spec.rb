@@ -152,6 +152,37 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
   # through the Organization & Access contract OrganizationAccess::BranchProvisioning,
   # implemented by Inventory & Purchasing (Inventory::BranchWarehouseProvisioning)
   # and wired in config/initializers/organization_access_branch_provisioning.rb.
+  # Locations redesign: a Location's optional associated warehouse is reached
+  # only through the Organization & Access contract
+  # OrganizationAccess::LocationWarehouse, implemented by Inventory &
+  # Purchasing (Inventory::LocationWarehouseAssociation) and wired in
+  # config/initializers/organization_access_location_warehouse.rb.
+  describe "location warehouse association (Inventory & Purchasing)" do
+    contract = "app/services/organization_access/location_warehouse.rb"
+    root     = "config/initializers/organization_access_location_warehouse.rb"
+    impl     = "app/services/inventory/location_warehouse_association.rb"
+    inventory_reference = /\bInventory::|\bWarehouse\w*\b|\bwarehouses?\b|\bassociated_branch_id\b/
+
+    it "the contract names nothing from Inventory & Purchasing; the implementation is the registered handler" do
+      expect(boundary.matches_in(contract, inventory_reference)).to be_empty
+      expect(boundary.matches_in(root, /OrganizationAccess::LocationWarehouse\.register\(Inventory::LocationWarehouseAssociation\)/)).to be_present
+      expect(OrganizationAccess::LocationWarehouse.handler).to equal(Inventory::LocationWarehouseAssociation)
+    end
+
+    it "only Inventory & Purchasing writes the association column" do
+      writers = boundary.source_files.reject { |file| file == impl }
+                        .flat_map { |file| boundary.matches_in(file, /associated_branch_id\s*=(?!=)|\b(?:update\w*|assign_attributes|insert\w*|upsert\w*|create!?|new)\(.*associated_branch(?:_id)?:/) }
+      expect(writers).to be_empty, "Write the association only through Inventory::LocationWarehouseAssociation:\n#{writers.join("\n")}"
+    end
+
+    it "Organization & Access code never names the implementation" do
+      outside = (boundary.source_files + boundary.source_files("config"))
+                .reject { |file| file == impl || file == root || file.start_with?("app/services/inventory/", "lib/tasks/inventory") }
+                .flat_map { |file| boundary.matches_in(file, /\bLocationWarehouseAssociation\b/) }
+      expect(outside).to be_empty, "Go through OrganizationAccess::LocationWarehouse:\n#{outside.join("\n")}"
+    end
+  end
+
   describe "branch warehouse provisioning (Inventory & Purchasing)" do
     provisioning_contract = "app/services/organization_access/branch_provisioning.rb"
     provisioning_root     = "config/initializers/organization_access_branch_provisioning.rb"

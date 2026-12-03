@@ -6423,6 +6423,12 @@ ar:
               different_business: "يجب أن ينتمي إلى نفس منشأة المستخدم"
         warehouse:
           attributes:
+            associated_branch:
+              other_business: "يجب أن يكون مقرًا تابعًا لنفس المنشأة"
+              transit: "لا يمكن تحديده لمخزن البضاعة بالطريق"
+              owned_by_other_location: "يجب أن يكون المقر المالك لهذا المخزن"
+            associated_branch_id:
+              location_has_warehouse: "مرتبط بمخزن بالفعل"
             branch:
               only_for_branch_warehouse: "لا يمكن تحديده إلا لمخزن فرع"
             branch_id:

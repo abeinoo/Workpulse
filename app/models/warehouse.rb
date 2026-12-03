@@ -4,6 +4,14 @@ class Warehouse < ApplicationRecord
   # or not-yet-classified warehouse. Deliberately no inverse association on
   # Branch (Organization & Access) — Inventory looks the warehouse up itself.
   belongs_to :branch, optional: true
+  # The Location this warehouse is ASSOCIATED with (Locations redesign,
+  # docs/architecture/location-warehouse-association.md): optional, one-to-one,
+  # set only by Inventory::LocationWarehouseAssociation. Not ownership (that is
+  # kind "branch" + branch above) and never access (Inventory::WarehouseAccess
+  # ignores it). The database enforces the same rules (unique index, same
+  # business trigger, warehouses_transit_never_associated,
+  # warehouses_owned_associated_only_with_owner).
+  belongs_to :associated_branch, class_name: "Branch", optional: true
 
   has_many :goods_receipts,      dependent: :restrict_with_error
   has_many :stock_issues,        dependent: :restrict_with_error
@@ -50,6 +58,8 @@ class Warehouse < ApplicationRecord
   validate  :branch_only_for_branch_kind
   validates :branch_id, uniqueness: { message: :already_has_warehouse }, allow_nil: true
   validate  :branch_in_same_business, if: :will_save_change_to_branch_id?
+  validates :associated_branch_id, uniqueness: { message: :location_has_warehouse }, allow_nil: true
+  validate  :associated_branch_rules, if: :will_save_change_to_associated_branch_id?
   # Structural identity: a warehouse never moves to another business, and once
   # classified its kind and owning branch are fixed — a branch warehouse is
   # never re-parented or turned central, a central one never becomes a branch
@@ -104,6 +114,7 @@ class Warehouse < ApplicationRecord
   # warehouses" are meant.
   scope :operational,  -> { where("warehouses.kind IS DISTINCT FROM ?", TRANSIT_KIND) }
   scope :transit,      -> { where(kind: TRANSIT_KIND) }
+  scope :associated_with, ->(branch_id) { where(associated_branch_id: branch_id) }
 
   def transit? = kind_transit?
   def operational? = !transit?
@@ -176,6 +187,14 @@ class Warehouse < ApplicationRecord
     return if branch.nil? || business_id.nil?
 
     errors.add(:branch, :other_business) if branch.business_id != business_id
+  end
+
+  def associated_branch_rules
+    return if associated_branch_id.nil?
+
+    errors.add(:associated_branch, :other_business) if associated_branch.nil? || associated_branch.business_id != business_id
+    errors.add(:associated_branch, :transit) if transit?
+    errors.add(:associated_branch, :owned_by_other_location) if kind_branch? && branch_id != associated_branch_id
   end
 
   def name_lock_needed?

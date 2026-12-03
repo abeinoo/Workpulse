@@ -1,0 +1,14 @@
+en:
+  inventory:
+    location_warehouses:
+      errors:
+        location_not_found: "This location was not found."
+        not_authorized: "You are not allowed to change this location's warehouse."
+        warehouse_not_found: "This warehouse was not found."
+        warehouse_inactive: "The warehouse %{warehouse} is inactive and cannot be associated."
+        warehouse_taken: "This warehouse is already associated with another location."
+        warehouse_owned_by_other_location: "The warehouse %{warehouse} belongs to another location."
+        invalid: "The warehouse association could not be saved."
+        audit_failed: "The warehouse association could not be recorded in the audit log; nothing was changed."
+        location_owns_warehouse: "This location owns the warehouse %{warehouse}; a location that owns a warehouse cannot be deleted. Deactivate it instead."
+        location_has_associated_warehouse: "The warehouse %{warehouse} is associated with this location. Remove the association first."

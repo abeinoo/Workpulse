@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -2992,12 +2992,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_110000) do
     t.datetime "updated_at", null: false
     t.string "kind"
     t.bigint "branch_id"
+    t.bigint "associated_branch_id"
+    t.index ["associated_branch_id"], name: "index_warehouses_one_per_associated_branch", unique: true, where: "(associated_branch_id IS NOT NULL)"
     t.index ["branch_id"], name: "index_warehouses_one_per_branch", unique: true, where: "(branch_id IS NOT NULL)"
     t.index ["business_id", "name"], name: "index_warehouses_on_business_id_and_name"
     t.index ["business_id"], name: "index_warehouses_on_business_id"
     t.index ["business_id"], name: "index_warehouses_one_transit_per_business", unique: true, where: "((kind)::text = 'transit'::text)"
     t.check_constraint "(NOT kind::text IS DISTINCT FROM 'branch'::text) = (branch_id IS NOT NULL)", name: "warehouses_branch_only_for_branch_kind"
     t.check_constraint "kind IS NULL OR (kind::text = ANY (ARRAY['central'::character varying, 'branch'::character varying, 'transit'::character varying]::text[]))", name: "warehouses_kind_known"
+    t.check_constraint "kind::text IS DISTINCT FROM 'branch'::text OR associated_branch_id IS NULL OR associated_branch_id = branch_id", name: "warehouses_owned_associated_only_with_owner"
+    t.check_constraint "kind::text IS DISTINCT FROM 'transit'::text OR associated_branch_id IS NULL", name: "warehouses_transit_never_associated"
     t.check_constraint "kind::text IS DISTINCT FROM 'transit'::text OR status::text = 'active'::text", name: "warehouses_transit_always_active"
   end
 
@@ -3473,6 +3477,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_110000) do
   add_foreign_key "warehouse_branch_supplies", "users", column: "updated_by_id"
   add_foreign_key "warehouse_branch_supplies", "warehouses"
   add_foreign_key "warehouses", "branches"
+  add_foreign_key "warehouses", "branches", column: "associated_branch_id"
   add_foreign_key "warehouses", "businesses"
 
   # Functions and triggers (config/initializers/schema_dumper_database_guards.rb).
@@ -3712,6 +3717,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_110000) do
     $function$
   SQL
   execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.warehouses_association_same_business()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF NEW.associated_branch_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM public.branches b WHERE b.id = NEW.associated_branch_id AND b.business_id = NEW.business_id
+      ) THEN
+        RAISE EXCEPTION 'warehouse % cannot be associated with a location of another business', NEW.id
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
     CREATE TRIGGER durable_audit_receipts_append_only BEFORE DELETE OR UPDATE ON public.durable_audit_receipts FOR EACH ROW EXECUTE FUNCTION audit_append_only_guard();
   SQL
   execute <<~'SQL'
@@ -3800,5 +3821,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_110000) do
   SQL
   execute <<~'SQL'
     CREATE TRIGGER warehouse_branch_supplies_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.warehouse_branch_supplies FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER warehouses_association_same_business BEFORE INSERT OR UPDATE OF associated_branch_id, business_id ON public.warehouses FOR EACH ROW EXECUTE FUNCTION warehouses_association_same_business();
   SQL
 end
