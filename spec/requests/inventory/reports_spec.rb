@@ -260,7 +260,7 @@ RSpec.describe "Inventory::Reports", type: :request do
       sign_in owner
       get inventory_branch_comparison_report_path, params: filters
       expect(response.body).to match(/<html[^>]*dir="rtl"/)
-      expect(response.body).to include("تقرير مقارنة المخزون بين الفروع", "مقارنة الفروع", "مخزن الفرع", "الفرع المالك")
+      expect(response.body).to include("تقرير مقارنة المخزون بين المقرات", "مقارنة المقرات", "مخزن المقر", "المقر المالك")
       expect(response.body).not_to include("translation missing")
       expect(response.body.scan("table-wrap table-wrap--cards").size).to be >= 2
     end

@@ -189,7 +189,7 @@ RSpec.describe "Inventory consumption report filters", type: :request do
     sign_in owner
     get inventory_consumption_report_path
     expect(response.body).to match(/<html[^>]*dir="rtl"/)
-    expect(response.body).to include("هذا الشهر", "الشهر الماضي", "آخر 3 شهور", "مدة مخصصة", "كل الفروع", "تاريخ البداية يجب ألا يكون بعد تاريخ النهاية.")
+    expect(response.body).to include("هذا الشهر", "الشهر الماضي", "آخر 3 شهور", "مدة مخصصة", "كل المقرات", "تاريخ البداية يجب ألا يكون بعد تاريخ النهاية.")
     expect(response.body).not_to include("translation missing")
   end
 end

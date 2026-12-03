@@ -32,7 +32,7 @@ RSpec.describe Finance::Reports::ExpenseDetailsCsvExporter, type: :model do
 
   it "has a header row" do
     header = CSV.parse(csv.delete_prefix(described_class::BOM)).first
-    expect(header).to include("Section", "Branch", "Amount")
+    expect(header).to include("Section", "Location", "Amount")
   end
 
   it "includes one leaf row per employee and per expense, plus subtotal/grand-total rows" do
