@@ -1,6 +1,8 @@
 module Inventory
-  # The single entry point for a warehouse's own lifecycle: create a central
-  # warehouse, keep an OWNED (legacy kind "branch") warehouse's name in step
+  # The single entry point for a warehouse's own lifecycle: create a
+  # warehouse FOR A LOCATION (the only way a warehouse is created, 2026-12-03 —
+  # never independently; the transit warehouse is the system's own,
+  # Inventory::TransitWarehouse), keep an OWNED (legacy kind "branch") warehouse's name in step
   # with its location, classify an unclassified one, update its descriptive
   # attributes, and delete a genuinely empty one. A location never provisions
   # or deletes a warehouse (Locations redesign, 2026-12-03); the optional
@@ -18,7 +20,7 @@ module Inventory
   # (Warehouse#structural_identity_unchanged).
   #
   #   manager = Inventory::WarehouseManager.new(actor: user)
-  #   manager.create(kind: "central", name: "Main")
+  #   manager.create_for_location(location: branch, name: "Main")  # LocationWarehouseAssociation only
   #   manager.rename_branch_warehouse(branch: branch)     # branch rename only
   #   manager.classify(warehouse_id: 1, kind: "branch", branch_id: 3, reason: "…")  # kind NULL only
   #   manager.update(warehouse_id: 7, name: "Renamed")
@@ -74,10 +76,11 @@ module Inventory
     # The row locks every branch-lifecycle warehouse operation (re)takes, in
     # this order: business, then branch (OrganizationAccess::CreateBranch::LOCK).
     BRANCH_LIFECYCLE_LOCK = "FOR NO KEY UPDATE".freeze
-    # The only kind #create accepts; a location never gets a warehouse created
-    # for it (Locations redesign, 2026-12-03) — ownership ("branch") comes only
-    # from #classify of an unclassified warehouse.
-    CREATABLE_KINDS = %w[central].freeze
+    # The kind of a warehouse created for a location: central, i.e. NOT owned
+    # (kind "branch" + branch_id). Ownership drives Stock Issue attribution and
+    # the Sales-only branch_warehouse access scope, so an owned warehouse would
+    # grant access automatically; the location gets it by association only.
+    CREATED_KIND = "central".freeze
     # The classification reason's limit (the same as other audit reasons, e.g.
     # DepositResponsibilityTransfer::REJECTION_REASON_MAX_LENGTH).
     CLASSIFICATION_REASON_MAX_LENGTH = 500
@@ -88,24 +91,30 @@ module Inventory
       @actor = actor
     end
 
-    # Creates a CENTRAL warehouse — the manual creation path (the Warehouses
-    # page always passes kind "central"). Owned (kind "branch") warehouses are
-    # never created: kind "branch" or any branch_id is refused before anything
-    # is written.
+    # Creates a warehouse for a location — the only creation path (no warehouse
+    # exists independently of a location, 2026-12-03). Called solely by
+    # Inventory::LocationWarehouseAssociation, inside its transaction after it
+    # has locked business -> location and checked BranchPolicy#update?; the
+    # caller associates the new warehouse with the location in that same
+    # transaction, so a warehouse never commits without its location.
     #
-    # A savepoint (requires_new) so a refusal inside a caller's transaction
-    # rolls back only this warehouse and its audit entry — never leaves the
-    # caller's transaction aborted. No business or branch lock is taken: a
-    # central warehouse belongs to no branch (the name lock still applies).
-    def create(kind:, name:, description: nil, status: "active", branch_id: nil)
+    # Kind central (CREATED_KIND), status active, no owning branch: creating
+    # grants nobody access (role warehouse scopes decide, as for any warehouse).
+    # Authorization: WarehousePolicy#create? (a warehouse-management
+    # permission), re-checked here. A blank name takes the approved
+    # "<Location Name> – المخزن". A savepoint (requires_new): a refusal rolls
+    # back only this warehouse and its fail-closed "create" audit entry.
+    def create_for_location(location:, name: nil, description: nil)
+      return failure(:location_required) unless Warehouse.connection.transaction_open?
+      return failure(:location_required) unless location&.persisted? && location.business_id == @actor.business_id
       return failure(:not_authorized) unless WarehousePolicy.new(@actor, Warehouse).create?
-      return failure(:branch_warehouse_requires_provisioning) if kind.to_s == "branch" || branch_id.present?
-      return failure(:kind_required)  unless CREATABLE_KINDS.include?(kind.to_s)
-      return failure(:status_invalid) unless Warehouse::STATUSES.include?(status.to_s)
 
-      warehouse = Warehouse.new(business_id: @actor.business_id, kind: kind.to_s, name: name,
-                                description: description, status: status.to_s)
-      Warehouse.transaction(requires_new: true) { persist_new!(warehouse) }
+      warehouse = Warehouse.new(business_id: @actor.business_id, kind: CREATED_KIND, status: "active",
+                                name: name.to_s.strip.presence || self.class.branch_warehouse_name(location),
+                                description: description.to_s.strip.presence)
+      Warehouse.transaction(requires_new: true) do
+        persist_new!(warehouse, source: "location", location: location)
+      end
       Result.new(ok: true, warehouse: warehouse)
     rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, AuditLoggable::AuditWriteFailed => e
       creation_failure(e, warehouse)
@@ -311,10 +320,11 @@ module Inventory
       Branch.where(id: branch.id, business_id: branch.business_id).lock(BRANCH_LIFECYCLE_LOCK).pick(:id).present?
     end
 
-    def persist_new!(warehouse, source: nil)
+    def persist_new!(warehouse, source: nil, location: nil)
       warehouse.save!
       metadata = identity(warehouse)
       metadata[:source] = source if source
+      metadata.merge!(location_id: location.id, location_name: location.name) if location
       log_audit!(actor: @actor, auditable: warehouse, action: "create",
                  changes: { name: [ nil, warehouse.name ], kind: [ nil, warehouse.kind ],
                             branch_id: [ nil, warehouse.branch_id ], status: [ nil, warehouse.status ] },

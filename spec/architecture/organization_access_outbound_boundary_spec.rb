@@ -177,6 +177,7 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
 
     {
       "associate!"  => %w[app/services/organization_access/create_branch.rb app/services/organization_access/update_branch.rb],
+      "creatable_by?" => %w[app/controllers/admin/branches_controller.rb],
       "blocker_for" => %w[app/services/organization_access/delete_branch.rb]
     }.each do |operation, expected|
       it "only #{expected.map { |f| File.basename(f, '.rb') }.join(', ')} invoke the contract's #{operation}" do

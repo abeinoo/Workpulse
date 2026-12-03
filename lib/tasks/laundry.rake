@@ -1,8 +1,12 @@
 namespace :laundry do
   desc <<~DESC
     One-off setup for the Laundry Operations feature: marks a given Branch as
-    branch_type: "laundry" and creates its Laundry Warehouse (a plain Warehouse
-    row — Warehouse has no Branch dependency, so this is purely additive).
+    branch_type: "laundry".
+
+    It creates NO warehouse (2026-12-03: a warehouse is created only from a
+    Location's page). Laundry consumes from the warehouse associated with the
+    Laundry location: open the location, choose an existing warehouse or
+    "Create a new warehouse" under Associated Warehouse, and save.
 
     Run manually once per business that has a central laundry — this is
     intentionally NOT a migration, since which Branch row is "the laundry"
@@ -10,15 +14,11 @@ namespace :laundry do
 
     Usage:
       bin/rails "laundry:setup[BRANCH_ID]"
-      bin/rails "laundry:setup[BRANCH_ID,Custom Warehouse Name]"
 
-    Idempotent — safe to re-run; if the branch is already branch_type:
-    "laundry" and a same-named warehouse already exists, both steps are
-    skipped.
+    Idempotent — safe to re-run.
   DESC
-  task :setup, [ :branch_id, :warehouse_name ] => :environment do |_t, args|
+  task :setup, [ :branch_id ] => :environment do |_t, args|
     branch = Branch.find(args[:branch_id])
-    warehouse_name = args[:warehouse_name].presence || "Laundry Warehouse"
 
     if branch.branch_type_laundry?
       puts "Branch ##{branch.id} (#{branch.name}) is already branch_type: laundry."
@@ -27,12 +27,12 @@ namespace :laundry do
       puts "Branch ##{branch.id} (#{branch.name}) marked branch_type: laundry."
     end
 
-    warehouse = branch.business.warehouses.find_by(name: warehouse_name)
+    warehouse = Warehouse.find_by(business_id: branch.business_id, associated_branch_id: branch.id)
     if warehouse
-      puts "Warehouse '#{warehouse_name}' already exists (##{warehouse.id})."
+      puts "Associated warehouse: '#{warehouse.name}' (##{warehouse.id})."
     else
-      warehouse = branch.business.warehouses.create!(name: warehouse_name)
-      puts "Created Warehouse '#{warehouse_name}' (##{warehouse.id}) for business ##{branch.business_id}."
+      puts "No warehouse is associated with this location. Laundry consumption stays blocked until one is: " \
+           "Locations → #{branch.name} → Edit → Associated Warehouse (an existing one, or \"Create a new warehouse\")."
     end
 
     puts "Done. Next: create a TowelType (e.g. \"Bath Towel\") for business ##{branch.business_id} " \

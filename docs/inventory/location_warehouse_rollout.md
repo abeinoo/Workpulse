@@ -71,7 +71,7 @@ For each `REQUIRES_MANUAL_REVIEW` line, decide with the owner and record the dec
 - for an inactive owned warehouse, reactivate it first or leave it.
 
 **Laundry locations need a decision before Laundry consumption is used again.** Do not create a warehouse as part of this
-rollout. If one is genuinely needed, create a central warehouse on the Warehouses page, then associate it (step 4b).
+rollout. If one is genuinely needed, create it from the location itself: **Locations → (location) → Edit → Associated Warehouse → Create a new warehouse** (warehouses are created only from a location since 2026-12-03).
 
 ## Step 3 — owner approval
 

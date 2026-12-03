@@ -196,4 +196,64 @@ RSpec.describe Inventory::LocationWarehouseAssociation do
       expect(central.errors.of_kind?(:associated_branch, :other_business)).to be(true)
     end
   end
+
+  # 2026-12-03: the only way a warehouse is created.
+  describe "creating a new warehouse for the location (NEW_OPTION)" do
+    let(:creator) { user_with_stock_permissions(business, :manage_branches, :manage_inventory) }
+
+    def create_new(branch, by: creator, name: nil)
+      described_class.new(actor: by).call(branch_id: branch.id, warehouse_id: OrganizationAccess::LocationWarehouse::NEW_OPTION,
+                                          new_warehouse_name: name)
+    end
+
+    it "creates a central, active, unowned warehouse and associates it, audited create then associate_location" do
+      result = create_new(laundry, name: "Wash Store")
+
+      expect(result).to be_ok
+      expect(result.warehouse.reload).to have_attributes(name: "Wash Store", kind: "central", branch_id: nil, status: "active",
+                                                         associated_branch_id: laundry.id)
+      expect(AuditLog.where(auditable_type: "Warehouse", auditable_id: result.warehouse.id).order(:id).pluck(:action))
+        .to eq(%w[create associate_location])
+    end
+
+    it "replaces the current association; the previous warehouse is only unlinked" do
+      associate(shubra, central)
+      result = create_new(shubra)
+
+      expect(linked(shubra).map(&:name)).to eq([ "Shubra – المخزن" ])
+      expect(result.previous).to eq(central)
+      expect(central.reload).to have_attributes(associated_branch_id: nil, kind: "central", status: "active")
+      expect(audits("dissociate_location").sole.auditable_id).to eq(central.id)
+    end
+
+    it "needs both permissions: manage_branches alone or manage_inventory alone creates nothing" do
+      stock_only = user_with_stock_permissions(business, :manage_inventory)
+      expect(create_new(laundry, by: admin).code).to eq(:not_authorized)
+      expect(create_new(laundry, by: stock_only).code).to eq(:not_authorized)
+      expect(Warehouse.count).to eq(2)
+      expect(described_class.creatable_by?(actor: admin)).to be(false)
+      expect(described_class.creatable_by?(actor: creator)).to be(true)
+    end
+
+    it "creates nothing for a location of another business" do
+      expect(create_new(create(:branch, business: other)).code).to eq(:location_not_found)
+      expect(Warehouse.count).to eq(2)
+    end
+
+    it "leaves nothing when the name is taken, and keeps the current association" do
+      associate(shubra, central)
+      result = create_new(shubra, name: "spare")
+
+      expect(result.code).to eq(:name_taken)
+      expect(Warehouse.count).to eq(2)
+      expect(linked(shubra)).to eq([ central ])
+    end
+
+    it "raises Failed through the contract (the Location's transaction rolls back)" do
+      expect do
+        OrganizationAccess::LocationWarehouse.associate!(branch: laundry, option_id: OrganizationAccess::LocationWarehouse::NEW_OPTION,
+                                                         actor: admin)
+      end.to raise_error(OrganizationAccess::LocationWarehouse::Failed)
+    end
+  end
 end

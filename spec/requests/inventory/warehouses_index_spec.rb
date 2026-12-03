@@ -174,18 +174,20 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
       expect(response).to redirect_to(root_path)
     end
 
-    it "shows Add only to those who may create, and Edit only with manage_inventory" do
+    it "shows no Add button (creation is only from a Location), and Edit only with manage_inventory" do
       viewer = user_with_stock_permissions(business, :view_warehouses)
       visit_index(as: viewer)
-      expect(body).not_to include(%(href="#{new_inventory_warehouse_path}"))
+      expect(body).not_to include("/inventory/warehouses/new")
       expect(body).not_to include(edit_inventory_warehouse_path(central))
 
       manager = user_with_stock_permissions(business, :view_warehouses, :manage_inventory)
       visit_index(as: manager)
-      expect(body).to include(%(href="#{new_inventory_warehouse_path}"), edit_inventory_warehouse_path(central)) # 2026-11-27
+      expect(body).not_to include("/inventory/warehouses/new")
+      expect(body).to include(edit_inventory_warehouse_path(central), 'data-testid="warehouse-creation-hint"') # 2026-11-27
 
       visit_index(as: owner)
-      expect(body).to include(%(href="#{new_inventory_warehouse_path}"), edit_inventory_warehouse_path(central))
+      expect(body).not_to include("/inventory/warehouses/new")
+      expect(body).to include(edit_inventory_warehouse_path(central))
     end
   end
 

@@ -28,7 +28,8 @@ RSpec.describe "Admin: Location form and its optional associated warehouse", typ
   describe "new" do
     it "offers No warehouse plus only unassociated warehouses, with the no-access explanation" do
       get new_admin_branch_path
-      expect(options.map(&:first)).to eq([ I18n.t("admin.branches.form.warehouse_none"), "Central Store", "Spare Store" ])
+      expect(options.map(&:first)).to eq([ I18n.t("admin.branches.form.warehouse_none"), "Central Store", "Spare Store",
+                                           I18n.t("admin.branches.form.warehouse_create_new") ]) # the owner may create warehouses
       expect(page.at_css("#branch_associated_warehouse_hint").text).to eq(I18n.t("admin.branches.form.warehouse_hint"))
       expect(response.body).not_to include("Nasr Store")
     end

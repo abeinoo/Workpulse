@@ -19,113 +19,88 @@ RSpec.describe Inventory::WarehouseManager do
   # except classification; the data shape is what matters here.
   def provisioned(branch) = branch_warehouse_for(branch, name: "#{branch.name} – المخزن")
 
-  describe "#create" do
-    it "creates a central warehouse without a branch, with an audit entry" do
-      result = manager.create(kind: "central", name: "Main", description: "HQ stock")
+  # 2026-12-03: the only creation method — for a location, inside the
+  # Location's transaction (Inventory::LocationWarehouseAssociation calls it
+  # and associates the result; see location_warehouse_association_spec.rb).
+  describe "#create_for_location" do
+    let(:location) { create(:branch, business: business, name: "Wash", branch_type: "laundry") }
+
+    def create_for(location = self.location, actor: manager_user, **args)
+      described_class.new(actor: actor).create_for_location(location: location, **args)
+    end
+
+    it "creates an active, central, unowned warehouse with a fail-closed audit entry naming the location" do
+      result = create_for(name: "Wash Store", description: "Towels")
 
       expect(result).to be_ok
       warehouse = result.warehouse.reload
-      expect(warehouse).to be_kind_central
-      expect(warehouse.branch_id).to be_nil
-      expect(warehouse.business_id).to eq(business.id)
-
+      expect(warehouse).to have_attributes(kind: "central", branch_id: nil, status: "active", business_id: business.id,
+                                           name: "Wash Store", description: "Towels")
       audit = audits_for(warehouse, "create").sole
       expect(audit.actor).to eq(manager_user)
-      expect(audit.business_id).to eq(business.id)
-      expect(audit.changes_json).to include("name" => [ nil, "Main" ], "kind" => [ nil, "central" ], "branch_id" => [ nil, nil ])
-      expect(audit.metadata).to include("business_id" => business.id, "kind" => "central", "branch_id" => nil)
+      expect(audit.changes_json).to include("name" => [ nil, "Wash Store" ], "kind" => [ nil, "central" ], "branch_id" => [ nil, nil ])
+      expect(audit.metadata).to include("source" => "location", "location_id" => location.id, "location_name" => "Wash",
+                                        "kind" => "central", "branch_id" => nil)
     end
 
-    it "allows several central warehouses in one business" do
-      expect(manager.create(kind: "central", name: "Central A")).to be_ok
-      expect(manager.create(kind: "central", name: "Central B")).to be_ok
-      expect(business.warehouses.kind_central.count).to eq(2)
+    it "does not associate it — the caller does, in the same transaction" do
+      expect(create_for.warehouse.associated_branch_id).to be_nil
     end
 
-    it "requires an explicit, known kind" do
-      [ nil, "", "laundry" ].each do |kind|
-        result = manager.create(kind: kind, name: "No kind")
-        expect(result).not_to be_ok
-        expect(result.code).to eq(:kind_required)
+    it "names it \"<Location name> – المخزن\" when no name is given" do
+      expect(create_for(name: "  ").warehouse.name).to eq("Wash – المخزن")
+      expect(create_for(create(:branch, business: business, name: "Nasr")).warehouse.name).to eq("Nasr – المخزن")
+    end
+
+    it "never creates an owned warehouse — no provisioning path remains (2026-12-03)" do
+      create_for(sales_branch)
+      expect(Warehouse.where(branch_id: sales_branch.id)).to be_empty
+      expect(Warehouse.where(business_id: business.id).pluck(:kind)).to eq(%w[central])
+      expect(manager).not_to respond_to(:provision_branch_warehouse)
+      expect(manager).not_to respond_to(:create)
+    end
+
+    it "requires a location: none, unsaved, or of another business is refused without writing" do
+      foreign = create(:branch, business: other_business)
+      [ nil, business.branches.build(name: "Unsaved"), foreign ].each do |location|
+        expect(create_for(location).code).to eq(:location_required)
       end
+      expect(Warehouse.count).to eq(0)
+      expect(error_for(:location_required)).not_to include("translation missing")
+    end
+
+    it "refuses outside a transaction (it is called only inside the Location's)" do
+      allow(Warehouse.connection).to receive(:transaction_open?).and_return(false)
+      expect(create_for.code).to eq(:location_required)
       expect(Warehouse.count).to eq(0)
     end
 
-    # Branch warehouses come only from provision_branch_warehouse (branch
-    # lifecycle / backfill); the ordinary creation path refuses them outright.
-    describe "never creates a branch warehouse" do
-      def expect_refused(result)
-        expect(result).not_to be_ok
-        expect(result.code).to eq(:branch_warehouse_requires_provisioning)
-        expect(result.error).to eq(error_for(:branch_warehouse_requires_provisioning))
-        expect(Warehouse.count).to eq(0)
-        expect(AuditLog.where(auditable_type: "Warehouse")).to be_empty
-      end
-
-      it "refuses kind branch for a sales branch of the actor's business" do
-        expect_refused(manager.create(kind: "branch", name: "#{sales_branch.name} – المخزن", branch_id: sales_branch.id))
-      end
-
-      it "refuses kind branch without a branch" do
-        expect_refused(manager.create(kind: "branch", name: "Orphan"))
-        expect_refused(manager.create(kind: :branch, name: "Orphan"))
-      end
-
-      it "refuses a central warehouse that names a branch" do
-        expect_refused(manager.create(kind: "central", name: "Central", branch_id: sales_branch.id))
-      end
-
-      %w[laundry headquarters maintenance warehouse other].each do |type|
-        it "refuses a #{type} branch" do
-          branch = create(:branch, business: business, branch_type: type)
-          expect_refused(manager.create(kind: "branch", name: "X", branch_id: branch.id))
-        end
-      end
-
-      it "refuses a branch of another business" do
-        foreign = create(:branch, business: other_business, branch_type: "sales")
-        expect_refused(manager.create(kind: "branch", name: "X", branch_id: foreign.id))
-      end
-
-      it "never creates an owned warehouse for a location — no provisioning path remains (2026-12-03)" do
-        expect_refused(manager.create(kind: "branch", name: "X", branch_id: sales_branch.id))
-        expect(manager).not_to respond_to(:provision_branch_warehouse)
-        expect(Warehouse.where(branch_id: sales_branch.id)).to be_empty
-      end
-    end
-
-    it "rejects an invalid status" do
-      expect(manager.create(kind: "central", name: "X", status: "archived").code).to eq(:status_invalid)
-    end
-
-    it "refuses an actor without manage_inventory" do
-      result = described_class.new(actor: viewer).create(kind: "central", name: "X")
-
-      expect(result.code).to eq(:not_authorized)
+    it "refuses an actor without a warehouse-management permission" do
+      expect(create_for(actor: viewer).code).to eq(:not_authorized)
       expect(Warehouse.count).to eq(0)
     end
 
-    # 2026-11-27: manage_inventory is enough — and the new warehouse is
-    # reachable by nobody but the owner until it is selected on a role.
-    it "lets manage_inventory create a warehouse that grants its creator no access" do
-      manage_only = user_with_stock_permissions(business, :view_warehouses, :manage_inventory)
-      result = described_class.new(actor: manage_only).create(kind: "central", name: "X")
+    it "refuses a taken name (case-insensitive) without writing" do
+      business.warehouses.create!(name: "WASH STORE", kind: "central")
+      result = create_for(name: "wash store")
+      expect(result.code).to eq(:name_taken)
+      expect(AuditLog.where(auditable_type: "Warehouse")).to be_empty
+    end
 
-      expect(result).to be_ok
-      expect(User.find(manage_only.id).inventory_warehouse_ids(:view_warehouses, :manage_inventory)).not_to include(result.warehouse.id)
+    it "grants its creator no access" do
+      result = create_for
+      expect(User.find(manager_user.id).inventory_warehouse_ids(:view_warehouses, :manage_inventory)).not_to include(result.warehouse.id)
     end
 
     it "writes nothing when the audit entry cannot be recorded" do
       fail_audit_writes!(:create)
-      result = manager.create(kind: "central", name: "Unaudited")
-
-      expect(result.code).to eq(:audit_failed)
+      expect(create_for(name: "Unaudited").code).to eq(:audit_failed)
       expect(Warehouse.count).to eq(0)
     end
   end
 
   describe "#update" do
-    let!(:central)  { manager.create(kind: "central", name: "Central", description: "old").warehouse }
+    let!(:central)  { business.warehouses.create!(kind: "central", name: "Central", description: "old") }
     let!(:owned)    { provisioned(sales_branch) }
     # A new warehouse is reachable by nobody until selected — not even its creator.
     before { select_warehouses!(manager_user.permission_role, [ central, owned ]) }
@@ -205,7 +180,7 @@ RSpec.describe Inventory::WarehouseManager do
   end
 
   describe "structural identity (model rule behind every write path)" do
-    let!(:central) { manager.create(kind: "central", name: "Central").warehouse }
+    let!(:central) { business.warehouses.create!(kind: "central", name: "Central") }
     let!(:owned)   { provisioned(sales_branch) }
 
     it "never re-parents a branch warehouse" do
@@ -242,7 +217,7 @@ RSpec.describe Inventory::WarehouseManager do
   end
 
   describe "#destroy" do
-    let(:warehouse) { manager.create(kind: "central", name: "Spare").warehouse }
+    let(:warehouse) { business.warehouses.create!(kind: "central", name: "Spare") }
     let(:branch)    { sales_branch }
 
     # The actor must reach the warehouse for manage_inventory; a new one is
@@ -347,7 +322,7 @@ RSpec.describe Inventory::WarehouseManager do
     end
 
     it "refuses both ends of a stock transfer" do
-      destination = manager.create(kind: "central", name: "Destination").warehouse
+      destination = business.warehouses.create!(kind: "central", name: "Destination")
       movement!(:in, 5)
       transfer = business.stock_transfers.build(source_warehouse: warehouse, destination_warehouse: destination,
                                                 transferred_on: Date.new(2026, 1, 6))

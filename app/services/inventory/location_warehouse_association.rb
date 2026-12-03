@@ -23,6 +23,12 @@ module Inventory
   #   * an owned warehouse (kind "branch") only with its owner.
   # Authorization: BranchPolicy#update? (manage_branches) — re-checked here.
   #
+  # A NEW warehouse (option "new", OrganizationAccess::LocationWarehouse::NEW)
+  # is created here and only here — the one way a warehouse comes into being
+  # (2026-12-03): Inventory::WarehouseManager#create_for_location, which also
+  # requires WarehousePolicy#create?, then associated in the same savepoint.
+  # It is central (not owned) and grants no access, like any association.
+  #
   # Locks business -> branch (FOR NO KEY UPDATE, the branch lifecycle order;
   # a no-op inside CreateBranch / UpdateBranch, which hold them) -> the
   # warehouses involved (FOR UPDATE, id order). Two concurrent changes in a
@@ -52,11 +58,18 @@ module Inventory
         eligible(branch).map { |warehouse| option(warehouse) }
       end
 
-      def associate!(branch:, option_id:, actor:)
-        result = new(actor: actor).call(branch_id: branch.id, warehouse_id: option_id)
+      def associate!(branch:, option_id:, actor:, new_warehouse_name: nil)
+        result = new(actor: actor).call(branch_id: branch.id, warehouse_id: option_id, new_warehouse_name: new_warehouse_name)
         raise OrganizationAccess::LocationWarehouse::Failed, result.error unless result.ok?
 
         result
+      end
+
+      # Whether the Location form may offer "Create a new warehouse": the
+      # actor may create warehouses (the location's own permission is the
+      # form's). #call re-checks both.
+      def creatable_by?(actor:)
+        actor.present? && WarehousePolicy.new(actor, Warehouse).create?
       end
 
       def blocker_for(branch:)
@@ -92,9 +105,13 @@ module Inventory
       @actor = actor
     end
 
-    # warehouse_id blank: unlink. Returns a Result; never raises for a refusal.
-    def call(branch_id:, warehouse_id:)
+    # warehouse_id blank: unlink; NEW_OPTION: create a warehouse for the
+    # location (named new_warehouse_name, or the default) and associate it.
+    # Returns a Result; never raises for a refusal.
+    def call(branch_id:, warehouse_id:, new_warehouse_name: nil)
       target_id = warehouse_id.to_s.strip.presence
+      create    = target_id == OrganizationAccess::LocationWarehouse::NEW_OPTION
+      target_id = nil if create
       return failure(:warehouse_not_found) if target_id && !target_id.match?(/\A\d+\z/)
 
       outcome = nil
@@ -107,6 +124,15 @@ module Inventory
         own     = Warehouse.where(business_id: branch.business_id)
         locked  = own.where(associated_branch_id: branch.id).or(own.where(id: target_id.to_i)).order(:id).lock.to_a
         current = locked.find { |w| w.associated_branch_id == branch.id }
+        if create
+          created = WarehouseManager.new(actor: @actor).create_for_location(location: branch, name: new_warehouse_name)
+          next outcome = failure(created.code, created.error) unless created.ok?
+
+          dissociate!(current, branch) if current
+          associate!(created.warehouse, branch)
+          next outcome = Result.new(ok: true, warehouse: created.warehouse, previous: current)
+        end
+
         target  = target_id && locked.find { |w| w.id == target_id.to_i && w.operational? }
         next outcome = failure(:warehouse_not_found) if target_id && target.nil?
         next outcome = Result.new(ok: true, warehouse: current, previous: current) if target == current

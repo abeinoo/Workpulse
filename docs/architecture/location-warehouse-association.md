@@ -71,7 +71,7 @@ Database-level rules (PR B):
 | `ReportBranches`, `BranchComparison` (+ export), `ConsumptionLedger#totals_by_branch_warehouse` | ownership + ledger attribution | **Unchanged** (PR F verifies; labels only). |
 | `ProductAvailabilityOverview`, `AvailabilityReconciliation#branch_rows`, `ProductsController#branch_restricted_warehouse` | `kind_branch?` grouping | **Unchanged** (display grouping by ownership). |
 | `Finance::Reports::BranchProfitability` (Sales rows, inactive Sales with costs, one non-Sales operational row of inventory cost only) | `branch_type` + ledger attribution | **Unchanged** (PR F verifies; labels only). |
-| `WarehouseManager#create` (central only), `#classify` (kind NULL → central / branch) | — | **Unchanged.** Classification is now the only path to ownership (see §8, O1). |
+| `WarehouseManager#create_for_location` (central only), `#classify` (kind NULL → central / branch) | — | **2026-12-03:** independent creation (the Warehouses page) is removed; a warehouse is created only from a Location's Create / Edit page and associated with it in the same transaction (§9). Classification is still the only path to ownership (see §8, O1). |
 
 ## 5. Terminology (PR C / PR F)
 
@@ -116,9 +116,25 @@ Attendance, payroll and finance screens where "branch" is a workplace term in ap
 
 ## 8. Decisions still open (owner)
 
-- **O1 — Ownership for new locations.** Without provisioning, a new Sales location never gets an owned warehouse. Its `branch_warehouse` scope therefore resolves to no warehouse, and issues from its associated warehouse need an explicit beneficiary. Classification can only turn an *unclassified* warehouse into an owned one, and manual creation makes central warehouses only. Options:
+- **O1 — Ownership for new locations.** Without provisioning, a new Sales location never gets an owned warehouse. Its `branch_warehouse` scope therefore resolves to no warehouse, and issues from its associated warehouse need an explicit beneficiary. Classification can only turn an *unclassified* warehouse into an owned one, and creation (from a Location) makes central warehouses only. Options:
   - (a) keep it this way (the explicit beneficiary is the rule);
   - (b) add an audited "make this associated warehouse the location's own" action;
   - (c) let `branch_warehouse` resolve through association, which changes decision C ("association does not grant access") and is not implemented.
 - **O2 — Never-used legacy locations that own an empty provisioned warehouse** can no longer be deleted together with it. They stay deactivatable. Deleting such a warehouse first is a separate warehouse action.
 - **O3 — Existing data.** See PR G's plan output. Nothing is associated until the apply task is approved and run.
+
+## 9. Warehouses are created only from a Location (2026-12-03)
+
+A warehouse can no longer be created on its own. The Location Create / Edit form offers **Create a new warehouse** under Associated Warehouse, with an optional name (default `<Location name> – المخزن`).
+
+| Rule | How it is enforced |
+|---|---|
+| No independent creation | `/inventory/warehouses/new` and `POST /inventory/warehouses` are gone (no route, no action). `WarehouseManager#create` is replaced by `#create_for_location`, which refuses without a persisted location of the actor's business inside an open transaction. |
+| One entry point | `Inventory::LocationWarehouseAssociation#call` with the contract's `NEW_OPTION` is the only caller of `#create_for_location`. It creates and associates in one savepoint, under the business → location → warehouse locks. Pinned by `spec/architecture/warehouse_creation_paths_spec.rb`. |
+| Who may create | `manage_branches` (the Location form, `BranchPolicy#update?`) **and** a warehouse-management permission (`WarehousePolicy#create?`), both re-checked in the service. The option is shown only to users who hold both. |
+| No automatic access | The new warehouse is **central** (not owned): ownership would feed the Sales-only `branch_warehouse` scope. Access stays with each role's warehouse scopes. |
+| Audit | `create` (source `location`, the location's id and name), then `associate_location`, both fail-closed. |
+| Existing data | Untouched: no migration, no backfill, no reclassification. |
+
+The one other creation path is the system's own in-transit warehouse (`Inventory::TransitWarehouse.for!`), which is never associated with a location. `lib/tasks/laundry.rake` no longer creates a warehouse. `db/seeds.rb` (development data only) is unchanged.
+

@@ -71,7 +71,8 @@ class Admin::BranchesController < Admin::BaseController
     authorize @branch
     result = OrganizationAccess::CreateBranch.new(actor: current_user, attributes: branch_params.to_h,
                                                   terminal_rows: pos_terminal_rows,
-                                                  warehouse_option_id: submitted_warehouse_option).call
+                                                  warehouse_option_id: submitted_warehouse_option,
+                                                  new_warehouse_name: submitted_new_warehouse_name).call
     @branch = result.record
 
     if result.ok?
@@ -97,7 +98,8 @@ class Admin::BranchesController < Admin::BaseController
     authorize @branch
     result = OrganizationAccess::UpdateBranch.new(@branch.id, actor: current_user, attributes: branch_params.to_h,
                                                   terminal_rows: pos_terminal_rows,
-                                                  warehouse_option_id: submitted_warehouse_option).call
+                                                  warehouse_option_id: submitted_warehouse_option,
+                                                  new_warehouse_name: submitted_new_warehouse_name).call
     @branch = result.record
 
     if result.ok?
@@ -177,10 +179,15 @@ class Admin::BranchesController < Admin::BaseController
   # The Location form's optional associated warehouse: the current one plus
   # every eligible unassociated one (OrganizationAccess::LocationWarehouse).
   # After a refused save, the submitted choice is shown again.
+  # "Create a new warehouse" is offered only to a user who may create
+  # warehouses (the contract's creatable_by?; the service re-checks).
   def load_warehouse_options
-    @warehouse_options  = OrganizationAccess::LocationWarehouse.options_for(branch: @branch)
+    @warehouse_options    = OrganizationAccess::LocationWarehouse.options_for(branch: @branch)
+    @can_create_warehouse = OrganizationAccess::LocationWarehouse.creatable_by?(actor: current_user)
     @warehouse_selected = if submitted_warehouse_option.equal?(OrganizationAccess::CreateBranch::KEEP)
       OrganizationAccess::LocationWarehouse.current_for(branch: @branch)&.id
+    elsif submitted_warehouse_option == OrganizationAccess::LocationWarehouse::NEW_OPTION
+      submitted_warehouse_option
     else
       submitted_warehouse_option.presence&.to_i
     end
@@ -192,6 +199,14 @@ class Admin::BranchesController < Admin::BaseController
     return OrganizationAccess::CreateBranch::KEEP unless params[:branch].respond_to?(:key?) && params[:branch].key?(:associated_warehouse_id)
 
     params[:branch][:associated_warehouse_id].to_s
+  end
+
+  # The name for a warehouse created with the location ("Create a new
+  # warehouse"); blank takes the default "<Location Name> – المخزن".
+  def submitted_new_warehouse_name
+    return nil unless params[:branch].respond_to?(:key?)
+
+    params[:branch][:new_warehouse_name].to_s.strip.presence
   end
 
   def load_managers
