@@ -1,10 +1,11 @@
 require "rails_helper"
 
-# Laundry batch material consumption (2026-12-02): it posts an OUT inventory
-# movement ONLY from the batch's own laundry branch warehouse (the kind
-# "branch" warehouse of batch.laundry_branch_id) — never central, never another
-# branch's, never chosen by name or from the request. Central stock reaches it
-# by a Stock Transfer first. Owning the warehouse grants no access: the user
+# Laundry batch material consumption (Locations redesign, 2026-12-03): it
+# posts an OUT inventory movement ONLY from the warehouse ASSOCIATED with the
+# batch's Laundry location (Warehouse#associated_branch_id) — never a central
+# fallback, never another location's, never chosen by name or from the request.
+# No association: blocked with an instruction. Stock held elsewhere reaches it
+# by a Stock Transfer first. Association grants no access: the user
 # must still reach it for record_batch_consumption (User#inventory_warehouse_ids),
 # checked in Laundry::LaundryBatchService#record_consumption before any movement.
 # record_batch_consumption is no longer in the permission registry (owners
@@ -17,9 +18,10 @@ RSpec.describe "Laundry batch consumption — own laundry warehouse only", type:
   let(:laundry_branch) { create(:branch, business: business, name: "Wash", branch_type: "laundry") }
   let(:shop_branch)    { create(:branch, business: business, name: "Shop", branch_type: "sales") }
   let(:towel_type)     { business.towel_types.create!(name: "Bath Towel") }
-  let!(:laundry_wh)    { business.warehouses.create!(name: "Wash – المخزن", kind: "branch", branch: laundry_branch) }
+  # An owned (legacy) laundry warehouse, associated with its owner.
+  let!(:laundry_wh)    { business.warehouses.create!(name: "Wash – المخزن", kind: "branch", branch: laundry_branch, associated_branch: laundry_branch) }
   let!(:central_wh)    { business.warehouses.create!(name: "Central", kind: "central") }
-  let!(:shop_wh)       { business.warehouses.create!(name: "Shop – المخزن", kind: "branch", branch: shop_branch) }
+  let!(:shop_wh)       { business.warehouses.create!(name: "Shop – المخزن", kind: "branch", branch: shop_branch, associated_branch: shop_branch) }
   let!(:foreign_wh)    { other_business.warehouses.create!(name: "Foreign WH") }
   let!(:detergent) do
     business.products.create!(name: "Detergent", sku: "DET-1", unit_of_measure: "kg", initial_cost_price: 20, average_cost_price: 20)
@@ -65,7 +67,7 @@ RSpec.describe "Laundry batch consumption — own laundry warehouse only", type:
     expect(totals.keys).to eq([ [ laundry_branch.id, detergent.id ] ])
   end
 
-  it "never takes the warehouse from the request: a forged central / other-branch id still uses the laundry's own" do
+  it "never takes the warehouse from the request: a forged central / other-location id still uses the associated one" do
     sign_in owner
     [ central_wh, shop_wh, foreign_wh ].each { |wh| consume(warehouse_id: wh.id) }
 
@@ -99,16 +101,38 @@ RSpec.describe "Laundry batch consumption — own laundry warehouse only", type:
     expect(detergent.stock_in(central_wh)).to eq(40)
   end
 
-  describe "a laundry branch without its own warehouse" do
-    before { laundry_wh.update_columns(kind: "central", branch_id: nil) } # e.g. not provisioned yet
+  describe "a Laundry location without an associated warehouse" do
+    before { laundry_wh.update_columns(associated_branch_id: nil) } # owned, but not associated
 
-    it "blocks with an explanation — never another warehouse" do
+    it "blocks with an instruction to associate one — never the owned, central or another location's warehouse" do
       sign_in owner
       get laundry_laundry_batch_path(batch)
-      expect(response.body).to include("laundry-warehouse-missing")
+      expect(Nokogiri::HTML(response.body).at_css("[data-testid='laundry-warehouse-missing']").text)
+        .to include(I18n.t("laundry.batches.laundry_warehouse_missing_hint", branch: "Wash").split(",").first)
 
       expect { consume }.not_to change(InventoryMovement, :count)
       expect(flash[:alert]).to eq(I18n.t("laundry.batches.errors.laundry_warehouse_missing"))
+    end
+  end
+
+  describe "a Laundry location associated with a CENTRAL warehouse (association is not ownership)" do
+    before do
+      laundry_wh.update_columns(associated_branch_id: nil)
+      Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: laundry_branch.id, warehouse_id: central_wh.id)
+    end
+
+    it "consumes from that associated warehouse only, attributed to the Laundry location" do
+      sign_in owner
+      expect { consume }.to change { consumption_movements.where(warehouse: central_wh).count }.by(1)
+      expect(detergent.stock_in(laundry_wh)).to eq(50)
+      totals = Inventory::ConsumptionLedger.new(business, reasons: Inventory::ConsumptionLedger::ALL_CONSUMPTION).totals_by_branch_product
+      expect(totals.keys).to eq([ [ laundry_branch.id, detergent.id ] ])
+    end
+
+    it "still requires warehouse access: a legacy laundry role is refused" do
+      sign_in legacy_laundry_user
+      expect { consume }.not_to change(InventoryMovement, :count)
+      expect(flash[:alert]).to eq(I18n.t("laundry.batches.errors.warehouse_not_accessible"))
     end
   end
 

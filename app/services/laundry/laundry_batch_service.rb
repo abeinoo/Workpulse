@@ -68,13 +68,15 @@ module Laundry
       Result.new(ok: false, error: e.record.errors.full_messages.to_sentence)
     end
 
-    # Material is consumed ONLY from the batch's own laundry branch warehouse
-    # (2026-12-02): the kind "branch" warehouse of batch.laundry_branch_id —
-    # never a central warehouse, never another branch's, never picked by name
-    # or by fallback. Central stock reaches it by a Stock Transfer first. A
-    # caller may pass `warehouse:`; anything but that one warehouse is refused.
-    # Owning the warehouse grants no access: the actor must still reach it for
-    # record_batch_consumption.
+    # Material is consumed ONLY from the warehouse ASSOCIATED with the batch's
+    # Laundry location (Locations redesign, 2026-12-03 —
+    # Warehouse#associated_branch_id = batch.laundry_branch_id): never a central
+    # fallback, never another location's warehouse, never picked by name or as
+    # "the first available". No associated warehouse: refused, with an
+    # instruction to associate one. Stock held elsewhere reaches it by a Stock
+    # Transfer first. A caller may pass `warehouse:`; anything but that one
+    # warehouse is refused. Association grants no access: the actor must still
+    # reach the warehouse for record_batch_consumption.
     def record_consumption(actor:, product:, quantity:, warehouse: nil)
       return Result.new(ok: false, error: I18n.t("laundry.batches.errors.not_in_progress")) unless @batch.in_progress?
 
@@ -165,11 +167,12 @@ module Laundry
       Result.new(ok: false, error: e.record.errors.full_messages.to_sentence)
     end
 
-    # The batch's laundry branch's own branch warehouse, or nil when it has
-    # none yet (it is provisioned with the branch; see OrganizationAccess::
-    # BranchProvisioning). Display and the consumption rule both use this.
+    # The warehouse associated with the batch's Laundry location, or nil when
+    # it has none (Inventory::LocationWarehouseAssociation — an administrator
+    # associates one on the Location's Edit page). Display and the consumption
+    # rule both use this one lookup.
     def consumption_warehouse
-      Warehouse.operational.find_by(business_id: @batch.business_id, kind: "branch", branch_id: @batch.laundry_branch_id)
+      Warehouse.operational.find_by(business_id: @batch.business_id, associated_branch_id: @batch.laundry_branch_id)
     end
 
     private
