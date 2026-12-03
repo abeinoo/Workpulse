@@ -17,6 +17,16 @@
       <% end %>
     </span>
   </div>
+  <div class="info-card__row" data-testid="location-associated-warehouse">
+    <span class="info-card__label"><%= t("admin.branches.associated_warehouse") %></span>
+    <span>
+      <% if @associated_warehouse %>
+        <%= @associated_warehouse.name %>
+      <% else %>
+        <span class="td-secondary"><%= t("admin.branches.no_associated_warehouse") %></span>
+      <% end %>
+    </span>
+  </div>
   <div class="info-card__row">
     <span class="info-card__label"><%= t("admin.branches.address") %></span>
     <span><%= @branch.address.presence || "—" %></span>

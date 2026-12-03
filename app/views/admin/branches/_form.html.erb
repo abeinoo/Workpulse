@@ -64,6 +64,25 @@
 
   <div class="divider"></div>
 
+  <%# ── Associated warehouse — optional, one-to-one, never access
+      (OrganizationAccess::LocationWarehouse; the controller loads the
+      eligible options: the current one plus every unassociated one). ── %>
+  <h2 class="section-title"><%= t("admin.branches.form.warehouse_title") %></h2>
+  <div class="form-group" data-testid="location-warehouse-field">
+    <%= label_tag "branch_associated_warehouse_id", t("admin.branches.form.warehouse_label"), class: "form-label" %>
+    <%= select_tag "branch[associated_warehouse_id]",
+          options_for_select(@warehouse_options.map { |o| [ o.name, o.id ] }, @warehouse_selected),
+          include_blank: t("admin.branches.form.warehouse_none"),
+          id: "branch_associated_warehouse_id", class: "form-control",
+          aria: { describedby: "branch_associated_warehouse_hint" } %>
+    <p class="form-hint" id="branch_associated_warehouse_hint"><%= t("admin.branches.form.warehouse_hint") %></p>
+    <% if @warehouse_options.empty? %>
+      <p class="form-hint" data-testid="location-warehouse-empty"><%= t("admin.branches.form.warehouse_empty") %></p>
+    <% end %>
+  </div>
+
+  <div class="divider"></div>
+
   <%# ── Settings ──────────────────────────────────────────── %>
   <h2 class="section-title"><%= t("admin.branches.form.settings") %></h2>
 
