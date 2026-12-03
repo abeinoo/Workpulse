@@ -10,7 +10,9 @@ class Inventory::WarehousesController < Inventory::BaseController
       "unclassified" => by_kind[nil].to_i
     }
     @kind_filter = Warehouse::KIND_FILTERS.include?(params[:kind]) ? params[:kind] : nil
-    @warehouses  = base.for_kind_filter(@kind_filter).includes(:branch).ordered
+    # The Location column shows the ASSOCIATED location (associated_branch_id),
+    # preloaded — never the owner (branch_id).
+    @warehouses  = base.for_kind_filter(@kind_filter).includes(:associated_branch).ordered
   end
 
   def show

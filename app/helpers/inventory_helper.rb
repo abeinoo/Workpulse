@@ -141,6 +141,18 @@ module InventoryHelper
     tag.span(t("inventory.warehouses.kinds.#{key}"), class: "badge #{WAREHOUSE_KIND_BADGES.fetch(key)}")
   end
 
+  # The Location the warehouse is ASSOCIATED with (warehouses.associated_branch_id,
+  # the Location ↔ Warehouse association), "—" when none, marked when inactive.
+  # Not the owner (kind "branch" + branch_id — warehouse_branch_label): the two
+  # are separate concepts and only the association is shown on the Warehouses page.
+  def warehouse_location_label(warehouse)
+    location = warehouse.associated_branch
+    return "—" unless location && location.business_id == warehouse.business_id
+    return location.name if location.active?
+
+    "#{location.name} #{t('inventory.warehouses.branch_inactive')}"
+  end
+
   # The owning branch's name ("—" for central / unclassified), marked when inactive.
   def warehouse_branch_label(warehouse)
     branch = warehouse.owning_branch

@@ -43,7 +43,7 @@
             <tr>
               <th><%= t("inventory.warehouses.name") %></th>
               <th><%= t("inventory.warehouses.kind") %></th>
-              <th><%= t("inventory.warehouses.branch") %></th>
+              <th><%= t("inventory.warehouses.location") %></th>
               <th><%= t("inventory.warehouses.description") %></th>
               <th><%= t("inventory.warehouses.status") %></th>
               <th><%= t("inventory.warehouses.created") %></th>
@@ -55,7 +55,7 @@
               <tr>
                 <td data-label="<%= t("inventory.warehouses.name") %>"><%= link_to warehouse.name, inventory_warehouse_path(warehouse), class: "link" %></td>
                 <td data-label="<%= t("inventory.warehouses.kind") %>"><%= warehouse_kind_badge(warehouse) %></td>
-                <td class="td-secondary" data-label="<%= t("inventory.warehouses.branch") %>"><%= warehouse_branch_label(warehouse) %></td>
+                <td class="td-secondary" data-label="<%= t("inventory.warehouses.location") %>"><%= warehouse_location_label(warehouse) %></td>
                 <td class="td-secondary" data-label="<%= t("inventory.warehouses.description") %>"><%= warehouse.description.presence || "—" %></td>
                 <td data-label="<%= t("inventory.warehouses.status") %>">
                   <span class="badge <%= warehouse.active? ? 'badge-success' : 'badge-neutral' %>">

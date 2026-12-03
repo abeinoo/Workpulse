@@ -1,9 +1,10 @@
 require "rails_helper"
 
 # Warehouses index: a Type column (from warehouse.kind only — NULL is
-# "Unclassified"), a Branch column (the warehouse's own branch, through the
-# association), and type filter tabs whose counts come from the user's
-# accessible warehouses before the filter. Nothing on the page writes.
+# "Unclassified"; kind "branch" is shown as "Location" / «مقر»), a Location
+# column showing the ASSOCIATED location (warehouses.associated_branch_id —
+# never the owner, branch_id), and type filter tabs whose counts come from the
+# user's accessible warehouses before the filter. Nothing on the page writes.
 RSpec.describe "Inventory::Warehouses — index types, branches and filters", type: :request do
   let(:business) { create(:business) }
   let(:owner)    { create(:user, :owner, business: business) }
@@ -23,7 +24,11 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
   def row_for(warehouse) = rows.find { |tr| tr.at_css("td a")&.text == warehouse.name }
   def cell(warehouse, label) = row_for(warehouse).css("td").find { |td| td["data-label"] == label }&.text&.strip
   def type_of(warehouse)   = cell(warehouse, I18n.t("inventory.warehouses.kind"))
-  def branch_of(warehouse) = cell(warehouse, I18n.t("inventory.warehouses.branch"))
+  def location_of(warehouse) = cell(warehouse, I18n.t("inventory.warehouses.location"))
+  def associate(warehouse, location)
+    result = Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: location.id, warehouse_id: warehouse.id)
+    expect(result).to be_ok
+  end
   def listed_names = rows.map { |tr| tr.at_css("td a").text }
   def tab(key) = Nokogiri::HTML(response.body).at_css(%(.filter-tab[data-kind-filter="#{key}"]))
   def tab_count(key) = tab(key).at_css(".badge").text.strip.to_i
@@ -37,10 +42,12 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
   describe "type column" do
     before { visit_index }
 
-    it "shows Central, Branch and Unclassified from the stored kind" do
+    it "shows Central, Location and Unclassified from the stored kind — kind \"branch\" is labelled Location, never Branch" do
       expect(type_of(central)).to eq("Central")
-      expect(type_of(shubra_wh)).to eq("Branch")
+      expect(type_of(shubra_wh)).to eq("Location")
       expect(type_of(legacy)).to eq("Unclassified")
+      expect(shubra_wh.reload.kind).to eq("branch") # the stored value is unchanged
+      expect(rows.map(&:text).join).not_to match(/\bBranch\b/)
     end
 
     it "leaves the unclassified warehouse unclassified (the page writes nothing)" do
@@ -54,31 +61,73 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
 
     visit_index
     expect(type_of(look_alike)).to eq("Central")
-    expect(branch_of(look_alike)).to eq("—")
+    expect(location_of(look_alike)).to eq("—")
     expect(type_of(unclassified_look_alike)).to eq("Unclassified")
-    expect(branch_of(unclassified_look_alike)).to eq("—")
+    expect(location_of(unclassified_look_alike)).to eq("—")
   end
 
-  describe "branch column" do
-    it "shows the associated branch name for branch warehouses and — otherwise" do
+  describe "location column — the association, not the owner" do
+    it "shows the associated location's name, and — for a warehouse without one" do
+      associate(central, nasr)
       visit_index
-      expect(branch_of(shubra_wh)).to eq("Shubra")
-      expect(branch_of(nasr_wh)).to eq("Nasr")
-      expect(branch_of(central)).to eq("—")
-      expect(branch_of(legacy)).to eq("—")
+      expect(location_of(central)).to eq("Nasr")
+      expect(location_of(legacy)).to eq("—")
     end
 
-    it "marks an inactive branch" do
+    it "shows — for an owned warehouse that is not associated (the owner is not shown)" do
+      visit_index
+      expect(shubra_wh.reload).to have_attributes(kind: "branch", branch_id: shubra.id, associated_branch_id: nil)
+      expect(location_of(shubra_wh)).to eq("—")
+      expect(location_of(nasr_wh)).to eq("—")
+    end
+
+    it "shows the associated location even where it is not the warehouse's owner" do
+      # An owned warehouse can only be associated with its own owner (database
+      # check warehouses_owned_associated_only_with_owner), so owner ≠ location
+      # arises for a warehouse owned by nobody but associated with a location.
+      associate(central, shubra)
+      refused = Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: nasr.id, warehouse_id: shubra_wh.id)
+      expect(refused.code).to eq(:warehouse_owned_by_other_location) # owned by Shubra
+      visit_index
+      expect(central.reload.branch_id).to be_nil
+      expect(location_of(central)).to eq("Shubra")
+      expect(location_of(shubra_wh)).to eq("—")
+      expect(shubra_wh.reload.associated_branch_id).to be_nil
+    end
+
+    it "shows an owned warehouse's location once it is associated with it" do
+      associate(shubra_wh, shubra)
+      visit_index
+      expect(location_of(shubra_wh)).to eq("Shubra")
+    end
+
+    it "reflects the association saved on the Edit Location page immediately, and its removal" do
+      sign_in owner
+      patch admin_branch_path(nasr), params: { branch: { name: "Nasr", associated_warehouse_id: central.id } }
+      expect(response).to redirect_to(admin_branch_path(nasr))
+
+      get inventory_warehouses_path
+      expect(location_of(central)).to eq("Nasr")
+
+      patch admin_branch_path(nasr), params: { branch: { name: "Nasr", associated_warehouse_id: "" } }
+      get inventory_warehouses_path
+      expect(location_of(central)).to eq("—")
+      expect(central.reload).to have_attributes(kind: "central", branch_id: nil) # never made its owner
+    end
+
+    it "marks an inactive location" do
+      associate(nasr_wh, nasr)
       nasr.update_column(:active, false)
       visit_index
-      expect(branch_of(nasr_wh)).to eq("Nasr (Inactive)")
-      expect(branch_of(shubra_wh)).to eq("Shubra")
+      expect(location_of(nasr_wh)).to eq("Nasr (Inactive)")
     end
 
     it "follows the association, not the warehouse name" do
+      associate(central, shubra)
       shubra.update_column(:name, "Shubra Renamed")
       visit_index
-      expect(branch_of(shubra_wh)).to eq("Shubra Renamed")
+      expect(location_of(central)).to eq("Shubra Renamed")
+      expect(location_of(shubra_wh)).to eq("—") # named after Shubra, not associated
     end
   end
 
@@ -162,7 +211,7 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
       shubra_wh.update_columns(branch_id: foreign_branch.id) # an impossible state, forced past every validation
 
       visit_index
-      expect(branch_of(shubra_wh)).to eq("—")
+      expect(location_of(shubra_wh)).to eq("—")
       expect(body).not_to include("Foreign Branch")
     end
   end
@@ -213,20 +262,21 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
 
   it "renders in Arabic" do
     owner.update!(preferred_locale: "ar")
+    associate(nasr_wh, nasr)
     nasr.update_column(:active, false)
     visit_index
 
     I18n.with_locale(:ar) do
-      expect(body).to include(I18n.t("inventory.warehouses.kind"), I18n.t("inventory.warehouses.branch"),
-                              I18n.t("inventory.warehouses.filters.all"))
+      expect(body).to include(I18n.t("inventory.warehouses.kind"), "المقر", I18n.t("inventory.warehouses.filters.all"))
       expect(type_of(legacy)).to eq("غير مصنف")
       expect(type_of(central)).to eq("مركزي")
-      expect(type_of(shubra_wh)).to eq("فرع")
-      expect(branch_of(nasr_wh)).to eq("Nasr (غير نشط)")
+      expect(type_of(shubra_wh)).to eq("مقر")
+      expect(location_of(nasr_wh)).to eq("Nasr (غير نشط)")
+      expect(location_of(shubra_wh)).to eq("—")
     end
   end
 
-  it "runs the same number of queries for 2 or 6 branch warehouses (no N+1)" do
+  it "runs the same number of queries for 2 or 6 associated warehouses (no N+1)" do
     count_queries = lambda do
       queries = 0
       callback = ->(*, payload) { queries += 1 unless payload[:name].in?(%w[SCHEMA CACHE]) || payload[:cached] }
@@ -234,11 +284,17 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
       queries
     end
 
+    associate(shubra_wh, shubra)
+    associate(central, nasr)
     sign_in owner
     get inventory_warehouses_path # warm up
     baseline = count_queries.call
 
-    4.times { |i| provision(create(:branch, business: business, name: "Extra #{i}", branch_type: "sales")) }
+    4.times do |i|
+      location = create(:branch, business: business, name: "Extra #{i}", branch_type: "sales")
+      associate(business.warehouses.create!(name: "Extra store #{i}", kind: "central"), location)
+    end
     expect(count_queries.call).to eq(baseline)
+    expect(rows.count { |tr| tr.text.include?("Extra ") }).to eq(4)
   end
 end
