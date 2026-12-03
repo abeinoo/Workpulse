@@ -4632,10 +4632,6 @@ en:
         unclassified: "Unclassified"
       branch: "Branch"
       branch_inactive: "(Inactive)"
-      filters:
-        label: "Filter by type"
-        all: "All"
-      empty_for_kind: "No warehouses of this type."
       classification:
         action: "Classify warehouse"
         title: "Classify Warehouse"

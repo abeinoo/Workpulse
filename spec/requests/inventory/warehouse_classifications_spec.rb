@@ -24,7 +24,6 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
 
   def body = CGI.unescapeHTML(response.body)
   def classify_link(warehouse) = %(href="#{new_inventory_warehouse_classification_path(warehouse)}")
-  def tab_count(key) = Nokogiri::HTML(response.body).at_css(%(.filter-tab[data-kind-filter="#{key}"] .badge)).text.to_i
 
   def post_classification(as:, warehouse: legacy, **attrs)
     sign_in as
@@ -102,11 +101,10 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
   end
 
   describe "classifying" do
-    it "classifies as central and the index shows the new type and counts" do
+    it "classifies as central; the index no longer offers Classify for it" do
       sign_in owner
       get inventory_warehouses_path
-      expect(tab_count("unclassified")).to eq(1)
-      expect(tab_count("central")).to eq(1)
+      expect(body).to include(classify_link(legacy))
 
       post_classification(as: owner, kind: "central")
       expect(response).to redirect_to(inventory_warehouses_path)
@@ -115,8 +113,6 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
       expect(legacy.reload).to have_attributes(kind: "central", branch_id: nil)
 
       follow_redirect!
-      expect(tab_count("unclassified")).to eq(0)
-      expect(tab_count("central")).to eq(2)
       expect(body).not_to include(classify_link(legacy))
     end
 
@@ -125,11 +121,10 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
       expect(legacy.reload).to have_attributes(kind: "branch", branch_id: shubra.id)
       expect(AuditLog.where(auditable_type: "Warehouse", action: "classify").sole.actor_id).to eq(company.id)
 
-      get inventory_warehouses_path(kind: "branch")
-      row = Nokogiri::HTML(response.body).css("table tbody tr").sole
+      get inventory_warehouses_path
+      row = Nokogiri::HTML(response.body).css("table tbody tr").find { |tr| tr.at_css("td a")&.text == legacy.name }
       expect(row.at_css("td a").text).to eq(legacy.name)
       expect(row.css("td").find { |td| td["data-label"] == I18n.t("inventory.warehouses.branch") }.text.strip).to eq("Shubra")
-      expect(tab_count("branch")).to eq(1)
     end
 
     it "re-renders with the error and changes nothing for a missing branch" do

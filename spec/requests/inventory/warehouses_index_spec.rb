@@ -1,10 +1,10 @@
 require "rails_helper"
 
-# Warehouses index: a Type column (from warehouse.kind only — NULL is
-# "Unclassified"), a Branch column (the warehouse's own branch, through the
-# association), and type filter tabs whose counts come from the user's
-# accessible warehouses before the filter. Nothing on the page writes.
-RSpec.describe "Inventory::Warehouses — index types, branches and filters", type: :request do
+# Warehouses index: every warehouse the user reaches, in name order, with a
+# Branch column (the warehouse's own branch, through the association). No Type
+# column, type badges or type filter tabs (2026-12-03, UI only: Warehouse#kind
+# and its logic are unchanged). Nothing on the page writes.
+RSpec.describe "Inventory::Warehouses — index columns and scope", type: :request do
   let(:business) { create(:business) }
   let(:owner)    { create(:user, :owner, business: business) }
   let(:shubra)   { create(:branch, business: business, name: "Shubra", branch_type: "sales") }
@@ -22,11 +22,10 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
   def rows = Nokogiri::HTML(response.body).css("table tbody tr")
   def row_for(warehouse) = rows.find { |tr| tr.at_css("td a")&.text == warehouse.name }
   def cell(warehouse, label) = row_for(warehouse).css("td").find { |td| td["data-label"] == label }&.text&.strip
-  def type_of(warehouse)   = cell(warehouse, I18n.t("inventory.warehouses.kind"))
+  def headers = Nokogiri::HTML(response.body).css("table thead th").map { _1.text.strip }
+  def row_badges = rows.flat_map { |tr| tr.css(".badge").map { _1.text.strip } }
   def branch_of(warehouse) = cell(warehouse, I18n.t("inventory.warehouses.branch"))
   def listed_names = rows.map { |tr| tr.at_css("td a").text }
-  def tab(key) = Nokogiri::HTML(response.body).at_css(%(.filter-tab[data-kind-filter="#{key}"]))
-  def tab_count(key) = tab(key).at_css(".badge").text.strip.to_i
 
   def visit_index(as: owner, **params)
     sign_in as
@@ -34,28 +33,44 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
     expect(response).to have_http_status(:ok)
   end
 
-  describe "type column" do
+  describe "no Type column" do
     before { visit_index }
 
-    it "shows Central, Branch and Unclassified from the stored kind" do
-      expect(type_of(central)).to eq("Central")
-      expect(type_of(shubra_wh)).to eq("Branch")
-      expect(type_of(legacy)).to eq("Unclassified")
+    it "shows Name, Branch, Description, Status, Created and actions — no Type header, cell or badge" do
+      expect(headers).to eq([ I18n.t("inventory.warehouses.name"), I18n.t("inventory.warehouses.branch"),
+                              I18n.t("inventory.warehouses.description"), I18n.t("inventory.warehouses.status"),
+                              I18n.t("inventory.warehouses.created"), "" ])
+      expect(rows.map { _1.css("td").size }.uniq).to eq([ headers.size ]) # every row aligned with the header
+      expect(rows.flat_map { |tr| tr.css("td").map { _1["data-label"] } }).not_to include(I18n.t("inventory.warehouses.kind"))
+      # The only badges left in the rows are statuses (no Central / Branch / Unclassified badge).
+      expect(row_badges.uniq).to eq([ I18n.t("inventory.warehouses.statuses.active") ])
     end
 
-    it "leaves the unclassified warehouse unclassified (the page writes nothing)" do
+    it "keeps each warehouse's name, branch, description, status and creation date" do
+      central.update_columns(description: "Bulk stock", status: "inactive", created_at: Time.zone.local(2026, 1, 5, 12))
+      visit_index
+      expect(cell(central, I18n.t("inventory.warehouses.description"))).to eq("Bulk stock")
+      expect(cell(central, I18n.t("inventory.warehouses.status"))).to eq(I18n.t("inventory.warehouses.statuses.inactive"))
+      expect(cell(central, I18n.t("inventory.warehouses.created"))).to eq(I18n.l(Date.new(2026, 1, 5), format: :short))
+      expect(branch_of(shubra_wh)).to eq("Shubra")
+    end
+
+    it "has no type filter tabs or counters" do
+      expect(response.body).not_to include("filter-tabs", "data-kind-filter")
+    end
+
+    it "still offers Classify for an unclassified warehouse, and writes nothing" do
+      expect(row_for(legacy).at_css("a[href='#{new_inventory_warehouse_classification_path(legacy)}']")).to be_present
       expect(legacy.reload.kind).to be_nil
     end
   end
 
-  it "never infers the type from the name" do
+  it "never infers the branch from the name" do
     look_alike = business.warehouses.create!(name: "Shubra – المخزن 2", kind: "central")
     unclassified_look_alike = business.warehouses.create!(name: "Nasr – المخزن (old)")
 
     visit_index
-    expect(type_of(look_alike)).to eq("Central")
     expect(branch_of(look_alike)).to eq("—")
-    expect(type_of(unclassified_look_alike)).to eq("Unclassified")
     expect(branch_of(unclassified_look_alike)).to eq("—")
   end
 
@@ -82,48 +97,17 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
     end
   end
 
-  describe "filter tabs" do
-    it "lists every warehouse in name order with no filter, All active" do
+  describe "listing" do
+    it "lists every warehouse in name order" do
       visit_index
       expect(listed_names).to eq([ "Nasr – المخزن", "Riyadh Central", "Shubra – المخزن", "المخزن الرئيسي" ])
-      expect(tab("all")["class"]).to include("filter-tab--active")
-      expect(tab("all")["aria-current"]).to eq("page")
-      %w[central branch unclassified].each { |k| expect(tab(k)["class"]).not_to include("filter-tab--active") }
     end
 
-    {
-      "central"      => [ "Riyadh Central" ],
-      "branch"       => [ "Nasr – المخزن", "Shubra – المخزن" ],
-      "unclassified" => [ "المخزن الرئيسي" ]
-    }.each do |kind, names|
-      it "kind=#{kind} lists only that type and marks its tab active" do
-        visit_index(kind: kind)
-        expect(listed_names).to eq(names)
-        expect(tab(kind)["class"]).to include("filter-tab--active")
-        expect(tab("all")["class"]).not_to include("filter-tab--active")
-      end
-    end
-
-    [ "laundry", "BRANCH", "all", "", "central' OR 1=1", %w[central branch] ].each do |value|
-      it "treats kind=#{value.inspect} as All" do
+    [ "central", "branch", "unclassified", "bogus" ].each do |value|
+      it "ignores a leftover kind=#{value} parameter and lists everything" do
         visit_index(kind: value)
         expect(listed_names.size).to eq(4)
-        expect(tab("all")["class"]).to include("filter-tab--active")
       end
-    end
-
-    it "shows the same scope-wide counts under every filter" do
-      [ nil, "central", "branch", "unclassified", "bogus" ].each do |kind|
-        visit_index(**(kind ? { kind: kind } : {}))
-        expect(%w[all central branch unclassified].index_with { |k| tab_count(k) })
-          .to eq("all" => 4, "central" => 1, "branch" => 2, "unclassified" => 1)
-      end
-    end
-
-    it "links each tab to its filter" do
-      visit_index
-      expect(tab("all")["href"]).to eq(inventory_warehouses_path)
-      expect(tab("branch")["href"]).to eq(inventory_warehouses_path(kind: "branch"))
     end
   end
 
@@ -132,15 +116,10 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
       user_with_stock_permissions(business, :view_warehouses).tap { |u| assign_warehouse!(u, shubra_wh) }
     end
 
-    it "lists and counts only the user's accessible warehouses, under every filter" do
-      [ nil, "branch", "central", "unclassified" ].each do |kind|
-        visit_index(as: assigned, **(kind ? { kind: kind } : {}))
-        expect(%w[all central branch unclassified].index_with { |k| tab_count(k) })
-          .to eq("all" => 1, "central" => 0, "branch" => 1, "unclassified" => 0)
-        expect(body).not_to include("Riyadh Central", "المخزن الرئيسي", "Nasr")
-      end
-      visit_index(as: assigned, kind: "branch")
+    it "lists only the user's accessible warehouses" do
+      visit_index(as: assigned)
       expect(listed_names).to eq([ "Shubra – المخزن" ])
+      expect(body).not_to include("Riyadh Central", "المخزن الرئيسي", "Nasr")
     end
 
     it "never shows another business's warehouses or branch names" do
@@ -150,11 +129,9 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
       branch_warehouse_for(foreign_branch, name: "#{foreign_branch.name} – المخزن")
       other.warehouses.create!(name: "Foreign Central", kind: "central")
 
-      [ nil, "central", "branch", "unclassified" ].each do |kind|
-        visit_index(**(kind ? { kind: kind } : {}))
-        expect(body).not_to include("Foreign Branch", "Foreign Central")
-        expect(tab_count("all")).to eq(4)
-      end
+      visit_index
+      expect(body).not_to include("Foreign Branch", "Foreign Central")
+      expect(listed_names.size).to eq(4)
     end
 
     it "shows no branch for an inconsistent cross-business link" do
@@ -170,7 +147,7 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
   describe "authorization (unchanged)" do
     it "still refuses a user without view_warehouses or manage_inventory" do
       sign_in user_with_stock_permissions(business, :view_employee_balances)
-      get inventory_warehouses_path(kind: "branch")
+      get inventory_warehouses_path
       expect(response).to redirect_to(root_path)
     end
 
@@ -189,24 +166,11 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
     end
   end
 
-  describe "empty states" do
-    it "keeps the existing empty state (and no tabs) when the user has no warehouses" do
+  describe "empty state" do
+    it "keeps the existing empty state when the user has no warehouses" do
       empty_business = create(:business)
       visit_index(as: create(:user, :owner, business: empty_business))
       expect(body).to include(I18n.t("inventory.warehouses.empty"))
-      expect(response.body).not_to include("filter-tabs")
-    end
-
-    it "shows the filter's own empty message, with the tabs, when nothing matches" do
-      legacy_free = create(:business)
-      only_owner = create(:user, :owner, business: legacy_free)
-      legacy_free.warehouses.create!(name: "Only Central", kind: "central")
-
-      visit_index(as: only_owner, kind: "unclassified")
-      expect(body).to include(I18n.t("inventory.warehouses.empty_for_kind"))
-      expect(body).not_to include(I18n.t("inventory.warehouses.empty"))
-      expect(tab_count("all")).to eq(1)
-      expect(tab_count("unclassified")).to eq(0)
       expect(rows).to be_empty
     end
   end
@@ -217,11 +181,9 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
     visit_index
 
     I18n.with_locale(:ar) do
-      expect(body).to include(I18n.t("inventory.warehouses.kind"), I18n.t("inventory.warehouses.branch"),
-                              I18n.t("inventory.warehouses.filters.all"))
-      expect(type_of(legacy)).to eq("غير مصنف")
-      expect(type_of(central)).to eq("مركزي")
-      expect(type_of(shubra_wh)).to eq("فرع")
+      expect(headers).to include(I18n.t("inventory.warehouses.branch"))
+      expect(headers).not_to include(I18n.t("inventory.warehouses.kind"))
+      expect(row_badges.uniq).to eq([ I18n.t("inventory.warehouses.statuses.active") ]) # no مركزي / فرع / غير مصنف
       expect(branch_of(nasr_wh)).to eq("Nasr (غير نشط)")
     end
   end

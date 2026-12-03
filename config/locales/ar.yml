@@ -4686,10 +4686,6 @@ ar:
         unclassified: "غير مصنف"
       branch: "الفرع"
       branch_inactive: "(غير نشط)"
-      filters:
-        label: "التصفية حسب النوع"
-        all: "الكل"
-      empty_for_kind: "لا توجد مستودعات من هذا النوع."
       classification:
         action: "تصنيف المستودع"
         title: "تصنيف المستودع"
