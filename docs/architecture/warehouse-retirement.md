@@ -1,7 +1,7 @@
-# Warehouse lifecycle: creation within a Location, retirement (design, rev 2)
+# Warehouse lifecycle: creation within a Location, retirement (design, rev 3)
 
 Status: **design for review. Nothing here is implemented.**
-Decisions R-a … R-e were approved on 2026-12-03.
+Decisions R-a … R-e and Q1 … Q4 were approved on 2026-12-03 (rev 3).
 Builds on `docs/architecture/location-warehouse-association.md`.
 
 ## 1. Invariants (approved)
@@ -31,6 +31,25 @@ Builds on `docs/architecture/location-warehouse-association.md`.
 | R-c | Final. No un-retire. `retired` never changes to `active` or `inactive`. The Location may then create a new warehouse. |
 | R-d | A void or cancel whose reversal would post a movement in a retired warehouse is refused, in the application and in the database. Other document operations are unaffected. |
 | R-e | No relocation. The association cannot be changed through the Location form or any endpoint. |
+| Q1 | Retirement needs `manage_branches`, which applies to the Locations of the actor's own business. A warehouse or Location of another business is always refused (not found). Owners keep their existing unrestricted access. |
+| Q2 | A warehouse may be retired while its Location is **inactive**, provided every safety check passes. |
+| Q3 | Existing (legacy) warehouses are linked to Locations **only** through the approved rollout task:<br>• each Location id and Warehouse id is named explicitly;<br>• each execution is approved separately;<br>• nothing is ever inferred from names;<br>• ownership (`kind`, `branch_id`) and history are preserved. |
+| Q4 | Unchanged: an **inactive** warehouse can still be chosen in new role-scope selections. A **retired** one cannot. |
+
+### Related decisions not yet approved (from the legacy-cleanup audit)
+
+This design assumes the recommendation of **D1**: `associated_branch_id` is the one canonical Location link, and ownership (`kind = 'branch'` + `branch_id`) is frozen history. D1 and its follow-ups have been **proposed but not approved**:
+- **D2:** whether the `branch_warehouse` access scope resolves through the association;
+- **D3:** Stock Issue cost attribution for warehouses that are only associated;
+- **D4:** whether reports map warehouses to Locations through the association;
+- **D5:** whether an associated warehouse follows its Location's renames.
+
+This design depends on none of them:
+- retirement reads only the association and the warehouse's own status;
+- it keeps ownership fields untouched;
+- it changes no access, attribution or report mapping.
+
+They remain separate decisions.
 
 ## 3. Schema (migration M1: safe on current data, reversible)
 
@@ -64,7 +83,7 @@ Notes:
 
 | Action | Who | Checks |
 |---|---|---|
-| Retire a warehouse | **`manage_branches`** (owners implicitly) | `BranchPolicy#update?` on the warehouse's **associated Location**, loaded inside the actor's business. A new `BranchPolicy#retire_warehouse?` delegates to it, so a narrower rule can be added later. `manage_inventory`, `manage_warehouses` and any warehouse-management permission are **not** accepted. The warehouse must be found within the business; transit and other businesses' warehouses are "not found". |
+| Retire a warehouse | **`manage_branches`** (owners implicitly; Q1) | `BranchPolicy#update?` on the warehouse's **associated Location**, loaded inside the actor's business, active or inactive (Q2). A new `BranchPolicy#retire_warehouse?` delegates to it, so a narrower rule can be added later. `manage_inventory`, `manage_warehouses` and any warehouse-management permission are **not** accepted. The warehouse must be found within the business; transit and other businesses' warehouses are "not found". |
 | See the Retire action | the same | Shown on the Location page (and on the Warehouse page to users who also pass the check). |
 | Create a replacement | `manage_branches` **and** warehouse creation (`WarehousePolicy#create?`) | Unchanged from #187. Allowed only when the Location has no in-service warehouse. |
 | Edit name, description, status (`active` ⇄ `inactive`) | unchanged (`WarehousePolicy#update?`) | Refused for a retired warehouse: the policy plus the database trigger. |
@@ -73,14 +92,17 @@ Notes:
 | View a retired warehouse and its history | unchanged | Catalogue scope and role warehouse scopes, as kept (R-b). |
 | Void / cancel a document touching a retired warehouse | unchanged permissions | Additionally refused when the reversal would post a movement in a retired warehouse (R-d). |
 
-**Note on "the specific Location" (Q1):** `manage_branches` is business-wide today. It is not in `BRANCH_SCOPABLE_PERMISSIONS` and `BranchPolicy` has no per-Location scope. Today the check therefore means "a Location of the actor's business that `BranchPolicy#update?` allows". The service always checks against the warehouse's own Location record, so a per-Location scope for `manage_branches`, if one is ever added, would apply automatically.
+**Scope of `manage_branches` (Q1, approved):** the permission covers every Location of the actor's own business, as it does today. It is not in `BRANCH_SCOPABLE_PERMISSIONS`.
+- **Business boundary:** every lookup (warehouse, Location) is made inside `actor.business_id`, so another business's records are "not found" and nothing is written. Specs cover both the warehouse id and the Location id.
+- **Owners** pass through `ApplicationPolicy`, as everywhere else.
+- **The check always runs against the warehouse's own Location record.**
 
 ## 6. Queries and selectors
 
 - **New scope:** `Warehouse.in_service` = `status <> 'retired'`. The existing `.active` still means "may take new stock", and retired rows are never active.
 - **Location contract** (`OrganizationAccess::LocationWarehouse`): "the Location's warehouse" is its in-service one. A new read, `history_for(branch:)`, lists the retired ones for the Location page.
 - **Each of the ~20 inventory call sites** that use `.operational` without `.active` is classified, and the list is pinned by an architecture spec:
-  - **Selection → `.operational.in_service`:** the role warehouse-scope picker and bulk scope; product availability management; purchase-request candidates; transfer source and destination lists; Laundry's consumption warehouse; low-stock queries.
+  - **Selection → `.operational.in_service`:** the role warehouse-scope picker and bulk scope (inactive warehouses stay selectable there, Q4); product availability management; purchase-request candidates; transfer source and destination lists; Laundry's consumption warehouse; low-stock queries.
   - **History → unchanged (retired included where it has activity):** Movement Summary, Branch Comparison and export, consumption ledger, stock levels and valuation for past dates, document pages, warehouse pages.
 - **Warehouses page:** retired warehouses are hidden from the default list and shown under a **Retired** filter. Their page is read-only: history, movements, documents, and a retirement banner with the date, actor and reason.
 - **Access resolution** (`Inventory::WarehouseAccess`, `User#inventory_warehouse_ids`) is unchanged (R-b). Operations are refused by status (R-b), not by access.
@@ -98,7 +120,7 @@ It is read-only. It returns blockers with counts and references, and it is run a
 | `open_counts` | stock counts `draft`, `in_progress`, `completed` |
 | `open_purchase_requests` | `draft`, `pending_approval`, `approved`, `partially_received`, by `purchase_requests.warehouse_id` **or** a line's `source_warehouse_id` |
 | `draft_imports` | stock-issue import batches `draft` |
-| structural | transit; no Location; already retired; Location of another business |
+| structural | transit; no Location; already retired; warehouse or Location of another business. **An inactive Location is not a blocker (Q2).** |
 
 **Completeness:** a spec iterates over `WarehouseManager::REFERENCES`, the list of every foreign key to `warehouses` (already pinned). Each one must be classified as a blocker or as history, so a new referencing table fails until it is classified.
 
@@ -147,7 +169,23 @@ Every movement writer was reviewed:
 - **The Location form** no longer offers "No warehouse", replacement, or selection of an existing warehouse (R-e).
   - With an in-service warehouse: shown read-only, with **Retire warehouse** and **Previous warehouses**.
   - Without one: "Create a new warehouse", or nothing.
-- **`Inventory::LocationWarehouseAssociation`** keeps a single writer role: linking a legacy, unlinked warehouse once, used only by the approved rollout task. Unlink and replace are removed, and the database trigger backs this up.
+- **`Inventory::LocationWarehouseAssociation`** keeps a single writer role: linking a legacy, unlinked warehouse once. Unlink and replace are removed, and the database trigger backs this up.
+- **Legacy links (Q3) go only through the rollout task.** The task changes from `LOCATION_IDS=3,4,5` (warehouse taken from the plan) to explicit pairs:
+
+  ```
+  PAIRS=3:2,4:3,5:4
+  ```
+
+  - **Each pair is checked under the locks:**
+    - same business;
+    - the Location has no in-service warehouse;
+    - the warehouse is unlinked, in service and not transit;
+    - an owned warehouse is paired only with its owner (existing database check).
+  - **Each pair is also checked against the read-only plan:** a pair that differs from the plan's proposal is refused unless it is listed in `MANUAL_PAIRS`, which the owner approves separately.
+  - **Writes only with `EXECUTE=1` and `APPROVED_BUSINESS_IDS`.** Each execution needs its own approval.
+  - **Never inferred from names.** Supply-link hints stay hints.
+  - **Audited** `associate_location`.
+  - **Ownership fields and history are untouched.**
 - **Insert trigger** `warehouses_new_need_location` (BEFORE INSERT): a new row with `kind <> 'transit'` must have `associated_branch_id`. It is safe at any time because existing rows are not checked. It lands with the creation PR, once `WarehousesController#create` is gone (#187).
 
 ## 11. Reports and audit
@@ -164,10 +202,10 @@ Every movement writer was reviewed:
 - `down` refuses when retired rows exist.
 
 **Authorization:**
-- `manage_branches` retires;
+- `manage_branches` retires, including for an inactive Location (Q2);
 - `manage_inventory` alone, `manage_warehouses` alone, and `view_warehouses` are refused;
 - an owner retires;
-- another business's warehouse is not found;
+- another business's warehouse id, and another business's Location, are "not found" and write nothing (Q1);
 - a user with both warehouse management and `manage_branches` succeeds through the `manage_branches` path.
 
 **Safety check:**
@@ -194,11 +232,20 @@ Every movement writer was reviewed:
 - voids that do not touch it still work;
 - a draft can still be cancelled;
 - it is absent from selection lists and the role picker, but present in history reports and on its own page;
+- an inactive (not retired) warehouse is still offered in new role-scope selections (Q4);
 - users' warehouse access is identical before and after;
 - `retired → active` is refused by the model, service and trigger;
 - the association cannot be changed by the form, a crafted request or SQL.
 
 **Replacement:** created after retirement, refused while one is in service, name de-duplication.
+
+**Rollout task (Q3):**
+- explicit `PAIRS` required;
+- a pair differing from the plan is refused without `MANUAL_PAIRS`;
+- names are never used;
+- refused without `EXECUTE=1` or with an unlisted business;
+- ownership columns unchanged;
+- each pair is audited.
 
 **UI:**
 - request and system specs for the blocker list, the reason requirement, the Retired filter, and Previous warehouses on the Location page;
@@ -218,12 +265,13 @@ Every movement writer was reviewed:
 | R2 | selector / history classification; Location contract in-service + `history_for` | none |
 | R3 | reversal guards in the voiders + the model change (R-d) | none |
 | R4 | `WarehouseRetirementCheck` + `WarehouseRetirement` + `BranchPolicy#retire_warehouse?` + Location and Warehouse UI | none |
-| R5 | Location form without unlink / replace / select (R-e); association service limited to the one-time legacy link; replacement naming; `warehouses_new_need_location` trigger | small |
+| R5 | Location form without unlink / replace / select (R-e); association service limited to the one-time legacy link; rollout task with explicit `PAIRS` (Q3); replacement naming; `warehouses_new_need_location` trigger | small |
 | R6 | M2: every non-transit warehouse has a Location (after cleanup, zero violations on Development and Production) | yes, separately approved |
 
 ## 14. Open questions
 
-- **Q1.** "Access to manage the specific Location": `manage_branches` is business-wide today. Is "any Location of the business that `BranchPolicy#update?` allows" acceptable, or do you want per-Location scoping of `manage_branches`? That would be a separate permission change affecting every Location page.
-- **Q2.** Retiring the warehouse of an **inactive** Location: allow it (proposed) or require the Location to be active?
-- **Q3.** Under R-e, the runbook's manual step 4b ("associate on the Location Edit page") no longer exists. Should manual associations for legacy warehouses go through the rollout task with an explicit, approved warehouse id per Location (proposed)?
-- **Q4.** May an `inactive` warehouse still be chosen in **new** role-scope selections? Today it can. The proposal is to keep that unchanged and exclude only retired ones.
+None for this design (R-a … R-e and Q1 … Q4 are approved). D1 … D5 remain separate, pending decisions; see §2.
+
+Two existing prerequisites still need their own approval:
+- **#187 merged.** It is blocked only by the gem advisories in `scan_ruby`, which affect every branch.
+- **The Development association rollout.** It now uses the Q3 form, `PAIRS=3:2,4:3,5:4`, once R5's task change exists. Alternatively, the current task may be run with `LOCATION_IDS=3,4,5`; its plan was verified to propose exactly those pairs. **Your choice.**
