@@ -163,6 +163,8 @@ RSpec.describe "Durable audit database guards" do
                           # Stock issue cost attribution (20261202110000): source ↔ beneficiary rule
                           # and frozen attribution of issued issues and of movements.
                           "stock_issues_attribution_matches_source", "stock_issues_attribution_frozen",
-                          "inventory_movements_branch_frozen")
+                          "inventory_movements_branch_frozen",
+                          # Location ↔ warehouse association (20261203100000): same business only.
+                          "warehouses_association_same_business")
   end
 end
