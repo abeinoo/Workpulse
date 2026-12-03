@@ -145,13 +145,25 @@
       <% totals = @movements.totals %>
       <div class="inv-dash__flows">
         <% %i[receipts issues transfers_in transfers_out adjustments].each do |bucket| %>
-          <div class="inv-dash__flow">
+          <div class="inv-dash__flow" data-testid="movement-flow-<%= bucket %>">
             <span class="inv-dash__flow-label"><%= t("#{ov}.flows.#{bucket}") %></span>
             <span class="inv-dash__flow-value"><%= format_currency(totals[bucket].value) %></span>
             <span class="td-secondary"><%= t("#{ov}.units", count: qty.(totals[bucket].quantity)) %></span>
           </div>
         <% end %>
-        <div class="inv-dash__flow inv-dash__flow--net">
+        <%# Change in goods in transit — business-wide, so only for a viewer of every warehouse (BUG-077). %>
+        <% if @movements.transit_visible? %>
+          <% losses = @movements.transit_losses %>
+          <div class="inv-dash__flow" data-testid="movement-flow-in_transit" title="<%= t("#{ov}.flows.in_transit_hint") %>">
+            <span class="inv-dash__flow-label"><%= t("#{ov}.flows.in_transit") %></span>
+            <span class="inv-dash__flow-value"><%= format_currency(totals[:in_transit].value) %></span>
+            <span class="td-secondary"><%= t("#{ov}.units", count: qty.(totals[:in_transit].quantity)) %></span>
+            <% if losses.quantity.nonzero? %>
+              <span class="td-secondary" data-testid="movement-flow-transit-losses"><%= t("#{ov}.flows.transit_losses", amount: format_currency(losses.value), units: t("#{ov}.units", count: qty.(losses.quantity))) %></span>
+            <% end %>
+          </div>
+        <% end %>
+        <div class="inv-dash__flow inv-dash__flow--net" data-testid="movement-flow-net">
           <span class="inv-dash__flow-label"><%= t("#{ov}.flows.net") %></span>
           <span class="inv-dash__flow-value"><%= format_currency(@movements.net.value) %></span>
           <span class="td-secondary"><%= t("#{ov}.units", count: qty.(@movements.net.quantity)) %></span>

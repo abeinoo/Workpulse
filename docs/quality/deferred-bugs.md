@@ -2021,8 +2021,8 @@ here only so its stable ID and history are kept.
 
 ## BUG-077 — Inventory dashboard movement summary does not add up for via-transit transfers
 
-* **Source:** found while fixing BUG-076. **Discovered:** 2026-12-02. **Status:** **Open** — not fixed (outside the
-  Branch Comparison fix's scope).
+* **Source:** found while fixing BUG-076. **Discovered:** 2026-12-02. **Status:** **Resolved** 2026-12-03 (fix branch
+  `fix/bug-077-dashboard-transit-reconciliation`).
 * **Observed:** `Inventory::Reports::MovementSummary.bucket_for` maps no via-transit reason (`transit_in`,
   `transit_out`, `transfer_loss`, `transfer_return`). Its class comment promises the buckets add up to the ledger's
   net movement; with via-transit transfers they do not. For an unscoped viewer (owner: every warehouse, the transit
@@ -2031,9 +2031,23 @@ here only so its stable ID and history are kept.
   the source missing from its flows.
 * **Exposure:** the Inventory dashboard's movement summary and net-movement figures (`Inventory::DashboardController`).
   Stock levels, valuation and every other report are unaffected (they read the ledger directly).
-* **Fix direction:** decide how transit legs are shown (excluded as internal, or their own bucket), map
-  `transfer_return` like a transfer in and `transfer_loss` as a loss, and pin the "buckets = ledger net" invariant
-  with a via-transit spec.
+* **Reproduced:** on `main` (74b278f2) a plain 30-unit dispatch showed an owner net movement of −30 against a ledger
+  net of 0 — the dispatched stock vanished from the business-wide flow while it was in transit.
+* **Fix:** `transfer_return` counts as a transfer in (as in BUG-076). The transit legs form a new signed `in_transit`
+  bucket — the change in goods on the way: `transit_in` − `transit_out` − `transfer_loss` (dispatched − received −
+  returned − written off) — so `net = receipts − issues + transfers_in − transfers_out + adjustments + in_transit`
+  equals the ledger's signed sum for the same business, period and warehouse scope. A business-wide net therefore
+  changes only by what really left the business (a write-off); `transit_losses` shows the written-off part on its own
+  (already inside `in_transit`, never added twice). Warehouse balances, Current Stock and the dashboard's In Transit
+  row were already correct and are unchanged.
+* **Authorization:** transit is business-wide, so the In transit flow is shown only to a viewer of every warehouse
+  (owner) — the rule `WarehouseSummary#transit_row` already applies. A scoped viewer's warehouse ids never include the
+  transit warehouse (`Inventory::WarehouseAccess` uses `.operational`; the database refuses it in role scopes), so their
+  summary is their own warehouses' ledger only — the dispatch out of their source, the receipt into their destination,
+  a return into their source — even when both ends of a transfer are in scope.
+* **Regression tests:** `spec/services/inventory/reports/movement_summary_transit_spec.rb` (12 examples, all failing on
+  the previous code), `spec/requests/inventory/dashboard_transit_reconciliation_spec.rb`. Its scoped-viewer example
+  previously passed without rendering the dashboard (the user lacked `view_inventory_reports`); it now asserts a 200.
 
 ## BUG-078 — Role Edit scope-picker browser specs fail intermittently in CI
 

@@ -4203,6 +4203,9 @@ ar:
           transfers_in: "تحويلات داخلة"
           transfers_out: "تحويلات خارجة"
           adjustments: "تسويات"
+          in_transit: "بالطريق (التغيّر)"
+          in_transit_hint: "ما أُرسل بين المستودعات خلال الفترة ناقص ما استُلم أو أُعيد أو شُطب. يبقى ضمن مخزون المنشأة."
+          transit_losses: "المشطوب أثناء النقل: %{amount} (%{units})"
           net: "صافي الحركة"
         units:
           zero: "%{count} وحدة"
