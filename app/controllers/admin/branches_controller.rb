@@ -15,6 +15,8 @@ class Admin::BranchesController < Admin::BaseController
                      .includes(:permission_role, profile_photo_attachment: :blob)
                      .order(:first_name, :last_name)
     @branch_manager = @branch.branch_manager
+    # Name only (never stock) — through the Organization & Access contract.
+    @associated_warehouse = OrganizationAccess::LocationWarehouse.current_for(branch: @branch)
 
     @today_records = @branch.attendance_records
                              .for_date(today)
@@ -59,21 +61,24 @@ class Admin::BranchesController < Admin::BaseController
     @branch = current_user.business.branches.build
     authorize @branch
     load_managers
+    load_warehouse_options
   end
 
-  # The branch (and, for a sales branch, its branch warehouse) is created by
+  # The location and its optional associated warehouse are saved by
   # OrganizationAccess::CreateBranch in one transaction.
   def create
     @branch = current_user.business.branches.build
     authorize @branch
     result = OrganizationAccess::CreateBranch.new(actor: current_user, attributes: branch_params.to_h,
-                                                  terminal_rows: pos_terminal_rows).call
+                                                  terminal_rows: pos_terminal_rows,
+                                                  warehouse_option_id: submitted_warehouse_option).call
     @branch = result.record
 
     if result.ok?
       redirect_to admin_branch_path(@branch), notice: t("flash.branch_created")
     else
       load_managers
+      load_warehouse_options
       render :new, status: :unprocessable_entity
     end
   end
@@ -82,21 +87,24 @@ class Admin::BranchesController < Admin::BaseController
     @branch = find_branch
     authorize @branch
     load_managers
+    load_warehouse_options
   end
 
-  # A non-sales -> sales change provisions the branch warehouse in the same
-  # transaction (OrganizationAccess::UpdateBranch).
+  # The location and its optional associated warehouse (kept, replaced or
+  # removed) are saved by OrganizationAccess::UpdateBranch in one transaction.
   def update
     @branch = find_branch
     authorize @branch
     result = OrganizationAccess::UpdateBranch.new(@branch.id, actor: current_user, attributes: branch_params.to_h,
-                                                  terminal_rows: pos_terminal_rows).call
+                                                  terminal_rows: pos_terminal_rows,
+                                                  warehouse_option_id: submitted_warehouse_option).call
     @branch = result.record
 
     if result.ok?
       redirect_to admin_branch_path(@branch), notice: t("flash.branch_updated")
     else
       load_managers
+      load_warehouse_options
       render :edit, status: :unprocessable_entity
     end
   end
@@ -164,6 +172,26 @@ class Admin::BranchesController < Admin::BaseController
   def redirect_with_lifecycle_error(result)
     redirect_to admin_branch_path(@branch), alert: t("admin.branches.lifecycle.errors.#{result.error}", reason: result.try(:message)),
                                             status: :see_other
+  end
+
+  # The Location form's optional associated warehouse: the current one plus
+  # every eligible unassociated one (OrganizationAccess::LocationWarehouse).
+  # After a refused save, the submitted choice is shown again.
+  def load_warehouse_options
+    @warehouse_options  = OrganizationAccess::LocationWarehouse.options_for(branch: @branch)
+    @warehouse_selected = if submitted_warehouse_option.equal?(OrganizationAccess::CreateBranch::KEEP)
+      OrganizationAccess::LocationWarehouse.current_for(branch: @branch)&.id
+    else
+      submitted_warehouse_option.presence&.to_i
+    end
+  end
+
+  # The submitted associated-warehouse choice: "" = none, an id, or KEEP when
+  # the form did not send the field (the association is left as it is).
+  def submitted_warehouse_option
+    return OrganizationAccess::CreateBranch::KEEP unless params[:branch].respond_to?(:key?) && params[:branch].key?(:associated_warehouse_id)
+
+    params[:branch][:associated_warehouse_id].to_s
   end
 
   def load_managers

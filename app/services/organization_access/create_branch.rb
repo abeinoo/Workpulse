@@ -15,11 +15,18 @@ module OrganizationAccess
     Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
 
     LOCK = "FOR NO KEY UPDATE".freeze
+    # warehouse_option_id when the form did not send the associated-warehouse
+    # field: the association is left as it is.
+    KEEP = Object.new.freeze
 
-    def initialize(actor:, attributes:, terminal_rows: nil)
+    # warehouse_option_id: the Location's optional associated warehouse — ""
+    # none, an id, or KEEP (OrganizationAccess::LocationWarehouse). Saved in
+    # this transaction; a refusal rolls the whole location back.
+    def initialize(actor:, attributes:, terminal_rows: nil, warehouse_option_id: KEEP)
       @actor         = actor
       @attributes    = attributes
       @terminal_rows = terminal_rows
+      @warehouse_option_id = warehouse_option_id
     end
 
     def call
@@ -38,9 +45,13 @@ module OrganizationAccess
         end
 
         BranchProvisioning.provision!(branch: branch, actor: @actor) if branch.active?
+        LocationWarehouse.associate!(branch: branch, option_id: @warehouse_option_id, actor: @actor) unless @warehouse_option_id.equal?(KEEP)
         outcome = Result.new(ok: true, record: branch)
       end
       outcome
+    rescue LocationWarehouse::Failed => e
+      branch.errors.add(:base, e.message)
+      Result.new(ok: false, record: branch, error: :invalid)
     rescue BranchProvisioning::Failed => e
       branch.errors.add(:base, I18n.t("admin.branches.warehouse_provisioning_failed", reason: e.message))
       Result.new(ok: false, record: branch, error: :warehouse_provisioning_failed)

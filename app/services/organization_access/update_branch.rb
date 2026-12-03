@@ -20,11 +20,14 @@ module OrganizationAccess
 
     LOCK = CreateBranch::LOCK
 
-    def initialize(branch_id, actor:, attributes:, terminal_rows: nil)
+    # warehouse_option_id: as in CreateBranch — "" removes the association,
+    # an id sets or replaces it, KEEP leaves it as it is.
+    def initialize(branch_id, actor:, attributes:, terminal_rows: nil, warehouse_option_id: CreateBranch::KEEP)
       @branch_id     = branch_id
       @actor         = actor
       @attributes    = attributes
       @terminal_rows = terminal_rows
+      @warehouse_option_id = warehouse_option_id
     end
 
     def call
@@ -48,6 +51,9 @@ module OrganizationAccess
 
         BranchProvisioning.provision!(branch: branch, actor: @actor) if branch.active?
         BranchProvisioning.rename!(branch: branch, actor: @actor) if branch.saved_change_to_name?
+        unless @warehouse_option_id.equal?(CreateBranch::KEEP)
+          LocationWarehouse.associate!(branch: branch, option_id: @warehouse_option_id, actor: @actor)
+        end
         # Manager replaced / removed / assigned, or sales -> non-sales: audited
         # in this transaction (any failure rolls the edit back). Managing a
         # branch grants no warehouse access, so nothing is revoked.
@@ -55,6 +61,9 @@ module OrganizationAccess
         outcome = Result.new(ok: true, record: branch)
       end
       outcome
+    rescue LocationWarehouse::Failed => e
+      branch.errors.add(:base, e.message)
+      Result.new(ok: false, record: branch, error: :invalid)
     rescue BranchProvisioning::Failed => e
       branch.errors.add(:base, I18n.t("admin.branches.warehouse_provisioning_failed", reason: e.message))
       Result.new(ok: false, record: branch, error: :warehouse_provisioning_failed)
