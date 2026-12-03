@@ -56,7 +56,7 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
     it "offers Central / Branch and only eligible branches" do
       eligible = shubra
       taken    = create(:branch, business: business, name: "Taken", branch_type: "sales")
-      Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: taken, actor: owner) }
+      branch_warehouse_for(taken, name: "#{taken.name} – المخزن")
       create(:branch, business: business, name: "Closed Sales", branch_type: "sales").update_column(:active, false)
       create(:branch, business: business, name: "Wash", branch_type: "laundry")
       create(:branch, business: create(:business), name: "Foreign Sales", branch_type: "sales")

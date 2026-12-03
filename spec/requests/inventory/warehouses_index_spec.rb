@@ -16,7 +16,7 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
   let!(:shubra_wh) { provision(shubra) }
   let!(:nasr_wh)   { provision(nasr) }
 
-  def provision(branch) = Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: branch, actor: owner) }
+  def provision(branch) = branch_warehouse_for(branch, name: "#{branch.name} – المخزن")
 
   def body = CGI.unescapeHTML(response.body)
   def rows = Nokogiri::HTML(response.body).css("table tbody tr")
@@ -147,7 +147,7 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
       other = create(:business)
       other_owner = create(:user, :owner, business: other)
       foreign_branch = create(:branch, business: other, name: "Foreign Branch", branch_type: "sales")
-      Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: foreign_branch, actor: other_owner) }
+      branch_warehouse_for(foreign_branch, name: "#{foreign_branch.name} – المخزن")
       other.warehouses.create!(name: "Foreign Central", kind: "central")
 
       [ nil, "central", "branch", "unclassified" ].each do |kind|

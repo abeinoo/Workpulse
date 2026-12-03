@@ -84,10 +84,9 @@ RSpec.describe ProductWarehouseSetting, "availability state" do
       expect { product }.not_to change(ProductWarehouseSetting, :count)
     end
 
-    it "provisioning a branch warehouse configures no product there, and the product's legacy values are not copied" do
+    it "a new owned warehouse configures no product there, and the product's legacy values are not copied" do
       product
-      branch_wh = Inventory::WarehouseManager.new(actor: create(:user, :owner, business: business))
-                                             .provision_branch_warehouse(branch: shubra_branch).warehouse
+      branch_wh = branch_warehouse_for(shubra_branch, name: "#{shubra_branch.name} – المخزن")
       expect(branch_wh).to be_persisted
       expect(ProductWarehouseSetting.where(warehouse_id: branch_wh.id)).to be_empty
       expect(product.reload.product_warehouse_settings).to be_empty

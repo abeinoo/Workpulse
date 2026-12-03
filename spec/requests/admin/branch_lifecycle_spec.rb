@@ -230,28 +230,15 @@ RSpec.describe "Admin branch lifecycle (BUG-026)", type: :request do
       expect(Branch.exists?(branch.id)).to be(true)
     end
 
-    it "refuses a branch whose warehouse is not empty, explaining what holds it" do
-      warehouse = Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: branch, actor: owner) }
-      product   = business.products.create!(name: "Soap", sku: "S-1", initial_cost_price: 0, average_cost_price: 0)
-      business.inventory_movements.create!(product: product, warehouse: warehouse, direction: "in", reason: "adjustment",
-                                           quantity: 2, unit_cost: 1, occurred_on: Date.current)
+    it "refuses a location that owns a warehouse — never deleting the warehouse — explaining why" do
+      warehouse = branch_warehouse_for(branch, name: "#{branch.name} – المخزن")
 
       delete admin_branch_path(branch), params: { reason: "Closing" }
 
       expect(response).to redirect_to(admin_branch_path(branch))
-      expect(flash[:alert]).to start_with(I18n.t("admin.branches.lifecycle.errors.warehouse_not_empty", reason: "").split(".").first)
-      expect(flash[:alert]).to include(I18n.t("inventory.warehouses.references.stock_on_hand"))
+      expect(flash[:alert]).to include(I18n.t("inventory.location_warehouses.errors.location_owns_warehouse", warehouse: warehouse.name))
       expect(Branch.exists?(branch.id)).to be(true)
       expect(Warehouse.exists?(warehouse.id)).to be(true)
-    end
-
-    it "deletes a never-used branch together with its empty warehouse" do
-      warehouse = Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: branch, actor: owner) }
-
-      delete admin_branch_path(branch), params: { reason: "Created by mistake" }
-
-      expect(flash[:notice]).to eq(I18n.t("flash.branch_deleted"))
-      expect(Warehouse.exists?(warehouse.id)).to be(false)
     end
   end
 

@@ -3,7 +3,7 @@ require "rails_helper"
 # Manual warehouse creation from the Warehouses page: always a CENTRAL
 # warehouse, through Inventory::WarehouseManager (one fail-closed audit entry).
 # The kind is fixed by the controller — never read from the request — and
-# branch warehouses come only from branch provisioning.
+# owned (kind branch) warehouses come only from classification.
 RSpec.describe "Inventory::Warehouses — manual creation is central", type: :request do
   let(:business)     { create(:business) }
   let(:owner)        { create(:user, :owner, business: business) }
@@ -126,9 +126,7 @@ RSpec.describe "Inventory::Warehouses — manual creation is central", type: :re
     end
 
     it "leaves an existing branch warehouse and its branch link untouched" do
-      branch_warehouse = Branch.transaction do
-        Inventory::BranchWarehouseProvisioning.provision!(branch: sales_branch, actor: owner)
-      end
+      branch_warehouse = branch_warehouse_for(sales_branch, name: "#{sales_branch.name} – المخزن")
       before = branch_warehouse.reload.attributes
 
       post_warehouse(as: owner)

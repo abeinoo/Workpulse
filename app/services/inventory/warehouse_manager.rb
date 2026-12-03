@@ -1,10 +1,12 @@
 module Inventory
   # The single entry point for a warehouse's own lifecycle: create a central
-  # warehouse, provision a branch's branch warehouse (every branch type), keep
-  # its name in step with the branch, release it with a deleted branch,
-  # classify an unclassified one, update its descriptive attributes, and
-  # delete a genuinely empty one. Every operation is authorized (WarehousePolicy;
-  # provisioning by the branch lifecycle's BranchPolicy — records are loaded
+  # warehouse, keep an OWNED (legacy kind "branch") warehouse's name in step
+  # with its location, classify an unclassified one, update its descriptive
+  # attributes, and delete a genuinely empty one. A location never provisions
+  # or deletes a warehouse (Locations redesign, 2026-12-03); the optional
+  # association is Inventory::LocationWarehouseAssociation's. Every operation
+  # is authorized (WarehousePolicy; the rename by the location lifecycle's
+  # BranchPolicy — records are loaded
   # inside the actor's business), runs in one transaction and writes a
   # fail-closed audit entry (log_audit!) in that same transaction — so an
   # entry can never claim a change that rolled back, and a change whose audit
@@ -17,9 +19,7 @@ module Inventory
   #
   #   manager = Inventory::WarehouseManager.new(actor: user)
   #   manager.create(kind: "central", name: "Main")
-  #   manager.provision_branch_warehouse(branch: branch)  # branch lifecycle / backfill only
   #   manager.rename_branch_warehouse(branch: branch)     # branch rename only
-  #   manager.release_branch_warehouse(branch: branch, reason: "…")  # branch deletion only
   #   manager.classify(warehouse_id: 1, kind: "branch", branch_id: 3, reason: "…")  # kind NULL only
   #   manager.update(warehouse_id: 7, name: "Renamed")
   #   manager.destroy(warehouse_id: 7, reason: "Created by mistake")
@@ -71,11 +71,12 @@ module Inventory
     end
 
     UPDATABLE = %i[name description status].freeze
-    PROVISIONING_SOURCES = %w[branch_provisioning branch_backfill].freeze
     # The row locks every branch-lifecycle warehouse operation (re)takes, in
     # this order: business, then branch (OrganizationAccess::CreateBranch::LOCK).
     BRANCH_LIFECYCLE_LOCK = "FOR NO KEY UPDATE".freeze
-    # The only kind #create accepts; "branch" is provision_branch_warehouse's alone.
+    # The only kind #create accepts; a location never gets a warehouse created
+    # for it (Locations redesign, 2026-12-03) — ownership ("branch") comes only
+    # from #classify of an unclassified warehouse.
     CREATABLE_KINDS = %w[central].freeze
     # The classification reason's limit (the same as other audit reasons, e.g.
     # DepositResponsibilityTransfer::REJECTION_REASON_MAX_LENGTH).
@@ -88,10 +89,9 @@ module Inventory
     end
 
     # Creates a CENTRAL warehouse — the manual creation path (the Warehouses
-    # page always passes kind "central"). Branch warehouses are never created
-    # here: kind "branch" or any branch_id is refused before anything is
-    # written. They come only from provision_branch_warehouse (the branch
-    # lifecycle and the backfill), which fixes their kind, branch and name.
+    # page always passes kind "central"). Owned (kind "branch") warehouses are
+    # never created: kind "branch" or any branch_id is refused before anything
+    # is written.
     #
     # A savepoint (requires_new) so a refusal inside a caller's transaction
     # rolls back only this warehouse and its audit entry — never leaves the
@@ -111,71 +111,14 @@ module Inventory
       creation_failure(e, warehouse)
     end
 
-    # The branch warehouse of a branch, created by branch provisioning —
-    # reachable only through Inventory::BranchWarehouseProvisioning, the
-    # Inventory implementation of OrganizationAccess::BranchProvisioning (pinned
-    # by spec/architecture/organization_access_outbound_boundary_spec.rb).
-    #
-    # Every branch type gets one (2026-12-02): Sales, Laundry, HQ, Maintenance,
-    # Warehouse, Other and any later type. Owning a warehouse grants nobody
-    # access to it (Inventory::WarehouseAccess; the branch_warehouse scope stays
-    # Sales-only).
-    #
-    # Not a general creation path: kind is always "branch", the name always
-    # "<Branch Name> – المخزن", the branch must be a branch of the actor's
-    # own business, and it only runs inside the caller's transaction. The
-    # branch lifecycle authorized the change (BranchPolicy, manage_branches), so
-    # WarehousePolicy is not asked; the audit entry names that actor and source
-    # "branch_provisioning".
-    #
-    # Lock precondition: the caller holds business -> branch row locks for the
-    # rest of its transaction (OrganizationAccess::CreateBranch / UpdateBranch /
-    # ReactivateBranch — the only callers, pinned by
-    # spec/architecture/organization_access_outbound_boundary_spec.rb). An open
-    # transaction alone proves nothing about those locks, so they are taken
-    # here again, in the same order and mode: a no-op when the caller holds
-    # them (a transaction re-acquiring its own row lock does not wait), and the
-    # guarantee itself if a caller ever did not. The branch is then re-read
-    # under the lock, from the database, never from the in-memory record.
-    #
-    # Idempotent: an existing branch warehouse of this branch is returned as
-    # it is (no write, no audit entry). Anything else fails clearly.
-    #
-    # source — the audit entry's source, one of PROVISIONING_SOURCES:
-    # "branch_provisioning" (the branch lifecycle, the default) or
-    # "branch_backfill" (Inventory::BranchWarehouseBackfill, existing branches).
-    def provision_branch_warehouse(branch:, source: "branch_provisioning")
-      return failure(:invalid_provisioning_source) unless PROVISIONING_SOURCES.include?(source)
-      return failure(:provisioning_outside_transaction) unless Warehouse.connection.transaction_open?
-      return failure(:branch_not_found) unless branch&.persisted? && branch.business_id == @actor.business_id
-
-      return failure(:branch_not_found) unless lock_branch_lifecycle(branch)
-
-      existing = Warehouse.find_by(branch_id: branch.id)
-      if existing
-        return Result.new(ok: true, warehouse: existing) if existing.kind_branch? && existing.business_id == branch.business_id
-
-        return failure(:branch_warehouse_inconsistent, warehouse: existing)
-      end
-
-      warehouse = Warehouse.new(business_id: branch.business_id, kind: "branch", branch: branch,
-                                name: self.class.branch_warehouse_name(branch), status: "active")
-      Warehouse.transaction(requires_new: true) do
-        persist_new!(warehouse, source: source)
-      end
-      Result.new(ok: true, warehouse: warehouse)
-    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, AuditLoggable::AuditWriteFailed => e
-      creation_failure(e, warehouse)
-    end
-
     # The approved branch warehouse name: "<Branch Name> – المخزن".
     def self.branch_warehouse_name(branch) = "#{branch.name} – المخزن"
 
     # A renamed branch's warehouse takes the branch's new name, always
     # ("<Branch Name> – المخزن", 2026-12-02) — called by the branch rename
     # (OrganizationAccess::UpdateBranch through the contract's rename!), in the
-    # caller's transaction under the same business -> branch locks as
-    # #provision_branch_warehouse. The name is read from the locked branch row.
+    # caller's transaction under the business -> branch locks the location
+    # lifecycle holds. The name is read from the locked branch row.
     # No branch warehouse yet, or already the right name: nothing is written.
     # A name another warehouse already uses fails (:name_taken) — the caller
     # rolls the rename back. Audited fail-closed ("rename", source
@@ -203,47 +146,6 @@ module Inventory
       creation_failure(e, warehouse).tap { warehouse&.restore_attributes } # the message names the refused name
     end
 
-    # The branch warehouse of a branch being deleted (OrganizationAccess::
-    # DeleteBranch through the contract's release!), in the caller's
-    # transaction under the business -> branch locks. A branch may be deleted
-    # only while its warehouse is EMPTY: no stock on hand and no row in any
-    # table that references it (#blockers_for — movements, documents,
-    # availability settings, retained history …), so nothing historical is
-    # ever deleted or cascaded. Then the warehouse goes first (leaving any
-    # role Selected Warehouses list, as #destroy does) with a fail-closed
-    # audit entry ("destroy", source "branch_deletion", the deletion reason),
-    # and the branch follows in the caller's transaction — if the branch is
-    # refused after this, everything rolls back together. Anything in the
-    # warehouse: :in_use with its blockers; nothing is written.
-    def release_branch_warehouse(branch:, reason:)
-      return failure(:provisioning_outside_transaction) unless Warehouse.connection.transaction_open?
-      return failure(:branch_not_found) unless branch&.persisted? && branch.business_id == @actor.business_id
-      return failure(:branch_not_found) unless lock_branch_lifecycle(branch)
-
-      warehouse = Warehouse.where(business_id: branch.business_id, branch_id: branch.id).lock.first
-      return Result.new(ok: true, warehouse: nil) if warehouse.nil?
-      return failure(:branch_warehouse_inconsistent, warehouse: warehouse) unless warehouse.kind_branch?
-
-      blockers = blockers_for(warehouse.id)
-      return in_use(warehouse, blockers) if blockers.any?
-
-      Warehouse.transaction(requires_new: true) do
-        selections = PermissionRoleWarehouseScope.where(warehouse_id: warehouse.id)
-        removed    = selections.order(:permission_role_id, :permission).pluck(:permission_role_id, :permission)
-        snapshot   = identity(warehouse).merge(name: warehouse.name, status: warehouse.status, source: "branch_deletion",
-                                               reason: reason.to_s.strip.presence,
-                                               removed_role_warehouse_scopes: removed.map { |role_id, permission| { role_id: role_id, permission: permission } })
-        selections.delete_all
-        warehouse.destroy!
-        log_audit!(actor: @actor, auditable: warehouse, action: "destroy", metadata: snapshot)
-      end
-      Result.new(ok: true, warehouse: warehouse)
-    rescue ActiveRecord::InvalidForeignKey, ActiveRecord::RecordNotDestroyed
-      in_use(warehouse, warehouse ? blockers_for(warehouse.id) : [])
-    rescue AuditLoggable::AuditWriteFailed
-      failure(:audit_failed, warehouse: warehouse)
-    end
-
     # Classifies an existing UNCLASSIFIED warehouse (kind NULL) — the explicit,
     # audited decision the Warehouse model leaves open. Creates nothing and
     # touches no stock, movement or document; only kind (and, for a branch
@@ -258,7 +160,7 @@ module Inventory
     #
     # Lock order business -> branch -> warehouse (every branch lifecycle
     # service takes business before branch). For a branch: the business row
-    # FOR NO KEY UPDATE (serializes with provisioning, the backfill and other
+    # FOR NO KEY UPDATE (serializes with the location lifecycle and other
     # classifications in this business) and the branch FOR SHARE (UpdateBranch
     # / DeactivateBranch cannot change its type or active flag before COMMIT).
     # Then the warehouse FOR UPDATE, and its kind is re-checked under that

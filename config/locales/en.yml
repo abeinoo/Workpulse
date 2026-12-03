@@ -2619,7 +2619,7 @@ en:
         admin_notes_placeholder: "e.g. Has custody of company laptop. Banking details on file. Special payroll instructions."
         admin_notes_hint: "Internal administrative notes. Not visible to the employee and excluded from exports."
     branches:
-      warehouse_provisioning_failed: "The branch was not saved because its branch warehouse could not be created: %{reason}"
+      warehouse_rename_failed: "The location was not saved because the warehouse it owns could not be renamed with it: %{reason}"
       manager_change_failed: "The location could not be saved: recording the location-manager change failed. Nothing was changed — please try again."
       index:
         title: "Locations"
@@ -2647,7 +2647,7 @@ en:
         reactivate_confirm: "Reactivate this location?"
         delete: "Delete permanently"
         delete_title: "Permanently delete %{name}"
-        delete_hint: "Only a branch that was never used can be deleted, and its branch warehouse must be empty (no stock and no inventory records). A branch with any history must be deactivated instead."
+        delete_hint: "Only a location that was never used can be deleted. A warehouse is never deleted with it: a location that owns a warehouse, or has one associated, cannot be deleted (remove the association on the Edit page first). A location with any history must be deactivated instead."
         delete_confirm: "Permanently delete this location? This cannot be undone."
         reason_label: "Reason"
         reason_placeholder: "Why is this being done?"
@@ -2656,8 +2656,7 @@ en:
           last_active_branch: "This is the business's last active location. Activate or create another location first."
           active_assignments: "Staff are still assigned to this location (current or upcoming shift assignments). End or move those assignments first, then deactivate the location."
           has_history: "This location has history (attendance, payroll, shifts, cash or financial records), so it cannot be permanently deleted. Deactivate it instead."
-          warehouse_not_empty: "The branch cannot be deleted because its branch warehouse is not empty — nothing was deleted. %{reason} Deactivate the branch instead."
-          warehouse_provisioning_failed: "The branch was not reactivated because its branch warehouse could not be created: %{reason}"
+          warehouse_blocks_deletion: "This location cannot be deleted — nothing was deleted. %{reason}"
           already_inactive: "This location is already inactive."
           already_active: "This location is already active."
           not_authorized: "You are not allowed to change this location."
@@ -4661,7 +4660,7 @@ en:
         not_authorized: "You are not allowed to manage this warehouse."
         not_found: "Warehouse not found."
         kind_required: "A warehouse created here must be a central warehouse."
-        branch_warehouse_requires_provisioning: "Branch warehouses are created automatically for sales branches and cannot be created manually."
+        branch_warehouse_requires_provisioning: "Only central warehouses can be created here. To give a location a warehouse, create one and associate it on the location's Edit page."
         classification_kind_invalid: "Choose Central or Branch."
         branch_required: "Select the sales branch for a branch warehouse."
         central_without_branch: "A central warehouse is not linked to a branch."
@@ -4677,8 +4676,7 @@ en:
         audit_failed: "The change was not saved because its audit entry could not be recorded. Please try again."
         name_taken: "A warehouse named \"%{name}\" already exists in this business."
         branch_warehouse_inconsistent: "This branch is linked to a warehouse that is not a valid branch warehouse — review it before continuing."
-        provisioning_outside_transaction: "Branch warehouse provisioning must run inside the branch change."
-        invalid_provisioning_source: "Unknown branch warehouse provisioning source."
+        provisioning_outside_transaction: "The location warehouse rename must run inside the location change."
       backfill:
         errors:
           transaction_open: "The branch warehouse backfill must not run inside another transaction — every branch needs its own transaction. Nothing was written."

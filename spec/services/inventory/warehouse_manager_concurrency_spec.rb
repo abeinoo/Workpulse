@@ -119,45 +119,6 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
                               reason: :opening_balance, quantity: 3, unit_cost: 5, occurred_on: Date.new(2026, 1, 1))
   end
 
-  # Branch warehouses have one creation path, provision_branch_warehouse
-  # (WarehouseManager#create refuses them), always inside a transaction.
-  def provision(by, branch_id)
-    Warehouse.transaction do
-      Inventory::WarehouseManager.new(actor: by).provision_branch_warehouse(branch: Branch.find(branch_id))
-    end
-  end
-
-  it "two simultaneous branch-warehouse provisionings for one branch create exactly one", :aggregate_failures do
-    branch_id = sales_branch.id
-    reached, release = handshake
-    calls = 0
-    # Pause the first provisioning after its INSERT, before its audit + COMMIT.
-    allow_any_instance_of(Inventory::WarehouseManager).to receive(:log_audit!).and_wrap_original do |original, **kwargs|
-      calls += 1
-      if calls == 1
-        reached << true
-        release.pop
-      end
-      original.call(**kwargs)
-    end
-
-    first = on_other_connection { provision(actor, branch_id) }
-    wait_for(reached)
-    second = on_other_connection { provision(actor2, branch_id) }
-    # The second provisioning waits at the business row the first one holds
-    # (business -> branch lock order); once the first commits, it finds that
-    # branch warehouse and returns it (idempotent). The unique index stays the
-    # final guard (branch_warehouse_provisioning_spec).
-    expect(wait_until_lock_waits("businesses")).to be_present
-
-    release << true
-    results = [ result_of(first), result_of(second) ]
-    expect(results.map(&:ok?)).to eq([ true, true ])
-    expect(results.map { |r| r.warehouse.id }.uniq.size).to eq(1)
-    expect(Warehouse.where(branch_id: branch_id).pluck(:name, :kind)).to eq([ [ "#{sales_branch.name} – المخزن", "branch" ] ])
-    expect(AuditLog.where(auditable_type: "Warehouse", action: "create").count).to eq(1)
-  end
-
   # Classification of an unclassified warehouse (WarehouseManager#classify).
   # Pauses the first classification after its UPDATE, before its audit + COMMIT.
   def pause_first_classification_audit
@@ -218,30 +179,6 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
     expect(results.last.code).to eq(:branch_already_has_warehouse)
     expect(Warehouse.where(branch_id: branch_id).pluck(:id)).to eq([ first_id ])
     expect(Warehouse.find(second_id).kind).to be_nil
-  end
-
-  it "a classification racing branch provisioning for the same branch leaves exactly one branch warehouse", :aggregate_failures do
-    legacy_id = business.warehouses.create!(name: "Legacy").id
-    reach_all!
-    branch_id = sales_branch.id
-    reached, release = pause_first_classification_audit
-
-    classification = on_other_connection { classify(actor, legacy_id, "branch", branch_id) }
-    wait_for(reached)
-    provisioning = on_other_connection do
-      Warehouse.transaction do
-        Inventory::WarehouseManager.new(actor: actor2).provision_branch_warehouse(branch: Branch.find(branch_id))
-      end
-    end
-    expect(wait_until_lock_waits("businesses")).to be_present
-
-    release << true
-    expect(result_of(classification)).to be_ok
-    provisioned = result_of(provisioning)
-    expect(provisioned).to be_ok # finds the classified warehouse and returns it (idempotent)
-    expect(provisioned.warehouse.id).to eq(legacy_id)
-    expect(Warehouse.where(branch_id: branch_id).pluck(:id)).to eq([ legacy_id ])
-    expect(AuditLog.where(auditable_type: "Warehouse", action: "create")).to be_empty
   end
 
   it "a deletion waits for in-flight inventory activity and then refuses", :aggregate_failures do

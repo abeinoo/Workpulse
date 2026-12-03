@@ -10,11 +10,12 @@ module OrganizationAccess
   #   ON DELETE (pinned by spec/models/branch_deletion_constraints_spec.rb), so
   #   the database raises ActiveRecord::InvalidForeignKey;
   # * a branch with lifecycle audit entries (e.g. once deactivated) has history;
-  # * its branch warehouse (every branch has one, 2026-12-02) must be EMPTY —
-  #   no stock and no inventory record of any kind. It is deleted first,
-  #   through the OrganizationAccess::BranchProvisioning contract (release!);
-  #   a non-empty one refuses the deletion (:warehouse_not_empty, with what
-  #   holds it) and nothing is deleted or cascaded.
+  # * a warehouse is NEVER deleted with its location (Locations redesign,
+  #   2026-12-03): a location that owns a warehouse (legacy kind "branch") or
+  #   has one associated is refused (:warehouse_blocks_deletion, naming it —
+  #   OrganizationAccess::LocationWarehouse#blocker_for). An association can be
+  #   removed on the Location form first; ownership cannot, so such a location
+  #   is deactivated instead. Nothing is deleted or cascaded.
   # Any refusal rolls the whole transaction back.
   #
   # The last active branch of a business is never deleted. Locks business →
@@ -42,7 +43,6 @@ module OrganizationAccess
         next if outcome
 
         snapshot = branch.slice(:name, :branch_type, :address, :active)
-        BranchProvisioning.release!(branch: branch, actor: @actor, reason: @reason)
         unless branch.destroy
           outcome = Result.new(ok: false, record: branch, error: :has_history)
           raise ActiveRecord::Rollback
@@ -52,8 +52,6 @@ module OrganizationAccess
         outcome = Result.new(ok: true, record: branch)
       end
       outcome
-    rescue BranchProvisioning::Failed => e
-      Result.new(ok: false, error: :warehouse_not_empty, message: e.message)
     rescue ActiveRecord::InvalidForeignKey, ActiveRecord::DeleteRestrictionError
       Result.new(ok: false, error: :has_history)
     rescue AuditLoggable::AuditWriteFailed
@@ -67,6 +65,8 @@ module OrganizationAccess
         if !BranchPolicy.new(@actor, branch).destroy? then :not_authorized
         elsif branch.active? && !business.branches.active.where.not(id: branch.id).exists? then :last_active_branch
         elsif AuditLog.where(auditable_type: "Branch", auditable_id: branch.id).exists? then :has_history
+        elsif (blocker = LocationWarehouse.blocker_for(branch: branch))
+          return Result.new(ok: false, record: branch, error: :warehouse_blocks_deletion, message: blocker)
         end
       Result.new(ok: false, record: branch, error: error) if error
     end

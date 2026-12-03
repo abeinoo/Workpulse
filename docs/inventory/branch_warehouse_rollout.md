@@ -1,5 +1,13 @@
 # Branch warehouse rollout — classification and backfill runbook
 
+> **Superseded in part (2026-12-03, Locations redesign —
+> `docs/architecture/location-warehouse-association.md`).** A location no longer gets a warehouse: creation,
+> update and reactivation never provision one, and deletion never deletes one. **Steps 4 and 5 (the backfill) are
+> withdrawn** — the `inventory:branch_warehouse_backfill` task and `Inventory::BranchWarehouseBackfill` were removed
+> before they were ever run. Steps 1–3 (classifying unclassified warehouses, `inventory:warehouse_classification_plan`)
+> and Step 8 (open Stock Issues) still apply. A location's warehouse is now an optional **association**, rolled out
+> with `docs/inventory/location_warehouse_rollout.md`. The text below is kept as the record of the 2026-12-02 plan.
+
 **Every step that writes data needs the owner's explicit approval, given for that step and that business.**
 Nothing in this runbook is run automatically by a deploy, a migration or a job. The read-only steps may be run
 on a replica or an approved environment at any time.

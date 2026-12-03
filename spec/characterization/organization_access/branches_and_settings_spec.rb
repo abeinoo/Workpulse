@@ -75,21 +75,14 @@ RSpec.describe "Characterization: Organization & Access branches and settings", 
       expect(flash[:notice]).to be_nil
     end
 
-    # Branch changes stay unaudited. Since Warehouse Architecture PR 3 a new
-    # sales branch gets its branch warehouse, whose creation IS audited —
-    # exactly one Warehouse "create" row, for that branch's warehouse.
+    # Branch changes stay unaudited, and since the Locations redesign
+    # (2026-12-03) a new location creates no warehouse (so no warehouse audit).
     it "branch changes are NOT audited (existing behaviour)" do
-      warehouse_creates = AuditLog.where(auditable_type: "Warehouse", action: "create")
       expect {
         post admin_branches_path, params: { branch: { name: "Unaudited", branch_type: "sales" } }
-      }.to change { AuditLog.where.not(auditable_type: "Warehouse").count }.by(0)
-        .and change { warehouse_creates.count }.by(1)
-
-      created   = Branch.where(business: business, name: "Unaudited").sole
-      warehouse = Warehouse.find_by!(branch_id: created.id)
-      audit     = warehouse_creates.order(:id).last
-      expect(audit.auditable_id).to eq(warehouse.id)
-      expect(audit.metadata).to include("branch_id" => created.id, "source" => "branch_provisioning")
+      }.not_to change(AuditLog, :count)
+      expect(Branch.where(business: business, name: "Unaudited")).to exist
+      expect(Warehouse.count).to eq(0)
     end
   end
 

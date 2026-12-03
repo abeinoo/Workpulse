@@ -3,11 +3,8 @@ module OrganizationAccess
   # business and then the branch row are locked (the order of every branch
   # lifecycle service) so a concurrent deactivation / reactivation decides on
   # committed state; the audit entry is fail-closed (log_audit!).
-  #
-  # A branch without a branch warehouse gets it here, in the same transaction
-  # (OrganizationAccess::BranchProvisioning — inactive branches are never
-  # provisioned before, 2026-12-02); if that is refused, the reactivation
-  # rolls back.
+  # Reactivation never creates or associates a warehouse (Locations redesign,
+  # 2026-12-03).
   class ReactivateBranch
     include AuditLoggable
 
@@ -27,13 +24,10 @@ module OrganizationAccess
         return Result.new(ok: false, record: branch, error: :already_active) if branch.active?
 
         branch.update!(active: true)
-        BranchProvisioning.provision!(branch: branch, actor: @actor)
         log_audit!(actor: @actor, auditable: branch, action: "reactivate",
                    changes: { active: [ false, true ] }, metadata: { reason: @reason, branch_name: branch.name }.compact)
         Result.new(ok: true, record: branch)
       end
-    rescue BranchProvisioning::Failed => e
-      Result.new(ok: false, error: :warehouse_provisioning_failed, message: e.message)
     rescue ActiveRecord::RecordInvalid, AuditLoggable::AuditWriteFailed => e
       Result.new(ok: false, error: :failed, record: e.try(:record))
     end

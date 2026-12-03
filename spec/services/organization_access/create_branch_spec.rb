@@ -1,9 +1,9 @@
 require "rails_helper"
 
-# Warehouse Architecture — PR 3 / 2026-12-02: a new branch of ANY type gets
-# its branch warehouse in the same transaction (OrganizationAccess::
-# BranchProvisioning, implemented by Inventory::BranchWarehouseProvisioning).
-# Owning it grants nobody access (the branch_warehouse scope stays Sales-only).
+# Locations redesign (2026-12-03): creating a location of ANY type never
+# creates a warehouse; it may be associated with an existing one in the same
+# transaction (OrganizationAccess::LocationWarehouse). Association grants
+# nobody access (the branch_warehouse scope resolves only an owned warehouse).
 RSpec.describe OrganizationAccess::CreateBranch do
   let(:business)    { create(:business) }
   let(:other)       { create(:business) }
@@ -17,85 +17,66 @@ RSpec.describe OrganizationAccess::CreateBranch do
 
   def warehouse_audits = AuditLog.where(auditable_type: "Warehouse", action: "create")
 
-  describe "a sales branch" do
-    it "is created with exactly one branch warehouse, named by the convention, audited in the same change" do
-      result = create_branch(name: "صالون جدو - شارع شبرا")
+  # Every type, including Sales: no warehouse is ever created for a location.
+  Branch.branch_types.each_key do |type|
+    it "creates a #{type} location with no warehouse and no warehouse audit entry" do
+      result = nil
+      expect { result = create_branch(name: "Unit", type: type) }.not_to change(Warehouse, :count)
 
       expect(result).to be_ok
-      branch = result.record
-      expect(branch).to be_persisted
-      warehouse = Warehouse.find_by!(branch_id: branch.id)
-      expect(Warehouse.where(branch_id: branch.id).count).to eq(1)
-      expect(warehouse).to have_attributes(kind: "branch", business_id: business.id, status: "active",
-                                           name: "صالون جدو - شارع شبرا – المخزن")
-
-      audit = warehouse_audits.sole
-      expect(audit.auditable_id).to eq(warehouse.id)
-      expect(audit.actor).to eq(admin)
-      expect(audit.metadata).to include("source" => "branch_provisioning", "kind" => "branch",
-                                        "branch_id" => branch.id, "business_id" => business.id)
-    end
-
-    it "keeps its POS terminals in the same change" do
-      result = create_branch(rows: [ { "terminal_id" => "T-100", "label" => "Front", "active" => "1" } ])
-
-      expect(result).to be_ok
-      expect(result.record.pos_terminals.pluck(:terminal_id)).to eq([ "T-100" ])
-    end
-
-    it "is not created when its warehouse name is already taken — the branch, its terminals and nothing else roll back" do
-      business.warehouses.create!(name: "Shubra – المخزن", kind: "central")
-
-      result = nil
-      expect {
-        result = create_branch(rows: [ { "terminal_id" => "T-200", "label" => "Front", "active" => "1" } ])
-      }.not_to change { [ Branch.count, Warehouse.count, PosTerminal.count, AuditLog.count ] }
-
-      expect(result).not_to be_ok
-      expect(result.error).to eq(:warehouse_provisioning_failed)
-      expect(result.record).to be_new_record
-      expect(result.record.errors[:base].sole).to eq(
-        I18n.t("admin.branches.warehouse_provisioning_failed",
-               reason: I18n.t("inventory.warehouses.errors.name_taken", name: "Shubra – المخزن"))
-      )
-    end
-
-    it "is not created when the warehouse audit entry cannot be written" do
-      fail_audit_writes!(:create)
-
-      result = nil
-      expect { result = create_branch }.not_to change { [ Branch.count, Warehouse.count ] }
-      expect(result.error).to eq(:warehouse_provisioning_failed)
-      expect(result.record.errors[:base].sole).to include(I18n.t("inventory.warehouses.errors.audit_failed"))
-    end
-
-    it "is not created when no provisioning handler is registered (never committed without its warehouse)" do
-      allow(OrganizationAccess::BranchProvisioning).to receive(:handler)
-        .and_raise(OrganizationAccess::BranchProvisioning::NotRegistered)
-
-      expect { expect { create_branch }.to raise_error(OrganizationAccess::BranchProvisioning::NotRegistered) }
-        .not_to change(Branch, :count)
+      expect(result.record).to be_persisted
+      expect(Warehouse.where(branch_id: result.record.id).or(Warehouse.where(associated_branch_id: result.record.id))).to be_empty
+      expect(warehouse_audits).to be_empty
     end
   end
 
-  %w[laundry headquarters maintenance warehouse other].each do |type|
-    it "creates a #{type} branch with exactly one branch warehouse, audited in the same change" do
-      result = create_branch(name: "Unit", type: type)
+  it "keeps its POS terminals in the same change" do
+    result = create_branch(rows: [ { "terminal_id" => "T-100", "label" => "Front", "active" => "1" } ])
 
-      expect(result).to be_ok
-      warehouse = Warehouse.find_by!(branch_id: result.record.id)
-      expect(Warehouse.where(branch_id: result.record.id).count).to eq(1)
-      expect(warehouse).to have_attributes(kind: "branch", name: "Unit – المخزن", business_id: business.id)
-      expect(warehouse_audits.sole.metadata).to include("source" => "branch_provisioning")
-    end
+    expect(result).to be_ok
+    expect(result.record.pos_terminals.pluck(:terminal_id)).to eq([ "T-100" ])
   end
 
-  it "grants nobody access through the new warehouse: a branch_warehouse scope still resolves only for Sales branches" do
-    laundry = create_branch(name: "Wash", type: "laundry").record
-    warehouse = Warehouse.find_by!(branch_id: laundry.id)
+  it "never touches an existing warehouse carrying the old conventional name" do
+    central = business.warehouses.create!(name: "Shubra – المخزن", kind: "central")
+
+    expect(create_branch).to be_ok
+    expect(central.reload).to have_attributes(kind: "central", branch_id: nil, associated_branch_id: nil, name: "Shubra – المخزن")
+  end
+
+  it "associates the chosen warehouse in the same change" do
+    central = business.warehouses.create!(name: "Central", kind: "central")
+    result = described_class.new(actor: admin, attributes: { "name" => "Wash", "address" => "x", "branch_type" => "laundry" },
+                                 warehouse_option_id: central.id.to_s).call
+
+    expect(result).to be_ok
+    expect(central.reload.associated_branch_id).to eq(result.record.id)
+    expect(central.kind).to eq("central") # association is not ownership
+  end
+
+  it "is not created when the chosen warehouse is refused — the location, its terminals and nothing else roll back" do
+    central = business.warehouses.create!(name: "Central", kind: "central")
+    taken_by = create(:branch, business: business)
+    Inventory::LocationWarehouseAssociation.new(actor: admin).call(branch_id: taken_by.id, warehouse_id: central.id)
+
+    result = nil
+    expect {
+      result = described_class.new(actor: admin, attributes: { "name" => "Wash", "address" => "x", "branch_type" => "laundry" },
+                                   terminal_rows: [ { "terminal_id" => "T-200", "label" => "Front", "active" => "1" } ],
+                                   warehouse_option_id: central.id.to_s).call
+    }.not_to change { [ Branch.count, PosTerminal.count, AuditLog.count ] }
+    expect(result.error).to eq(:invalid)
+    expect(result.record).to be_new_record
+    expect(result.record.errors[:base].sole).to eq(I18n.t("inventory.location_warehouses.errors.warehouse_taken"))
+  end
+
+  it "grants nobody access through an associated warehouse: a branch_warehouse scope resolves only an owned one" do
+    central = business.warehouses.create!(name: "Central", kind: "central")
+    described_class.new(actor: admin, attributes: { "name" => "Shop", "address" => "x", "branch_type" => "sales" },
+                        warehouse_option_id: central.id.to_s).call
 
     expect(Inventory::WarehouseAccess.scoped_warehouse_ids_for(admin, permission: "view_stock_issues", scope: "branch_warehouse"))
-      .not_to include(warehouse.id)
+      .not_to include(central.id)
     expect(admin.inventory_warehouse_ids("view_stock_issues")).to eq([])
   end
 
@@ -107,7 +88,7 @@ RSpec.describe OrganizationAccess::CreateBranch do
     expect([ Branch.count, Warehouse.count ]).to eq([ 0, 0 ])
   end
 
-  it "reports model validation errors without provisioning" do
+  it "reports model validation errors and creates nothing" do
     result = create_branch(name: "")
 
     expect(result.error).to eq(:invalid)
@@ -127,6 +108,5 @@ RSpec.describe OrganizationAccess::CreateBranch do
     branch = create_branch(actor: other_admin).record
 
     expect(branch.business_id).to eq(other.id)
-    expect(Warehouse.find_by!(branch_id: branch.id).business_id).to eq(other.id)
   end
 end
