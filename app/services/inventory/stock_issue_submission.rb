@@ -31,6 +31,9 @@ module Inventory
         return Result.new(ok: false, issue: issue,
                           error: I18n.t("inventory.stock_issues.errors.invalid_transition"))
       end
+      if (attribution_error = IssueAttribution.recheck(issue, actor: @actor))
+        return Result.new(ok: false, issue: issue, error: attribution_error)
+      end
       # The warehouse must still be active (StockIssue's requires_active_warehouse
       # refuses the transition otherwise); reach was checked above.
       from_status = issue.status

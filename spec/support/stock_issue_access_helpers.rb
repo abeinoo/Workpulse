@@ -17,7 +17,7 @@ module StockIssueAccessHelpers
 
   # The branch's own warehouse (kind "branch", as the provisioning would
   # create it). A Stock Issue from it is attributed to that branch for cost
-  # (StockIssue#assign_cost_attribution_branch).
+  # (Inventory::IssueAttribution: warehouse_owner).
   def branch_warehouse_for(branch, name: nil)
     branch.business.warehouses.find_by(kind: "branch", branch_id: branch.id) ||
       branch.business.warehouses.create!(name: name || "#{branch.name} – WH", kind: "branch", branch: branch)

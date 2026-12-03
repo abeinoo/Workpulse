@@ -58,6 +58,12 @@ module Inventory
         warehouse_error = IssueWarehouseReach.for(@actor, operation: @context ? :quick_issue : :confirm).verify_under_lock(@issue)
         return Result.new(ok: false, issue: @issue, error: warehouse_error) if warehouse_error
 
+        # The stored cost attribution, re-validated under the lock before it is
+        # copied onto the movements and frozen. An issue approved before the
+        # attribution rules stays legacy (decision 2026-12-02).
+        attribution_error = IssueAttribution.recheck(@issue, actor: @actor)
+        return Result.new(ok: false, issue: @issue, error: attribution_error) if attribution_error
+
         poster_result = Inventory::StockIssuePoster.new(@issue).call
         raise ActiveRecord::RecordInvalid, @issue unless poster_result.ok?
 

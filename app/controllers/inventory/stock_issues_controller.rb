@@ -262,7 +262,7 @@ class Inventory::StockIssuesController < Inventory::BaseController
 
     result = begin
       importer.call
-    rescue Inventory::StockIssueAuthorization::Denied, Inventory::WarehouseReach::Denied => e
+    rescue Inventory::StockIssueAuthorization::Denied, Inventory::WarehouseReach::Denied, Inventory::IssueAttribution::Refused => e
       redirect_to import_inventory_stock_issues_path, alert: e.message and return
     end
 

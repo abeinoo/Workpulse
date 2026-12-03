@@ -75,15 +75,19 @@ module Inventory
       # warehouse: the warehouse stock will be issued from — chosen by the
       # importing user among the warehouses they are authorized to use. It is
       # never inferred from a branch, and #call re-checks it (active, own
-      # business, reached by the user: Inventory::IssueWarehouseReach). The
-      # issue's cost-attribution branch is derived from it
-      # (StockIssue#assign_cost_attribution_branch).
-      def initialize(business, rows, warehouse:, user: nil, notes: nil)
+      # business, reached by the user: Inventory::IssueWarehouseReach).
+      # attribution: the beneficiary choice (Inventory::IssueAttribution::PARAMS)
+      # for the whole issue — the warehouse's owner for a branch warehouse; for
+      # a central one the chosen branch or Unallocated with a reason.
+      # require_choice: whether a central import must name its beneficiary.
+      def initialize(business, rows, warehouse:, user: nil, notes: nil, attribution: {}, require_choice: false)
         @business  = business
         @rows      = rows
         @warehouse = warehouse if warehouse.nil? || warehouse.business_id == business.id
         @user      = user
         @notes     = notes.to_s.strip.presence
+        @attribution    = attribution.to_h.symbolize_keys.slice(*IssueAttribution::PARAMS)
+        @require_choice = require_choice
       end
 
       attr_reader :warehouse
@@ -110,18 +114,21 @@ module Inventory
         reach = IssueWarehouseReach.for(@user, operation: :create)
         raise WarehouseReach::Denied, reach.message unless @warehouse && reach.issuable?(@warehouse)
 
+        attribution = IssueAttribution.resolve(actor: @user, warehouse: @warehouse, require_choice: @require_choice, **@attribution)
+        raise IssueAttribution::Refused, attribution.error unless attribution.ok?
+
         rows = build_rows
         clean_rows, failed_rows = rows.partition(&:valid?)
 
         ActiveRecord::Base.transaction do
           issue = @business.stock_issues.build(
             warehouse: @warehouse, issued_on: Date.current,
-            created_by: @user, status: :draft, notes: @notes, warehouse_source: "selected"
+            created_by: @user, status: :draft, notes: @notes, warehouse_source: "selected",
+            **attribution.attributes
           )
-          issue.assign_cost_attribution_branch
           issue.save!
           clean_rows.each { |r| issue.items.create!(product: r.product, quantity: r.quantity) }
-          log_audit(actor: @user, auditable: issue, action: "create", metadata: { source: "import" })
+          log_audit(actor: @user, auditable: issue, action: "create", metadata: { source: "import" }.merge(attribution.attributes.compact))
 
           if failed_rows.empty?
             submit_for_approval!(issue)

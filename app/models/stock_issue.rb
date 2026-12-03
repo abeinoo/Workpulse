@@ -50,12 +50,12 @@ class StockIssue < ApplicationRecord
   belongs_to :warehouse
   include OperationalWarehouseReference
   operational_warehouse :warehouse # never the system transit warehouse
-  # Cost attribution for branch profitability / consumption reports (copied to
-  # each OUT movement by Inventory::StockIssuePoster). NOT a user input and not
-  # required: a new issue takes it from its warehouse
-  # (#assign_cost_attribution_branch — the branch a branch warehouse belongs
-  # to; nil for a central or other non-branch warehouse = unattributed).
-  # Historical issues keep the consuming branch recorded when they were created.
+  # The beneficiary branch — cost attribution for branch profitability /
+  # consumption reports (copied to each OUT movement by
+  # Inventory::StockIssuePoster). Never a raw user input: set only through
+  # Inventory::IssueAttribution with #cost_attribution (the source warehouse's
+  # owner, or the branch / Unallocated chosen for a central source).
+  # Historical issues keep the branch recorded when they were created.
   belongs_to :branch, optional: true
   belongs_to :created_by,   class_name: "User", optional: true
   belongs_to :submitted_by, class_name: "User", optional: true
@@ -180,16 +180,6 @@ class StockIssue < ApplicationRecord
 
   # Recorded before the attribution rules (2026-12-02): no cost_attribution.
   def legacy_attribution? = cost_attribution.nil?
-
-  # Sets the cost-attribution branch from the warehouse — for a new issue, or
-  # when an edit changes the warehouse; a historical issue whose warehouse is
-  # unchanged keeps the branch it was recorded with.
-  def assign_cost_attribution_branch
-    return unless new_record? || will_save_change_to_warehouse_id?
-
-    source = Warehouse.find_by(id: warehouse_id, business_id: business_id)
-    self.branch_id = (source.branch_id if source&.kind_branch?)
-  end
 
   def cost_unavailable?
     items.any?(&:cost_unavailable?)
