@@ -308,7 +308,8 @@ RSpec.describe Inventory::StockCountSubmitter do
       expect(shampoo.stock_in(warehouse)).to eq(16)
 
       laundry = create(:branch, business: business, branch_type: "laundry")
-      warehouse.update!(kind: "branch", branch: laundry) # laundry consumes only from its own branch warehouse
+      # Laundry consumes only from the warehouse associated with its location (2026-12-03).
+      warehouse.update!(kind: "branch", branch: laundry, associated_branch: laundry)
       batch   = Laundry::LaundryBatchService.create(actor: owner, laundry_branch_id: laundry.id,
                                                     towel_type_id: business.towel_types.create!(name: "Bath").id).batch
       expect(Laundry::BatchMaterialConsumer.new(batch, warehouse).call(product: shampoo, quantity: 2)).to be_ok
