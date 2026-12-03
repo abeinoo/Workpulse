@@ -152,46 +152,65 @@ namespace :inventory do
     end
 
     desc <<~DESC
-      Locations redesign — APPLY the PROPOSED associations (each location's own
-      owned warehouse) for the listed locations only, through
-      Inventory::LocationWarehouseAssociation (locks, authorization, fail-closed
-      audit), one transaction per location. Requires owner approval of the plan.
+      P0 — link legacy warehouses to Locations from EXPLICIT pairs only
+      (decision Q3; docs/architecture/warehouse-location-canonical-link.md).
+      Every pair is typed and approved; nothing is inferred from names or
+      ownership. Each pair must be the read-only plan's own proposal, or also be
+      listed in MANUAL_PAIRS (separately approved). An existing association is
+      never overwritten; a pair already linked is reported and skipped.
 
-      DRY RUN unless EXECUTE=1 exactly. Refuses a business not listed in
-      APPROVED_BUSINESS_IDS. A location no longer PROPOSED is FAILED with the
-      reason and nothing is written for it; the others continue. Exits 1 if any failed.
+      DRY RUN unless EXECUTE=1 exactly: prints each pair's review and writes
+      nothing. With EXECUTE=1 it writes only if EVERY pair passes review; each
+      pair is then re-checked under its locks and linked through
+      Inventory::LocationWarehouseAssociation (fail-closed audit
+      associate_location, source rollout_pairs), one transaction per pair.
+      Only warehouses.associated_branch_id is written. Exits 1 if any pair is
+      refused or fails.
 
         ACTOR_ID               an active user of the business who manages locations
         APPROVED_BUSINESS_IDS  comma-separated; must include the actor's business
-        LOCATION_IDS           comma-separated (required)
-        EXECUTE=1              actually associate
+        PAIRS                  location_id:warehouse_id,… (required)
+        MANUAL_PAIRS           pairs (also in PAIRS) approved although the plan does not propose them
+        EXECUTE=1              actually link
 
-        bin/rails inventory:location_warehouses:apply ACTOR_ID=12 APPROVED_BUSINESS_IDS=2 LOCATION_IDS=3,4,5
-        bin/rails inventory:location_warehouses:apply ACTOR_ID=12 APPROVED_BUSINESS_IDS=2 LOCATION_IDS=3,4,5 EXECUTE=1
+        bin/rails inventory:location_warehouses:apply ACTOR_ID=12 APPROVED_BUSINESS_IDS=2 PAIRS=3:2,4:3,5:4
+        bin/rails inventory:location_warehouses:apply ACTOR_ID=12 APPROVED_BUSINESS_IDS=2 PAIRS=3:2,4:3,5:4 EXECUTE=1
 
-      Compensation: remove an association on the location's Edit page (audited);
-      nothing else changes. See docs/inventory/location_warehouse_rollout.md.
+      Never run by a migration, a deploy or a job. See docs/inventory/location_warehouse_rollout.md.
     DESC
     task apply: :environment do
-      actor = User.find_by(id: ENV["ACTOR_ID"]) or abort "ACTOR_ID is required (an active user who manages locations)"
-      approved = ENV.fetch("APPROVED_BUSINESS_IDS", "").split(",").map(&:strip).reject(&:empty?).map(&:to_i)
-      abort "business ##{actor.business_id} is not in APPROVED_BUSINESS_IDS — nothing was written" unless approved.include?(actor.business_id)
-      ids = ENV.fetch("LOCATION_IDS", "").split(",").map(&:strip).reject(&:empty?)
-      abort "LOCATION_IDS is required" if ids.empty?
+      abort "LOCATION_IDS is retired: name every link explicitly with PAIRS=location_id:warehouse_id,… — nothing was written" if ENV.key?("LOCATION_IDS")
+      actor = User.find_by(id: ENV["ACTOR_ID"]) or abort "ACTOR_ID is required (an active user who manages locations) — nothing was written"
 
-      plan = Inventory::LocationWarehouseAssociationPlan.new(actor: actor)
+      begin
+        rollout = Inventory::LocationWarehousePairRollout.new(actor: actor, pairs: ENV["PAIRS"], manual_pairs: ENV["MANUAL_PAIRS"],
+                                                              approved_business_ids: ENV["APPROVED_BUSINESS_IDS"])
+      rescue Inventory::LocationWarehousePairRollout::InputError, Inventory::LocationWarehouseAssociationPlan::Refused => e
+        abort "#{e.message} — nothing was written"
+      end
+
+      print_line = lambda do |line|
+        puts format("  %-19s pair=%-12s location=%-30s warehouse=%-36s %s%s", line.status, line.pair.to_s,
+                    line.location_name || "-", line.warehouse_name || "-", line.reason, line.manual ? " [MANUAL_PAIRS]" : "")
+      end
+
+      puts "Location ↔ warehouse explicit pairs — business ##{rollout.business.id} (actor ##{actor.id})"
       unless ENV["EXECUTE"] == "1"
-        ids.map(&:to_i).each do |id|
-          e = plan.entries.find { |entry| entry.location.id == id }
-          puts format("  %-22s location=%-6d %s", e&.status || "NOT_FOUND", id, e ? "#{e.location.name} → #{e.reason}" : "not a location of this business")
-        end
-        puts "DRY RUN — nothing was written (EXECUTE=1 to associate the PROPOSED ones)."
+        lines = rollout.review
+        lines.each(&print_line)
+        puts "DRY RUN — nothing was written (EXECUTE=1 to link; every pair must pass)."
+        abort "#{lines.count(&:refused?)} pair(s) REFUSED — see above" if lines.any?(&:refused?)
         next
       end
 
-      outcomes = plan.apply!(location_ids: ids)
-      outcomes.each { |o| puts format("  %-10s location=%-6d %s", o.status, o.location_id, o.reason) }
-      abort "#{outcomes.count(&:failed?)} location(s) FAILED — see above" if outcomes.any?(&:failed?)
+      begin
+        lines = rollout.execute!
+      rescue Inventory::LocationWarehousePairRollout::InputError => e
+        rollout.review.each(&print_line)
+        abort e.message
+      end
+      lines.each(&print_line)
+      abort "#{lines.count(&:failed?)} pair(s) FAILED — see above" if lines.any?(&:failed?)
     end
   end
 end

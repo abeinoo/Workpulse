@@ -18,7 +18,9 @@ module Inventory
   #
   # Unclassified warehouses (kind NULL) and central warehouses are listed for
   # manual review with their stock and history; none is ever proposed by name.
-  # Nothing is written; the only writer is #apply! (gated, separately approved).
+  # Nothing is written. It never applies anything: links are made only from
+  # explicit, separately approved pairs (Inventory::LocationWarehousePairRollout,
+  # decision Q3), which use this plan as a cross-check only.
   class LocationWarehouseAssociationPlan
     class Refused < StandardError; end
 
@@ -28,10 +30,6 @@ module Inventory
       def manual_review? = status == "REQUIRES_MANUAL_REVIEW"
     end
     Unattached = Struct.new(:warehouse, :on_hand, :movement_count, :legacy_location_ids, keyword_init: true)
-
-    Outcome = Struct.new(:location_id, :status, :reason, keyword_init: true) do
-      def failed? = status == "FAILED"
-    end
 
     def initialize(actor:)
       @actor = actor
@@ -50,30 +48,6 @@ module Inventory
       warehouses.reject { |w| w.kind_branch? || taken.include?(w.id) }.map do |w|
         Unattached.new(warehouse: w, on_hand: on_hand[w.id] || 0, movement_count: movement_counts[w.id] || 0,
                        legacy_location_ids: legacy_links.select { |_, wid| wid == w.id }.map(&:first))
-      end
-    end
-
-    # Applies the PROPOSED association of each listed location, one transaction
-    # per location, through Inventory::LocationWarehouseAssociation (locks,
-    # authorization, audit). The plan is recomputed first and each entry is
-    # re-checked: a location that is no longer PROPOSED is FAILED with the
-    # reason, nothing is written for it, and the others continue.
-    def apply!(location_ids:)
-      ids = Array(location_ids).map(&:to_i).uniq
-      raise Refused, "no location ids given" if ids.empty?
-
-      ids.map do |id|
-        entry = self.class.new(actor: @actor).entries.find { |e| e.location.id == id }
-        next Outcome.new(location_id: id, status: "FAILED", reason: "not a location of this business") if entry.nil?
-        next Outcome.new(location_id: id, status: "SKIPPED", reason: "already associated") if entry.status == "ALREADY_ASSOCIATED"
-        next Outcome.new(location_id: id, status: "FAILED", reason: "not PROPOSED (#{entry.status}: #{entry.reason})") unless entry.proposed?
-
-        result = LocationWarehouseAssociation.new(actor: @actor).call(branch_id: id, warehouse_id: entry.proposed.id)
-        if result.ok?
-          Outcome.new(location_id: id, status: "ASSOCIATED", reason: "#{entry.proposed.name} (##{entry.proposed.id})")
-        else
-          Outcome.new(location_id: id, status: "FAILED", reason: result.error)
-        end
       end
     end
 
