@@ -105,10 +105,21 @@ RSpec.describe "Inventory permission terminology (P3)" do
     end
   end
 
-  it "takes a stock issue's consuming branch from its warehouse, as the model does" do
-    expect(File.read(Rails.root.join("app/models/stock_issue.rb"))).to include("self.branch_id = (source.branch_id if source&.kind_branch?)")
-    expect(desc(:create_stock_issues)).to include("the consuming branch is the warehouse's branch")
-    expect(desc(:create_stock_issues)).not_to include("primary or assigned branches")
+  # Decision 2026-12-02: source warehouse and beneficiary branch are separate;
+  # Inventory::IssueAttribution is THE rule, and the description says what it does.
+  it "describes a stock issue's beneficiary as Inventory::IssueAttribution resolves it" do
+    rule = File.read(Rails.root.join("app/services/inventory/issue_attribution.rb"))
+    expect(rule).to include("→ warehouse_owner: the warehouse's owning branch, always",
+                            "→ beneficiary: an ACTIVE branch of the actor's business (any type)",
+                            "→ unallocated: chosen explicitly, with a non-blank reason",
+                            "Naming a branch grants nothing")
+    expect(desc(:create_stock_issues)).to include("branch's own warehouse is charged to that branch",
+                                                  "central warehouse names its beneficiary branch",
+                                                  "granting no access to it", "Unallocated with a reason")
+    expect(desc(:create_stock_issues)).not_to include("the consuming branch is the warehouse's branch", "primary or assigned branches")
+    expect(desc(:create_stock_issues, :ar)).to include("يُحمَّل على ذلك الفرع", "الفرع المستفيد", "دون منح أي صلاحية عليه",
+                                                       "«غير مخصص» مع ذكر السبب")
+    expect(desc(:create_stock_issues, :ar)).not_to include("والفرع المستهلك هو فرع المستودع")
   end
 
   # P5.2 (2026-11-28): the fallbacks the P5 audit verified are disclosed.
