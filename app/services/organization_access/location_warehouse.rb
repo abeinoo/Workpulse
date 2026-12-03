@@ -1,0 +1,51 @@
+module OrganizationAccess
+  # Organization & Access contract for a Location's optional associated
+  # warehouse (Locations redesign — docs/architecture/location-warehouse-association.md;
+  # module-boundaries.md §12.1). Warehouses belong to Inventory & Purchasing,
+  # downstream of Organization & Access, so the Location form and lifecycle
+  # reach them only through this contract; Inventory & Purchasing implements
+  # it and registers the implementation at boot
+  # (config/initializers/organization_access_location_warehouse.rb).
+  #
+  # Association is NOT ownership and grants NO access: it never changes who
+  # may see or use the warehouse.
+  #
+  # A handler must respond to:
+  #   current_for(branch:)          -> Option or nil — the associated one.
+  #   options_for(branch:)          -> [Option] — what the Location form may
+  #       offer: the current one plus every eligible unassociated warehouse of
+  #       the branch's business (branch may be unsaved).
+  #   associate!(branch:, option_id:, actor:)
+  #       — option_id blank: unlink. Called inside the caller's transaction,
+  #       after it has locked business -> branch. Raises Failed (translated
+  #       message) when refused; the caller rolls back. No change: no write.
+  #   blocker_for(branch:)          -> String or nil — why the location cannot
+  #       be deleted on the inventory side (it owns or is associated with a
+  #       warehouse), or nil.
+  module LocationWarehouse
+    OPERATIONS = %i[current_for options_for associate! blocker_for].freeze
+
+    Option = Struct.new(:id, :name, keyword_init: true)
+
+    class NotRegistered < StandardError; end
+    class Failed < StandardError; end
+
+    class << self
+      def register(handler)
+        missing = OPERATIONS.reject { |operation| handler.respond_to?(operation) }
+        raise ArgumentError, "#{handler} does not implement #{missing.join(', ')}" if missing.any?
+
+        @handler = handler
+      end
+
+      def handler
+        @handler || raise(NotRegistered, "No OrganizationAccess::LocationWarehouse handler is registered")
+      end
+
+      def current_for(branch:) = handler.current_for(branch: branch)
+      def options_for(branch:) = handler.options_for(branch: branch)
+      def associate!(branch:, option_id:, actor:) = handler.associate!(branch: branch, option_id: option_id, actor: actor)
+      def blocker_for(branch:) = handler.blocker_for(branch: branch)
+    end
+  end
+end

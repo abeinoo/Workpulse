@@ -6338,6 +6338,12 @@ en:
               different_business: "must belong to the same business as the user"
         warehouse:
           attributes:
+            associated_branch:
+              other_business: "must be a location of the same business"
+              transit: "cannot be set on the in-transit warehouse"
+              owned_by_other_location: "must be the location that owns this warehouse"
+            associated_branch_id:
+              location_has_warehouse: "already has an associated warehouse"
             branch:
               only_for_branch_warehouse: "can only be set on a branch warehouse"
             branch_id:
