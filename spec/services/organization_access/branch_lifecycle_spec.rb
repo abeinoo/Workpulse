@@ -193,31 +193,9 @@ RSpec.describe "Branch lifecycle services (BUG-026)" do
       expect(audit.metadata).to include("reason" => "Reopened")
     end
 
-    # Inactive branches are not backfilled — they get their branch warehouse
-    # when they are reactivated (2026-12-02).
-    it "provisions the branch warehouse of a branch that has none, in the same change" do
-      expect(reactivate).to be_ok
-      expect(Warehouse.where(branch_id: branch.id).sole).to have_attributes(kind: "branch", name: "Retiring – المخزن")
-      expect(AuditLog.where(auditable_type: "Warehouse", action: "create").sole.metadata).to include("source" => "branch_provisioning")
-    end
-
-    it "keeps an existing branch warehouse as it is" do
-      reactivate
-      branch.update_column(:active, false)
-      existing = Warehouse.find_by!(branch_id: branch.id)
-
-      expect { expect(reactivate).to be_ok }.not_to change(AuditLog.where(auditable_type: "Warehouse"), :count)
-      expect(Warehouse.where(branch_id: branch.id).pluck(:id)).to eq([ existing.id ])
-    end
-
-    it "is not reactivated when its warehouse cannot be provisioned (name taken) — nothing changes" do
-      business.warehouses.create!(name: "Retiring – المخزن", kind: "central")
-
-      result = reactivate
-      expect(result.error).to eq(:warehouse_provisioning_failed)
-      expect(result.message).to eq(I18n.t("inventory.warehouses.errors.name_taken", name: "Retiring – المخزن"))
-      expect(branch.reload).not_to be_active
-      expect(branch_audits).to be_empty
+    it "never creates a warehouse for the location it reactivates" do
+      expect { expect(reactivate).to be_ok }.not_to change(Warehouse, :count)
+      expect(AuditLog.where(auditable_type: "Warehouse")).to be_empty
     end
 
     it "refuses an already active branch without an audit entry" do
@@ -295,69 +273,55 @@ RSpec.describe "Branch lifecycle services (BUG-026)" do
       expect(Branch.exists?(branch.id)).to be(true)
     end
 
-    # Every branch owns a branch warehouse (2026-12-02): deletion is allowed
-    # only while it is empty, and never cascades.
-    describe "with its branch warehouse" do
-      let(:product) { business.products.create!(name: "Soap", sku: "S-#{SecureRandom.hex(2)}", initial_cost_price: 0, average_cost_price: 0) }
-      let!(:warehouse) do
-        Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: branch, actor: owner) }
-      end
+    # Locations redesign (2026-12-03): a warehouse is never deleted with its
+    # location. A location that owns one (legacy kind "branch") or has one
+    # associated is refused, naming the warehouse; nothing is deleted.
+    describe "with a warehouse" do
+      let!(:central) { business.warehouses.create!(name: "Central", kind: "central") }
 
-      def movement(direction, quantity)
-        business.inventory_movements.create!(product: product, warehouse: warehouse, direction: direction,
-                                             reason: "adjustment", quantity: quantity, unit_cost: 1, occurred_on: Date.current)
-      end
-
-      it "deletes the branch together with its empty warehouse, both audited" do
-        expect(delete_branch).to be_ok
-        expect(Branch.exists?(branch.id)).to be(false)
-        expect(Warehouse.exists?(warehouse.id)).to be(false)
-        expect(AuditLog.where(auditable_type: "Warehouse", auditable_id: warehouse.id, action: "destroy").sole.metadata)
-          .to include("source" => "branch_deletion", "reason" => "Created by mistake")
-        expect(branch_audits("destroy")).to exist
-      end
-
-      it "refuses while the warehouse holds stock, saying why, and deletes nothing" do
-        movement("in", 3)
+      it "is refused while a warehouse is associated — even an empty one — and deletes nothing" do
+        Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: branch.id, warehouse_id: central.id)
 
         result = delete_branch
-        expect(result.error).to eq(:warehouse_not_empty)
-        expect(result.message).to include(I18n.t("inventory.warehouses.references.stock_on_hand"))
+        expect(result.error).to eq(:warehouse_blocks_deletion)
+        expect(result.message).to eq(I18n.t("inventory.location_warehouses.errors.location_has_associated_warehouse", warehouse: "Central"))
         expect(Branch.exists?(branch.id)).to be(true)
-        expect(Warehouse.exists?(warehouse.id)).to be(true)
-        expect(InventoryMovement.where(warehouse_id: warehouse.id).count).to eq(1)
+        expect(Warehouse.exists?(central.id)).to be(true)
         expect(branch_audits).to be_empty
       end
 
-      it "refuses a warehouse with movement history even at zero on hand — history is never cascaded" do
-        movement("in", 3)
-        movement("out", 3)
+      it "is deleted after the association is removed; the warehouse stays" do
+        manager = Inventory::LocationWarehouseAssociation.new(actor: owner)
+        manager.call(branch_id: branch.id, warehouse_id: central.id)
+        manager.call(branch_id: branch.id, warehouse_id: "")
+
+        expect(delete_branch).to be_ok
+        expect(Branch.exists?(branch.id)).to be(false)
+        expect(Warehouse.find(central.id)).to have_attributes(associated_branch_id: nil, kind: "central")
+      end
+
+      it "is refused while it owns a warehouse (legacy), even an empty one; the warehouse is never deleted" do
+        owned = branch_warehouse_for(branch, name: "Retiring – المخزن")
 
         result = delete_branch
-        expect(result.error).to eq(:warehouse_not_empty)
-        expect(result.message).to include(I18n.t("inventory.warehouses.references.inventory_movements"))
-        expect(InventoryMovement.where(warehouse_id: warehouse.id).count).to eq(2)
-        expect(Warehouse.exists?(warehouse.id)).to be(true)
-      end
-
-      it "refuses a warehouse with only availability settings — any inventory record counts" do
-        ProductWarehouseSetting.create!(product: product, warehouse: warehouse, status: "active")
-
-        expect(delete_branch.error).to eq(:warehouse_not_empty)
-        expect(Warehouse.exists?(warehouse.id)).to be(true)
-      end
-
-      it "keeps the empty warehouse when the branch itself has history (one transaction)" do
-        with_history
-
-        expect(delete_branch.error).to eq(:has_history)
-        expect(Warehouse.exists?(warehouse.id)).to be(true)
+        expect(result.error).to eq(:warehouse_blocks_deletion)
+        expect(result.message).to eq(I18n.t("inventory.location_warehouses.errors.location_owns_warehouse", warehouse: "Retiring – المخزن"))
+        expect(Warehouse.exists?(owned.id)).to be(true)
         expect(AuditLog.where(auditable_type: "Warehouse", action: "destroy")).to be_empty
       end
 
-      it "refuses an unauthorized user before touching the warehouse" do
+      it "refuses a location with both history and a warehouse before writing anything (the warehouse is named first)" do
+        Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: branch.id, warehouse_id: central.id)
+        with_history
+
+        expect(delete_branch.error).to eq(:warehouse_blocks_deletion)
+        expect(Branch.exists?(branch.id)).to be(true)
+        expect(central.reload.associated_branch_id).to eq(branch.id)
+      end
+
+      it "refuses an unauthorized user before anything else" do
+        Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: branch.id, warehouse_id: central.id)
         expect(delete_branch(actor: create(:user, business: business)).error).to eq(:not_authorized)
-        expect(Warehouse.exists?(warehouse.id)).to be(true)
       end
     end
   end

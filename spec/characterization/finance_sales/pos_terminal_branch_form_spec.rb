@@ -217,10 +217,6 @@ RSpec.describe "Characterization: POS terminals through the branch form", type: 
 
     describe "G7 — terminal changes are NOT audited (existing behaviour)" do
       it "writes no AuditLog row for adding, editing or removing terminals" do
-        # Every branch owns its branch warehouse (2026-12-02); an update of an
-        # active branch without one provisions it (an audited Warehouse
-        # "create"). Provisioned first, so this edit is about terminals only.
-        Branch.transaction { OrganizationAccess::BranchProvisioning.provision!(branch: branch, actor: manager) }
         extra = create(:pos_terminal, business: business, branch: branch, terminal_id: "TERM-B")
 
         expect {
@@ -231,21 +227,12 @@ RSpec.describe "Characterization: POS terminals through the branch form", type: 
         expect(response).to redirect_to(admin_branch_path(branch))
       end
 
-      # Branch and terminal changes stay unaudited. Since Warehouse Architecture
-      # PR 3 a new sales branch gets its branch warehouse, whose creation IS
-      # audited — exactly one Warehouse "create" row, for that branch's warehouse.
+      # Branch and terminal changes stay unaudited, and since the Locations
+      # redesign (2026-12-03) a new location creates no warehouse either.
       it "writes no AuditLog row for a branch created with terminals" do
-        warehouse_creates = AuditLog.where(auditable_type: "Warehouse", action: "create")
-        expect { create_branch("0" => { terminal_id: "TERM-N1" }) }
-          .to change { AuditLog.where.not(auditable_type: "Warehouse").count }.by(0)
-          .and change { warehouse_creates.count }.by(1)
+        expect { create_branch("0" => { terminal_id: "TERM-N1" }) }.not_to change(AuditLog, :count)
         expect(response).to have_http_status(:redirect)
-
-        created   = Branch.where(business: business, name: "New").sole
-        warehouse = Warehouse.find_by!(branch_id: created.id)
-        audit     = warehouse_creates.order(:id).last
-        expect(audit.auditable_id).to eq(warehouse.id)
-        expect(audit.metadata).to include("branch_id" => created.id, "source" => "branch_provisioning")
+        expect(Warehouse.count).to eq(0)
       end
     end
 

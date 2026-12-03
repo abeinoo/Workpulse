@@ -95,13 +95,13 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
     end
 
     it "refuses a branch that already has a branch warehouse" do
-      Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: shubra, actor: actor) }
+      branch_warehouse_for(shubra, name: "#{shubra.name} – المخزن")
       expect_refused(classify("branch", branch_id: shubra.id), :branch_already_has_warehouse)
       expect(Warehouse.where(branch_id: shubra.id).count).to eq(1)
     end
 
     it "translates a unique-index violation (a lost race) into the same domain error" do
-      provisioned = Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: shubra, actor: actor) }
+      provisioned = branch_warehouse_for(shubra, name: "#{shubra.name} – المخزن")
       # Simulate the race: the pre-check and the model's uniqueness check both miss it.
       allow(Warehouse).to receive(:exists?).and_call_original
       allow(Warehouse).to receive(:exists?).with(branch_id: shubra.id).and_return(false)
@@ -121,7 +121,7 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
 
     it "refuses an already classified warehouse — kind and branch never change" do
       central = business.warehouses.create!(name: "Central", kind: "central")
-      branch_wh = Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: shubra, actor: actor) }
+      branch_wh = branch_warehouse_for(shubra, name: "#{shubra.name} – المخزن")
       other = create(:branch, business: business, branch_type: "sales")
       select_warehouses!(actor.permission_role, [ legacy, central, branch_wh ]) # created after the actor's role
 
@@ -253,7 +253,7 @@ RSpec.describe Inventory::WarehouseManager, "#classify" do
   describe "#classifiable_branches" do
     it "offers only active branches (any type) of the actor's business without a warehouse" do
       taken    = create(:branch, business: business, name: "Taken", branch_type: "sales")
-      Branch.transaction { Inventory::BranchWarehouseProvisioning.provision!(branch: taken, actor: actor) }
+      branch_warehouse_for(taken, name: "#{taken.name} – المخزن")
       inactive = create(:branch, business: business, name: "Closed", branch_type: "sales").tap { |b| b.update_column(:active, false) }
       laundry  = create(:branch, business: business, name: "Wash", branch_type: "laundry")
       foreign  = create(:branch, business: other_business, name: "Foreign", branch_type: "sales")

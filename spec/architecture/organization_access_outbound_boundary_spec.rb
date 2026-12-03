@@ -175,6 +175,19 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
       expect(writers).to be_empty, "Write the association only through Inventory::LocationWarehouseAssociation:\n#{writers.join("\n")}"
     end
 
+    {
+      "associate!"  => %w[app/services/organization_access/create_branch.rb app/services/organization_access/update_branch.rb],
+      "blocker_for" => %w[app/services/organization_access/delete_branch.rb]
+    }.each do |operation, expected|
+      it "only #{expected.map { |f| File.basename(f, '.rb') }.join(', ')} invoke the contract's #{operation}" do
+        invocation = /\bLocationWarehouse\.#{Regexp.escape(operation)}/
+        callers = (boundary.source_files + boundary.source_files("config"))
+                  .flat_map { |file| boundary.matches_in(file, invocation) }
+                  .map { |line| line.split(":").first }.uniq.sort
+        expect(callers).to eq(expected)
+      end
+    end
+
     it "Organization & Access code never names the implementation" do
       outside = (boundary.source_files + boundary.source_files("config"))
                 .reject { |file| file == impl || file == root || file.start_with?("app/services/inventory/", "lib/tasks/inventory") }
@@ -187,9 +200,6 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
     provisioning_contract = "app/services/organization_access/branch_provisioning.rb"
     provisioning_root     = "config/initializers/organization_access_branch_provisioning.rb"
     provisioning_impl     = "app/services/inventory/branch_warehouse_provisioning.rb"
-    # Inventory's own backfill of existing sales branches (PR 4) calls the
-    # implementation directly — Inventory code, not through the contract.
-    provisioning_backfill = "app/services/inventory/branch_warehouse_backfill.rb"
     inventory_reference   = /\bInventory::|\bWarehouse\w*\b|\bwarehouses?\b|\bprovision_branch_warehouse\b/
 
     it "Organization & Access code names nothing from Inventory & Purchasing for it" do
@@ -205,7 +215,7 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
 
     it "only the composition root and Inventory & Purchasing name the implementation; it is the registered handler" do
       outside = (boundary.source_files + boundary.source_files("config"))
-                .reject { |file| file == provisioning_impl || file == provisioning_root || file == provisioning_backfill }
+                .reject { |file| file == provisioning_impl || file == provisioning_root }
                 .flat_map { |file| boundary.matches_in(file, /\bBranchWarehouseProvisioning\b/) }
       expect(outside).to be_empty, "Unexpected reference to the implementation:\n#{outside.join("\n")}"
       expect(boundary.matches_in(provisioning_root,
@@ -215,7 +225,7 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
     end
 
     it "the narrow branch-warehouse entry points are reached only through the contract implementation" do
-      %w[provision_branch_warehouse rename_branch_warehouse release_branch_warehouse].each do |entry|
+      %w[rename_branch_warehouse].each do |entry|
         callers = boundary.source_files.reject { |file| file == "app/services/inventory/warehouse_manager.rb" }
                           .flat_map { |file| boundary.matches_in(file, /\b#{entry}\b/) }
         expect(callers.map { |line| line.split(":").first }.uniq).to eq([ provisioning_impl ]), entry
@@ -223,11 +233,20 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
     end
 
     # Each operation has its fixed callers, all of which lock business -> branch first.
+    # Locations redesign (2026-12-03): provision! and release! are retired —
+    # no code may create or delete a warehouse for a location again.
+    it "the retired provision! / release! / provision_branch_warehouse / release_branch_warehouse are named nowhere" do
+      retired = /\bBranchProvisioning\.(?:provision|release)!|\b(?:provision_branch_warehouse|release_branch_warehouse|BranchWarehouseBackfill)\b/
+      offending = (boundary.source_files + boundary.source_files("config")).flat_map { |file| boundary.matches_in(file, retired) }
+      expect(offending).to be_empty, "Retired location warehouse provisioning:\n#{offending.join("\n")}"
+      # Self-test: the pattern sees planted invocations.
+      expect("BranchProvisioning.provision!(branch: b, actor: a)").to match(retired)
+      expect("OrganizationAccess::BranchProvisioning.release!(branch: b)").to match(retired)
+      expect("manager.provision_branch_warehouse(branch: b)").to match(retired)
+    end
+
     {
-      "provision!" => %w[app/services/organization_access/create_branch.rb app/services/organization_access/reactivate_branch.rb
-                         app/services/organization_access/update_branch.rb],
-      "rename!"    => %w[app/services/organization_access/update_branch.rb],
-      "release!"   => %w[app/services/organization_access/delete_branch.rb]
+      "rename!" => %w[app/services/organization_access/update_branch.rb]
     }.each do |operation, expected|
       it "only #{expected.map { |f| File.basename(f, '.rb') }.join(', ')} invoke the contract's #{operation}" do
         invocation = /\bBranchProvisioning\.#{Regexp.escape(operation)}/

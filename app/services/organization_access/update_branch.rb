@@ -1,15 +1,16 @@
 module OrganizationAccess
-  # Updates a branch of the actor's business from the Branch form, in one
-  # transaction with its branch warehouse (OrganizationAccess::
-  # BranchProvisioning contract, every branch type — 2026-12-02):
-  #   * an ACTIVE branch without a warehouse gets one (idempotent — a branch
-  #     that has one is left as it is); an inactive branch is provisioned only
-  #     when it is reactivated (OrganizationAccess::ReactivateBranch);
-  #   * a renamed branch's warehouse ALWAYS takes the new name
-  #     ("<Branch Name> – المخزن").
-  # If either is refused (e.g. the new warehouse name is taken), the whole
-  # update (type change, attributes, POS terminals) rolls back. A type change
-  # never touches the warehouse (its stock, movements and identity stay).
+  # Updates a Location (Branch) of the actor's business from the Location
+  # form, in one transaction with:
+  #   * its optional associated warehouse (OrganizationAccess::LocationWarehouse
+  #     — kept, replaced or removed; never created);
+  #   * the name of a warehouse the location OWNS (a legacy kind "branch"
+  #     warehouse, OrganizationAccess::BranchProvisioning#rename!): it follows
+  #     a rename ("<Location Name> – المخزن"). An associated warehouse it does
+  #     not own is never renamed.
+  # No warehouse is ever created, deleted or re-associated by an update or a
+  # type change (Locations redesign, 2026-12-03). If anything is refused (e.g.
+  # the new warehouse name is taken), the whole update (type change,
+  # attributes, POS terminals) rolls back.
   #
   # Lock order: business, then branch (both FOR NO KEY UPDATE), the same order
   # as the other branch lifecycle services; the branch's type is read only
@@ -49,7 +50,6 @@ module OrganizationAccess
           raise ActiveRecord::Rollback
         end
 
-        BranchProvisioning.provision!(branch: branch, actor: @actor) if branch.active?
         BranchProvisioning.rename!(branch: branch, actor: @actor) if branch.saved_change_to_name?
         unless @warehouse_option_id.equal?(CreateBranch::KEEP)
           LocationWarehouse.associate!(branch: branch, option_id: @warehouse_option_id, actor: @actor)
@@ -65,8 +65,8 @@ module OrganizationAccess
       branch.errors.add(:base, e.message)
       Result.new(ok: false, record: branch, error: :invalid)
     rescue BranchProvisioning::Failed => e
-      branch.errors.add(:base, I18n.t("admin.branches.warehouse_provisioning_failed", reason: e.message))
-      Result.new(ok: false, record: branch, error: :warehouse_provisioning_failed)
+      branch.errors.add(:base, I18n.t("admin.branches.warehouse_rename_failed", reason: e.message))
+      Result.new(ok: false, record: branch, error: :warehouse_rename_failed)
     rescue AuditLoggable::AuditWriteFailed, ActiveRecord::RecordInvalid, ActiveRecord::RecordNotDestroyed
       # The branch-manager audit or its warehouse-access revocation could not
       # be written: nothing was saved (the transaction rolled back).

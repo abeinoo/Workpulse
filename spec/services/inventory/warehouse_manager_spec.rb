@@ -15,7 +15,9 @@ RSpec.describe Inventory::WarehouseManager do
   def audits_for(warehouse, action) = AuditLog.where(auditable_type: "Warehouse", auditable_id: warehouse.id, action: action)
   def error_for(code) = I18n.t("inventory.warehouses.errors.#{code}")
   # A branch warehouse through its only creation path (as the branch lifecycle does).
-  def provisioned(branch) = Warehouse.transaction { manager.provision_branch_warehouse(branch: branch) }.warehouse
+  # An owned (legacy kind "branch") warehouse — no path creates one any more
+  # except classification; the data shape is what matters here.
+  def provisioned(branch) = branch_warehouse_for(branch, name: "#{branch.name} – المخزن")
 
   describe "#create" do
     it "creates a central warehouse without a branch, with an audit entry" do
@@ -85,14 +87,10 @@ RSpec.describe Inventory::WarehouseManager do
         expect_refused(manager.create(kind: "branch", name: "X", branch_id: foreign.id))
       end
 
-      it "leaves branch provisioning as the way to get a branch warehouse" do
+      it "never creates an owned warehouse for a location — no provisioning path remains (2026-12-03)" do
         expect_refused(manager.create(kind: "branch", name: "X", branch_id: sales_branch.id))
-
-        result = Warehouse.transaction { manager.provision_branch_warehouse(branch: sales_branch) }
-        expect(result).to be_ok
-        expect(result.warehouse.reload).to have_attributes(kind: "branch", branch_id: sales_branch.id,
-                                                           name: "#{sales_branch.name} – المخزن")
-        expect(Warehouse.where(branch_id: sales_branch.id).count).to eq(1)
+        expect(manager).not_to respond_to(:provision_branch_warehouse)
+        expect(Warehouse.where(branch_id: sales_branch.id)).to be_empty
       end
     end
 
