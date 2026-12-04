@@ -14,8 +14,12 @@
 # processor would become a callable image operation (the very surface the
 # 2.0.3 / 2.2.1 advisories closed). Pinned by
 # spec/initializers/image_processing_spec.rb.
-require "image_processing/vips"
-
+#
+# Where libvips itself is not installed (a tooling-only machine, such as CI's
+# scan_js job running bin/importmap), the binding cannot load and no image can
+# be processed at all, so there is nothing to patch: boot continues with a
+# warning instead of failing. Every place that processes images (Dockerfile,
+# CI test jobs, development) installs libvips.
 module ImageProcessingVipsSharpenDefault
   private
 
@@ -24,4 +28,10 @@ module ImageProcessingVipsSharpenDefault
   end
 end
 
-ImageProcessing::Vips::Processor.prepend(ImageProcessingVipsSharpenDefault)
+begin
+  require "image_processing/vips"
+  ImageProcessing::Vips::Processor.prepend(ImageProcessingVipsSharpenDefault)
+rescue LoadError => e
+  Rails.logger.warn("[image_processing] libvips not available (#{e.message.lines.first&.strip}); " \
+                    "default resize sharpening not installed — no image can be processed here")
+end

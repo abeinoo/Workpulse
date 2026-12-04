@@ -1,5 +1,6 @@
 require "rails_helper"
 require "vips"
+require "open3"
 
 # image_processing 1.14 -> 2.x security upgrade (GHSA-jm85-wxjw-3vv5,
 # GHSA-v99p-m5vm-fqqc). Pins what the app depends on:
@@ -39,6 +40,27 @@ RSpec.describe "image_processing 2.x" do
     expect(Gem.loaded_specs["image_processing"].version).to be >= Gem::Version.new("2.2.2")
     expect(Gem.loaded_specs["ruby-vips"]).to be_present
     expect(Rails.application.config.active_storage.variant_processor).to eq(:vips)
+  end
+
+  # CI's scan_js job boots the app (bin/importmap) on a runner without
+  # libvips: the binding must load lazily, as with 1.x, and the initializer
+  # must not fail boot. Simulated with an FFI shim in a separate process.
+  it "boots on a machine without libvips (the binding loads lazily)" do
+    shim = dir.join("no_libvips.rb")
+    File.write(shim, <<~RUBY)
+      require "ffi"
+      module FFI::Library
+        alias_method :__orig_ffi_lib, :ffi_lib
+        def ffi_lib(*names)
+          raise LoadError, "Could not open library 'libvips.so.42': simulated" if names.flatten.any? { _1.to_s.include?("vips") }
+          __orig_ffi_lib(*names)
+        end
+      end
+    RUBY
+    env = { "RUBYOPT" => "-r#{shim}", "RAILS_ENV" => "test" }
+    output, status = Open3.capture2e(env, Rails.root.join("bin/rails").to_s, "runner", "puts :booted", chdir: Rails.root.to_s)
+    expect(status).to be_success, output
+    expect(output).to include("booted")
   end
 
   describe "default sharpening (1.x behaviour restored)" do

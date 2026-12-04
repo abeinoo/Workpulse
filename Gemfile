@@ -57,8 +57,11 @@ gem "thruster", require: false
 # image_processing 2.x makes the processor a soft dependency: the libvips
 # binding (Active Storage's :vips processor, the Rails 8.1 default) must be
 # listed explicitly. libvips itself comes from the Dockerfile / CI image.
+# require: false keeps the 1.x behaviour — the binding is loaded when an image
+# is first processed, not at boot — so tools that boot the app on a machine
+# without libvips (e.g. bin/importmap in CI's scan_js job) still start.
 gem "image_processing", "~> 2.2"
-gem "ruby-vips", "~> 2.3"
+gem "ruby-vips", "~> 2.3", require: false
 
 # S3-compatible storage for ActiveStorage (Cloudflare R2 in production)
 gem "aws-sdk-s3", require: false
