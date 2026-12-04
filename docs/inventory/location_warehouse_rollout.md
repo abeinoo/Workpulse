@@ -22,6 +22,9 @@ Consequence to plan for: after deploy, a Laundry location consumes nothing until
 1. PRs B–G are merged **and deployed**, and migration `20261203100000` has been applied by the deploy.
 2. A fresh, verified production backup exists (`pg_dump`, restored once into a scratch database). Record its file name and time.
 3. An **active** user who manages locations (`manage_branches`; an owner is simplest) is the actor. Every audit entry names them. Record `ACTOR_ID` and `BUSINESS_ID`.
+   - **`ACTOR_ID` must be the person who approved this rollout.**
+   - The task verifies that user's authority (active, `manage_branches`, business approved) and records their name.
+   - It **cannot** verify who is operating the shell, so the operator must not use anyone else's id.
 4. The read-only checks below have been run and reviewed.
 
 ## Read-only checks (replica / approved environment)
@@ -106,10 +109,15 @@ bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_ID
   - the business is not in `APPROVED_BUSINESS_IDS`.
 
   The retired `LOCATION_IDS` input is refused too.
-- **Writes only with `EXECUTE=1` exactly, and only when every pair passes.** Each pair is then re-checked under the business → Location → warehouse locks and linked in its own transaction.
+- **Writes only with `EXECUTE=1` exactly. The whole batch is one transaction — every pair is linked, or none.**
+  - Locks: the business row, then every named Location (ascending id), then every named warehouse and every warehouse already linked to those Locations (ascending id).
+  - Under the locks, the actor is re-authorized and every pair is re-checked.
+  - **Any refusal, failed link, failed audit write, lost permission or unexpected error rolls the entire batch back.** The task prints `ROLLED BACK` (or `UNEXPECTED ERROR`, which is also reported) and exits non-zero.
+    - **One exception:** if an unexpected error happens while committing (for example a lost connection), the outcome is unknown. Run the same command without `EXECUTE=1` to see the actual state.
+  - It refuses to run inside a transaction opened by the caller.
 - **Audit:** each link is audited fail-closed: `associate_location`, the actor, the Location, source `rollout_pairs`.
 - **Only `warehouses.associated_branch_id` is written.** Kind, ownership, status, stock, movements and documents are untouched.
-- **Idempotent:** a pair already linked is reported `ALREADY_ASSOCIATED` and writes nothing.
+- **Idempotent:** a pair already linked is reported `ALREADY_ASSOCIATED` and writes nothing. After a rollback, the same command can simply be run again.
 - **The task exits non-zero** if any pair is refused or fails.
 - **Never run by a migration, a deploy or a job.**
 

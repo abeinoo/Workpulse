@@ -151,20 +151,126 @@ RSpec.describe Inventory::LocationWarehousePairRollout do
 
     it "writes nothing at all when any pair is refused — not even the valid ones" do
       pairs = "#{approved_pairs},#{hq.id}:#{spare.id}"
-      expect { rollout(pairs).execute! }.to raise_error(described_class::InputError, /refused — nothing was written/)
+      error = nil
+      expect { rollout(pairs).execute! }.to raise_error(described_class::BatchFailed) { error = _1 }
+      expect(error.lines.map(&:status)).to eq(%w[NOT_WRITTEN NOT_WRITTEN NOT_WRITTEN REFUSED])
+      expect(Warehouse.where(id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ]).pluck(:associated_branch_id)).to all(be_nil)
+      expect(AuditLog.where(action: "associate_location", auditable_id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ])).to be_empty
+    end
+
+    # (1) + (6): a later pair fails its locked re-check — the Location was
+    # linked after the run was prepared. Nothing is written, not even the
+    # earlier valid pairs, and the conflicting link is not overwritten.
+    it "rolls back every pair when a later pair fails its re-check under the locks, and never overwrites the conflicting link" do
+      run  = rollout("#{shubra.id}:#{shubra_wh.id},#{hq.id}:#{spare.id}", manual: "#{hq.id}:#{spare.id}")
+      late = business.warehouses.create!(name: "Late", kind: "central")
+      Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: hq.id, warehouse_id: late.id) # after preparation
+
+      error = nil
+      expect { run.execute! }.to raise_error(described_class::BatchFailed) { error = _1 }
+      expect(statuses(error.lines)).to eq([ [ "#{shubra.id}:#{shubra_wh.id}", "NOT_WRITTEN" ], [ "#{hq.id}:#{spare.id}", "REFUSED" ] ])
+      expect(error.lines.last.reason).to match(/already linked .* never overwritten/)
+      expect(shubra_wh.reload.associated_branch_id).to be_nil
+      expect(spare.reload.associated_branch_id).to be_nil
+      expect(late.reload.associated_branch_id).to eq(hq.id)
+    end
+
+    # (1): a later pair fails while being written, after an earlier pair was
+    # already linked inside the batch — that earlier link is rolled back too.
+    it "rolls back earlier links when a later pair's association fails" do
+      calls = 0
+      allow_any_instance_of(Inventory::LocationWarehouseAssociation).to receive(:call).and_wrap_original do |original, **kwargs|
+        calls += 1
+        calls == 2 ? Inventory::LocationWarehouseAssociation::Result.new(ok: false, code: :invalid, error: "boom") : original.call(**kwargs)
+      end
+
+      expect { rollout(approved_pairs).execute! }.to raise_error(described_class::BatchFailed, /failed \(boom\) — the whole batch was rolled back/)
+      expect(calls).to eq(2)
+      expect(Warehouse.where(id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ]).pluck(:associated_branch_id)).to all(be_nil)
+      expect(AuditLog.where(action: "associate_location", auditable_id: shubra_wh.id)).to be_empty
+    end
+
+    # (3)
+    it "leaves no association and no audit row when an audit write fails mid-batch" do
+      fail_audit_writes!(:associate_location, skip: 1) # the first pair's entry is written, the second's fails
+      error = nil
+      expect { rollout(approved_pairs).execute! }.to raise_error(described_class::BatchFailed) { error = _1 }
+      expect(error.lines.map(&:status)).to eq(%w[NOT_WRITTEN FAILED NOT_WRITTEN])
+      expect(Warehouse.where(id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ]).pluck(:associated_branch_id)).to all(be_nil)
+      expect(AuditLog.where(action: "associate_location", auditable_id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ])).to be_empty
+    end
+
+    describe "the actor losing manage_branches (4)" do
+      let(:manager) { user_with_stock_permissions(business, :manage_branches) }
+
+      def revoke!(user)
+        role = PermissionRole.find(user.permission_role_id)
+        role.update_columns(permissions: role.permissions - %w[manage_branches])
+      end
+
+      it "before the batch starts: nothing written, a clean BatchFailed" do
+        run = rollout(approved_pairs, actor: User.find(manager.id))
+        revoke!(manager)
+        expect { run.execute! }.to raise_error(described_class::BatchFailed, /no longer an active user who manages locations/)
+        expect(Warehouse.where.not(associated_branch_id: nil).pluck(:id)).to contain_exactly(main.id, wash_wh.id)
+      end
+
+      it "between two pairs: the earlier link is rolled back too" do
+        run   = rollout(approved_pairs, actor: User.find(manager.id))
+        calls = 0
+        allow_any_instance_of(Inventory::LocationWarehouseAssociation).to receive(:call).and_wrap_original do |original, **kwargs|
+          calls += 1
+          result = original.call(**kwargs)
+          revoke!(manager) if calls == 1 # permission removed right after the first link
+          result
+        end
+
+        error = nil
+        expect { run.execute! }.to raise_error(described_class::BatchFailed) { error = _1 }
+        expect(error.lines.map(&:status)).to eq(%w[NOT_WRITTEN FAILED NOT_WRITTEN])
+        expect(Warehouse.where(id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ]).pluck(:associated_branch_id)).to all(be_nil)
+        expect(AuditLog.where(action: "associate_location", auditable_id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ])).to be_empty
+      end
+    end
+
+    it "lets an unexpected error propagate, after rolling back every pair" do
+      calls = 0
+      allow_any_instance_of(Inventory::LocationWarehouseAssociation).to receive(:call).and_wrap_original do |original, **kwargs|
+        calls += 1
+        raise "connection hiccup" if calls == 2
+
+        original.call(**kwargs)
+      end
+      expect { rollout(approved_pairs).execute! }.to raise_error(RuntimeError, "connection hiccup")
       expect(Warehouse.where(id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ]).pluck(:associated_branch_id)).to all(be_nil)
     end
 
-    it "re-checks each pair under its locks and never overwrites a link made in the meantime" do
-      run = rollout("#{hq.id}:#{spare.id}", manual: "#{hq.id}:#{spare.id}")
-      allow(run).to receive(:review).and_return(run.review) # passed review …
-      Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: hq.id, warehouse_id: business.warehouses.create!(name: "Late", kind: "central").id)
+    # (7)
+    it "refuses to join a transaction the caller opened (its rollback would be swallowed)" do
+      run = rollout(approved_pairs)
+      expect do
+        ActiveRecord::Base.transaction { run.execute! }
+      end.to raise_error(described_class::InputError, /inside a transaction opened by the caller/)
+      expect(Warehouse.where(id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ]).pluck(:associated_branch_id)).to all(be_nil)
+    end
 
-      line = run.execute!.sole # … but the Location was linked before execution
-      expect(line.status).to eq("FAILED")
-      expect(line.reason).to match(/already linked .* never overwritten/)
-      expect(spare.reload.associated_branch_id).to be_nil
-      expect(Warehouse.find_by!(name: "Late").associated_branch_id).to eq(hq.id)
+    it "reports an already-linked pair as ALREADY_ASSOCIATED even when the batch is rolled back (N1)" do
+      Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: shubra.id, warehouse_id: shubra_wh.id)
+      error = nil
+      expect { rollout("#{shubra.id}:#{shubra_wh.id},#{tera.id}:#{tera_wh.id},#{hq.id}:#{spare.id}").execute! }
+        .to raise_error(described_class::BatchFailed) { error = _1 }
+      expect(error.lines.map(&:status)).to eq(%w[ALREADY_ASSOCIATED NOT_WRITTEN REFUSED])
+      expect(shubra_wh.reload.associated_branch_id).to eq(shubra.id) # untouched
+      expect(tera_wh.reload.associated_branch_id).to be_nil
+    end
+
+    # (5)
+    it "links the new pairs and leaves an already-correct pair untouched in the same batch" do
+      Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: shubra.id, warehouse_id: shubra_wh.id)
+      audits = AuditLog.where(action: "associate_location").count
+      lines = rollout(approved_pairs).execute!
+      expect(lines.map(&:status)).to eq(%w[ALREADY_ASSOCIATED ASSOCIATED ASSOCIATED])
+      expect(AuditLog.where(action: "associate_location").count).to eq(audits + 2)
     end
 
     it "keeps an association that existed before (store / main and wash untouched)" do
@@ -211,6 +317,26 @@ RSpec.describe Inventory::LocationWarehousePairRollout do
       expect { run_task(env) }.to raise_error(SystemExit)
       expect { run_task(env.merge("EXECUTE" => "1")) }.to raise_error(SystemExit)
       expect(Warehouse.where.not(associated_branch_id: nil).pluck(:id)).to contain_exactly(main.id, wash_wh.id)
+    end
+
+    it "reports an unexpected error with a non-zero exit after rolling everything back" do
+      allow_any_instance_of(Inventory::LocationWarehouseAssociation).to receive(:call).and_raise("connection hiccup")
+      allow(Rails.error).to receive(:report)
+      expect { run_task(base_env.merge("EXECUTE" => "1")) }.to raise_error(SystemExit) { expect(_1.status).not_to eq(0) }
+      expect(Rails.error).to have_received(:report).with(an_instance_of(RuntimeError), hash_including(handled: true))
+      expect(shubra_wh.reload.associated_branch_id).to be_nil
+    end
+
+    it "exits non-zero and writes nothing when the batch is rolled back" do
+      manager = user_with_stock_permissions(business, :manage_branches)
+      allow_any_instance_of(Inventory::LocationWarehouseAssociation).to receive(:call).and_wrap_original do |original, **kwargs|
+        result = original.call(**kwargs)
+        role = PermissionRole.find(manager.permission_role_id)
+        role.update_columns(permissions: role.permissions - %w[manage_branches])
+        result
+      end
+      expect { run_task(base_env.merge("ACTOR_ID" => manager.id.to_s, "EXECUTE" => "1")) }.to raise_error(SystemExit) { expect(_1.status).not_to eq(0) }
+      expect(Warehouse.where(id: [ shubra_wh.id, tera_wh.id, nasr_wh.id ]).pluck(:associated_branch_id)).to all(be_nil)
     end
 
     it "refuses without PAIRS, with an unapproved business, or with the retired LOCATION_IDS" do

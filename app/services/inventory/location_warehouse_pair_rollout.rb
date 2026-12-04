@@ -9,12 +9,15 @@ module Inventory
   #
   #   rollout = Inventory::LocationWarehousePairRollout.new(
   #     actor: user, pairs: "3:2,4:3,5:4", approved_business_ids: "2")
-  #   rollout.review    # read-only: one Line per pair
-  #   rollout.execute!  # writes — only when every pair passed #review
+  #   rollout.review    # read-only: one Line per pair (no locks)
+  #   rollout.execute!  # all-or-nothing: every pair linked, or none
   #
   # Review statuses: WOULD_ASSOCIATE, ALREADY_ASSOCIATED (exactly this pair is
   # already linked — idempotent, nothing to write), REFUSED (with the reason).
-  # Execute statuses: ASSOCIATED, ALREADY_ASSOCIATED, FAILED.
+  # Execute statuses: ASSOCIATED, ALREADY_ASSOCIATED; when the batch is rolled
+  # back (BatchFailed): REFUSED / FAILED for the pair at fault, NOT_WRITTEN for
+  # every other pair that would have been linked (an already-linked pair keeps
+  # ALREADY_ASSOCIATED — it is unaffected either way).
   #
   # Refused (InputError, before anything is read or written): no pairs, a
   # malformed pair, a Location or a Warehouse named twice, manual pairs that
@@ -26,15 +29,36 @@ module Inventory
   # another warehouse (an association is never overwritten), a pair that
   # differs from the plan without manual approval.
   #
-  # #execute! re-checks each pair under the business -> Location -> warehouse
-  # locks (the association service's order), then links it through
-  # Inventory::LocationWarehouseAssociation (authorization, fail-closed audit
-  # "associate_location", source "rollout_pairs"). One transaction per pair.
+  # #execute! is ONE transaction for the whole batch (P0 safety review):
+  #   1. refuses to run inside a transaction the caller opened (it would be
+  #      joined and its rollback swallowed) — it must own its transaction;
+  #   2. locks, in the association service's order: the business row once
+  #      (FOR NO KEY UPDATE), every named Location in ascending id order (FOR
+  #      NO KEY UPDATE), then every named warehouse and every warehouse already
+  #      linked to those Locations in ascending id order (FOR UPDATE);
+  #   3. re-authorizes the actor (re-read: active, manage_branches) and
+  #      re-checks EVERY pair under those locks — any refusal: nothing written;
+  #   4. links each pair through Inventory::LocationWarehouseAssociation (its
+  #      own authorization re-check, fail-closed audit "associate_location",
+  #      source "rollout_pairs") — any failure rolls back every pair.
+  # Expected refusals and failures raise BatchFailed with one Line per pair;
+  # anything unexpected propagates (after the rollback) for the caller to
+  # report. A pair already linked stays ALREADY_ASSOCIATED (idempotent).
   # Only warehouses.associated_branch_id is written — never kind, branch_id
   # (ownership), status, stock, movements or documents. Never run by a
   # migration, deploy or job: only by the rake task.
   class LocationWarehousePairRollout
     class InputError < StandardError; end
+
+    # The batch was rolled back: nothing was written. #lines says why, per pair.
+    class BatchFailed < StandardError
+      attr_reader :lines
+
+      def initialize(message, lines)
+        super(message)
+        @lines = lines
+      end
+    end
 
     PAIR = /\A(\d+):(\d+)\z/
     LOCK = LocationWarehouseAssociation::LOCK
@@ -65,13 +89,54 @@ module Inventory
       @pairs.map { |pair| check(pair, plan: @plan) }
     end
 
-    # Writes only if every pair passes review; each pair is then re-checked
-    # under its locks in its own transaction. Returns one Line per pair.
+    # All-or-nothing (see the class comment). Returns one Line per pair
+    # (ASSOCIATED / ALREADY_ASSOCIATED); raises BatchFailed (nothing written)
+    # or InputError (refused before anything was locked).
     def execute!
-      refused = review.select(&:refused?)
-      raise InputError, "#{refused.size} pair(s) refused — nothing was written: #{refused.map { "#{_1.pair} (#{_1.reason})" }.join('; ')}" if refused.any?
+      if Warehouse.connection.current_transaction.joinable?
+        raise InputError, "refuses to run inside a transaction opened by the caller — run it on its own"
+      end
 
-      @pairs.map { |pair| execute_pair(pair) }
+      failure = nil
+      lines   = nil
+      Warehouse.transaction(requires_new: true) do
+        lock_batch!
+        actor = current_actor
+        plan  = authorized_plan(actor)
+        if plan.nil?
+          failure = BatchFailed.new("actor ##{@actor.id} is no longer an active user who manages locations — nothing was written",
+                                    not_written("actor not authorized"))
+          raise ActiveRecord::Rollback
+        end
+
+        lines = @pairs.map { |pair| check(pair, plan: plan) }
+        if lines.any?(&:refused?)
+          lines.each { |line| line.status = "NOT_WRITTEN" unless line.refused? || line.status == "ALREADY_ASSOCIATED" }
+          failure = BatchFailed.new("#{lines.count(&:refused?)} pair(s) refused under lock — nothing was written", lines)
+          raise ActiveRecord::Rollback
+        end
+
+        lines.each do |line|
+          next if line.status == "ALREADY_ASSOCIATED"
+
+          result = LocationWarehouseAssociation.new(actor: current_actor)
+                                               .call(branch_id: line.pair.location_id, warehouse_id: line.pair.warehouse_id,
+                                                     source: AUDIT_SOURCE)
+          if result.ok?
+            line.status = "ASSOCIATED"
+            line.reason = "linked (audited associate_location)"
+          else
+            line.status = "FAILED"
+            line.reason = result.error
+            lines.each { |other| other.status = "NOT_WRITTEN" unless other.equal?(line) || other.status == "ALREADY_ASSOCIATED" }
+            failure = BatchFailed.new("pair #{line.pair} failed (#{result.error}) — the whole batch was rolled back, nothing was written", lines)
+            raise ActiveRecord::Rollback
+          end
+        end
+      end
+      raise failure if failure
+
+      lines
     end
 
     private
@@ -131,28 +196,32 @@ module Inventory
       line.("WOULD_ASSOCIATE", manual ? "manually approved pair" : "the plan's proposal")
     end
 
-    def execute_pair(pair)
-      outcome = nil
-      Warehouse.transaction do
-        Business.where(id: business.id).lock(LOCK).pick(:id)
-        Branch.where(id: pair.location_id, business_id: business.id).lock(LOCK).pick(:id)
-        Warehouse.where(business_id: business.id)
-                 .where(id: pair.warehouse_id).or(Warehouse.where(business_id: business.id, associated_branch_id: pair.location_id))
-                 .order(:id).lock.pluck(:id)
+    # Business, then every named Location (ascending id), then every named
+    # warehouse and every warehouse already linked to those Locations
+    # (ascending id) — the order of LocationWarehouseAssociation#call, whose
+    # own locks are then already held (re-entrant on this connection).
+    def lock_batch!
+      location_ids  = @pairs.map(&:location_id).uniq.sort
+      warehouse_ids = @pairs.map(&:warehouse_id).uniq.sort
+      Business.where(id: business.id).lock(LOCK).pick(:id)
+      Branch.where(business_id: business.id, id: location_ids).order(:id).lock(LOCK).pluck(:id)
+      own = Warehouse.where(business_id: business.id)
+      own.where(id: warehouse_ids).or(own.where(associated_branch_id: location_ids)).order(:id).lock.pluck(:id)
+    end
 
-        checked = check(pair, plan: LocationWarehouseAssociationPlan.new(actor: @actor))
-        next outcome = checked.tap { _1.status = "FAILED" } if checked.refused?
-        next outcome = checked if checked.status == "ALREADY_ASSOCIATED"
+    # The actor as the database says now (permission role re-read).
+    def current_actor = User.find(@actor.id)
 
-        result = LocationWarehouseAssociation.new(actor: @actor)
-                                             .call(branch_id: pair.location_id, warehouse_id: pair.warehouse_id, source: AUDIT_SOURCE)
-        unless result.ok?
-          outcome = checked.tap { |l| l.status = "FAILED"; l.reason = result.error }
-          raise ActiveRecord::Rollback
-        end
-        outcome = checked.tap { |l| l.status = "ASSOCIATED"; l.reason = "linked (audited associate_location)" }
-      end
-      outcome
+    # The read-only plan, built only if the actor is still an active user who
+    # manages locations; nil otherwise.
+    def authorized_plan(actor)
+      LocationWarehouseAssociationPlan.new(actor: actor)
+    rescue LocationWarehouseAssociationPlan::Refused
+      nil
+    end
+
+    def not_written(reason)
+      @pairs.map { |pair| Line.new(pair: pair, status: "NOT_WRITTEN", reason: reason, manual: @manual_pairs.any? { _1.to_s == pair.to_s }) }
     end
   end
 end

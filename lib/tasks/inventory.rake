@@ -160,12 +160,18 @@ namespace :inventory do
       never overwritten; a pair already linked is reported and skipped.
 
       DRY RUN unless EXECUTE=1 exactly: prints each pair's review and writes
-      nothing. With EXECUTE=1 it writes only if EVERY pair passes review; each
-      pair is then re-checked under its locks and linked through
+      nothing. With EXECUTE=1 the whole batch is ONE transaction: business,
+      Locations and warehouses locked, the actor re-authorized and every pair
+      re-checked under the locks, then each pair linked through
       Inventory::LocationWarehouseAssociation (fail-closed audit
-      associate_location, source rollout_pairs), one transaction per pair.
-      Only warehouses.associated_branch_id is written. Exits 1 if any pair is
+      associate_location, source rollout_pairs). Any refusal or failure rolls
+      the whole batch back — every pair is linked, or none. Only
+      warehouses.associated_branch_id is written. Exits 1 if anything is
       refused or fails.
+
+      ACTOR_ID must be the person who approved this rollout: the task checks
+      that user's authority and records their name, but it cannot verify who
+      is operating the shell.
 
         ACTOR_ID               an active user of the business who manages locations
         APPROVED_BUSINESS_IDS  comma-separated; must include the actor's business
@@ -205,12 +211,19 @@ namespace :inventory do
 
       begin
         lines = rollout.execute!
+      rescue Inventory::LocationWarehousePairRollout::BatchFailed => e
+        e.lines.each(&print_line)
+        abort "ROLLED BACK — #{e.message}"
       rescue Inventory::LocationWarehousePairRollout::InputError => e
-        rollout.review.each(&print_line)
-        abort e.message
+        abort "#{e.message} — nothing was written"
+      rescue StandardError => e
+        # Unexpected: the batch transaction has already rolled back. Reported
+        # (not swallowed), then a clean non-zero exit.
+        Rails.error.report(e, handled: true, severity: :error, context: { task: "inventory:location_warehouses:apply" })
+        abort "UNEXPECTED ERROR (#{e.class}: #{e.message}) — the batch was rolled back and nothing was written, " \
+              "unless the error happened while committing: run the same command without EXECUTE=1 to see the actual state"
       end
       lines.each(&print_line)
-      abort "#{lines.count(&:failed?)} pair(s) FAILED — see above" if lines.any?(&:failed?)
     end
   end
 end
