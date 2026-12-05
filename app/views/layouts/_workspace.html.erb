@@ -1,59 +1,43 @@
 <%#
-  Workspace chrome — wraps every page of a workspace module (Inventory,
-  Finance, Laundry, Attendance & Shifts, Performance), rendered as a layout
-  from layouts/application.
-  Header + breadcrumb + contextual navigation + content.
+  Secondary navigation chrome — wraps every page that has a section
+  navigation, rendered as a layout from layouts/application:
+    • workspace modules (Inventory, Finance, Laundry, Attendance & Shifts,
+      Performance — WorkspaceHelper),
+    • the Employees and Administration sections (MainNavHelper).
+  The breadcrumb lives in the fixed top bar (layouts/_topbar).
 
-  One section list (WorkspaceHelper#workspace), two presentations:
-    • ≥1280px — a vertical rail beside the content, all sections, grouped.
+  One section list, two presentations:
+    • ≥1280px — a fixed rail beside the content (scrolls on its own), with a
+      collapse / expand control; collapsed, the content takes the full width.
+      The state is remembered (secondary_nav_controller.js) and applied
+      before first paint by the bootstrap script in layouts/application.
     • <1280px — a horizontally scrolling tab strip with the primary sections,
       plus a "More" menu for the rest. CSS decides which one is shown.
 
   Locals:
-    ws - the WorkspaceHelper::Workspace for the current page.
+    ws - a WorkspaceHelper::Workspace (sections already permission-filtered).
 %>
 <% sections    = ws.sections %>
-<% current     = sections.find(&:active) %>
 <% primary     = sections.select(&:primary) %>
 <% more        = sections.reject(&:primary) %>
 <% active_more = more.find(&:active) %>
-<% overview    = sections.first if sections.first.key == :overview %>
+<% rail_id     = "secondary-nav" %>
 
-<div class="ws ws--<%= ws.key %>">
+<div class="ws ws--<%= ws.key %>" data-controller="secondary-nav">
+  <%# Identity — shown with the tab strip (<1280px); the rail carries it on wide desktop. %>
   <header class="ws__header">
-    <nav class="ws__crumbs" aria-label="<%= t("workspace.breadcrumb") %>">
-      <ol>
-        <li><%= link_to t("app_name"), root_path %></li>
-        <li>
-          <% if overview && current == overview && current_page?(overview.path) %>
-            <span aria-current="page"><%= ws.title %></span>
-          <% else %>
-            <%= link_to ws.title, ws.root_path %>
-          <% end %>
-        </li>
-        <% if current && current != overview %>
-          <li>
-            <% if current_page?(current.path) %>
-              <span aria-current="page"><%= current.label %></span>
-            <% else %>
-              <%# Deep page (show/new/edit…) — the section crumb doubles as "back". %>
-              <%= link_to current.label, current.path %>
-            <% end %>
-          </li>
-        <% end %>
-      </ol>
-    </nav>
-
     <div class="ws__identity">
-      <span class="ws__icon"><%= workspace_icon(ws.icon, size: 20) %></span>
+      <span class="ws__icon"><%= nav_icon(ws.icon, size: 20) %></span>
       <div class="ws__identity-text">
         <p class="ws__title"><%= ws.title %></p>
-        <p class="ws__subtitle"><%= ws.subtitle %></p>
+        <% if ws.subtitle.present? %>
+          <p class="ws__subtitle"><%= ws.subtitle %></p>
+        <% end %>
       </div>
     </div>
   </header>
 
-  <%# ── Tab strip (mobile / tablet / small desktop) ───────────────────── %>
+  <%# ── Tab strip (<1280px) ──────────────────────────────────────────── %>
   <div class="ws__tabbar">
     <nav class="ws__tabs"
          aria-label="<%= t("workspace.nav_label", name: ws.title) %>"
@@ -81,7 +65,7 @@
             <%= link_to section.path,
                   class: "ws__more-item #{'is-active' if section.active}",
                   aria: { current: (section.active ? "page" : nil) } do %>
-              <%= workspace_icon(section.key) %>
+              <%= nav_icon(section.key) %>
               <span><%= section.label %></span>
             <% end %>
           <% end %>
@@ -91,8 +75,14 @@
   </div>
 
   <div class="ws__body">
-    <%# ── Rail (wide desktop) ─────────────────────────────────────────── %>
-    <nav class="ws__rail" aria-label="<%= t("workspace.nav_label", name: ws.title) %>">
+    <%# ── Rail (≥1280px) ─────────────────────────────────────────────── %>
+    <nav class="ws__rail" id="<%= rail_id %>"
+         aria-label="<%= t("workspace.nav_label", name: ws.title) %>"
+         data-secondary-nav-target="rail">
+      <div class="ws__rail-head">
+        <span class="ws__rail-icon"><%= nav_icon(ws.icon, size: 18) %></span>
+        <span class="ws__rail-title"><%= ws.title %></span>
+      </div>
       <% sections.group_by(&:group).each do |group, group_sections| %>
         <% label_key = ws.groups[group] if group %>
         <div class="ws__rail-group <%= 'ws__rail-group--footer' if group == :settings %>">
@@ -103,13 +93,31 @@
             <%= link_to section.path,
                   class: "ws__rail-item #{'is-active' if section.active}",
                   aria: { current: (section.active ? "page" : nil) } do %>
-              <%= workspace_icon(section.key) %>
+              <%= nav_icon(section.key) %>
               <span><%= section.label %></span>
             <% end %>
           <% end %>
         </div>
       <% end %>
     </nav>
+
+    <%# One control for both states, outside the rail so it stays reachable
+        when the rail is hidden. Its label and aria-expanded follow the state
+        (secondary_nav_controller.js); the <head> bootstrap applies a
+        remembered collapse before paint through a class on <html>. %>
+    <button type="button"
+            class="ws__toggle"
+            aria-controls="<%= rail_id %>"
+            aria-expanded="true"
+            aria-label="<%= t("nav.collapse_secondary_nav", name: ws.title) %>"
+            title="<%= t("nav.collapse_secondary_nav", name: ws.title) %>"
+            data-secondary-nav-target="toggle"
+            data-collapse-label="<%= t("nav.collapse_secondary_nav", name: ws.title) %>"
+            data-expand-label="<%= t("nav.expand_secondary_nav", name: ws.title) %>"
+            data-action="click->secondary-nav#toggle"
+            data-testid="secondary-nav-toggle">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
 
     <div class="ws__content">
       <%= yield %>

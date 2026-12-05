@@ -1,15 +1,18 @@
 require "rails_helper"
 
 # Finance › Expenses index: a 9-column table while the list has room
-# (≥860px of list width), one card per expense below that — switched by a
-# container query on .expense-list, since the finance sidebars make the
-# viewport a poor proxy (~770px of list at a 1024px screen). Widths via Chrome
+# (≥860px of list width in Arabic, ≥940px in English, whose columns are
+# wider), one card per expense below that — switched by a container query on
+# .expense-list, since the navigation makes the viewport a poor proxy (~904px
+# of list at a 1024px screen beside the icon rail, where Finance shows its
+# section tab strip instead of its rail): Arabic gets the table there,
+# English the cards. Widths via Chrome
 # device emulation (headless Chrome can't shrink a real window below ~500px).
 #
 # Optional: EXPENSES_SCREENSHOT_DIR=/some/dir saves full-height captures.
 RSpec.describe "Expenses index — responsive layout", type: :system do
-  CARD_WIDTHS  = [ 390, 393, 768, 1024 ].freeze
-  TABLE_WIDTHS = [ 1440 ].freeze
+  CARD_WIDTHS  = { "en" => [ 390, 393, 768, 1024 ], "ar" => [ 390, 393, 768 ] }.freeze
+  TABLE_WIDTHS = { "en" => [ 1300, 1440 ], "ar" => [ 1024, 1440 ] }.freeze
 
   let(:business) { create(:business, currency: "EGP") }
   let(:owner)    { create(:user, :owner, business: business, first_name: "Ahmed", last_name: "bahaa") }
@@ -57,7 +60,7 @@ RSpec.describe "Expenses index — responsive layout", type: :system do
   end
 
   { "en" => "ltr", "ar" => "rtl" }.each do |locale, dir|
-    CARD_WIDTHS.each do |width|
+    CARD_WIDTHS.fetch(locale).each do |width|
       it "#{locale.upcase} #{dir.upcase} @ #{width}px: cards in priority order, nothing clipped, tappable actions" do
         visit_index(locale, width)
         expect(page).to have_css("html[dir='#{dir}']")
@@ -117,7 +120,7 @@ RSpec.describe "Expenses index — responsive layout", type: :system do
       end
     end
 
-    TABLE_WIDTHS.each do |width|
+    TABLE_WIDTHS.fetch(locale).each do |width|
       it "#{locale.upcase} #{dir.upcase} @ #{width}px: compact table fits without horizontal scrolling" do
         visit_index(locale, width)
         expect(card_mode?).to be(false)

@@ -15,6 +15,10 @@ en:
   app_tagline: "Employee attendance & HR management"
 
   nav:
+    main_navigation: "Main navigation"
+    user_menu: "Account menu"
+    collapse_secondary_nav: "Collapse %{name} navigation"
+    expand_secondary_nav: "Expand %{name} navigation"
     dashboard: "Dashboard"
     shifts: "Shifts"
     shift_assignments: "Shift Assignments"

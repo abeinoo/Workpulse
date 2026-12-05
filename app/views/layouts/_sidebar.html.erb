@@ -9,114 +9,44 @@
 
   <nav class="sidebar__nav" aria-label="<%= t('nav.dashboard') %>">
 
+    <%# The labelled drawer (<1024px). Rendered from MainNavHelper — the same
+        definition as the icon rail (layouts/_app_rail) and the Employees /
+        Administration secondary navigation — in workflow order. A group renders
+        only when at least one of its links is visible to the user.
+        Finance / Inventory / Laundry, Attendance & Shifts and Performance are
+        workspaces: one entry each here, their pages live in the workspace's
+        own navigation (WorkspaceHelper). %>
     <% if current_user.management_sidebar? %>
-
-      <%# Main sidebar — collapsible groups in workflow order (sidebar_group).
-          A group renders only when at least one of its links is visible to the
-          user; each link keeps its own permission check and is-active condition.
-          Finance / Inventory / Laundry, Attendance & Shifts and Performance are
-          workspaces: one entry each here, their pages live in the workspace's
-          own navigation (WorkspaceHelper). %>
 
       <%# ── 1. HOME — the single dashboard: one entry, no sub-pages ─────── %>
       <div class="sidebar__section" data-sidebar-section-key="home">
         <%= link_to root_path,
-              class: "sidebar__nav-item #{current_page?(root_path) ? 'is-active' : ''}",
+              class: "sidebar__nav-item #{'is-active' if nav_home_active?}",
               data: { action: "click->sidebar#close" } do %>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <%= nav_icon(:home) %>
           <%= t("nav.home") %>
         <% end %>
       </div>
 
       <%# ── 2. EMPLOYEES (people + payroll + requests, then the employee
           workspaces: Attendance & Shifts and Performance) ─────────────── %>
-      <% show_employees   = current_user.can?(:view_employees) %>
-      <% show_obligations = current_user.can?(:manage_obligations) %>
-      <% show_payroll     = current_user.can?(:view_payroll) %>
-      <% show_adjustments = current_user.can?(:view_adjustments) || current_user.can?(:manage_adjustments) || current_user.can?(:approve_adjustments) %>
-      <% show_requests    = current_user.can?(:approve_requests) || current_user.can?(:view_requests) %>
-      <%# Employee Add Requests: nested here under "Employees" (never top-level),
-          shown with any Employee Add Request permission. %>
-      <% show_data_requests = policy(EmployeeDataRequest).index? %>
-      <% payroll_active   = controller_name.in?(%w[payroll_periods payroll_entries payroll_adjustments payroll_line_items]) %>
-      <% requests_active  = controller_name == "employee_requests" && !request.path.start_with?("/admin") %>
-      <%# One entry each, linking to the first section the user can open; hidden
-          when there is none (WorkspaceHelper). %>
-      <% employee_workspaces = WorkspaceHelper::EMPLOYEE_WORKSPACE_KEYS.filter_map { |key| workspace(key) } %>
-      <% employee_links = [ show_employees, show_data_requests, show_obligations, show_payroll, show_adjustments, show_requests ].count(true) %>
-      <% if employee_links.positive? || employee_workspaces.any? %>
-        <% employees_active = request.path.start_with?("/admin/users") || request.path.start_with?("/admin/employee_obligations") ||
-                              payroll_active || controller_name == "adjustments" || requests_active ||
-                              controller_name == "employee_data_requests" ||
-                              employee_workspaces.any? { |ws| ws.key == current_workspace&.key } %>
+      <% employee_links      = nav_employee_links %>
+      <% employee_workspaces = nav_employee_workspaces %>
+      <% if employee_links.any? || employee_workspaces.any? %>
         <%= render layout: "layouts/sidebar_group",
-              locals: { key: "employees", label: t("nav.section_employees"), active: employees_active, default_open: true,
-                        items: employee_links + employee_workspaces.size } do %>
-          <% if show_employees %>
-            <%= link_to admin_users_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/admin/users') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <%= t("nav.employees") %>
-            <% end %>
+              locals: { key: "employees", label: t("nav.section_employees"), active: nav_employees_group_active?, default_open: true,
+                        items: employee_links.size + employee_workspaces.size } do %>
+          <% employee_links.each do |link| %>
+            <%= render "layouts/sidebar_link", link: link %>
           <% end %>
-
-          <% if show_data_requests %>
-            <%= link_to employee_data_requests_path,
-                  class: "sidebar__nav-item #{controller_name == 'employee_data_requests' ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close", testid: "nav-employee-data-requests" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-              <%= t("nav.employee_data_requests") %>
-            <% end %>
-          <% end %>
-
-          <% if show_obligations %>
-            <%= link_to admin_employee_obligations_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/admin/employee_obligations') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
-              <%= t("nav.employee_obligations") %>
-            <% end %>
-          <% end %>
-
-          <% if show_payroll %>
-            <%= link_to payroll_periods_path,
-                  class: "sidebar__nav-item #{payroll_active ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-              <%= t("nav.payroll") %>
-            <% end %>
-          <% end %>
-
-          <% if show_adjustments %>
-            <%= link_to adjustments_path,
-                  class: "sidebar__nav-item #{controller_name == 'adjustments' ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-              <%= t("nav.adjustments") %>
-            <% end %>
-          <% end %>
-
-          <% if show_requests %>
-            <%= link_to employee_requests_path,
-                  class: "sidebar__nav-item #{requests_active ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <%= t("nav.requests") %>
-            <% end %>
-          <% end %>
-
           <% employee_workspaces.each_with_index do |ws, i| %>
-            <%= render "layouts/sidebar_workspace_entry", ws: ws, first: i.zero? && employee_links.positive? %>
+            <%= render "layouts/sidebar_workspace_entry", ws: ws, first: i.zero? && employee_links.any? %>
           <% end %>
         <% end %>
       <% end %>
 
       <%# ── 3. WORKSPACES ────────────────────────────────────────────────── %>
-      <%# One entry per workspace module, linking to the first section the user
-          can open (hidden when there is none). The active entry marks the current
-          workspace; its detailed navigation lives inside the workspace. %>
-      <% sidebar_workspaces = WorkspaceHelper::GENERAL_WORKSPACE_KEYS.filter_map { |key| workspace(key) } %>
+      <% sidebar_workspaces = nav_general_workspaces %>
       <% if sidebar_workspaces.any? %>
         <% workspaces_active = sidebar_workspaces.any? { |ws| ws.key == current_workspace&.key } %>
         <%= render layout: "layouts/sidebar_group",
@@ -124,7 +54,7 @@
                       items: sidebar_workspaces.size } do %>
           <% sidebar_workspaces.each do |ws| %>
             <%= link_to ws.root_path,
-                  class: "sidebar__nav-item #{ws.key == current_workspace&.key ? 'is-active' : ''}",
+                  class: "sidebar__nav-item #{'is-active' if ws.key == current_workspace&.key}",
                   data: { action: "click->sidebar#close" } do %>
               <%= workspace_icon(ws.icon) %>
               <%= ws.title %>
@@ -134,90 +64,15 @@
       <% end %>
 
       <%# ── 4. ADMINISTRATION (system configuration — kept last) ─────────── %>
-      <% show_branches    = current_user.can?(:manage_branches) %>
-      <% show_devices     = current_user.can?(:manage_devices) %>
-      <% show_roles       = current_user.can?(:manage_roles) %>
-      <% show_settings    = current_user.can?(:manage_settings) %>
-      <% show_departments = current_user.can?(:manage_evaluation_templates) %>
-      <% show_job_titles  = policy(JobTitle).index? %>
-      <% show_audit_failures = policy(PendingAuditEvent).index? %>
-      <% audit_escalations   = show_audit_failures ? audit_failure_escalation_count : 0 %>
-      <% admin_items = [ show_branches, show_devices, show_roles, show_settings, show_departments, show_job_titles, show_audit_failures ].count(true) %>
-      <%# One escalation badge per page: on the collapsible group heading (visible open or closed), or on the link when the section is a plain heading. %>
-      <% audit_badge_on_group = admin_items >= 2 %>
-      <% if show_branches || show_devices || show_roles || show_settings || show_departments || show_job_titles || show_audit_failures %>
-        <% admin_paths = %w[/admin/branches /admin/biometric_devices /admin/permission_roles /admin/settings /admin/departments /admin/job_titles /audit_failures] %>
-        <% admin_active = admin_paths.any? { |p| request.path.start_with?(p) } %>
+      <% admin_links = nav_admin_links %>
+      <% if admin_links.any? %>
         <%= render layout: "layouts/sidebar_group",
-              locals: { key: "administration", label: t("nav.section_administration"), active: admin_active, default_open: false,
-                      items: admin_items,
-                      badge: (audit_badge_on_group ? audit_escalations : 0),
-                      badge_label: t("nav.audit_failures_escalated", count: audit_escalations) } do %>
-          <% if show_branches %>
-            <%= link_to admin_branches_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/admin/branches') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-              <%= t("nav.branches") %>
-            <% end %>
-          <% end %>
-
-          <% if show_devices %>
-            <%= link_to admin_biometric_devices_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/admin/biometric_devices') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><circle cx="12" cy="10" r="3"/></svg>
-              <%= t("nav.biometric_devices") %>
-            <% end %>
-          <% end %>
-
-          <% if show_roles %>
-            <%= link_to admin_permission_roles_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/admin/permission_roles') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              <%= t("nav.permission_roles") %>
-            <% end %>
-          <% end %>
-
-          <% if show_settings %>
-            <%= link_to admin_settings_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/admin/settings') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <%= t("nav.settings") %>
-            <% end %>
-          <% end %>
-
-          <% if show_departments %>
-            <%= link_to admin_departments_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/admin/departments') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-              <%= t("nav.departments") %>
-            <% end %>
-          <% end %>
-
-          <% if show_job_titles %>
-            <%= link_to admin_job_titles_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/admin/job_titles') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
-              <%= t("nav.job_titles") %>
-            <% end %>
-          <% end %>
-
-          <% if show_audit_failures %>
-            <%= link_to audit_failures_path,
-                  class: "sidebar__nav-item #{request.path.start_with?('/audit_failures') ? 'is-active' : ''}",
-                  data: { action: "click->sidebar#close" } do %>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              <%= t("nav.audit_failures") %>
-              <% if audit_escalations.positive? && !audit_badge_on_group %>
-                <%= render "layouts/sidebar_group_badge", badge: audit_escalations,
-                           badge_label: t("nav.audit_failures_escalated", count: audit_escalations) %>
-              <% end %>
-            <% end %>
+              locals: { key: "administration", label: t("nav.section_administration"), active: admin_links.any?(&:active), default_open: false,
+                      items: admin_links.size,
+                      badge: nav_admin_group_badge,
+                      badge_label: t("nav.audit_failures_escalated", count: nav_audit_escalations) } do %>
+          <% admin_links.each do |link| %>
+            <%= render "layouts/sidebar_link", link: link %>
           <% end %>
         <% end %>
       <% end %>
@@ -225,62 +80,12 @@
     <% else %>
 
       <%# ── EMPLOYEE VIEW (no management access) ────────────────────── %>
-
-      <%= link_to root_path,
-            class: "sidebar__nav-item #{current_page?(root_path) ? 'is-active' : ''}",
-            data: { action: "click->sidebar#close" } do %>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-        <%= t("nav.home") %>
-      <% end %>
-
-      <%= link_to attendance_records_path,
-            class: "sidebar__nav-item #{controller_name == 'attendance_records' ? 'is-active' : ''}",
-            data: { action: "click->sidebar#close" } do %>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 01-2 2H5a2 2 01-2-2V5a2 2 012-2h11"/></svg>
-        <%= t("nav.my_attendance") %>
-      <% end %>
-
-      <%= link_to shift_assignments_path,
-            class: "sidebar__nav-item #{controller_name == 'shift_assignments' ? 'is-active' : ''}",
-            data: { action: "click->sidebar#close" } do %>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <%= t("nav.my_shifts") %>
-      <% end %>
-
-      <%= link_to employee_requests_path,
-            class: "sidebar__nav-item #{controller_name == 'employee_requests' ? 'is-active' : ''}",
-            data: { action: "click->sidebar#close" } do %>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <%= t("nav.requests") %>
-      <% end %>
-
-      <% if current_user.can?(:view_payroll) %>
-        <%= link_to payroll_periods_path,
-              class: "sidebar__nav-item #{controller_name.in?(%w[payroll_periods payroll_entries]) ? 'is-active' : ''}",
-              data: { action: "click->sidebar#close" } do %>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          <%= t("nav.payroll") %>
-        <% end %>
-      <% end %>
-
-      <%# Employees see their own approved adjustments (Scope-enforced). %>
-      <%= link_to adjustments_path,
-            class: "sidebar__nav-item #{controller_name == 'adjustments' ? 'is-active' : ''}",
-            data: { action: "click->sidebar#close" } do %>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-        <%= t("nav.adjustments") %>
-      <% end %>
-
-      <% if current_user.can?(:view_monthly_reviews) %>
-        <%= link_to performance_reviews_path,
-              class: "sidebar__nav-item #{controller_name == 'reviews' && controller_path.start_with?('performance') ? 'is-active' : ''}",
-              data: { action: "click->sidebar#close" } do %>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.48 3.5l2.6 5.27 5.82.85-4.21 4.1.99 5.8L11.48 17l-5.2 2.73.99-5.8L3.06 9.62l5.82-.85z"/></svg>
-          <%= t("nav.my_reviews") %>
-        <% end %>
+      <% nav_staff_links.each do |link| %>
+        <%= render "layouts/sidebar_link", link: link %>
       <% end %>
 
     <% end %>
+
 
   </nav>
 
@@ -290,7 +95,7 @@
       <div class="sidebar__user-info">
         <p class="sidebar__user-name"><%= current_user.full_name %></p>
         <p class="sidebar__user-role">
-          <%= current_user.permission_role&.name.presence || (current_user.owner? ? "Super Admin" : t("nav.staff")) %>
+          <%= nav_user_role_label %>
         </p>
       </div>
     </div>

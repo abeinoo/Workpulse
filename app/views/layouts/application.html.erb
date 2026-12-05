@@ -21,6 +21,21 @@
       })();
     </script>
 
+    <%# Secondary navigation bootstrap — applies the remembered collapsed state
+        (secondary_nav_controller.js) before first paint, so a collapsed rail
+        never flashes open and the content never jumps. The class lives on
+        <html>, which Turbo keeps across visits. %>
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem("secondaryNav") === "collapsed")
+            document.documentElement.classList.add("secondary-nav-collapsed");
+        } catch (e) {
+          /* expanded (the default) applies with no class */
+        }
+      })();
+    </script>
+
     <%# Product thumbnails (ProductThumbnailHelper / searchable product
         dropdowns): an image that fails to load is replaced by the CSS
         placeholder — never a broken image. One capture-phase listener (error
@@ -66,23 +81,16 @@
   <body class="<%= user_signed_in? ? 'is-authenticated' : 'is-guest' %>">
 
     <% if user_signed_in? %>
-      <div class="app-shell" data-controller="sidebar">
+      <% secondary_nav = current_secondary_nav %>
+      <div class="app-shell<%= " has-secondary-nav" if secondary_nav %>" data-controller="sidebar">
 
-        <%# Mobile top bar %>
-        <header class="mobile-header">
-          <button class="sidebar-toggle"
-                  data-action="click->sidebar#toggle"
-                  aria-label="Toggle menu">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-          </button>
-          <a href="<%= root_path %>" class="mobile-header__brand">
-            <img src="<%= brand_icon_path %>" alt="" width="28" height="28">
-            <span><%= brand_wordmark(work_class: "text-white", pulse_class: "text-accent") %></span>
-          </a>
-          <%= render "shared/theme_toggle", variant: :header %>
-        </header>
+        <%# Top bar (fixed, every width): menu button, brand + breadcrumb, user menu. %>
+        <%= render "layouts/topbar", ws: secondary_nav %>
 
-        <%# Sidebar %>
+        <%# Main navigation, icon rail (≥1024px). %>
+        <%= render "layouts/app_rail" %>
+
+        <%# Labelled drawer (<1024px) — same navigation as the rail. %>
         <%= render "layouts/sidebar" %>
 
         <%# Overlay (mobile drawer backdrop) %>
@@ -113,9 +121,9 @@
             </div>
           <% end %>
 
-          <% if current_workspace %>
-            <%# Workspace modules (Inventory, Finance, Laundry, Attendance & Shifts, Performance): header + contextual nav around the page. %>
-            <%= render layout: "layouts/workspace", locals: { ws: current_workspace } do %><%= yield %><% end %>
+          <% if secondary_nav %>
+            <%# Pages with a section navigation (workspace modules, Employees, Administration): secondary rail / tab strip around the page. %>
+            <%= render layout: "layouts/workspace", locals: { ws: secondary_nav } do %><%= yield %><% end %>
           <% else %>
             <%= yield %>
           <% end %>

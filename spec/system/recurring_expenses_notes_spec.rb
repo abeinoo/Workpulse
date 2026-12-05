@@ -92,10 +92,15 @@ RSpec.describe "Recurring expense notes", type: :system do
           # A blank note leaves no empty labelled row in the card.
           expect(page).to have_no_css(notes_cell(without_note))
         else
-          # Never widens the table. max-width on a table cell is only a hint to the
-          # browser, so allow a little over the 180px cap; a long note left unclamped
-          # would stretch the column far wider than this.
-          expect(rect(notes_cell(with_long_note))[:width]).to be <= 240
+          # Never widens the table. max-width on a table cell is only a hint, so
+          # the browser shares spare table width with this column too — the
+          # column's absolute width follows the content area (the navigation
+          # rails decide it). What must hold at any width: the table fits its
+          # wrapper, and the long note stays a minor column (an unclamped note
+          # would take most of the row).
+          table = find(".table-wrap", match: :first)
+          expect(table.evaluate_script("this.scrollWidth - this.clientWidth")).to be <= 1
+          expect(rect(notes_cell(with_long_note))[:width]).to be <= table.evaluate_script("this.clientWidth") * 0.3
           # Clamped to two lines until expanded.
           expect(rect("#{notes_cell(with_long_note)} .expense-list__note-text")[:height]).to be < 60
         end

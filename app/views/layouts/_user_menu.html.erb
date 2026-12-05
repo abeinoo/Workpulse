@@ -1,0 +1,48 @@
+<%#
+  User menu (top bar): who is signed in, plus the account actions that used
+  to sit in the sidebar footer — language, theme, change password, sign out.
+  Reuses the existing language switcher, theme toggle and dropdown
+  controllers; the drawer (<1024px) keeps its own footer with the same actions.
+%>
+<div class="user-menu" data-controller="dropdown" data-testid="user-menu">
+  <button type="button"
+          class="user-menu__trigger"
+          data-action="click->dropdown#toggle"
+          data-dropdown-target="button"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-controls="user-menu-panel">
+    <%= sidebar_user_avatar_tag(current_user) %>
+    <span class="user-menu__trigger-name"><%= current_user.full_name %></span>
+    <span class="visually-hidden"><%= t("nav.user_menu") %></span>
+    <svg class="user-menu__chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+
+  <div class="user-menu__panel" id="user-menu-panel" data-dropdown-target="menu" hidden>
+    <div class="user-menu__identity">
+      <p class="user-menu__name"><%= current_user.full_name %></p>
+      <p class="user-menu__role">
+        <%= nav_user_role_label %>
+      </p>
+    </div>
+
+    <%= render "shared/language_switcher", variant: :menu, url: user_locale_path %>
+
+    <div class="user-menu__actions">
+      <%= render "shared/theme_toggle", variant: :sidebar %>
+
+      <%= link_to edit_profile_password_path,
+            class: "sidebar__nav-item user-menu__item #{'is-active' if request.path == edit_profile_password_path}" do %>
+        <%= nav_icon(:user_menu_password) %>
+        <%= t("nav.change_password") %>
+      <% end %>
+
+      <%= link_to destroy_user_session_path,
+            class: "sidebar__nav-item sidebar__nav-item--sign-out user-menu__item",
+            data: { turbo_method: :delete } do %>
+        <%= nav_icon(:user_menu_sign_out) %>
+        <%= t("nav.sign_out") %>
+      <% end %>
+    </div>
+  </div>
+</div>
