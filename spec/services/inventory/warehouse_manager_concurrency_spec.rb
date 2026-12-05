@@ -182,7 +182,7 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
   end
 
   it "a deletion waits for in-flight inventory activity and then refuses", :aggregate_failures do
-    warehouse = Inventory::WarehouseManager.new(actor: actor).create(kind: "central", name: "Spare").warehouse
+    warehouse = business.warehouses.create!(kind: "central", name: "Spare")
     reach_all!
     reached, release = handshake
 
@@ -210,7 +210,7 @@ RSpec.describe "Warehouse manager concurrency (two connections)" do
   end
 
   it "inventory activity racing a committed deletion fails on the foreign key and leaves nothing behind", :aggregate_failures do
-    warehouse = Inventory::WarehouseManager.new(actor: actor).create(kind: "central", name: "Spare").warehouse
+    warehouse = business.warehouses.create!(kind: "central", name: "Spare")
     reach_all!
     warehouse_id = warehouse.id
     reached, release = handshake
