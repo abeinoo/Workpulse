@@ -15,6 +15,10 @@ ar:
   app_tagline: "إدارة الحضور والموارد البشرية"
 
   nav:
+    main_navigation: "التنقل الرئيسي"
+    user_menu: "قائمة الحساب"
+    collapse_secondary_nav: "طي قائمة %{name}"
+    expand_secondary_nav: "توسيع قائمة %{name}"
     dashboard: "لوحة التحكم"
     shifts: "الورديات"
     shift_assignments: "تعيينات الورديات"
@@ -3428,6 +3432,15 @@ ar:
   financial_settlements:
     errors:
       already_reversed: "تم عكس هذه التسوية بالفعل."
+  filter_panel:
+    toggle: "الفلاتر"
+    active_count:
+      zero: "لا توجد فلاتر مطبقة"
+      one: "فلتر واحد مطبق"
+      two: "فلتران مطبقان"
+      few: "%{count} فلاتر مطبقة"
+      many: "%{count} فلترًا مطبقًا"
+      other: "%{count} فلتر مطبق"
   forms:
     save: "حفظ"
     cancel: "إلغاء"

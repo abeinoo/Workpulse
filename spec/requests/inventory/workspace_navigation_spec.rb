@@ -135,7 +135,11 @@ RSpec.describe "Inventory workspace navigation", type: :request do
 
     it "does not render the workspace outside inventory" do
       get root_path
-      expect(response.body).not_to include("ws__")
+      # The top bar's breadcrumb reuses .ws__crumbs on every page; the
+      # workspace chrome itself (rail, tabs, content wrapper) is absent.
+      doc = Nokogiri::HTML(response.body)
+      expect(doc.at_css(".ws")).to be_nil
+      expect(doc.css(".ws__rail, .ws__tabs, .ws__content")).to be_empty
     end
 
     it "renders Arabic labels under RTL" do

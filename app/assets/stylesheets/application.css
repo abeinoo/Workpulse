@@ -238,6 +238,8 @@ html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
   overflow-x: hidden;
+  /* Anchors and scrollIntoView land below the fixed top bar (.app-topbar). */
+  scroll-padding-top: calc(var(--mobile-header-h, 56px) + env(safe-area-inset-top, 0px) + 8px);
 }
 
 body {
@@ -2201,7 +2203,7 @@ tbody td {
 /* Arabic letters must stay joined: no negative tracking on RTL wordmarks. */
 [dir="rtl"] .auth-logo__wordmark,
 [dir="rtl"] .sidebar__brand,
-[dir="rtl"] .mobile-header__brand { letter-spacing: 0; }
+[dir="rtl"] .app-topbar__brand { letter-spacing: 0; }
 
 .auth-logo__tagline {
   font-size: var(--text-sm);
@@ -2724,9 +2726,12 @@ tr.user-row--inactive:hover {
    ============================================================ */
 
 :root {
-  --sidebar-w:       204px;
+  --sidebar-w:       204px;   /* labelled drawer (<1024px) */
   --bottom-nav-h:    64px;
-  --mobile-header-h: 56px;
+  --mobile-header-h: 56px;    /* fixed top bar (.app-topbar), every width */
+  --rail-w:          72px;    /* icon rail (≥1024px) */
+  --ws-rail-w:       212px;   /* secondary navigation rail (≥1280px) — the old rail width */
+  --rail-bg:         #0A192F; /* brand navy — same in both themes */
 }
 
 /* Override old navbar padding — shell handles layout now */
@@ -2762,11 +2767,10 @@ body.is-authenticated {
   box-shadow: var(--shadow-lg);
 }
 
+/* ≥1024px the icon rail (.app-rail) is the main navigation; the drawer is
+   mobile / tablet only. */
 @media (min-width: 1024px) {
-  .sidebar {
-    transform: translateX(0);
-    box-shadow: none;
-  }
+  .sidebar { display: none; }
 }
 
 .sidebar__header {
@@ -3054,12 +3058,18 @@ body.is-authenticated {
 .sidebar-overlay.is-visible { display: block; }
 
 /* --- App main area --------------------------------------------------- */
+/* Scrolling architecture: the document (window) is the only scroller.
+   Every piece of chrome — top bar, icon rail, secondary rail, bottom nav —
+   is position: fixed, and .app-main reserves their space with padding /
+   margin. Nothing relies on position: sticky against .app-shell (whose
+   overflow-x: hidden makes sticky inert), and the window keeps Turbo's
+   scroll restoration, scrollIntoView and mobile browser-chrome behaviour. */
 .app-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  /* Compensate for fixed mobile-header height (including safe-area inset) */
+  /* Compensate for the fixed top bar height (including safe-area inset) */
   padding-top: var(--mobile-header-h);
   padding-top: calc(var(--mobile-header-h) + env(safe-area-inset-top, 0px));
   /* The extra 100px, on top of the bottom-nav height already reserved,
@@ -3070,28 +3080,35 @@ body.is-authenticated {
 
 @media (min-width: 1024px) {
   .app-main {
-    margin-left: var(--sidebar-w);
-    padding-top: 0;
+    margin-inline-start: var(--rail-w);
     /* No bottom nav on desktop, but the PWA install banner still floats
        near the bottom of the viewport — reserve room so it never sits on
        top of a page's primary action buttons (e.g. a form's Save button). */
     padding-bottom: 140px;
   }
 }
+/* A page with a section navigation (≥1280px, where the secondary rail is
+   shown): room for the rail, given back in full when it is collapsed. */
+@media (min-width: 1280px) {
+  .app-shell.has-secondary-nav .app-main {
+    margin-inline-start: calc(var(--rail-w) + var(--ws-rail-w));
+  }
+  html.secondary-nav-collapsed .app-shell.has-secondary-nav .app-main {
+    margin-inline-start: var(--rail-w);
+  }
+}
 
-/* --- Mobile header --------------------------------------------------- */
-/* position:fixed removes it from flow — .app-main gets padding-top to compensate.
-   sticky was broken: overflow-x:hidden on .app-shell made it a new scroll container,
-   so sticky anchored to the shell (which doesn't scroll) instead of the viewport. */
-.mobile-header {
+/* --- Top bar (every width) ------------------------------------------ */
+/* position: fixed (not sticky — see the scrolling note above). */
+.app-topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-2);
   /* Height + top grow to cover iPhone notch / Dynamic Island */
   height: calc(var(--mobile-header-h) + env(safe-area-inset-top, 0px));
   padding-top: env(safe-area-inset-top, 0px);
-  padding-inline-start: max(var(--space-4), env(safe-area-inset-left, 0px));
-  padding-inline-end:   max(var(--space-4), env(safe-area-inset-right, 0px));
+  padding-inline-start: max(var(--space-3), env(safe-area-inset-left, 0px));
+  padding-inline-end:   max(var(--space-3), env(safe-area-inset-right, 0px));
   background: var(--navy-800);
   border-bottom: 1px solid var(--border);
   position: fixed;
@@ -3099,14 +3116,29 @@ body.is-authenticated {
   inset-inline: 0;
   z-index: 100;
   flex-shrink: 0;
+  min-width: 0;
 }
 
 @media (min-width: 1024px) {
-  .mobile-header { display: none; }
+  .app-topbar {
+    inset-inline-start: var(--rail-w);
+    padding-inline: var(--space-6);
+  }
+  /* .sidebar-toggle (declared later) sets display: flex — out-rank it. */
+  .app-topbar .app-topbar__menu { display: none; }
 }
 
-.mobile-header__brand {
-  display: flex;
+/* Brand + breadcrumb: one trail, the brand is its first crumb. */
+.app-topbar__crumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-topbar .app-topbar__crumbs ol {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.app-topbar__brand {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--text-base);
@@ -3115,20 +3147,25 @@ body.is-authenticated {
   color: var(--text-1);
   text-decoration: none;
 }
-
-.mobile-header__brand img {
+.app-topbar__crumbs .app-topbar__brand { color: var(--text-1); }
+.app-topbar__brand img {
   width: 28px;
   height: 28px;
   border-radius: var(--radius-sm);
+  flex-shrink: 0;
 }
-
-.mobile-header__brand .text-white  { color: var(--text-1); }
-.mobile-header__brand .text-accent { color: var(--brand-silver); }
-
-.mobile-header__right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.app-topbar__brand .text-white  { color: var(--text-1); }
+.app-topbar__brand .text-accent { color: var(--brand-silver); }
+/* The rail already shows the logo on desktop. */
+@media (min-width: 1024px) {
+  .app-topbar__brand img { display: none; }
+}
+/* Phones: logo only when a trail follows, so the trail keeps its room. */
+@media (max-width: 639px) {
+  .app-topbar__brand-crumb:not(:last-child) .app-topbar__wordmark {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
 }
 
 .sidebar-toggle {
@@ -3627,11 +3664,6 @@ body.is-authenticated {
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
-/* Mobile header spacer keeps brand centered */
-.mobile-header__spacer {
-  width: 40px;
-}
-
 /* ─── 19. Admin page helpers ─────────────────────────────────────── */
 
 .page-subtitle {
@@ -3658,6 +3690,91 @@ body.is-authenticated {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+/* ── Collapsible filter panel (shared/_filter_panel) ─────────────────────
+   One compact bar — the page's search (toolbar) and a Filters button with
+   the applied-filter count — over the page's own filter fields, collapsed
+   by default. Logical properties only: the same rules hold in RTL. */
+.filter-panel { margin-bottom: var(--space-4); min-width: 0; }
+.filter-panel__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.filter-panel__toolbar {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.filter-panel__toolbar > * { min-width: 0; }
+.filter-panel__search,
+.filter-panel__toolbar > .adj-filter-search { flex: 1 1 260px; max-width: 480px; }
+.filter-panel__toolbar .search-input-wrap { width: 100%; }
+/* Icon-led search fields keep room for their icon (a later .form-control--sm
+   padding would otherwise win). */
+.filter-panel__toolbar .search-input-wrap .search-input-wrap__input {
+  width: 100%;
+  padding-inline-start: calc(var(--space-3) + 14px + var(--space-2));
+}
+.filter-panel__toolbar > .filter-bar__field { gap: 0; }
+.filter-panel__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition), color var(--transition);
+}
+.filter-panel__toggle:hover { border-color: var(--accent); color: var(--accent); }
+.filter-panel__toggle:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.filter-panel__toggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent);
+}
+.filter-panel__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.filter-panel__chevron { opacity: 0.6; transition: transform var(--transition); }
+.filter-panel__toggle[aria-expanded="true"] .filter-panel__chevron { transform: rotate(180deg); }
+.filter-panel__body { margin-top: var(--space-3); min-width: 0; }
+.filter-panel__body[hidden] { display: none; }
+.filter-panel__body:not([hidden]) { animation: filter-panel-open 160ms ease-out; }
+/* The page's own filter card inside the panel: the panel owns the spacing. */
+.filter-panel__body > .filter-bar,
+.filter-panel__body > form > .filter-bar,
+.filter-panel__body > :last-child { margin-bottom: 0; }
+@keyframes filter-panel-open {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filter-panel__body:not([hidden]) { animation: none; }
 }
 
 /* When the active-filter chips (.filter-chips) are nested inside a
@@ -5237,8 +5354,8 @@ body.is-authenticated {
 
 @supports (padding: env(safe-area-inset-top)) {
   @media (display-mode: standalone) {
-    /* Push the sticky header below the iOS status bar */
-    .mobile-header {
+    /* Push the fixed top bar below the iOS status bar */
+    .app-topbar {
       padding-top: env(safe-area-inset-top);
       height: calc(var(--mobile-header-h) + env(safe-area-inset-top));
     }
@@ -5668,12 +5785,6 @@ body.is-authenticated {
 @media (min-width: 1024px) {
   [dir="rtl"] .sidebar {
     transform: translateX(0);
-  }
-
-  /* Main content: margin on right instead of left */
-  [dir="rtl"] .app-main {
-    margin-left: 0;
-    margin-right: var(--sidebar-w);
   }
 }
 
@@ -6145,11 +6256,6 @@ table {
   .adj-filter-grid {
     grid-template-columns: 1fr;
   }
-}
-
-/* RTL mobile header: flip hamburger/brand order */
-[dir="rtl"] .mobile-header {
-  flex-direction: row-reverse;
 }
 
 /* Sidebar header: right-align brand in RTL */
@@ -8406,21 +8512,19 @@ details:not([open]) .permission-group__chevron {
   font-weight: 400;
 }
 
-/* ── Filter section ───────────────────────────────────────────────────────── */
-.adj-filter-section {
+/* ── Filter section (shared/_filter_panel) ─────────────────────────────────
+   The search stays in the panel's bar; the other filters open in a card. */
+.adj-filter-form .filter-panel__body,
+.attn-filter-form .filter-panel__body {
+  padding: var(--space-4);
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  overflow: hidden;
 }
-.adj-filter-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  cursor: pointer;
-  user-select: none;
-}
+.adj-filter-form .adj-filter-search,
+.attn-filter-form .adj-filter-search { flex: 1 1 260px; max-width: 420px; }
+
+/* Heading of Employee Obligations' own filter panel. */
 .adj-filter-header__title {
   display: flex;
   align-items: center;
@@ -8429,24 +8533,6 @@ details:not([open]) .permission-group__chevron {
   font-weight: 600;
   color: var(--text-2);
 }
-.adj-filter-header__active-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  flex-shrink: 0;
-}
-.adj-filter-toggle { padding: var(--space-1) var(--space-2); }
-.adj-filter-toggle__chevron {
-  transition: transform 0.2s;
-}
-.collapsible--open .adj-filter-toggle__chevron { transform: rotate(180deg); }
-
-.adj-filter-body {
-  padding: var(--space-4);
-  border-top: 1px solid var(--border);
-}
-.adj-filter-body[hidden] { display: none; }
 
 .adj-filter-grid {
   display: grid;
@@ -8456,8 +8542,6 @@ details:not([open]) .permission-group__chevron {
 @media (min-width: 768px)  { .adj-filter-grid { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 1024px) { .adj-filter-grid { grid-template-columns: repeat(5, 1fr); } }
 
-.adj-filter-search { grid-column: 1 / -1; }
-@media (min-width: 640px)  { .adj-filter-search { grid-column: auto; } }
 
 .adj-filter-actions {
   display: flex;
@@ -14559,10 +14643,13 @@ a.exec-card, .exec-card a.exec-card-link { text-decoration: none; }
 }
 
 /* ============================================================
-   WORKSPACES — module header + contextual navigation (Inventory, Finance, Laundry)
-   (layouts/_workspace.html.erb). Mobile-first:
-     <1280px  horizontal tab strip + "More" menu
-     ≥1280px  vertical rail beside the content
+   SECONDARY NAVIGATION — workspace modules (Inventory, Finance, Laundry,
+   Attendance & Shifts, Performance) and the Employees / Administration
+   sections (layouts/_workspace.html.erb). Mobile-first:
+     <1280px  identity header + horizontal tab strip + "More" menu
+     ≥1280px  fixed rail beside the content (own scroll), collapsible
+   (1024–1279px keeps the tab strip: with the icon rail, a 232px secondary
+   rail would leave tables less room than the old layout gave them.)
    Logical properties only, so the same rules hold in RTL.
    ============================================================ */
 .ws {
@@ -14796,24 +14883,61 @@ a.exec-card, .exec-card a.exec-card-link { text-decoration: none; }
   .ws__tabs  { padding-inline: var(--space-4) var(--space-6); }
 }
 
-@media (min-width: 1024px) {
-  .ws__header { padding-top: var(--space-4); }
-}
+/* ── Rail head + collapse control: wide desktop only ──────── */
+.ws__rail-head,
+.ws__toggle { display: none; }
 
 @media (min-width: 1280px) {
-  .ws__header { border-bottom: 1px solid var(--border); }
+  /* The rail carries the identity; the breadcrumb is in the top bar. */
+  .ws__header,
   .ws__tabbar { display: none; }
 
-  .ws__body { align-items: stretch; flex: 1; }
-
+  /* Fixed beside the icon rail, under the top bar; scrolls on its own when
+     its menu is taller than the viewport, never with the page. */
   .ws__rail {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    flex: 0 0 212px;
-    padding: var(--space-4) var(--space-3);
+    position: fixed;
+    top: var(--mobile-header-h);
+    bottom: 0;
+    inset-inline-start: var(--rail-w);
+    width: var(--ws-rail-w);
+    z-index: 90;
+    padding: var(--space-3) var(--space-3) var(--space-6);
     background: var(--navy-800);
     border-inline-end: 1px solid var(--border);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .ws__rail-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 36px;
+    /* The collapse control sits on the rail's border, beside this row. */
+    padding-inline: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-1);
+  }
+  .ws__rail-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: var(--radius);
+    background: var(--accent-muted);
+    color: var(--accent);
+  }
+  .ws__rail-title {
+    min-width: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text-1);
+    overflow-wrap: anywhere; /* a long title wraps, never truncates */
   }
   .ws__rail-group {
     display: flex;
@@ -14871,6 +14995,273 @@ a.exec-card, .exec-card a.exec-card-link { text-decoration: none; }
     border-radius: 2px;
     background: var(--accent);
   }
+
+  /* Collapse / expand control: one fixed button straddling the rail's end
+     border, outside the rail so it stays reachable when the rail is hidden. */
+  .ws__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    top: calc(var(--mobile-header-h) + var(--space-3) + 4px);
+    inset-inline-start: calc(var(--rail-w) + var(--ws-rail-w) - 14px);
+    /* Above the icon rail (300): collapsed, it straddles the rail's edge. */
+    z-index: 305;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--text-2);
+    box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.12);
+    cursor: pointer;
+  }
+  .ws__toggle:hover { color: var(--accent); border-color: var(--accent); }
+  .ws__toggle:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+  .ws__toggle svg { transition: transform 220ms ease; }
+  [dir="rtl"] .ws__toggle svg { transform: scaleX(-1); }
+
+  /* Collapsed: the rail slides out under the icon rail, the content takes
+     the full width, and the control sits on the icon rail's edge. */
+  html.secondary-nav-collapsed .ws__rail {
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+  html.secondary-nav-collapsed[dir="rtl"] .ws__rail { transform: translateX(100%); }
+  html.secondary-nav-collapsed .ws__toggle {
+    inset-inline-start: calc(var(--rail-w) - 14px);
+  }
+  html.secondary-nav-collapsed .ws__toggle svg { transform: scaleX(-1); }
+  html.secondary-nav-collapsed[dir="rtl"] .ws__toggle svg { transform: none; }
+
+  /* Animate only while the user toggles — never on load or Turbo visits. */
+  html.secondary-nav-animating .ws__rail {
+    transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1), visibility 220ms;
+  }
+  html.secondary-nav-animating .ws__toggle {
+    transition: inset-inline-start 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  html.secondary-nav-animating .app-shell.has-secondary-nav .app-main {
+    transition: margin-inline-start 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+@media (min-width: 1280px) and (prefers-reduced-motion: reduce) {
+  html.secondary-nav-animating .ws__rail,
+  html.secondary-nav-animating .ws__toggle,
+  html.secondary-nav-animating .app-shell.has-secondary-nav .app-main { transition: none; }
+}
+
+/* ============================================================
+   MAIN NAVIGATION — icon rail (layouts/_app_rail.html.erb, ≥1024px)
+   Fixed, icons only; the label shows as a tooltip on hover and keyboard
+   focus (nav_tooltip_controller.js). Brand navy in both themes.
+   ============================================================ */
+.app-rail { display: none; }
+
+@media (min-width: 1024px) {
+  .app-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--rail-w);
+    z-index: 300;
+    padding: var(--space-3) 0 var(--space-4);
+    background: var(--rail-bg);
+    border-inline-end: 1px solid rgba(255, 255, 255, 0.06);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+  }
+  .app-rail::-webkit-scrollbar { display: none; }
+}
+
+.app-rail__brand {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: var(--radius);
+}
+.app-rail__brand img {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+}
+.app-rail__brand:focus-visible { outline: 2px solid #54C6F9; outline-offset: 3px; }
+
+.app-rail__list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-rail__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  color: rgba(255, 255, 255, 0.72);
+  text-decoration: none;
+  transition: background var(--transition), color var(--transition);
+}
+.app-rail__item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  text-decoration: none;
+}
+.app-rail__item:focus-visible {
+  outline: 2px solid #54C6F9;
+  outline-offset: 2px;
+}
+.app-rail__item.is-active {
+  background: #0276AE;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(2, 118, 174, 0.45);
+}
+
+/* Escalation count (Administration) — on the icon's top end corner. */
+.app-rail__badge {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.app-rail__tooltip {
+  position: fixed;
+  z-index: 400;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: #0F2540;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.app-rail__tooltip[hidden] { display: none; }
+:root.dark .app-rail__tooltip { background: #E6EEF7; color: #0A192F; }
+
+/* ============================================================
+   USER MENU — top bar (layouts/_user_menu.html.erb)
+   ============================================================ */
+.user-menu {
+  position: relative;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+.user-menu__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px var(--space-2) 4px 4px;
+  padding-inline: 4px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 260px;
+}
+.user-menu__trigger:hover { background: rgba(var(--overlay-rgb), 0.05); border-color: var(--border); }
+.user-menu__trigger:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.user-menu__trigger .avatar { flex-shrink: 0; }
+.user-menu__trigger-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-menu__chevron { flex-shrink: 0; opacity: 0.6; transition: transform var(--transition); }
+.user-menu__trigger[aria-expanded="true"] .user-menu__chevron { transform: rotate(180deg); }
+@media (max-width: 767px) {
+  .user-menu__trigger-name,
+  .user-menu__chevron { display: none; }
+  .user-menu__trigger { padding: 2px; }
+}
+
+.user-menu__panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  z-index: 320;
+  width: 260px;
+  padding: var(--space-2);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: 0 12px 32px rgba(var(--shadow-rgb), 0.22);
+}
+.user-menu__panel[hidden] { display: none; }
+.user-menu__identity {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-2);
+}
+.user-menu__name {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-menu__role {
+  margin: 2px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+.lang-switcher--menu {
+  display: flex;
+  margin: 0 var(--space-1) var(--space-2);
+}
+.lang-switcher--menu .lang-switcher__trigger {
+  width: 100%;
+  justify-content: space-between;
+}
+.lang-switcher--menu .lang-switcher__menu { top: calc(100% + 4px); }
+.user-menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+/* Print: page content only. */
+@media print {
+  .app-topbar,
+  .app-rail,
+  .ws__rail,
+  .ws__toggle,
+  .ws__tabbar { display: none !important; }
+  .app-main { margin: 0 !important; padding-top: 0 !important; }
 }
 
 /* ── Inventory Overview (inventory/dashboard) ───────────────── */
@@ -15874,6 +16265,159 @@ a.exec-card, .exec-card a.exec-card-link { text-decoration: none; }
   .expense-list__reject-form .form-control { flex-basis: 100%; min-width: 0; min-height: 44px; }
   .expense-list__reject-form .btn { flex: 1; min-height: 44px; justify-content: center; }
 }
+/* English, 860–939px of list: the same cards. The 8 English columns need
+   ~923px (longer dates, status and button labels) — BUG-012 proves 940px
+   fits — while Arabic fits its table from 860px. A container query cannot
+   test the page direction, so this is the block above with every selector
+   scoped to LTR. KEEP IN SYNC with the (max-width: 859px) block above. */
+@container expense-list (min-width: 860px) and (max-width: 939px) {
+  /* Cards show the note in their own section: not also under the amount
+     (the 860–1039px fold rule above would show it there too). */
+  html:not([dir="rtl"]) .expense-list__amount-note { display: none; }
+  html:not([dir="rtl"]) .expense-list__table {
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+  /* Cards flow into as many ≥340px columns as fit (2 at ~770px, 1 on phones). */
+  html:not([dir="rtl"]) .expense-list__table table {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: var(--space-3);
+    align-items: start;
+    min-width: 0;
+  }
+  html:not([dir="rtl"]) .expense-list__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  html:not([dir="rtl"]) .expense-list__table tbody { display: block; min-width: 0; }
+  html:not([dir="rtl"]) .expense-list__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "ref       status"
+      "amount    date"
+      "type      type"
+      "category  category"
+      "branch    branch"
+      "notes     notes"
+      "source    source"
+      "paystatus paystatus"
+      "creator   creator"
+      "actions   actions";
+    column-gap: var(--space-3);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-4);
+  }
+  html:not([dir="rtl"]) .expense-list__row:hover { background: var(--surface); }
+  html:not([dir="rtl"]) .expense-list__table td {
+    display: block;
+    padding: 0;
+    border: none;
+    min-width: 0;
+    max-width: none;
+  }
+  html:not([dir="rtl"]) .expense-list__table td.expense-list__cell--ref,
+  html:not([dir="rtl"]) .expense-list__table td.expense-list__cell--class,
+  html:not([dir="rtl"]) .expense-list__table td.expense-list__cell--payment { display: contents; }
+  html:not([dir="rtl"]) .expense-list__ref { grid-area: ref; align-self: center; font-size: var(--text-base); }
+  html:not([dir="rtl"]) .expense-list__status { grid-area: status; justify-self: end; align-self: center; }
+  html:not([dir="rtl"]) .expense-list__table td.expense-list__amount {
+    grid-area: amount;
+    margin-top: var(--space-2);
+    font-size: var(--text-lg);
+    text-align: start;
+  }
+  html:not([dir="rtl"]) .expense-list__date {
+    grid-area: date;
+    justify-self: end;
+    align-self: center;
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  html:not([dir="rtl"]) .expense-list__type { grid-area: type; }
+  html:not([dir="rtl"]) .expense-list__category { grid-area: category; }
+  html:not([dir="rtl"]) .expense-list__branch { grid-area: branch; }
+  html:not([dir="rtl"]) .expense-list__source { grid-area: source; }
+  html:not([dir="rtl"]) .expense-list__paystatus { grid-area: paystatus; }
+  html:not([dir="rtl"]) .expense-list__creator { grid-area: creator; }
+  /* Notes: a small labelled section, only when the expense has notes. Three
+     lines, then "عرض المزيد" expands the full text inside the card. */
+  html:not([dir="rtl"]) .expense-list__table td.expense-list__notes--empty { display: none; }
+  html:not([dir="rtl"]) .expense-list__table td.expense-list__notes {
+    grid-area: notes;
+    padding: var(--space-2) 0;
+    border-top: 1px solid rgba(var(--overlay-rgb), 0.06);
+  }
+  html:not([dir="rtl"]) .expense-list__notes-label {
+    display: block;
+    margin-bottom: var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  html:not([dir="rtl"]) .expense-list__notes .expense-list__note-text { -webkit-line-clamp: 3; }
+  html:not([dir="rtl"]) .expense-list__note-toggle { padding-block: var(--space-2); }
+  /* Labelled rows: "label ……… value"; values wrap in full, never clipped. */
+  html:not([dir="rtl"]) .expense-list__table .expense-list__field {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-2) 0;
+    border-top: 1px solid rgba(var(--overlay-rgb), 0.06);
+    font-size: var(--text-sm);
+    color: var(--text-1);
+  }
+  html:not([dir="rtl"]) .expense-list__field::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-2);
+    padding-top: 2px;
+  }
+  html:not([dir="rtl"]) .expense-list__field > * { min-width: 0; text-align: end; }
+  html:not([dir="rtl"]) .expense-list__field .expense-list__clamp {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+  }
+  /* Main (type/category/branch) vs secondary (payment/creator) groups. */
+  html:not([dir="rtl"]) .expense-list__table .expense-list__type { margin-top: var(--space-3); border-top-color: var(--border); }
+  html:not([dir="rtl"]) .expense-list__table .expense-list__source { margin-top: var(--space-2); border-top-color: var(--border); }
+  html:not([dir="rtl"]) .expense-list__badges { justify-content: flex-end; }
+  html:not([dir="rtl"]) .expense-list__source .badge { white-space: nowrap; max-width: none; }
+  html:not([dir="rtl"]) .expense-list__status .badge { white-space: nowrap; }
+  html:not([dir="rtl"]) .expense-list__paid { text-align: end; }
+  html:not([dir="rtl"]) .expense-list__table td.expense-list__actions {
+    grid-area: actions;
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+  html:not([dir="rtl"]) .expense-list__action-group { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); }
+  html:not([dir="rtl"]) .expense-list__action-group > * { flex: 1 1 0; min-width: 96px; }
+  html:not([dir="rtl"]) .expense-list__action-group .btn { min-height: 44px; width: 100%; }
+  html:not([dir="rtl"]) .expense-list__reject-row:not([hidden]) {
+    display: block;
+    margin-top: var(--space-2);
+  }
+  html:not([dir="rtl"]) .expense-list__reject-row td {
+    display: block;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  html:not([dir="rtl"]) .expense-list__reject-form .form-control { flex-basis: 100%; min-width: 0; min-height: 44px; }
+  html:not([dir="rtl"]) .expense-list__reject-form .btn { flex: 1; min-height: 44px; justify-content: center; }
+}
 
 /* ── Header actions: primary first and full width on phones ─────────────── */
 .expenses-header-actions { flex-wrap: wrap; }
@@ -16459,6 +17003,11 @@ td .pcombo { min-width: 220px; }
 }
 .products-filters__selects .form-control { min-width: 0; }
 .products-filters__buttons { display: flex; gap: var(--space-2); flex: 0 0 auto; }
+/* Shared filter panel inside the row: search + sort stay in its bar, the
+   category / brand / stock selects collapse into its body. */
+.products-filters > .filter-panel { flex: 1 1 100%; margin-bottom: 0; }
+.products-filters__sort { flex: 0 1 230px; min-width: 0; }
+.products-filters__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .products-index__chips { margin-bottom: var(--space-3); }
 
 /* Selection bar: quiet until something is selected. */
@@ -16547,7 +17096,7 @@ td .pcombo { min-width: 220px; }
   .products-context__select { flex-basis: 100%; }
   .products-summary__card { flex-direction: column; align-items: flex-start; padding: var(--space-2) var(--space-3); }
   .products-summary__value { font-size: var(--text-lg); }
-  .products-filters__search, .products-filters__selects { flex-basis: 100%; }
+  .products-filters__search, .products-filters__selects, .products-filters__sort { flex-basis: 100%; }
   .products-filters__selects { grid-template-columns: 1fr 1fr; }
   .products-filters__selects > :last-child { grid-column: 1 / -1; }
   .products-filters__buttons { flex-basis: 100%; }
@@ -16778,21 +17327,6 @@ td .pcombo { min-width: 220px; }
 .stt-filters__field .form-label { margin-bottom: var(--space-1); font-size: var(--text-xs); }
 .stt-filters__field--search { flex: 2 1 280px; }
 .stt-filters__buttons { display: flex; gap: var(--space-2); flex: 0 0 auto; }
-.stt-filters__more { margin-top: var(--space-2); }
-.stt-filters__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--accent);
-  list-style: none;
-}
-.stt-filters__toggle::-webkit-details-marker { display: none; }
-.stt-filters__toggle::before { content: "▸"; display: inline-block; transition: transform 0.15s ease; }
-[dir="rtl"] .stt-filters__toggle::before { transform: scaleX(-1); }
-.stt-filters__more[open] .stt-filters__toggle::before { transform: rotate(90deg); }
 .stt-filters__row--more { margin-top: var(--space-2); }
 
 /* Loading: Turbo marks <html aria-busy> while the next page loads. */

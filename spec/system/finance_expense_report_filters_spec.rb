@@ -37,6 +37,7 @@ RSpec.describe "Finance expense report filters", type: :system do
   it "shows custom dates only for a custom period, and Apply / Reset keep or clear the filters" do
     sign_in owner
     visit finance_expenses_by_category_report_path
+    open_filter_panel # collapsed on load (shared/_filter_panel)
 
     expect(page).to have_no_field("from")
     select I18n.t("finance.reports.expense_filters.presets.custom"), from: "period"
@@ -47,12 +48,19 @@ RSpec.describe "Finance expense report filters", type: :system do
     select "Uptown", from: "branch_id"
     click_button I18n.t("finance.reports.expense_filters.apply")
 
+    expect(find("[data-testid='filter-panel-count'] [aria-hidden='true']").text).to eq("2") # period + branch
+    open_filter_panel
     expect(page).to have_select("period", selected: I18n.t("finance.reports.expense_filters.presets.current_month"))
     expect(page).to have_select("branch_id", selected: "Uptown")
     expect(page).to have_text(I18n.t("finance.reports.no_data"))
     expect(find_link(I18n.t("finance.reports.export_csv"))[:href]).to include("branch_id=#{south.id}", "period=current_month")
 
     click_link I18n.t("finance.reports.expense_filters.reset")
+    expect(page).to have_current_path(finance_expenses_by_category_report_path)
+    # The fresh page (not Turbo's cached preview): its hidden period select is back to the default.
+    expect(page).to have_select("period", visible: :all, selected: I18n.t("finance.reports.expense_filters.presets.last_6_months"))
+    expect(page).to have_no_css("[data-testid='filter-panel-count']")
+    open_filter_panel
     expect(page).to have_select("period", selected: I18n.t("finance.reports.expense_filters.presets.last_6_months"))
     expect(page).to have_select("branch_id", selected: I18n.t("finance.reports.expense_filters.all_branches"))
   end
@@ -69,6 +77,7 @@ RSpec.describe "Finance expense report filters", type: :system do
           .each do |name, url|
             visit url
             expect(page.evaluate_script("document.documentElement.dir")).to eq(locale == "ar" ? "rtl" : "ltr")
+            open_filter_panel
             expect(page).to have_field("from", with: "2026-01-01")
             expect(page).to have_select("branch_id", selected: "مدينة نصر")
             expect(page).to have_button(I18n.t("finance.reports.expense_filters.apply", locale: locale))

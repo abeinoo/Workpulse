@@ -14,7 +14,7 @@
 #   boundary specs (spec/architecture/*_boundary_spec.rb). Dotfiles (.keep) are not listed.
 # allowed = §12.1 direction; classified = a D4 exception (ID, owner, guard); unclassified = a violation.
 #
-## Files under app/: 1298
+## Files under app/: 1305
 #   organization_access: 75
 #   workforce: 175
 #   attendance_payroll: 220
@@ -22,8 +22,8 @@
 #   finance_sales: 317
 #   reporting: 60
 #   shared_kernel: 3
-#   infrastructure: 55
-#   frontend: 86
+#   infrastructure: 60
+#   frontend: 88
 #   unmapped: 0
 #
 ## Cross-domain references (distinct file + constant / reference lines) by status
@@ -103,8 +103,8 @@ infrastructure → organization_access  app/models/audit_log.rb  User (associati
 infrastructure → organization_access  app/policies/application_policy.rb  BranchScope ×3  — X-INFRA-PUNDIT (owner infrastructure) — organization_access_membership_boundary_spec.rb; the security suites
 infrastructure → organization_access  app/policies/application_policy.rb  EmployeeScope ×1  — X-INFRA-PUNDIT (owner infrastructure) — organization_access_membership_boundary_spec.rb; the security suites
 infrastructure → workforce  app/helpers/application_helper.rb  ShiftAssignment ×1  — X-WF-HELPER-PERMISSION (owner workforce) — this inventory (constant set)
-infrastructure → workforce  app/views/layouts/_sidebar.html.erb  EmployeeDataRequest ×1  — X-UI-SIDEBAR (owner infrastructure) — workforce_catalog_boundary_spec.rb, attendance_payroll_{biometric,obligation}_boundary_spec.rb, permission_role_boundary_spec.rb
-infrastructure → workforce  app/views/layouts/_sidebar.html.erb  JobTitle ×1  — X-UI-SIDEBAR (owner infrastructure) — workforce_catalog_boundary_spec.rb, attendance_payroll_{biometric,obligation}_boundary_spec.rb, permission_role_boundary_spec.rb
+infrastructure → workforce  app/helpers/main_nav_helper.rb  EmployeeDataRequest ×1  — X-UI-SIDEBAR (owner infrastructure) — workforce_catalog_boundary_spec.rb, attendance_payroll_{biometric,obligation}_boundary_spec.rb, permission_role_boundary_spec.rb
+infrastructure → workforce  app/helpers/main_nav_helper.rb  JobTitle ×1  — X-UI-SIDEBAR (owner infrastructure) — workforce_catalog_boundary_spec.rb, attendance_payroll_{biometric,obligation}_boundary_spec.rb, permission_role_boundary_spec.rb
 inventory_purchasing → finance_sales  app/controllers/inventory/goods_receipt_settlements_controller.rb  Finance::CustodyBalance ×1  — X-IP-FS-DISPLAY (owner inventory_purchasing) — inventory_finance_goods_receipt_payment_boundary_spec.rb rule 3 (frozen per file)
 inventory_purchasing → finance_sales  app/controllers/inventory/goods_receipts_controller.rb  CustodyAccount ×1  — X-IP-FS-DISPLAY (owner inventory_purchasing) — inventory_finance_goods_receipt_payment_boundary_spec.rb rule 3 (frozen per file)
 inventory_purchasing → finance_sales  app/controllers/inventory/purchase_requests_controller.rb  FinancialSettlement ×1  — X-IP-FS-DISPLAY (owner inventory_purchasing) — inventory_finance_goods_receipt_payment_boundary_spec.rb rule 3 (frozen per file)

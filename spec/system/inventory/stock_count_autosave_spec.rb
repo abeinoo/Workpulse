@@ -208,7 +208,12 @@ RSpec.describe "Stock count — direct entry with auto-save (browser)", type: :s
 
   it "saves a typed quantity before leaving the page" do
     field("WX-1").fill_in(with: "5")
-    click_link I18n.t("inventory.stock_counts.back_to_count")
+    # The link sits below the fold; scrolled to the bottom edge (WebDriver's
+    # default) it can land under the fixed PWA install banner, which then
+    # takes the click. Bring it to the middle of the viewport first.
+    link = find_link(I18n.t("inventory.stock_counts.back_to_count"))
+    scroll_to(link, align: :center)
+    link.click
     expect(page).to have_current_path(inventory_stock_count_path(count))
     expect(item(wax).counted_quantity).to eq(5)
   end

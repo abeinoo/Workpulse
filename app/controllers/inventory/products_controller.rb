@@ -58,6 +58,12 @@ class Inventory::ProductsController < Inventory::BaseController
     end
     @products = catalogue_filters(@products)
 
+    # ── Sort (allow-listed; cost sorts only with valuation access) ─────────
+    @sort_options = Inventory::ProductIndexSort.options(valuation_visible: product_valuation_visible?)
+    @sort         = Inventory::ProductIndexSort.resolve(params[:sort], valuation_visible: product_valuation_visible?)
+    @products     = Inventory::ProductIndexSort.new(@sort, business: current_user.business, warehouse_ids: wh_ids,
+                                                           low_stock_ids: @low_stock_product_ids).apply(@products)
+
     @brands     = current_user.business.brands.ordered
     @categories = current_user.business.product_categories.active.ordered
   end

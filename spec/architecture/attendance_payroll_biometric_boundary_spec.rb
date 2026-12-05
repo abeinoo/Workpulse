@@ -52,7 +52,7 @@ module ArchitectureSpecs
     # Cross-domain exceptions, each documented in next-pilot-selection.md (Milestone 2 §14).
     EXCEPTION_FILES = {
       "app/models/business.rb"            => "Organization & Access inverse associations: has_many :biometric_devices / :biometric_punch_logs (same treatment as D-WF6)",
-      "app/views/layouts/_sidebar.html.erb" => "UI shell: biometric devices nav entry (admin path and label key)",
+      "app/helpers/main_nav_helper.rb"     => "UI shell: biometric devices nav entry (admin path and label key)",
       "app/helpers/workspace_helper.rb"   => "UI shell: Attendance workspace navigation (punch logs controller name)"
     }.freeze
 

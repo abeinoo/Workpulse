@@ -14,6 +14,14 @@
     branch-selector instead (see index.html.erb) — same precedent as Daily
     Reconciliation's filter-bar, which also excludes branch_id from its own
     "any filter active" check and carries it via a hidden field instead. ── %>
+<%# Collapsible (shared/_filter_panel); the date range counts only when it is
+    not the default current month (Finance::DashboardFilters). Branch comes from
+    the header selector and is not counted here. %>
+<%= render layout: "shared/filter_panel",
+           locals: { id: "finance-dashboard-filters",
+                     count: active_filter_count(:cashier_id, :payment_source, :payment_method_id, :business_id, :from, :to,
+                                                defaults: { from: Date.current.beginning_of_month.iso8601,
+                                                            to: Date.current.end_of_month.iso8601 }) } do %>
 <%= form_with url: finance_root_path, method: :get, local: true, class: "filter-bar" do |f| %>
   <%= hidden_field_tag :branch_id, params[:branch_id] %>
 
@@ -39,7 +47,7 @@
     <div class="filter-bar__field">
       <%= f.label :payment_source, t("finance.dashboard.filters.payment_source"), class: "filter-bar__label" %>
       <%= f.select :payment_source, Expense::PAYMENT_SOURCES.map { |s| [ t("finance.expenses.payment_sources.#{s}"), s ] },
-            { include_blank: t("finance.dashboard.filters.all_payment_sources") }, class: "filter-bar__select" %>
+            { include_blank: t("finance.dashboard.filters.all_payment_sources"), selected: params[:payment_source] }, class: "filter-bar__select" %>
     </div>
     <% if filter_payment_methods.any? %>
       <div class="filter-bar__field">
@@ -67,7 +75,9 @@
     <%= link_to t("finance.dashboard.filters.this_year"), finance_root_path(from: Date.current.beginning_of_year, to: Date.current.end_of_year, branch_id: params[:branch_id]), class: "btn btn-ghost btn-sm" %>
   </div>
 
-  <%# Active filter chips live at the bottom of this same card now — not a
-      separate floating section below it. Same partial/behavior as before. ── %>
-  <%= render "active_filters", branches: branches, filter_cashiers: filter_cashiers, filter_payment_methods: filter_payment_methods %>
 <% end %>
+<% end %>
+
+<%# Active filter chips stay visible under the panel, collapsed or not — same
+    partial and behaviour as before. ── %>
+<%= render "active_filters", branches: branches, filter_cashiers: filter_cashiers, filter_payment_methods: filter_payment_methods %>

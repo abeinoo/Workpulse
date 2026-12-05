@@ -29,6 +29,7 @@
   </div>
 
   <%# ── Filters ─────────────────────────────────────────────────────────── %>
+  <%= render layout: "shared/filter_panel", locals: { id: "sales-import-filters", count: active_filter_count(:branch_name, :date_from, :date_to, :file_name, :imported_by_id, :status) } do %>
   <%= form_with url: finance_sales_imports_path, method: :get,
         style: "display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4);" do |f| %>
     <%= f.text_field :file_name, value: params[:file_name],
@@ -57,6 +58,7 @@
     <% if params.slice(:file_name, :branch_name, :imported_by_id, :status, :date_from, :date_to).values.any?(&:present?) %>
       <%= link_to t("shared.clear_filters"), finance_sales_imports_path, class: "btn btn-ghost btn-sm" %>
     <% end %>
+  <% end %>
   <% end %>
 
   <% if @imports.empty? %>

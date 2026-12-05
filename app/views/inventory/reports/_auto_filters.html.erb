@@ -10,6 +10,7 @@
     keys    - period keys offered (in order)
     fields  - extra selects after the period, from: branch product warehouse
 %>
+<%= render layout: "shared/filter_panel", locals: { id: "report-filters", count: active_filter_count(:period, :branch_id, :product_id, :warehouse_id, defaults: { period: keys.first }) } do %>
 <%= form_with url: url, method: :get, local: false, class: "filter-bar report-auto-filters",
       data: { controller: "report-filters", action: "change->report-filters#changed",
               turbo_frame: frame, turbo_action: "advance" } do |f| %>
@@ -56,4 +57,5 @@
     <%= t("inventory.reports.period.invalid_range") %>
   </p>
   <noscript><%= f.submit t("shared.filter"), class: "btn btn-secondary btn-sm" %></noscript>
+<% end %>
 <% end %>

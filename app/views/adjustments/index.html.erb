@@ -262,39 +262,32 @@
 
   </div>
 
-  <%# ── Filter section ────────────────────────────────────────────────────────── %>
-  <div class="adj-filter-section" data-controller="collapsible"
-       data-collapsible-open-value="<%= @active_filters ? 'true' : 'false' %>">
-
-    <div class="adj-filter-header">
-      <span class="adj-filter-header__title">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-        </svg>
-        <%= t("adjustments.index.filter_toggle") %>
-        <% if @active_filters %>
-          <span class="adj-filter-header__active-dot" aria-label="filters active"></span>
-        <% end %>
-      </span>
-      <button type="button" class="adj-filter-toggle btn btn-ghost btn-sm"
-              data-action="collapsible#toggle"
-              data-collapsible-target="trigger"
-              aria-expanded="<%= @active_filters ? 'true' : 'false' %>">
-        <svg class="adj-filter-toggle__chevron" width="14" height="14" viewBox="0 0 24 24"
-             fill="none" stroke="currentColor" stroke-width="2.5"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
-      </button>
-    </div>
-
-    <div class="adj-filter-body" data-collapsible-target="content">
-      <%= form_with url: adjustments_path, method: :get, local: true,
-            class: "adj-filter-form",
-            data: { controller: "auto-submit", auto_submit_delay_value: 0 } do |f| %>
-
-        <div class="adj-filter-grid">
+  <%# ── Filter section (shared/_filter_panel): search stays visible, the other
+       filters collapse. Same form, fields and auto-submit as before. ──────── %>
+  <%= form_with url: adjustments_path, method: :get, local: true,
+        class: "adj-filter-form",
+        data: { controller: "auto-submit", auto_submit_delay_value: 0 } do |f| %>
+    <% toolbar = capture do %>
+          <div class="adj-filter-search">
+            <%= f.label :q, t("forms.search"), class: "visually-hidden" %>
+            <div class="search-input-wrap">
+              <svg class="search-input-wrap__icon" width="14" height="14" viewBox="0 0 24 24"
+                   fill="none" stroke="currentColor" stroke-width="2"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <%= f.text_field :q,
+                    value: @filters[:q],
+                    placeholder: t("adjustments.index.search_placeholder"),
+                    class: "form-control form-control--sm search-input-wrap__input",
+                    data: { action: "input->auto-submit#schedule" } %>
+            </div>
+          </div>
+    <% end %>
+    <%= render layout: "shared/filter_panel",
+               locals: { id: "adjustment-filters", toolbar: toolbar,
+                         count: active_filter_count(:date_from, :date_to, :adjustment_type, :review_status, :user_id, :branch_id) } do %>
+          <div class="adj-filter-grid">
           <div class="form-group">
             <%= f.label :date_from, t("adjustments.index.date_from"), class: "form-label" %>
             <%= f.date_field :date_from, value: @filters[:date_from],
@@ -352,22 +345,6 @@
                     class: "form-control form-control--sm" %>
             </div>
           <% end %>
-
-          <div class="form-group adj-filter-search">
-            <%= f.label :q, t("forms.search"), class: "form-label" %>
-            <div class="search-input-wrap">
-              <svg class="search-input-wrap__icon" width="14" height="14" viewBox="0 0 24 24"
-                   fill="none" stroke="currentColor" stroke-width="2"
-                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              </svg>
-              <%= f.text_field :q,
-                    value: @filters[:q],
-                    placeholder: t("adjustments.index.search_placeholder"),
-                    class: "form-control form-control--sm search-input-wrap__input",
-                    data: { action: "input->auto-submit#schedule" } %>
-            </div>
-          </div>
         </div>
 
         <div class="adj-filter-actions">
@@ -378,10 +355,8 @@
                   class: "btn btn-ghost btn-sm" %>
           <% end %>
         </div>
-
-      <% end %>
-    </div>
-  </div>
+    <% end %>
+  <% end %>
 
   <%# ── Adjustments table / empty state ──────────────────────────────────────── %>
   <% if @adjustments.empty? %>

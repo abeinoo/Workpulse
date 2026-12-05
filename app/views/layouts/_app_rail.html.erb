@@ -1,0 +1,39 @@
+<%#
+  Main navigation — icon rail (≥1024px). One icon per top-level section from
+  MainNavHelper#nav_rail_items (same permission checks and active states as
+  the drawer). The label is the link's accessible name (visually hidden) and
+  appears as a tooltip on hover and keyboard focus (nav_tooltip_controller).
+  Below 1024px the rail is hidden and the labelled drawer (layouts/_sidebar)
+  takes over.
+%>
+<nav class="app-rail" aria-label="<%= t("nav.main_navigation") %>" data-controller="nav-tooltip" data-testid="app-rail">
+  <%= link_to root_path, class: "app-rail__brand",
+        data: { tooltip_label: t("app_name"),
+                action: "mouseenter->nav-tooltip#show mouseleave->nav-tooltip#hide focus->nav-tooltip#show blur->nav-tooltip#hide" } do %>
+    <img src="<%= brand_icon_path %>" alt="" width="36" height="36">
+    <span class="visually-hidden"><%= t("app_name") %></span>
+  <% end %>
+
+  <ul class="app-rail__list">
+    <% nav_rail_items.each do |item| %>
+      <li>
+        <%= link_to item.path,
+              class: "app-rail__item #{'is-active' if item.active}",
+              aria: { current: (item.active ? "page" : nil) },
+              data: { tooltip_label: item.label, testid: "rail-#{item.key}",
+                      action: "mouseenter->nav-tooltip#show mouseleave->nav-tooltip#hide focus->nav-tooltip#show blur->nav-tooltip#hide" } do %>
+          <%= nav_icon(item.icon, size: 20) %>
+          <span class="visually-hidden"><%= item.label %></span>
+          <% if item.badge.to_i.positive? %>
+            <span class="app-rail__badge" data-testid="rail-escalation-badge"><span aria-hidden="true"><%= item.badge %></span><span class="sr-only"><%= item.badge_label %></span></span>
+          <% end %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+
+  <%# One floating label for the whole rail: position: fixed, so the rail's
+      own overflow never clips it. Decorative — the link already carries the
+      same text as its accessible name. %>
+  <div class="app-rail__tooltip" data-nav-tooltip-target="tip" aria-hidden="true" hidden></div>
+</nav>
