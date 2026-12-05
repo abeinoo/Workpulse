@@ -220,8 +220,19 @@ module Inventory
       nil
     end
 
+    # Every pair when the batch is refused before the pair checks ran (the
+    # actor is no longer authorized). A pair that is already linked reports
+    # ALREADY_ASSOCIATED (a read of the rows the batch holds locked; nothing
+    # is checked or written), every other pair NOT_WRITTEN.
     def not_written(reason)
-      @pairs.map { |pair| Line.new(pair: pair, status: "NOT_WRITTEN", reason: reason, manual: @manual_pairs.any? { _1.to_s == pair.to_s }) }
+      linked = Warehouse.where(business_id: business.id, id: @pairs.map(&:warehouse_id))
+                        .pluck(:id, :associated_branch_id).to_h
+      @pairs.map do |pair|
+        already = linked[pair.warehouse_id] == pair.location_id
+        Line.new(pair: pair, status: already ? "ALREADY_ASSOCIATED" : "NOT_WRITTEN",
+                 reason: already ? "already linked — nothing to do" : reason,
+                 manual: @manual_pairs.any? { _1.to_s == pair.to_s })
+      end
     end
   end
 end

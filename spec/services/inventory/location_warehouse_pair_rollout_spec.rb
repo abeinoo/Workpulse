@@ -208,6 +208,17 @@ RSpec.describe Inventory::LocationWarehousePairRollout do
         role.update_columns(permissions: role.permissions - %w[manage_branches])
       end
 
+      it "before the batch starts: reports an already-linked pair as ALREADY_ASSOCIATED, not NOT_WRITTEN (N2)" do
+        Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: shubra.id, warehouse_id: shubra_wh.id)
+        run = rollout(approved_pairs, actor: User.find(manager.id))
+        revoke!(manager)
+        error = nil
+        expect { run.execute! }.to raise_error(described_class::BatchFailed) { error = _1 }
+        expect(error.lines.map(&:status)).to eq(%w[ALREADY_ASSOCIATED NOT_WRITTEN NOT_WRITTEN])
+        expect(error.lines.last.reason).to eq("actor not authorized")
+        expect(Warehouse.where(id: [ tera_wh.id, nasr_wh.id ]).pluck(:associated_branch_id)).to all(be_nil)
+      end
+
       it "before the batch starts: nothing written, a clean BatchFailed" do
         run = rollout(approved_pairs, actor: User.find(manager.id))
         revoke!(manager)
