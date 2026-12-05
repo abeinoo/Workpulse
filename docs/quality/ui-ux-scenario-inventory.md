@@ -47,22 +47,22 @@ Priority follows the program order: data integrity and financial correctness →
 authorization → payroll / attendance / leave / lifecycle → broken workflows →
 mobile → accessibility and consistency → performance and polish.
 
-## 2. Baseline (generated, `main` 3e0a3c3, regenerated 2026-12-05)
+## 2. Baseline (generated, `main` d8e2268, regenerated 2026-12-05)
 
 | Domain | Routes | Controllers | Routes with no request/system spec reference |
 |---|---:|---:|---:|
 | Attendance & Payroll | 160 | 29 | 5 |
 | Workforce | 154 | 21 | 52 |
 | Finance & Sales | 193 | 24 | 69 |
-| Inventory & Purchasing | 217 | 40 | 44 |
+| Inventory & Purchasing | 215 | 40 | 38 |
 | Organization & Access | 43 | 10 | 16 |
 | Reporting | 5 | 4 | 0 |
 | Infrastructure | 2 | 1 | 0 |
-| **Total** | **774** | **129** | **186** |
+| **Total** | **772** | **129** | **180** |
 
 Routes without an app controller: 0 (BUG-047 resolved by `1879cfda`). The
 first baseline (`main` 36cb6f7, 2026-11-13) had 741 routes / 120 controllers /
-192 unreferenced; the candidate gaps (§2.1) and scenarios (§4) below were
+192 unreferenced (and a 2026-12-05 run on `main` 3e0a3c3 had 774 / 129 / 186; #187 then removed `GET /inventory/warehouses/new` and `POST /inventory/warehouses`); the candidate gaps (§2.1) and scenarios (§4) below were
 audited against that baseline and are not re-audited by the regeneration.
 
 * **Authorization:** every controller authorizes with Pundit except a known set
@@ -76,7 +76,7 @@ audited against that baseline and are not re-audited by the regeneration.
   `birthday_celebrations` (own record).
 * **System (browser) specs:** 12 files today (`spec/system`, plus `admin`,
   `finance`, `inventory` folders) — the browser coverage is thin compared with
-  774 routes; most workflow coverage is request-level.
+  772 routes; most workflow coverage is request-level.
 
 ### 2.1 Candidate coverage gaps (to verify in the waves below)
 
