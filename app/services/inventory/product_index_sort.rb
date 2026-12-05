@@ -40,29 +40,33 @@ module Inventory
       @low_stock_ids = low_stock_ids.to_a
     end
 
-    def apply(products)
-      case key
-      when "name_desc"       then products.reorder(Arel.sql("products.name DESC, products.id DESC"))
-      when "stock_asc"       then by_stock(products, "ASC")
-      when "stock_desc"      then by_stock(products, "DESC")
-      when "cost_asc"        then products.reorder(Arel.sql("products.average_cost_price ASC, #{TIE_BREAK}"))
-      when "cost_desc"       then products.reorder(Arel.sql("products.average_cost_price DESC, #{TIE_BREAK}"))
-      when "newest"          then products.reorder(Arel.sql("products.created_at DESC, #{TIE_BREAK}"))
-      when "oldest"          then products.reorder(Arel.sql("products.created_at ASC, #{TIE_BREAK}"))
-      when "low_stock_first" then low_stock_first(products)
-      else                        products.reorder(Arel.sql(TIE_BREAK))
-      end
-    end
-
+    # Each sort's ORDER BY: fixed SQL chosen by the allow-listed key — nothing
+    # from the request is ever interpolated.
     TIE_BREAK = "products.name ASC, products.id ASC".freeze
-    private_constant :TIE_BREAK
+    ORDERS = {
+      "name_asc"   => TIE_BREAK,
+      "name_desc"  => "products.name DESC, products.id DESC",
+      "stock_asc"  => "COALESCE(product_stock_totals.quantity, 0) ASC, #{TIE_BREAK}",
+      "stock_desc" => "COALESCE(product_stock_totals.quantity, 0) DESC, #{TIE_BREAK}",
+      "cost_asc"   => "products.average_cost_price ASC, #{TIE_BREAK}",
+      "cost_desc"  => "products.average_cost_price DESC, #{TIE_BREAK}",
+      "newest"     => "products.created_at DESC, #{TIE_BREAK}",
+      "oldest"     => "products.created_at ASC, #{TIE_BREAK}"
+    }.transform_values(&:freeze).freeze
+    private_constant :TIE_BREAK, :ORDERS
+
+    def apply(products)
+      return low_stock_first(products) if key == "low_stock_first"
+
+      products = with_stock_totals(products) if key.start_with?("stock_")
+      products.reorder(Arel.sql(ORDERS.fetch(key, TIE_BREAK)))
+    end
 
     private
 
-    def by_stock(products, direction)
+    def with_stock_totals(products)
       totals = StockLevels.totals_relation(@business, warehouse_ids: @warehouse_ids)
       products.joins("LEFT JOIN (#{totals.to_sql}) product_stock_totals ON product_stock_totals.product_id = products.id")
-              .reorder(Arel.sql("COALESCE(product_stock_totals.quantity, 0) #{direction}, #{TIE_BREAK}"))
     end
 
     def low_stock_first(products)
