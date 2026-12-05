@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="<%= I18n.locale %>" dir="<%= I18n.locale.to_s == 'ar' ? 'rtl' : 'ltr' %>">
   <head>
-    <title><%= content_for(:title) || "WorkPulse" %></title>
+    <title><%= content_for(:title) || t("app_name") %></title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 
@@ -37,12 +37,12 @@
     </script>
 
     <%# PWA / mobile meta %>
-    <meta name="theme-color" content="#54C6F9">
+    <meta name="theme-color" content="#0A192F">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="WorkPulse">
+    <meta name="apple-mobile-web-app-title" content="<%= t("app_name") %>">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="application-name" content="WorkPulse">
+    <meta name="application-name" content="<%= t("app_name") %>">
 
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
@@ -51,11 +51,12 @@
 
     <%= yield :head %>
 
-    <link rel="icon" href="/favicon-16x16.png" sizes="16x16" type="image/png">
-    <link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
-    <link rel="icon" href="/icon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="<%= brand_icon_path(:favicon_ico) %>" sizes="48x48">
+    <link rel="icon" href="<%= brand_icon_path(:favicon_16) %>" sizes="16x16" type="image/png">
+    <link rel="icon" href="<%= brand_icon_path(:favicon_32) %>" sizes="32x32" type="image/png">
+    <link rel="icon" href="<%= brand_icon_path(:svg) %>" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="<%= brand_icon_path(:apple_touch) %>">
+    <link rel="manifest" href="/manifest.json?v=<%= BrandingHelper::ASSET_VERSION %>">
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
     <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
@@ -75,7 +76,8 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
           <a href="<%= root_path %>" class="mobile-header__brand">
-            <span class="text-white">Work</span><span class="text-accent">Pulse</span>
+            <img src="<%= brand_icon_path %>" alt="" width="28" height="28">
+            <span><%= brand_wordmark(work_class: "text-white", pulse_class: "text-accent") %></span>
           </a>
           <%= render "shared/theme_toggle", variant: :header %>
         </header>
