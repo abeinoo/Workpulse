@@ -2,8 +2,9 @@ require "rails_helper"
 
 # Locations redesign: the Location form's optional associated warehouse in a
 # browser — English LTR on a desktop and Arabic RTL on a phone (Chrome device
-# emulation: a real headless window cannot shrink below ~500px). Choosing,
-# replacing and removing the warehouse round-trips through the real form.
+# emulation: a real headless window cannot shrink below ~500px). A warehouse is
+# created from the form once and then shown read-only (R-e: never removed,
+# replaced or chosen from existing warehouses).
 RSpec.describe "Location form — associated warehouse (browser)", type: :system do
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :owner, business: business) }
@@ -20,31 +21,7 @@ RSpec.describe "Location form — associated warehouse (browser)", type: :system
 
   after { page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride") }
 
-  it "chooses, replaces and removes the warehouse on a desktop (English)" do
-    emulate(1280)
-    sign_in owner
-    visit edit_admin_branch_path(shubra)
-    expect(page).to have_css("h2", text: I18n.t("admin.branches.form.warehouse_title"))
-
-    select "Central Store", from: "branch_associated_warehouse_id"
-    click_button I18n.t("admin.branches.edit.submit")
-    expect(page).to have_css("[data-testid='location-associated-warehouse']", text: "Central Store")
-    expect(linked).to eq([ "Central Store" ])
-
-    visit edit_admin_branch_path(shubra)
-    select "Spare Store", from: "branch_associated_warehouse_id"
-    click_button I18n.t("admin.branches.edit.submit")
-    expect(page).to have_css("[data-testid='location-associated-warehouse']", text: "Spare Store")
-
-    visit edit_admin_branch_path(shubra)
-    select I18n.t("admin.branches.form.warehouse_none"), from: "branch_associated_warehouse_id"
-    click_button I18n.t("admin.branches.edit.submit")
-    expect(page).to have_css("[data-testid='location-associated-warehouse']", text: I18n.t("admin.branches.no_associated_warehouse"))
-    expect(linked).to be_empty
-    expect(no_horizontal_overflow?).to be(true)
-  end
-
-  it "works in Arabic (RTL) on a phone-sized screen" do
+  it "never offers an existing warehouse, in Arabic (RTL) on a phone-sized screen" do
     owner.update!(preferred_locale: "ar")
     emulate(390)
     sign_in owner
@@ -54,16 +31,9 @@ RSpec.describe "Location form — associated warehouse (browser)", type: :system
     expect(page).to have_css("h2", text: "المخزن المرتبط")
     field = find("#branch_associated_warehouse_id")
     expect(field.find("option[selected], option:first-child", match: :first).text).to eq("بلا مخزن")
+    expect(field.all("option").map(&:text)).not_to include("Central Store", "Spare Store")
     expect(page.evaluate_script("document.getElementById('branch_associated_warehouse_id').getBoundingClientRect().width")).to be <= 390
     expect(no_horizontal_overflow?).to be(true)
-
-    fill_in "branch_name", with: "مغسلة الشروق"
-    select I18n.t("admin.branches.branch_types.laundry", locale: :ar), from: "branch_branch_type"
-    select "Central Store", from: "branch_associated_warehouse_id"
-    click_button I18n.t("admin.branches.new.submit", locale: :ar)
-
-    expect(page).to have_css("[data-testid='location-associated-warehouse']", text: "Central Store")
-    expect(Warehouse.find(central.id).associated_branch.name).to eq("مغسلة الشروق")
   end
 
   # 2026-12-03: warehouses are created only from a location.
@@ -75,6 +45,9 @@ RSpec.describe "Location form — associated warehouse (browser)", type: :system
     expect(page).to have_css("[data-testid='location-new-warehouse']", visible: :hidden)
     select I18n.t("admin.branches.form.warehouse_create_new"), from: "branch_associated_warehouse_id"
     expect(page).to have_field("branch_new_warehouse_name", visible: :visible)
+    select I18n.t("admin.branches.form.warehouse_none"), from: "branch_associated_warehouse_id"
+    expect(page).to have_css("[data-testid='location-new-warehouse']", visible: :hidden)
+    select I18n.t("admin.branches.form.warehouse_create_new"), from: "branch_associated_warehouse_id"
     fill_in "branch_new_warehouse_name", with: "Shubra Store"
     click_button I18n.t("admin.branches.edit.submit")
 
@@ -82,8 +55,9 @@ RSpec.describe "Location form — associated warehouse (browser)", type: :system
     expect(Warehouse.find_by!(name: "Shubra Store")).to have_attributes(kind: "central", branch_id: nil, associated_branch_id: shubra.id)
 
     visit edit_admin_branch_path(shubra)
-    select "Central Store", from: "branch_associated_warehouse_id"
-    expect(page).to have_css("[data-testid='location-new-warehouse']", visible: :hidden)
+    expect(page).to have_css("[data-testid='location-warehouse-current']", text: "Shubra Store")
+    expect(page).to have_no_select("branch_associated_warehouse_id")
+    expect(no_horizontal_overflow?).to be(true)
   end
 
   it "creates a new warehouse with a new location in Arabic (RTL) on a phone, default name" do

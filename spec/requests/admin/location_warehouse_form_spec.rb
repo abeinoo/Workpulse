@@ -26,18 +26,11 @@ RSpec.describe "Admin: Location form and its optional associated warehouse", typ
   end
 
   describe "new" do
-    it "offers No warehouse plus only unassociated warehouses, with the no-access explanation" do
+    it "offers only No warehouse and Create a new warehouse — never an existing warehouse — with the no-access explanation" do
       get new_admin_branch_path
-      expect(options.map(&:first)).to eq([ I18n.t("admin.branches.form.warehouse_none"), "Central Store", "Spare Store",
-                                           I18n.t("admin.branches.form.warehouse_create_new") ]) # the owner may create warehouses
+      expect(options.map(&:first)).to eq([ I18n.t("admin.branches.form.warehouse_none"), I18n.t("admin.branches.form.warehouse_create_new") ])
       expect(page.at_css("#branch_associated_warehouse_hint").text).to eq(I18n.t("admin.branches.form.warehouse_hint"))
-      expect(response.body).not_to include("Nasr Store")
-    end
-
-    it "shows the empty state when every warehouse is taken" do
-      [ central, spare ].each { |w| w.update!(status: "inactive") }
-      get new_admin_branch_path
-      expect(page.at_css("[data-testid='location-warehouse-empty']")).to be_present
+      expect(response.body).not_to include("Central Store", "Spare Store", "Nasr Store")
     end
 
     it "speaks of Locations, in Arabic too" do
@@ -54,63 +47,74 @@ RSpec.describe "Admin: Location form and its optional associated warehouse", typ
       expect(linked(branch)).to be_empty
     end
 
-    it "creates a location associated with the chosen warehouse" do
-      post admin_branches_path, params: location_params(associated_warehouse_id: central.id)
-      expect(linked(business.branches.find_by!(name: "Laundry One"))).to eq([ "Central Store" ])
+    it "refuses selecting an existing unlinked warehouse — and creates nothing" do
+      expect { post admin_branches_path, params: location_params(associated_warehouse_id: central.id) }
+        .not_to change(Branch, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(CGI.unescapeHTML(response.body)).to include(I18n.t("inventory.location_warehouses.errors.association_immutable"))
+      expect(central.reload.associated_branch_id).to be_nil
     end
 
-    it "refuses a warehouse associated with another location — and creates nothing" do
+    it "refuses another Location's warehouse — and never moves it" do
       expect { post admin_branches_path, params: location_params(associated_warehouse_id: taken.id) }
         .not_to change(Branch, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
-      expect(response.body).to include(CGI.escapeHTML(I18n.t("inventory.location_warehouses.errors.warehouse_taken")))
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(taken.reload.associated_branch_id).to eq(nasr.id)
       expect(options.find { |_, value, _| value == taken.id.to_s }).to be_nil
     end
 
     it "refuses a forged warehouse of another business" do
       foreign = other.warehouses.create!(name: "Foreign", kind: "central")
       expect { post admin_branches_path, params: location_params(associated_warehouse_id: foreign.id) }.not_to change(Branch, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(foreign.reload.associated_branch_id).to be_nil
     end
   end
 
-  describe "edit / update" do
+  describe "edit / update of a Location that has a warehouse" do
     before { Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: shubra.id, warehouse_id: central.id) }
 
-    it "pre-selects the current warehouse and still lists it" do
+    it "shows the warehouse read-only — no select, no create option" do
       get edit_admin_branch_path(shubra)
-      expect(options.find { |_, _, selected| selected }&.first).to eq("Central Store")
+      expect(page.at_css("[data-testid='location-warehouse-current']").text).to include("Central Store")
+      expect(page.at_css("select#branch_associated_warehouse_id")).to be_nil
+      expect(page.at_css("#branch_new_warehouse_name")).to be_nil
+      expect(response.body).to include(CGI.escapeHTML(I18n.t("admin.branches.form.warehouse_fixed_hint")))
     end
 
-    it "keeps the association when other fields change" do
-      patch admin_branch_path(shubra), params: { branch: { name: "Shubra 2", associated_warehouse_id: central.id } }
-      expect(linked(shubra)).to eq([ "Central Store" ])
-      expect(shubra.reload.name).to eq("Shubra 2")
-    end
-
-    it "leaves the association alone when the field is not sent" do
+    it "keeps the association when other fields change (the field is not sent)" do
       patch admin_branch_path(shubra), params: { branch: { name: "Shubra 3" } }
       expect(linked(shubra)).to eq([ "Central Store" ])
+      expect(shubra.reload.name).to eq("Shubra 3")
     end
 
-    it "replaces it with another available warehouse" do
-      patch admin_branch_path(shubra), params: { branch: { associated_warehouse_id: spare.id } }
-      expect(linked(shubra)).to eq([ "Spare Store" ])
-      expect(central.reload.associated_branch_id).to be_nil
+    it "never clears it: a forged blank choice leaves it linked" do
+      patch admin_branch_path(shubra), params: { branch: { name: "Shubra 2", associated_warehouse_id: "" } }
+      expect(linked(shubra)).to eq([ "Central Store" ])
+      expect(shubra.reload.name).to eq("Shubra 2")
+      expect(AuditLog.where(action: "dissociate_location")).to be_empty
     end
 
-    it "removes it" do
-      patch admin_branch_path(shubra), params: { branch: { associated_warehouse_id: "" } }
-      expect(linked(shubra)).to be_empty
-    end
-
-    it "rolls the whole edit back when the warehouse is refused" do
-      patch admin_branch_path(shubra), params: { branch: { name: "Renamed", associated_warehouse_id: taken.id } }
-      expect(response).to have_http_status(:unprocessable_entity)
+    it "never replaces it with another warehouse: refused, the whole edit rolled back" do
+      patch admin_branch_path(shubra), params: { branch: { name: "Renamed", associated_warehouse_id: spare.id } }
+      expect(response).to have_http_status(:unprocessable_content)
       expect(shubra.reload.name).to eq("Shubra")
       expect(linked(shubra)).to eq([ "Central Store" ])
-      expect(options.map(&:first)).not_to include("Nasr Store") # never offered, even after it was submitted
+      expect(spare.reload.associated_branch_id).to be_nil
+    end
+
+    it "never takes another Location's warehouse" do
+      patch admin_branch_path(shubra), params: { branch: { associated_warehouse_id: taken.id } }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(linked(shubra)).to eq([ "Central Store" ])
+      expect(linked(nasr)).to eq([ "Nasr Store" ])
+    end
+
+    it "never replaces it with a new warehouse" do
+      expect { patch admin_branch_path(shubra), params: { branch: { associated_warehouse_id: OrganizationAccess::LocationWarehouse::NEW_OPTION } } }
+        .not_to change(Warehouse, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(linked(shubra)).to eq([ "Central Store" ])
     end
 
     it "shows the associated warehouse's name (never its stock) on the location page" do
@@ -118,6 +122,15 @@ RSpec.describe "Admin: Location form and its optional associated warehouse", typ
       expect(page.at_css("[data-testid='location-associated-warehouse']").text).to include("Central Store")
       get admin_branch_path(create(:branch, business: business, name: "Bare"))
       expect(page.at_css("[data-testid='location-associated-warehouse']").text).to include(I18n.t("admin.branches.no_associated_warehouse"))
+    end
+  end
+
+  describe "edit of a Location that still owns an unlinked legacy warehouse" do
+    it "offers no creation and names the warehouse that must be linked first" do
+      owned = branch_warehouse_for(shubra, name: "Shubra – المخزن")
+      get edit_admin_branch_path(shubra)
+      expect(options.map(&:second)).to eq([ "" ])
+      expect(page.at_css("[data-testid='location-warehouse-blocked']").text).to include(owned.name)
     end
   end
 

@@ -8,27 +8,30 @@ module OrganizationAccess
   # (config/initializers/organization_access_location_warehouse.rb).
   #
   # Association is NOT ownership and grants NO access: it never changes who
-  # may see or use the warehouse.
+  # may see or use the warehouse. It is IMMUTABLE once set (decision R-e):
+  # never cleared, moved or replaced, and the Location form never offers an
+  # existing warehouse.
   #
   # A handler must respond to:
-  #   current_for(branch:)          -> Option or nil — the associated one.
-  #   options_for(branch:)          -> [Option] — what the Location form may
-  #       offer: the current one plus every eligible unassociated warehouse of
-  #       the branch's business (branch may be unsaved).
+  #   current_for(branch:)          -> Option or nil — the Location's warehouse.
   #   associate!(branch:, option_id:, actor:, new_warehouse_name: nil)
-  #       — option_id blank: unlink; NEW_OPTION: create a new warehouse for
-  #       the location (named new_warehouse_name, or a default) and associate
-  #       it — the only way a warehouse is created (2026-12-03). Called inside
-  #       the caller's transaction, after it has locked business -> branch.
-  #       Raises Failed (translated message) when refused; the caller rolls
-  #       back. No change: no write.
+  #       — the Location form's choice. Blank (or not sent): no change, never
+  #       an unlink. NEW_OPTION: create a new warehouse for a Location that
+  #       has none (named new_warehouse_name, or a default) — the only way a
+  #       warehouse is created (2026-12-03). Anything else (a warehouse id) is
+  #       refused. Called inside the caller's transaction, after it has locked
+  #       business -> branch. Raises Failed (translated message) when refused;
+  #       the caller rolls back.
   #   creatable_by?(actor:)         -> whether the form may offer NEW_OPTION
-  #       (the actor may create warehouses; associate! re-checks).
+  #       to this actor (associate! re-checks).
+  #   creation_blocker_for(branch:) -> String or nil — why this Location can
+  #       get no new warehouse now (it has one, or still owns an unlinked
+  #       legacy warehouse that must be linked first).
   #   blocker_for(branch:)          -> String or nil — why the location cannot
   #       be deleted on the inventory side (it owns or is associated with a
   #       warehouse), or nil.
   module LocationWarehouse
-    OPERATIONS = %i[current_for options_for associate! creatable_by? blocker_for].freeze
+    OPERATIONS = %i[current_for associate! creatable_by? creation_blocker_for blocker_for].freeze
 
     # The form's option for "create a new warehouse for this location".
     NEW_OPTION = "new".freeze
@@ -51,12 +54,12 @@ module OrganizationAccess
       end
 
       def current_for(branch:) = handler.current_for(branch: branch)
-      def options_for(branch:) = handler.options_for(branch: branch)
       def associate!(branch:, option_id:, actor:, new_warehouse_name: nil)
         handler.associate!(branch: branch, option_id: option_id, actor: actor, new_warehouse_name: new_warehouse_name)
       end
 
       def creatable_by?(actor:) = handler.creatable_by?(actor: actor)
+      def creation_blocker_for(branch:) = handler.creation_blocker_for(branch: branch)
       def blocker_for(branch:) = handler.blocker_for(branch: branch)
     end
   end

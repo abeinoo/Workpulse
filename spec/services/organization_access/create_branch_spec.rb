@@ -1,8 +1,9 @@
 require "rails_helper"
 
 # Locations redesign (2026-12-03): creating a location of ANY type never
-# creates a warehouse; it may be associated with an existing one in the same
-# transaction (OrganizationAccess::LocationWarehouse). Association grants
+# creates a warehouse unless asked; the form may create a NEW one for it in the
+# same transaction — never select an existing one (R-e,
+# OrganizationAccess::LocationWarehouse). Association grants
 # nobody access (the branch_warehouse scope resolves only an owned warehouse).
 RSpec.describe OrganizationAccess::CreateBranch do
   let(:business)    { create(:business) }
@@ -44,39 +45,44 @@ RSpec.describe OrganizationAccess::CreateBranch do
     expect(central.reload).to have_attributes(kind: "central", branch_id: nil, associated_branch_id: nil, name: "Shubra – المخزن")
   end
 
-  it "associates the chosen warehouse in the same change" do
-    central = business.warehouses.create!(name: "Central", kind: "central")
-    result = described_class.new(actor: admin, attributes: { "name" => "Wash", "address" => "x", "branch_type" => "laundry" },
-                                 warehouse_option_id: central.id.to_s).call
+  it "creates a new warehouse for it in the same change, already associated" do
+    creator = user_with_stock_permissions(business, :manage_branches, :manage_inventory)
+    result = described_class.new(actor: creator, attributes: { "name" => "Wash", "address" => "x", "branch_type" => "laundry" },
+                                 warehouse_option_id: OrganizationAccess::LocationWarehouse::NEW_OPTION).call
 
     expect(result).to be_ok
-    expect(central.reload.associated_branch_id).to eq(result.record.id)
-    expect(central.kind).to eq("central") # association is not ownership
+    warehouse = Warehouse.find_by!(associated_branch_id: result.record.id)
+    expect(warehouse).to have_attributes(kind: "central", branch_id: nil, name: "Wash – المخزن") # association is not ownership
   end
 
-  it "is not created when the chosen warehouse is refused — the location, its terminals and nothing else roll back" do
-    central = business.warehouses.create!(name: "Central", kind: "central")
+  it "is not created when an existing warehouse is chosen — the location, its terminals and nothing else roll back" do
+    central  = business.warehouses.create!(name: "Central", kind: "central")
     taken_by = create(:branch, business: business)
     Inventory::LocationWarehouseAssociation.new(actor: admin).call(branch_id: taken_by.id, warehouse_id: central.id)
+    spare = business.warehouses.create!(name: "Spare", kind: "central")
 
-    result = nil
-    expect {
-      result = described_class.new(actor: admin, attributes: { "name" => "Wash", "address" => "x", "branch_type" => "laundry" },
-                                   terminal_rows: [ { "terminal_id" => "T-200", "label" => "Front", "active" => "1" } ],
-                                   warehouse_option_id: central.id.to_s).call
-    }.not_to change { [ Branch.count, PosTerminal.count, AuditLog.count ] }
-    expect(result.error).to eq(:invalid)
-    expect(result.record).to be_new_record
-    expect(result.record.errors[:base].sole).to eq(I18n.t("inventory.location_warehouses.errors.warehouse_taken"))
+    [ central, spare ].each do |warehouse|
+      result = nil
+      expect {
+        result = described_class.new(actor: admin, attributes: { "name" => "Wash", "address" => "x", "branch_type" => "laundry" },
+                                     terminal_rows: [ { "terminal_id" => "T-200", "label" => "Front", "active" => "1" } ],
+                                     warehouse_option_id: warehouse.id.to_s).call
+      }.not_to change { [ Branch.count, PosTerminal.count, AuditLog.count ] }
+      expect(result.error).to eq(:invalid)
+      expect(result.record).to be_new_record
+      expect(result.record.errors[:base].sole).to eq(I18n.t("inventory.location_warehouses.errors.association_immutable"))
+    end
+    expect([ central.reload.associated_branch_id, spare.reload.associated_branch_id ]).to eq([ taken_by.id, nil ])
   end
 
-  it "grants nobody access through an associated warehouse: a branch_warehouse scope resolves only an owned one" do
-    central = business.warehouses.create!(name: "Central", kind: "central")
-    described_class.new(actor: admin, attributes: { "name" => "Shop", "address" => "x", "branch_type" => "sales" },
-                        warehouse_option_id: central.id.to_s).call
+  it "grants nobody access through its new warehouse: a branch_warehouse scope resolves only an owned one" do
+    creator = user_with_stock_permissions(business, :manage_branches, :manage_inventory)
+    result = described_class.new(actor: creator, attributes: { "name" => "Shop", "address" => "x", "branch_type" => "sales" },
+                                 warehouse_option_id: OrganizationAccess::LocationWarehouse::NEW_OPTION).call
+    created = Warehouse.find_by!(associated_branch_id: result.record.id)
 
-    expect(Inventory::WarehouseAccess.scoped_warehouse_ids_for(admin, permission: "view_stock_issues", scope: "branch_warehouse"))
-      .not_to include(central.id)
+    expect(Inventory::WarehouseAccess.scoped_warehouse_ids_for(creator, permission: "view_stock_issues", scope: "branch_warehouse"))
+      .not_to include(created.id)
     expect(admin.inventory_warehouse_ids("view_stock_issues")).to eq([])
   end
 

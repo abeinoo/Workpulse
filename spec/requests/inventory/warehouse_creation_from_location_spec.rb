@@ -3,9 +3,10 @@ require "rails_helper"
 # Warehouses are created ONLY from a Location's Create / Edit page
 # (2026-12-03): the Warehouses page has no Add button and no new / create
 # route; the Location form's "Create a new warehouse" creates a CENTRAL
-# warehouse through Inventory::LocationWarehouseAssociation ->
-# Inventory::WarehouseManager#create_for_location and associates it with the
-# location in the same transaction. Creating it grants nobody access.
+# warehouse through Inventory::LocationWarehouseAssociation#create_for, which
+# inserts it already associated with the location (WarehouseManager only
+# builds it). A Location that has a warehouse never gets another (R-e).
+# Creating it grants nobody access.
 RSpec.describe "Warehouse creation — only from a Location", type: :request do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
@@ -109,7 +110,7 @@ RSpec.describe "Warehouse creation — only from a Location", type: :request do
       sign_in creator
       expect { post admin_branches_path, params: location_params(associated_warehouse_id: new_option) }
         .not_to change { [ Branch.count, Warehouse.count ] }
-      expect(CGI.unescapeHTML(response.body)).to include(I18n.t("inventory.warehouses.errors.audit_failed"))
+      expect(CGI.unescapeHTML(response.body)).to include(I18n.t("inventory.location_warehouses.errors.audit_failed"))
     end
 
     it "never creates a warehouse unless asked" do
@@ -128,14 +129,33 @@ RSpec.describe "Warehouse creation — only from a Location", type: :request do
   end
 
   describe "creating from the Location Edit page" do
-    it "creates one and replaces the current association; the old warehouse is kept, only unlinked" do
-      Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: shubra.id, warehouse_id: central.id)
+    it "creates one for a Location that has none" do
       sign_in creator
-
       expect { patch admin_branch_path(shubra), params: { branch: { name: "Shubra", associated_warehouse_id: new_option } } }
         .to change(Warehouse, :count).by(1)
       expect(Warehouse.where(associated_branch_id: shubra.id).pluck(:name)).to eq([ "Shubra – المخزن" ])
-      expect(central.reload).to have_attributes(associated_branch_id: nil, kind: "central", status: "active")
+    end
+
+    it "never replaces an existing association: refused, nothing created, the old link kept" do
+      Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: shubra.id, warehouse_id: central.id)
+      sign_in creator
+
+      expect { patch admin_branch_path(shubra), params: { branch: { name: "Renamed", associated_warehouse_id: new_option } } }
+        .not_to change(Warehouse, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(shubra.reload.name).to eq("Shubra")
+      expect(central.reload.associated_branch_id).to eq(shubra.id)
+    end
+
+    it "refuses while the Location owns an unlinked legacy warehouse (it must be linked first)" do
+      owned = branch_warehouse_for(shubra, name: "Shubra Legacy")
+      sign_in creator
+
+      expect { patch admin_branch_path(shubra), params: { branch: { associated_warehouse_id: new_option } } }
+        .not_to change(Warehouse, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(CGI.unescapeHTML(response.body)).to include("Shubra Legacy")
+      expect(owned.reload.associated_branch_id).to be_nil
     end
 
     it "offers the option, hidden name field included, only to those who may create warehouses" do

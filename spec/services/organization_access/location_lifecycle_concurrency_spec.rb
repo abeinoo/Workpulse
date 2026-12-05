@@ -111,7 +111,7 @@ RSpec.describe "Location lifecycle and warehouse association concurrency (two co
   def pause_first_warehouse_audit
     reached, release = handshake
     calls = 0
-    allow_any_instance_of(Inventory::WarehouseManager).to receive(:log_audit!).and_wrap_original do |original, **kwargs|
+    allow_any_instance_of(Inventory::LocationWarehouseAssociation).to receive(:log_audit!).and_wrap_original do |original, **kwargs|
       calls += 1
       if calls == 1
         reached << true
@@ -160,9 +160,7 @@ RSpec.describe "Location lifecycle and warehouse association concurrency (two co
   it "two simultaneous creations of the same warehouse name, for two locations, leave one", :aggregate_failures do
     creator = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_inventory, :manage_branches, name: "Creator")
     create_for = lambda do |location, name|
-      Inventory::LocationWarehouseAssociation.new(actor: User.find(creator.id))
-                                             .call(branch_id: location.id, warehouse_id: OrganizationAccess::LocationWarehouse::NEW_OPTION,
-                                                   new_warehouse_name: name)
+      Inventory::LocationWarehouseAssociation.new(actor: User.find(creator.id)).create_for(branch_id: location.id, name: name)
     end
     reached, release = pause_first_warehouse_audit
 

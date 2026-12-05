@@ -20,7 +20,7 @@ module Inventory
   # (Warehouse#structural_identity_unchanged).
   #
   #   manager = Inventory::WarehouseManager.new(actor: user)
-  #   manager.create_for_location(location: branch, name: "Main")  # LocationWarehouseAssociation only
+  #   manager.build_for_location(location: branch, name: "Main")  # unsaved; LocationWarehouseAssociation#create_for saves it
   #   manager.rename_branch_warehouse(branch: branch)     # branch rename only
   #   manager.classify(warehouse_id: 1, kind: "branch", branch_id: 3, reason: "…")  # kind NULL only
   #   manager.update(warehouse_id: 7, name: "Renamed")
@@ -91,33 +91,27 @@ module Inventory
       @actor = actor
     end
 
-    # Creates a warehouse for a location — the only creation path (no warehouse
-    # exists independently of a location, 2026-12-03). Called solely by
-    # Inventory::LocationWarehouseAssociation, inside its transaction after it
-    # has locked business -> location and checked BranchPolicy#update?; the
-    # caller associates the new warehouse with the location in that same
-    # transaction, so a warehouse never commits without its location.
+    # Builds — never saves — the warehouse a Location gets when one is
+    # created for it: the only way a warehouse comes into being (never
+    # independently of a Location, 2026-12-03). Kind central (CREATED_KIND),
+    # status active, no owning branch: creating grants nobody access. A blank
+    # name takes the approved "<Location Name> – المخزن".
     #
-    # Kind central (CREATED_KIND), status active, no owning branch: creating
-    # grants nobody access (role warehouse scopes decide, as for any warehouse).
-    # Authorization: WarehousePolicy#create? (a warehouse-management
-    # permission), re-checked here. A blank name takes the approved
-    # "<Location Name> – المخزن". A savepoint (requires_new): a refusal rolls
-    # back only this warehouse and its fail-closed "create" audit entry.
-    def create_for_location(location:, name: nil, description: nil)
-      return failure(:location_required) unless Warehouse.connection.transaction_open?
-      return failure(:location_required) unless location&.persisted? && location.business_id == @actor.business_id
+    # Writes nothing, so it needs no transaction of its own: its one caller,
+    # Inventory::LocationWarehouseAssociation#create_for, saves the record
+    # (with associated_branch_id already set) and audits it inside its own
+    # savepoint, under the business -> Location locks, after re-checking that
+    # the Location has no warehouse. Authorization: WarehousePolicy#create?
+    # (a warehouse-management permission); the Location must be a saved
+    # Location of the actor's business.
+    def build_for_location(location:, name: nil, description: nil)
       return failure(:not_authorized) unless WarehousePolicy.new(@actor, Warehouse).create?
+      return failure(:location_required) unless location&.persisted? && location.business_id == @actor.business_id
 
       warehouse = Warehouse.new(business_id: @actor.business_id, kind: CREATED_KIND, status: "active",
                                 name: name.to_s.strip.presence || self.class.branch_warehouse_name(location),
                                 description: description.to_s.strip.presence)
-      Warehouse.transaction(requires_new: true) do
-        persist_new!(warehouse, source: "location", location: location)
-      end
       Result.new(ok: true, warehouse: warehouse)
-    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, AuditLoggable::AuditWriteFailed => e
-      creation_failure(e, warehouse)
     end
 
     # The approved branch warehouse name: "<Branch Name> – المخزن".
@@ -318,17 +312,6 @@ module Inventory
     def lock_branch_lifecycle(branch)
       Business.where(id: branch.business_id).lock(BRANCH_LIFECYCLE_LOCK).pick(:id)
       Branch.where(id: branch.id, business_id: branch.business_id).lock(BRANCH_LIFECYCLE_LOCK).pick(:id).present?
-    end
-
-    def persist_new!(warehouse, source: nil, location: nil)
-      warehouse.save!
-      metadata = identity(warehouse)
-      metadata[:source] = source if source
-      metadata.merge!(location_id: location.id, location_name: location.name) if location
-      log_audit!(actor: @actor, auditable: warehouse, action: "create",
-                 changes: { name: [ nil, warehouse.name ], kind: [ nil, warehouse.kind ],
-                            branch_id: [ nil, warehouse.branch_id ], status: [ nil, warehouse.status ] },
-                 metadata: metadata)
     end
 
     def creation_failure(error, warehouse)

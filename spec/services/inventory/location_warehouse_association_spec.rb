@@ -41,21 +41,29 @@ RSpec.describe Inventory::LocationWarehouseAssociation do
     expect { expect(associate(shubra, central)).to be_ok }.not_to change(AuditLog, :count)
   end
 
-  it "replaces the association: the old warehouse is unlinked first, both audited" do
+  # R-e: the association is immutable — no clear, replace or move path.
+  it "never replaces an existing association: another warehouse is refused, nothing written" do
     associate(shubra, central)
     result = associate(shubra, spare)
 
-    expect(result).to be_ok
-    expect(linked(shubra)).to eq([ spare ])
-    expect(central.reload.associated_branch_id).to be_nil
-    expect(audits("dissociate_location").sole.auditable_id).to eq(central.id)
+    expect(result.code).to eq(:location_has_warehouse)
+    expect(linked(shubra)).to eq([ central ])
+    expect(spare.reload.associated_branch_id).to be_nil
+    expect(audits("associate_location").count).to eq(1)
   end
 
-  it "unlinks with a blank choice" do
+  it "never clears with a blank choice (refused, the association stays)" do
     associate(shubra, central)
-    expect(described_class.new(actor: admin).call(branch_id: shubra.id, warehouse_id: "")).to be_ok
-    expect(linked(shubra)).to be_empty
-    expect(audits("dissociate_location").count).to eq(1)
+    [ "", nil, "  " ].each do |blank|
+      expect(described_class.new(actor: admin).call(branch_id: shubra.id, warehouse_id: blank).code).to eq(:association_immutable)
+    end
+    expect(linked(shubra)).to eq([ central ])
+    expect(audits("dissociate_location")).to be_empty
+  end
+
+  it "has no unlink, move or replace method" do
+    expect(described_class.public_instance_methods(false)).to contain_exactly(:call, :create_for)
+    expect(described_class.public_methods(false)).not_to include(:dissociate!, :options_for)
   end
 
   it "refuses a warehouse already associated with another location (never moves it silently)" do
@@ -100,34 +108,43 @@ RSpec.describe Inventory::LocationWarehouseAssociation do
     expect(central.reload.associated_branch_id).to be_nil
   end
 
-  describe "the options a Location form may offer" do
-    it "lists active operational warehouses not associated or owned elsewhere, plus the current one" do
-      owned_elsewhere = business.warehouses.create!(name: "Laundry own", kind: "branch", branch: laundry)
-      inactive        = business.warehouses.create!(name: "Old", kind: "central", status: "inactive")
-      unclassified    = business.warehouses.create!(name: "Legacy")
-      Inventory::TransitWarehouse.for!(business, actor: admin)
-      other.warehouses.create!(name: "Foreign", kind: "central")
-      associate(laundry, spare)
+  describe "the contract's associate! (the Location form)" do
+    let(:creator) { user_with_stock_permissions(business, :manage_branches, :manage_inventory) }
+    let(:contract) { OrganizationAccess::LocationWarehouse }
 
-      names = ->(branch) { OrganizationAccess::LocationWarehouse.options_for(branch: branch).map(&:name) }
-      expect(names.(shubra)).to eq([ "Central", "Legacy" ])
-      expect(names.(laundry)).to eq([ "Central", "Laundry own", "Legacy", "Spare" ])
-      expect(names.(business.branches.build)).to eq([ "Central", "Legacy" ])
-      expect([ owned_elsewhere, inactive, unclassified ].map(&:id)).to all(be_present)
+    it "is a no-op for a blank choice: never unlinks" do
+      associate(shubra, central)
+      expect(contract.associate!(branch: shubra, option_id: "", actor: creator)).to be_ok
+      expect(linked(shubra)).to eq([ central ])
     end
 
-    it "keeps a current warehouse that was deactivated after it was associated" do
-      associate(shubra, spare)
-      spare.update!(status: "inactive")
-      expect(OrganizationAccess::LocationWarehouse.options_for(branch: shubra).map(&:id)).to include(spare.id)
+    it "refuses selecting any existing warehouse — unlinked, or another Location's" do
+      associate(laundry, spare)
+      [ central, spare ].each do |warehouse|
+        expect { contract.associate!(branch: shubra, option_id: warehouse.id, actor: creator) }
+          .to raise_error(contract::Failed, I18n.t("inventory.location_warehouses.errors.association_immutable"))
+      end
+      expect(linked(shubra)).to be_empty
+      expect(linked(laundry)).to eq([ spare ])
+    end
+
+    it "refuses NEW when the Location already has a warehouse (no replacement)" do
+      associate(shubra, central)
+      expect { contract.associate!(branch: shubra, option_id: contract::NEW_OPTION, actor: creator) }
+        .to raise_error(contract::Failed, /Central/)
+      expect(linked(shubra)).to eq([ central ])
+      expect(Warehouse.count).to eq(2)
     end
   end
 
-  describe "the contract's associate!" do
-    it "raises Failed with the translated refusal" do
+  describe "the creation blocker" do
+    it "names the linked warehouse, or an owned unlinked legacy warehouse, nothing otherwise" do
+      expect(described_class.creation_blocker_for(branch: shubra)).to be_nil
+      expect(described_class.creation_blocker_for(branch: business.branches.build)).to be_nil
       associate(shubra, central)
-      expect { OrganizationAccess::LocationWarehouse.associate!(branch: laundry, option_id: central.id, actor: admin) }
-        .to raise_error(OrganizationAccess::LocationWarehouse::Failed, I18n.t("inventory.location_warehouses.errors.warehouse_taken"))
+      expect(described_class.creation_blocker_for(branch: shubra)).to include("Central")
+      business.warehouses.create!(name: "Laundry own", kind: "branch", branch: laundry)
+      expect(described_class.creation_blocker_for(branch: laundry)).to include("Laundry own")
     end
   end
 
@@ -197,33 +214,45 @@ RSpec.describe Inventory::LocationWarehouseAssociation do
     end
   end
 
-  # 2026-12-03: the only way a warehouse is created.
-  describe "creating a new warehouse for the location (NEW_OPTION)" do
+  # 2026-12-03: the only way a warehouse is created — from its Location,
+  # inserted already associated (R-e).
+  describe "#create_for (a new warehouse for the Location)" do
     let(:creator) { user_with_stock_permissions(business, :manage_branches, :manage_inventory) }
 
-    def create_new(branch, by: creator, name: nil)
-      described_class.new(actor: by).call(branch_id: branch.id, warehouse_id: OrganizationAccess::LocationWarehouse::NEW_OPTION,
-                                          new_warehouse_name: name)
-    end
+    def create_new(branch, by: creator, name: nil) = described_class.new(actor: by).create_for(branch_id: branch.id, name: name)
 
-    it "creates a central, active, unowned warehouse and associates it, audited create then associate_location" do
+    it "inserts a central, active, unowned warehouse already associated, audited create then associate_location" do
       result = create_new(laundry, name: "Wash Store")
 
       expect(result).to be_ok
       expect(result.warehouse.reload).to have_attributes(name: "Wash Store", kind: "central", branch_id: nil, status: "active",
                                                          associated_branch_id: laundry.id)
-      expect(AuditLog.where(auditable_type: "Warehouse", auditable_id: result.warehouse.id).order(:id).pluck(:action))
-        .to eq(%w[create associate_location])
+      entries = AuditLog.where(auditable_type: "Warehouse", auditable_id: result.warehouse.id).order(:id)
+      expect(entries.pluck(:action)).to eq(%w[create associate_location])
+      expect(entries.first.metadata).to include("source" => "location", "location_id" => laundry.id, "location_name" => "Laundry")
     end
 
-    it "replaces the current association; the previous warehouse is only unlinked" do
+    it "defaults the name to '<Location> – المخزن'" do
+      expect(create_new(shubra).warehouse.name).to eq("Shubra – المخزن")
+    end
+
+    it "refuses when the Location already has a warehouse — no replacement, nothing written" do
       associate(shubra, central)
       result = create_new(shubra)
 
-      expect(linked(shubra).map(&:name)).to eq([ "Shubra – المخزن" ])
-      expect(result.previous).to eq(central)
-      expect(central.reload).to have_attributes(associated_branch_id: nil, kind: "central", status: "active")
-      expect(audits("dissociate_location").sole.auditable_id).to eq(central.id)
+      expect(result.code).to eq(:location_has_warehouse)
+      expect(Warehouse.count).to eq(2)
+      expect(linked(shubra)).to eq([ central ])
+    end
+
+    it "refuses while the Location owns an unlinked legacy warehouse (it would be orphaned)" do
+      legacy = business.warehouses.create!(name: "Laundry own", kind: "branch", branch: laundry)
+      result = create_new(laundry)
+
+      expect(result.code).to eq(:location_owns_unlinked_warehouse)
+      expect(result.error).to include("Laundry own")
+      expect(Warehouse.count).to eq(3)
+      expect(legacy.reload.associated_branch_id).to be_nil
     end
 
     it "needs both permissions: manage_branches alone or manage_inventory alone creates nothing" do
@@ -237,23 +266,42 @@ RSpec.describe Inventory::LocationWarehouseAssociation do
 
     it "creates nothing for a location of another business" do
       expect(create_new(create(:branch, business: other)).code).to eq(:location_not_found)
+      foreign_creator = user_with_stock_permissions(other, :manage_branches, :manage_inventory)
+      expect(create_new(shubra, by: foreign_creator).code).to eq(:location_not_found)
       expect(Warehouse.count).to eq(2)
     end
 
-    it "leaves nothing when the name is taken, and keeps the current association" do
-      associate(shubra, central)
+    it "leaves nothing when the name is taken" do
       result = create_new(shubra, name: "spare")
 
       expect(result.code).to eq(:name_taken)
       expect(Warehouse.count).to eq(2)
-      expect(linked(shubra)).to eq([ central ])
+      expect(linked(shubra)).to be_empty
     end
 
-    it "raises Failed through the contract (the Location's transaction rolls back)" do
-      expect do
-        OrganizationAccess::LocationWarehouse.associate!(branch: laundry, option_id: OrganizationAccess::LocationWarehouse::NEW_OPTION,
-                                                         actor: admin)
-      end.to raise_error(OrganizationAccess::LocationWarehouse::Failed)
+    it "rolls the warehouse back when an audit entry cannot be written" do
+      calls = 0
+      allow_any_instance_of(described_class).to receive(:log_audit!).and_wrap_original do |original, **kwargs|
+        calls += 1
+        raise AuditLoggable::AuditWriteFailed if calls == 2 # the associate_location entry
+
+        original.call(**kwargs)
+      end
+
+      expect(create_new(laundry).code).to eq(:audit_failed)
+      expect(Warehouse.count).to eq(2)
+      expect(AuditLog.where(auditable_type: "Warehouse")).to be_empty
+    end
+
+    it "maps a lost race on the unique index to location_has_warehouse" do
+      allow_any_instance_of(Warehouse).to receive(:save!).and_raise(ActiveRecord::RecordNotUnique)
+      expect(create_new(laundry).code).to eq(:location_has_warehouse)
+    end
+
+    it "creates through the contract and raises Failed on refusal (the Location's transaction rolls back)" do
+      contract = OrganizationAccess::LocationWarehouse
+      expect(contract.associate!(branch: laundry, option_id: contract::NEW_OPTION, actor: creator).warehouse.associated_branch_id).to eq(laundry.id)
+      expect { contract.associate!(branch: shubra, option_id: contract::NEW_OPTION, actor: admin) }.to raise_error(contract::Failed)
     end
   end
 end

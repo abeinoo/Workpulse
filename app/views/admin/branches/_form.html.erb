@@ -64,41 +64,45 @@
 
   <div class="divider"></div>
 
-  <%# ── Associated warehouse — optional, one-to-one, never access
-      (OrganizationAccess::LocationWarehouse; the controller loads the
-      eligible options: the current one plus every unassociated one). ── %>
+  <%# ── The Location's warehouse — optional, set once, never cleared or
+      replaced, never an existing warehouse; never access
+      (OrganizationAccess::LocationWarehouse, decision R-e). ── %>
   <h2 class="section-title"><%= t("admin.branches.form.warehouse_title") %></h2>
   <% new_option = OrganizationAccess::LocationWarehouse::NEW_OPTION %>
-  <% creating   = @warehouse_selected.to_s == new_option %>
-  <div class="form-group" data-testid="location-warehouse-field"
-       data-controller="location-warehouse" data-location-warehouse-new-option-value="<%= new_option %>">
-    <%= label_tag "branch_associated_warehouse_id", t("admin.branches.form.warehouse_label"), class: "form-label" %>
-    <%= select_tag "branch[associated_warehouse_id]",
-          options_for_select(@warehouse_options.map { |o| [ o.name, o.id ] } +
-                               (@can_create_warehouse ? [ [ t("admin.branches.form.warehouse_create_new"), new_option ] ] : []),
-                             @warehouse_selected),
-          include_blank: t("admin.branches.form.warehouse_none"),
-          id: "branch_associated_warehouse_id", class: "form-control",
-          data: { location_warehouse_target: "select", action: "location-warehouse#toggle" },
-          aria: { describedby: "branch_associated_warehouse_hint" } %>
-    <p class="form-hint" id="branch_associated_warehouse_hint"><%= t("admin.branches.form.warehouse_hint") %></p>
-    <% if @warehouse_options.empty? %>
-      <p class="form-hint" data-testid="location-warehouse-empty">
-        <%= t(@can_create_warehouse ? "admin.branches.form.warehouse_empty_can_create" : "admin.branches.form.warehouse_empty") %>
-      </p>
-    <% end %>
+  <% if @current_warehouse %>
+    <div class="form-group" data-testid="location-warehouse-field">
+      <span class="form-label"><%= t("admin.branches.form.warehouse_label") %></span>
+      <p data-testid="location-warehouse-current"><strong><%= @current_warehouse.name %></strong></p>
+      <p class="form-hint"><%= t("admin.branches.form.warehouse_fixed_hint") %></p>
+    </div>
+  <% else %>
+    <div class="form-group" data-testid="location-warehouse-field"
+         data-controller="location-warehouse" data-location-warehouse-new-option-value="<%= new_option %>">
+      <%= label_tag "branch_associated_warehouse_id", t("admin.branches.form.warehouse_label"), class: "form-label" %>
+      <%= select_tag "branch[associated_warehouse_id]",
+            options_for_select(@can_create_warehouse ? [ [ t("admin.branches.form.warehouse_create_new"), new_option ] ] : [],
+                               @creating_warehouse ? new_option : nil),
+            include_blank: t("admin.branches.form.warehouse_none"),
+            id: "branch_associated_warehouse_id", class: "form-control",
+            data: { location_warehouse_target: "select", action: "location-warehouse#toggle" },
+            aria: { describedby: "branch_associated_warehouse_hint" } %>
+      <p class="form-hint" id="branch_associated_warehouse_hint"><%= t("admin.branches.form.warehouse_hint") %></p>
+      <% if @warehouse_blocker %>
+        <p class="form-hint" data-testid="location-warehouse-blocked"><%= @warehouse_blocker %></p>
+      <% end %>
 
-    <% if @can_create_warehouse %>
-      <div class="mt-3" data-location-warehouse-target="newFields" data-testid="location-new-warehouse" <%= "hidden" unless creating %>>
-        <%= label_tag "branch_new_warehouse_name", t("admin.branches.form.new_warehouse_name_label"), class: "form-label" %>
-        <%= text_field_tag "branch[new_warehouse_name]", params.dig(:branch, :new_warehouse_name),
-              id: "branch_new_warehouse_name", class: "form-control", maxlength: 255, disabled: !creating,
-              placeholder: t("admin.branches.form.new_warehouse_name_placeholder"),
-              aria: { describedby: "branch_new_warehouse_hint" } %>
-        <p class="form-hint" id="branch_new_warehouse_hint"><%= t("admin.branches.form.new_warehouse_hint") %></p>
-      </div>
-    <% end %>
-  </div>
+      <% if @can_create_warehouse %>
+        <div class="mt-3" data-location-warehouse-target="newFields" data-testid="location-new-warehouse" <%= "hidden" unless @creating_warehouse %>>
+          <%= label_tag "branch_new_warehouse_name", t("admin.branches.form.new_warehouse_name_label"), class: "form-label" %>
+          <%= text_field_tag "branch[new_warehouse_name]", params.dig(:branch, :new_warehouse_name),
+                id: "branch_new_warehouse_name", class: "form-control", maxlength: 255, disabled: !@creating_warehouse,
+                placeholder: t("admin.branches.form.new_warehouse_name_placeholder"),
+                aria: { describedby: "branch_new_warehouse_hint" } %>
+          <p class="form-hint" id="branch_new_warehouse_hint"><%= t("admin.branches.form.new_warehouse_hint") %></p>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
 
   <div class="divider"></div>
 

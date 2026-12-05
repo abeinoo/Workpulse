@@ -290,14 +290,14 @@ RSpec.describe "Branch lifecycle services (BUG-026)" do
         expect(branch_audits).to be_empty
       end
 
-      it "is deleted after the association is removed; the warehouse stays" do
+      it "stays refused: the association cannot be removed to make deletion possible (R-e)" do
         manager = Inventory::LocationWarehouseAssociation.new(actor: owner)
         manager.call(branch_id: branch.id, warehouse_id: central.id)
-        manager.call(branch_id: branch.id, warehouse_id: "")
+        expect(manager.call(branch_id: branch.id, warehouse_id: "").code).to eq(:association_immutable)
 
-        expect(delete_branch).to be_ok
-        expect(Branch.exists?(branch.id)).to be(false)
-        expect(Warehouse.find(central.id)).to have_attributes(associated_branch_id: nil, kind: "central")
+        expect(delete_branch.error).to eq(:warehouse_blocks_deletion)
+        expect(Branch.exists?(branch.id)).to be(true)
+        expect(Warehouse.find(central.id)).to have_attributes(associated_branch_id: branch.id, kind: "central")
       end
 
       it "is refused while it owns a warehouse (legacy), even an empty one; the warehouse is never deleted" do

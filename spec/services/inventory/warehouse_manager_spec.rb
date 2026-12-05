@@ -19,83 +19,49 @@ RSpec.describe Inventory::WarehouseManager do
   # except classification; the data shape is what matters here.
   def provisioned(branch) = branch_warehouse_for(branch, name: "#{branch.name} – المخزن")
 
-  # 2026-12-03: the only creation method — for a location, inside the
-  # Location's transaction (Inventory::LocationWarehouseAssociation calls it
-  # and associates the result; see location_warehouse_association_spec.rb).
-  describe "#create_for_location" do
+  # 2026-12-03: the only creation method — it BUILDS, never saves. Its one
+  # caller, Inventory::LocationWarehouseAssociation#create_for, inserts the
+  # record already associated and audits it (location_warehouse_association_spec.rb).
+  describe "#build_for_location" do
     let(:location) { create(:branch, business: business, name: "Wash", branch_type: "laundry") }
 
-    def create_for(location = self.location, actor: manager_user, **args)
-      described_class.new(actor: actor).create_for_location(location: location, **args)
+    def build_for(location = self.location, actor: manager_user, **args)
+      described_class.new(actor: actor).build_for_location(location: location, **args)
     end
 
-    it "creates an active, central, unowned warehouse with a fail-closed audit entry naming the location" do
-      result = create_for(name: "Wash Store", description: "Towels")
+    it "builds an unsaved active, central, unowned warehouse and writes nothing" do
+      result = nil
+      expect { result = build_for(name: "Wash Store", description: "Towels") }
+        .not_to(change { [ Warehouse.count, AuditLog.count ] })
 
       expect(result).to be_ok
-      warehouse = result.warehouse.reload
-      expect(warehouse).to have_attributes(kind: "central", branch_id: nil, status: "active", business_id: business.id,
-                                           name: "Wash Store", description: "Towels")
-      audit = audits_for(warehouse, "create").sole
-      expect(audit.actor).to eq(manager_user)
-      expect(audit.changes_json).to include("name" => [ nil, "Wash Store" ], "kind" => [ nil, "central" ], "branch_id" => [ nil, nil ])
-      expect(audit.metadata).to include("source" => "location", "location_id" => location.id, "location_name" => "Wash",
-                                        "kind" => "central", "branch_id" => nil)
-    end
-
-    it "does not associate it — the caller does, in the same transaction" do
-      expect(create_for.warehouse.associated_branch_id).to be_nil
+      expect(result.warehouse).to be_new_record
+      expect(result.warehouse).to have_attributes(kind: "central", branch_id: nil, status: "active", business_id: business.id,
+                                                  name: "Wash Store", description: "Towels", associated_branch_id: nil)
     end
 
     it "names it \"<Location name> – المخزن\" when no name is given" do
-      expect(create_for(name: "  ").warehouse.name).to eq("Wash – المخزن")
-      expect(create_for(create(:branch, business: business, name: "Nasr")).warehouse.name).to eq("Nasr – المخزن")
+      expect(build_for(name: "  ").warehouse.name).to eq("Wash – المخزن")
+      expect(build_for(create(:branch, business: business, name: "Nasr")).warehouse.name).to eq("Nasr – المخزن")
     end
 
-    it "never creates an owned warehouse — no provisioning path remains (2026-12-03)" do
-      create_for(sales_branch)
-      expect(Warehouse.where(branch_id: sales_branch.id)).to be_empty
-      expect(Warehouse.where(business_id: business.id).pluck(:kind)).to eq(%w[central])
+    it "never builds an owned warehouse — no provisioning path remains (2026-12-03)" do
+      expect(build_for(sales_branch).warehouse).to have_attributes(kind: "central", branch_id: nil)
       expect(manager).not_to respond_to(:provision_branch_warehouse)
       expect(manager).not_to respond_to(:create)
+      expect(manager).not_to respond_to(:create_for_location)
     end
 
-    it "requires a location: none, unsaved, or of another business is refused without writing" do
+    it "requires a location: none, unsaved, or of another business is refused" do
       foreign = create(:branch, business: other_business)
       [ nil, business.branches.build(name: "Unsaved"), foreign ].each do |location|
-        expect(create_for(location).code).to eq(:location_required)
+        expect(build_for(location).code).to eq(:location_required)
       end
-      expect(Warehouse.count).to eq(0)
       expect(error_for(:location_required)).not_to include("translation missing")
     end
 
-    it "refuses outside a transaction (it is called only inside the Location's)" do
-      allow(Warehouse.connection).to receive(:transaction_open?).and_return(false)
-      expect(create_for.code).to eq(:location_required)
-      expect(Warehouse.count).to eq(0)
-    end
-
     it "refuses an actor without a warehouse-management permission" do
-      expect(create_for(actor: viewer).code).to eq(:not_authorized)
-      expect(Warehouse.count).to eq(0)
-    end
-
-    it "refuses a taken name (case-insensitive) without writing" do
-      business.warehouses.create!(name: "WASH STORE", kind: "central")
-      result = create_for(name: "wash store")
-      expect(result.code).to eq(:name_taken)
-      expect(AuditLog.where(auditable_type: "Warehouse")).to be_empty
-    end
-
-    it "grants its creator no access" do
-      result = create_for
-      expect(User.find(manager_user.id).inventory_warehouse_ids(:view_warehouses, :manage_inventory)).not_to include(result.warehouse.id)
-    end
-
-    it "writes nothing when the audit entry cannot be recorded" do
-      fail_audit_writes!(:create)
-      expect(create_for(name: "Unaudited").code).to eq(:audit_failed)
-      expect(Warehouse.count).to eq(0)
+      expect(build_for(actor: viewer).code).to eq(:not_authorized)
     end
   end
 
