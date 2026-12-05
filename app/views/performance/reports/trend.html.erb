@@ -8,6 +8,7 @@
 
   <h1 class="page-title mb-6"><%= t("performance.reports.employee_trend") %></h1>
 
+  <%= render layout: "shared/filter_panel", locals: { id: "performance-trend-filters", count: active_filter_count(:employee_id, :year, defaults: { year: Date.current.year }) } do %>
   <%= form_with url: performance_trend_report_path, method: :get, class: "form-card", style: "margin-bottom: var(--space-5);" do |f| %>
     <div class="form-grid">
       <div class="form-group">
@@ -22,6 +23,7 @@
               { selected: @year }, class: "form-control", onchange: "this.form.requestSubmit()" %>
       </div>
     </div>
+  <% end %>
   <% end %>
 
   <% if @employee %>

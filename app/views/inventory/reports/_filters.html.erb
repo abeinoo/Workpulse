@@ -9,6 +9,15 @@
              stock_status days movement_type direction document_number
              transfer_status adjustment_reason per_page from to
 %>
+<%# The report filter fields' query params, for the applied-filter count (per_page is a view setting, not a filter). %>
+<% filter_params = { warehouse: :warehouse_id, product: :product_id, product_required: :product_id, supplier: :supplier_id,
+                     branch: :branch_id, stock_status: :stock_status, days: :days, movement_type: :reason, direction: :direction,
+                     document_number: :document_number, transfer_status: :status, adjustment_reason: :reason,
+                     from: :from, to: :to }.values_at(*fields).compact.uniq %>
+<%# A report that needs a product shows nothing until one is chosen: keep its filters open until then. %>
+<%= render layout: "shared/filter_panel",
+           locals: { id: "report-filters", count: active_filter_count(*filter_params),
+                     open: fields.include?(:product_required) && params[:product_id].blank? } do %>
 <%= form_with url: url, method: :get, local: true, class: "filter-bar" do |f| %>
   <div class="filter-bar__fields">
     <% fields.each do |field| %>
@@ -88,4 +97,5 @@
       <%= link_to t("shared.clear_filters"), url, class: "btn btn-ghost btn-sm" %>
     <% end %>
   </div>
+<% end %>
 <% end %>

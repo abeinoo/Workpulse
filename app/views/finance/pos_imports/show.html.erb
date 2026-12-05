@@ -44,6 +44,7 @@
   </div>
 
   <%# ── Filters ─────────────────────────────────────────────────────────── %>
+  <%= render layout: "shared/filter_panel", locals: { id: "pos-transaction-filters", count: active_filter_count(:branch_id, :date_from, :date_to, :direction, :payment_method, :reference_number, :status, :transaction_id) } do %>
   <%= form_with url: finance_pos_import_path(@pos_import), method: :get,
         style: "display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4);" do |f| %>
     <%= f.text_field :transaction_id, value: params[:transaction_id],
@@ -78,6 +79,7 @@
     <% if params.slice(:transaction_id, :reference_number, :branch_id, :payment_method, :status, :date_from, :date_to).values.any?(&:present?) %>
       <%= link_to t("shared.clear_filters"), finance_pos_import_path(@pos_import), class: "btn btn-ghost btn-sm" %>
     <% end %>
+  <% end %>
   <% end %>
 
   <% if @pos_import.pos_transactions.none? %>

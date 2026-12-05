@@ -10,6 +10,7 @@
     </div>
   </div>
 
+  <%= render layout: "shared/filter_panel", locals: { id: "towel-transfer-filters", count: active_filter_count(:branch_id, :status) } do %>
   <%= form_with url: laundry_towel_transfers_path, method: :get, local: true, class: "filter-bar" do |f| %>
     <div class="filter-bar__fields">
       <div class="filter-bar__field">
@@ -40,6 +41,7 @@
         <%= link_to t("laundry.towel_transfers.clear_filters"), laundry_towel_transfers_path, class: "btn btn-ghost btn-sm" %>
       <% end %>
     </div>
+  <% end %>
   <% end %>
 
   <% if @towel_transfers.empty? %>

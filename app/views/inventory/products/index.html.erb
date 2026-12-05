@@ -131,39 +131,53 @@
           data: { testid: "products-filters" } do |f| %>
       <%= f.hidden_field :status, value: @status_filter %>
       <%= f.hidden_field :warehouse_id, value: @warehouse&.id if @warehouse && !@warehouse_locked %>
-      <div class="barcode-input-group products-filters__search">
-        <%= f.label :q, t("#{scope}.search_label"), class: "visually-hidden" %>
-        <%= f.search_field :q, value: params[:q], placeholder: t("inventory.products.search_placeholder"),
-              class: "form-control", autocomplete: "off", dir: "auto" %>
-        <button type="button" class="btn btn-secondary barcode-camera-btn"
-                data-action="camera-scanner#open"
-                aria-label="<%= t('inventory.camera_scanner.open_camera') %>">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-            <circle cx="12" cy="13" r="4"/>
-          </svg>
-          <span class="barcode-camera-btn__label"><%= t("inventory.camera_scanner.scan_button") %></span>
-        </button>
-      </div>
-      <div class="products-filters__selects" data-controller="auto-submit">
-        <%= f.select :category_id, options_from_collection_for_select(@categories, :id, :name, params[:category_id]),
-              { include_blank: t("inventory.products.all_categories") }, class: "form-control",
-              aria: { label: t("inventory.products.category") }, data: { action: "change->auto-submit#submit" } %>
-        <%= f.select :brand_id, options_from_collection_for_select(@brands, :id, :name, params[:brand_id]),
-              { include_blank: t("inventory.products.all_brands") }, class: "form-control",
-              aria: { label: t("inventory.products.brand") }, data: { action: "change->auto-submit#submit" } %>
-        <%= f.select :stock_status,
-              options_for_select(Inventory::ProductsController::STOCK_STATUSES.map { |s| [ t("#{scope}.stock_status.#{s}"), s ] }, @stock_status),
-              { include_blank: t("#{scope}.stock_status.all") }, class: "form-control",
-              aria: { label: t("#{scope}.stock_status.label") }, data: { action: "change->auto-submit#submit", testid: "stock-status-filter" } %>
-      </div>
-      <div class="products-filters__buttons">
+      <% toolbar = capture do %>
+        <div class="barcode-input-group products-filters__search">
+          <%= f.label :q, t("#{scope}.search_label"), class: "visually-hidden" %>
+          <%= f.search_field :q, value: params[:q], placeholder: t("inventory.products.search_placeholder"),
+                class: "form-control", autocomplete: "off", dir: "auto" %>
+          <button type="button" class="btn btn-secondary barcode-camera-btn"
+                  data-action="camera-scanner#open"
+                  aria-label="<%= t('inventory.camera_scanner.open_camera') %>">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+            <span class="barcode-camera-btn__label"><%= t("inventory.camera_scanner.scan_button") %></span>
+          </button>
+        </div>
+        <%# Sort (Inventory::ProductIndexSort) — applies on change, keeps search, filters and the warehouse. %>
+        <div class="products-filters__sort" data-controller="auto-submit">
+          <%= f.label :sort, t("#{scope}.sort.label"), class: "visually-hidden" %>
+          <%= f.select :sort, options_for_select(@sort_options.map { |key| [ t("#{scope}.sort.#{key}"), key ] }, @sort),
+                {}, class: "form-control", data: { action: "change->auto-submit#submit", testid: "products-sort" } %>
+        </div>
         <%= f.submit t("common.search"), class: "btn btn-secondary btn-sm", name: nil %>
-        <% if products_index_filtered? %>
-          <%= link_to t("#{scope}.clear_filters"), inventory_products_path(products_index_unfiltered_query),
-                class: "btn btn-ghost btn-sm", data: { testid: "clear-filters" } %>
-        <% end %>
-      </div>
+      <% end %>
+      <%= render layout: "shared/filter_panel",
+                 locals: { id: "products-filter-panel", toolbar: toolbar,
+                           count: active_filter_count(:category_id, :brand_id, :stock_status) } do %>
+        <div class="products-filters__more">
+          <div class="products-filters__selects" data-controller="auto-submit">
+            <%= f.select :category_id, options_from_collection_for_select(@categories, :id, :name, params[:category_id]),
+                  { include_blank: t("inventory.products.all_categories") }, class: "form-control",
+                  aria: { label: t("inventory.products.category") }, data: { action: "change->auto-submit#submit" } %>
+            <%= f.select :brand_id, options_from_collection_for_select(@brands, :id, :name, params[:brand_id]),
+                  { include_blank: t("inventory.products.all_brands") }, class: "form-control",
+                  aria: { label: t("inventory.products.brand") }, data: { action: "change->auto-submit#submit" } %>
+            <%= f.select :stock_status,
+                  options_for_select(Inventory::ProductsController::STOCK_STATUSES.map { |s| [ t("#{scope}.stock_status.#{s}"), s ] }, @stock_status),
+                  { include_blank: t("#{scope}.stock_status.all") }, class: "form-control",
+                  aria: { label: t("#{scope}.stock_status.label") }, data: { action: "change->auto-submit#submit", testid: "stock-status-filter" } %>
+          </div>
+          <% if products_index_filtered? %>
+            <div class="products-filters__buttons">
+              <%= link_to t("#{scope}.clear_filters"), inventory_products_path(products_index_unfiltered_query),
+                    class: "btn btn-ghost btn-sm", data: { testid: "clear-filters" } %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
     <% end %>
   </div>
 

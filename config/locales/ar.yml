@@ -3432,6 +3432,15 @@ ar:
   financial_settlements:
     errors:
       already_reversed: "تم عكس هذه التسوية بالفعل."
+  filter_panel:
+    toggle: "الفلاتر"
+    active_count:
+      zero: "لا توجد فلاتر مطبقة"
+      one: "فلتر واحد مطبق"
+      two: "فلتران مطبقان"
+      few: "%{count} فلاتر مطبقة"
+      many: "%{count} فلترًا مطبقًا"
+      other: "%{count} فلتر مطبق"
   forms:
     save: "حفظ"
     cancel: "إلغاء"

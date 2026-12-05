@@ -3430,6 +3430,11 @@ en:
   financial_settlements:
     errors:
       already_reversed: "This settlement has already been reversed."
+  filter_panel:
+    toggle: "Filters"
+    active_count:
+      one: "1 filter applied"
+      other: "%{count} filters applied"
   forms:
     save: "Save"
     cancel: "Cancel"

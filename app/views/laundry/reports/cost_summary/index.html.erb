@@ -12,6 +12,7 @@
     <% end %>
   </div>
 
+  <%= render layout: "shared/filter_panel", locals: { id: "laundry-cost-filters", count: active_filter_count(:from, :to, defaults: { from: BusinessDay.current(context: current_user.business).beginning_of_month.iso8601, to: BusinessDay.current(context: current_user.business).end_of_month.iso8601 }) } do %>
   <%= form_with url: laundry_reports_cost_summary_path, method: :get, local: true, class: "filter-bar" do |f| %>
     <div class="filter-bar__fields">
       <div class="filter-bar__field">
@@ -28,6 +29,7 @@
       <%= link_to t("laundry.reports.branch_consumption.filters.this_month"), laundry_reports_cost_summary_path(from: Date.current.beginning_of_month, to: Date.current.end_of_month), class: "btn btn-ghost btn-sm" %>
       <%= link_to t("laundry.reports.branch_consumption.filters.previous_month"), laundry_reports_cost_summary_path(from: 1.month.ago.beginning_of_month, to: 1.month.ago.end_of_month), class: "btn btn-ghost btn-sm" %>
     </div>
+  <% end %>
   <% end %>
 
   <% if @summary.multiple_laundry_branches? %>

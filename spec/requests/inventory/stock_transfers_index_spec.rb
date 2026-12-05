@@ -159,13 +159,24 @@ RSpec.describe "Inventory::StockTransfers#index (redesign)", type: :request do
       expect(doc.at_css("[data-testid='reset-filters']")).to be_nil # not an active filter
     end
 
-    it "opens More filters only when one of its filters is set" do
+    # Shared filter panel (shared/_filter_panel): always collapsed on load —
+    # an applied filter shows as the count on the Filters button instead.
+    it "keeps the route, person and date filters collapsed, counting the applied ones" do
+      fixture(:draft, from: source, to: dest, by: viewer, on: Date.current)
       sign_in manager
       get inventory_stock_transfers_path
-      expect(doc.at_css("[data-testid='more-filters']")["open"]).to be_nil
+      panel = doc.at_css("[data-testid='filter-panel-body']")
+      expect(panel).to have_attribute("hidden")
+      expect(panel.at_css("[data-testid='more-filters']")).to be_present
+      expect(doc.at_css("[data-testid='filter-panel-count']")).to be_nil
 
-      get inventory_stock_transfers_path(person_id: manager.id)
-      expect(doc.at_css("[data-testid='more-filters']")).to have_attribute("open")
+      person = viewer.id.to_s
+      expect(doc.css("select[name='person_id'] option").map { |o| o["value"] }).to include(person)
+
+      get inventory_stock_transfers_path(person_id: person, q: "zzz")
+      expect(doc.at_css("[data-testid='filter-panel-body']")).to have_attribute("hidden")
+      expect(doc.at_css("[data-testid='filter-panel-count']").text).to include("1")
+      expect(doc.at_css("select[name='person_id'] option[selected]")["value"]).to eq(person)
     end
 
     it "resets the filters but keeps the status tab" do
@@ -323,7 +334,7 @@ RSpec.describe "Inventory::StockTransfers#index (redesign)", type: :request do
     get inventory_stock_transfers_path(person_id: manager.id)
 
     expect(doc.at_css("html")["dir"]).to eq("rtl")
-    expect(response.body).to include("تحويلات المخزون", "إجمالي التحويلات", "قيد التنفيذ", "مرشحات إضافية", "إجراءات التحويل")
+    expect(response.body).to include("تحويلات المخزون", "إجمالي التحويلات", "قيد التنفيذ", I18n.t("filter_panel.toggle", locale: :ar), "إجراءات التحويل")
     expect(response.body).not_to include("translation missing", "Translation missing")
   end
 end

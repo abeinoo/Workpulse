@@ -9,6 +9,7 @@
   </div>
 
   <%# ── Filter bar (GET form → filters live in the URL query string) ────────── %>
+  <%= render layout: "shared/filter_panel", locals: { id: "goods-receipt-filters", count: active_filter_count(:warehouse_id, :approval_status, :receiving_status, :supplier_id, :date_from, :date_to) } do %>
   <%= form_with url: inventory_goods_receipts_path, method: :get, local: true, class: "filter-bar" do |f| %>
     <div class="filter-bar__fields">
       <div class="filter-bar__field">
@@ -64,6 +65,7 @@
         <%= link_to t("inventory.goods_receipts.reset_filters"), inventory_goods_receipts_path, class: "btn btn-sm btn-ghost" %>
       <% end %>
     </div>
+  <% end %>
   <% end %>
 
   <%# ── Active filter chips ────────────────────────────────────────────────── %>
