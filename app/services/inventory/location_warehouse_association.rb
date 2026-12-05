@@ -93,7 +93,10 @@ module Inventory
     end
 
     # warehouse_id blank: unlink. Returns a Result; never raises for a refusal.
-    def call(branch_id:, warehouse_id:)
+    # source: an optional tag recorded in the audit metadata (e.g. the P0
+    # explicit-pairs rollout, Inventory::LocationWarehousePairRollout).
+    def call(branch_id:, warehouse_id:, source: nil)
+      @source = source
       target_id = warehouse_id.to_s.strip.presence
       return failure(:warehouse_not_found) if target_id && !target_id.match?(/\A\d+\z/)
 
@@ -150,7 +153,7 @@ module Inventory
 
     def audit_metadata(warehouse, branch)
       { warehouse_name: warehouse.name, warehouse_kind: warehouse.kind, location_id: branch.id, location_name: branch.name,
-        location_type: branch.branch_type }
+        location_type: branch.branch_type, source: @source }.compact
     end
 
     def failure(code, message = nil, **interpolation)
