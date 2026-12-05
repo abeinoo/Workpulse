@@ -77,9 +77,14 @@ RSpec.describe "Global layout", type: :system do
       js("window.scrollTo(0, 900)")
       expect(js("window.scrollY")).to be >= 800
 
-      expect(rect(".app-rail")).to eq(rail)
-      expect(rect(".app-topbar")).to eq(topbar)
-      expect(rect(".ws__rail")).to eq(ws_rail)
+      # Fixed chrome does not move. (Compare position, not width: a classic
+      # scrollbar — Linux CI — appears once the page is tall and narrows the
+      # viewport-wide top bar by its width, as it should.)
+      pinned = ->(r) { r.slice(:left, :top, :height) }
+      expect(pinned.(rect(".app-rail"))).to eq(pinned.(rail))
+      expect(pinned.(rect(".app-topbar"))).to eq(pinned.(topbar))
+      expect(pinned.(rect(".ws__rail"))).to eq(pinned.(ws_rail))
+      expect(rect(".ws__rail")[:width]).to eq(ws_rail[:width])
       expect(rect(".ws__content")[:top]).to be < content[:top] - 700
       expect(no_horizontal_overflow?).to be(true)
     end
