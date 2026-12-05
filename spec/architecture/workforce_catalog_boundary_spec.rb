@@ -57,7 +57,7 @@ module ArchitectureSpecs
       "app/views/admin/users/_form.html.erb"                 => "Employee-profile part of admin/users (Workforce-owned per module-boundaries §5, in an Organization & Access-shared file)",
       "app/controllers/admin/users_controller.rb"            => "Employee-profile performance tab (@user.performance_reviews), Workforce-owned part of admin/users",
       "app/views/admin/users/show.html.erb"                  => "Employee-profile performance tab rendering, Workforce-owned part of admin/users",
-      "app/views/layouts/_sidebar.html.erb"                  => "UI shell: catalogue nav entries and policy(JobTitle).index?",
+      "app/helpers/main_nav_helper.rb"                      => "UI shell: catalogue nav entries and policy(JobTitle).index?",
       "app/helpers/workspace_helper.rb"                      => "UI shell: Performance workspace navigation (controller names, nav keys)"
     }.freeze
 

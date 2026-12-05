@@ -98,9 +98,12 @@ RSpec.describe "Attendance & Performance workspace navigation", type: :request d
       expect(active_rail_href).to eq([ performance_reports_path ])
     end
 
-    it "leaves the rest of /admin outside any workspace" do
+    it "leaves the rest of /admin outside the Attendance and Performance workspaces" do
       get admin_settings_path
-      expect(doc.at_css(".ws")).to be_nil
+      # Administration pages carry their own section navigation (MainNavHelper),
+      # never a workspace's.
+      expect(doc.at_css(".ws--attendance, .ws--performance")).to be_nil
+      expect(doc.at_css(".ws.ws--administration")).to be_present
     end
 
     it "renders Arabic titles under RTL" do

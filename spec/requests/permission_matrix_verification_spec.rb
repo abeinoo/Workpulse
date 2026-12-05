@@ -497,8 +497,10 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
     end
 
     it "records-only user does NOT see the aggregate columns on the period table" do
-      # Page content only — the sidebar's "Employees" section heading shares the word.
-      body = Nokogiri::HTML(get_html(records_only, payroll_periods_path).body).at_css("main").to_html
+      # Page content only — the sidebar's "Employees" section heading and the
+      # Employees secondary navigation (around the page, inside <main>) share the word.
+      doc  = Nokogiri::HTML(get_html(records_only, payroll_periods_path).body)
+      body = (doc.at_css("main .ws__content") || doc.at_css("main")).to_html
       expect(body).not_to include(I18n.t("payroll.index.employees_col"))
       expect(body).not_to include(I18n.t("payroll.index.net_total_col"))
     end

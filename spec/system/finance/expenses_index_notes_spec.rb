@@ -2,12 +2,12 @@ require "rails_helper"
 
 # Finance › Expenses index — each expense's notes (Expense#notes) in the list,
 # display only:
-#   • wide lists (≥1040px of list, i.e. ≥~1600px screens; Arabic): a
-#     "ملاحظات" column after the amount — two lines then "…", full text on
-#     hover (title) or "عرض المزيد";
-#   • narrower desktop lists (860–1039px, e.g. 1440px beside the finance
-#     sidebars — and English up to 1079px, whose columns are wider): the same
-#     note under the amount, so no other column is squeezed;
+#   • wide lists (≥1040px of list, i.e. ≥~1440px screens beside the icon
+#     rail and the Finance rail; Arabic): a "ملاحظات" column after the
+#     amount — two lines then "…", full text on hover (title) or "عرض المزيد";
+#   • narrower desktop lists (860–1039px, e.g. 1300px beside the two rails —
+#     and English up to 1079px, whose columns are wider): the same note under
+#     the amount, so no other column is squeezed;
 #   • cards (<860px): a labelled "ملاحظات" section, only when there is a note.
 #
 # Optional: EXPENSES_SCREENSHOT_DIR=/some/dir saves captures.
@@ -57,6 +57,8 @@ RSpec.describe "Expenses index — notes", type: :system do
     expect(page).to have_css("html[dir='rtl']")
     expect(page).to have_css(".expense-list__row", count: 4)
   end
+
+  def list_width = js("Math.round(document.querySelector('.expense-list').getBoundingClientRect().width)")
 
   def expect_no_overflow
     expect(js("document.documentElement.scrollWidth - window.innerWidth")).to be <= 1
@@ -115,9 +117,28 @@ RSpec.describe "Expenses index — notes", type: :system do
     end
   end
 
-  describe "1440px desktop (list ≈976px beside the sidebars)" do
-    it "folds the note under the amount instead of squeezing other columns" do
+  describe "1440px desktop (list ≈1052px beside the icon and Finance rails)" do
+    it "gives the note its own ملاحظات column after the amount" do
       visit_at(1440)
+      expect(list_width).to be >= 1040
+      expect_no_overflow
+      headers = all(".expense-list thead th").map { |th| th.text.strip.split("\n").first }
+      expect(headers.index("ملاحظات")).to eq(headers.index("المبلغ") + 1)
+      expect(page).to have_no_css(".expense-list__amount-note")
+
+      expect(row_for(short).find("td.expense-list__notes .expense-list__note-text").text).to eq(SHORT_NOTE)
+      expect(row_for(without).find("td.expense-list__notes").text.strip).to eq("—")
+      long_text = row_for(long).find("td.expense-list__notes .expense-list__note-text")
+      expect(lines(long_text)).to be <= 2
+      expect(row_for(long).find("td.expense-list__notes summary")[:title]).to eq(LONG_NOTE)
+      screenshot("expenses_notes_1440", 1440)
+    end
+  end
+
+  describe "1300px desktop (list ≈968px beside the icon and Finance rails)" do
+    it "folds the note under the amount instead of squeezing other columns" do
+      visit_at(1300)
+      expect(list_width).to be_between(860, 1039)
       expect_no_overflow
       expect(page).to have_no_css("th.expense-list__notes-th")
       expect(page).to have_no_css("td.expense-list__notes")
@@ -126,7 +147,7 @@ RSpec.describe "Expenses index — notes", type: :system do
       expect(row_for(without)).to have_no_css(".expense-list__amount-note")
       expect(lines(row_for(long).find(".expense-list__amount-note .expense-list__note-text"))).to be <= 2
       expect(row_for(long).find(".expense-list__amount-note summary")[:title]).to eq(LONG_NOTE)
-      screenshot("expenses_notes_1440", 1440)
+      screenshot("expenses_notes_1300", 1300)
     end
   end
 
@@ -139,6 +160,19 @@ RSpec.describe "Expenses index — notes", type: :system do
     expect_no_overflow
     expect(page).to have_no_css("td.expense-list__notes")
     expect(row_for(short).find(".expense-list__amount-note")).to have_text(SHORT_NOTE)
+  end
+
+  it "English at 1024px (cards below a 940px list): the note shows once, in the card's own section" do
+    owner.update!(preferred_locale: "en")
+    sign_in owner
+    emulate(1024)
+    visit finance_expenses_path
+    expect(page).to have_css("html[dir='ltr']")
+    expect(list_width).to be_between(860, 939)
+    expect(js("getComputedStyle(document.querySelector('.expense-list__row')).display")).to eq("grid")
+    expect_no_overflow
+    expect(row_for(short).find("td.expense-list__notes")).to have_text(SHORT_NOTE)
+    expect(row_for(short)).to have_no_css(".expense-list__amount-note", visible: true)
   end
 
   describe "mobile (390px): a ملاحظات section in the card" do

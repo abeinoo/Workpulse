@@ -15,6 +15,10 @@ ar:
   app_tagline: "إدارة الحضور والموارد البشرية"
 
   nav:
+    main_navigation: "التنقل الرئيسي"
+    user_menu: "قائمة الحساب"
+    collapse_secondary_nav: "طي قائمة %{name}"
+    expand_secondary_nav: "توسيع قائمة %{name}"
     dashboard: "لوحة التحكم"
     shifts: "الورديات"
     shift_assignments: "تعيينات الورديات"

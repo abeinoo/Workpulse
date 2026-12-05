@@ -2093,3 +2093,18 @@ here only so its stable ID and history are kept.
 * **Not done:** the spec was left unchanged (no unrelated test edits in the rebrand). A fix would make the example
   independent of load order, e.g. stub only after loading the Devise mapping, or test the nil branch without stubbing
   `current_user` (`local_time(nil)` returns before reading it).
+
+## BUG-081 — English Expenses table scrolls sideways when the list is 860–939px wide
+
+* **Source:** global layout PR 1 (`feature/global-layout-nav`), `expenses_index_responsive_spec.rb` at 1024px (EN).
+  **Discovered:** 2026-12-05. **Status:** **Resolved** 2026-12-05 (same branch). **Severity:** Low (layout only).
+* **Symptom:** in English, a list 860–939px wide is in table mode, but the 8 visible English columns (longer dates,
+  status and button labels) need ~923px, so `.expense-list__table` scrolled sideways (19px at a 904px list).
+  Arabic fits its table from 860px.
+* **Pre-existing:** on the old layout the band was reached at screens of roughly 1324–1360px. The slimmer navigation
+  of PR 1 (icon rail + tab strip below 1280px) gives a 1024px screen a 904px list, which moved a common width into it.
+* **Fix:** English lists below 940px (the width BUG-012 already proves fits) use the card layout: the card block is
+  repeated for 860–939px with every selector scoped to LTR (container queries cannot test the page direction; the
+  copy carries a keep-in-sync note), and the note is not also folded under the amount there. Arabic is unchanged.
+* **Tests:** `expenses_index_responsive_spec.rb` (EN cards / AR table at 1024px, EN table at 1300px),
+  `expenses_index_notes_spec.rb` (EN 1024px: the note shows once, in the card).

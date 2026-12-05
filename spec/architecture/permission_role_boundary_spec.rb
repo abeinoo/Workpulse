@@ -41,7 +41,7 @@ module ArchitectureSpecs
       "app/views/admin/users/show.html.erb"                 => "role name display",
       "app/views/admin/branches/_employees.html.erb"        => "role name display (Organization & Access branch admin)",
       "app/views/admin/dashboard/index.html.erb"            => "role name display (Organization & Access admin dashboard)",
-      "app/views/layouts/_sidebar.html.erb"                 => "UI shell: role-screen nav entry and current role label",
+      "app/helpers/main_nav_helper.rb"                     => "UI shell: role-screen nav entry and current role label",
       # Must remain unchanged (plan D3 / text only)
       "lib/tasks/attendance.rake"                           => "R-L4, out of scope (plan D3)",
       "lib/tasks/laundry.rake"                              => "operator message text only"

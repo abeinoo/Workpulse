@@ -62,7 +62,7 @@ module ArchitectureSpecs
       "app/models/business.rb"              => "Organization & Access inverse association: has_many :employee_obligations",
       "app/models/user.rb"                  => "Organization & Access inverse association: has_many :employee_obligations",
       "app/views/admin/users/show.html.erb" => "Workforce employee-page obligations card (documented read, under EmployeeObligationPolicy — SEC-M2-5 / Q-M2-5)",
-      "app/views/layouts/_sidebar.html.erb" => "UI shell: obligations nav entry (admin path and label key)"
+      "app/helpers/main_nav_helper.rb"     => "UI shell: obligations nav entry (admin path and label key)"
     }.freeze
 
     def allowed_files = ATTENDANCE_PAYROLL_FILES.merge(EXCEPTION_FILES)

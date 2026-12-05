@@ -1,0 +1,55 @@
+<%#
+  Application top bar — fixed at every width; the page content is the only
+  thing that scrolls beneath it.
+    • menu button (<1024px: opens the labelled drawer)
+    • brand + breadcrumb (the brand is the trail's first crumb)
+    • user menu (language, theme, change password, sign out)
+
+  Locals:
+    ws - the current secondary navigation (MainNavHelper#current_secondary_nav)
+         or nil: its title and active section complete the breadcrumb.
+%>
+<% sections = ws&.sections || [] %>
+<% current  = sections.find(&:active) %>
+<% overview = sections.first if sections.first&.key == :overview %>
+
+<header class="app-topbar" data-testid="app-topbar">
+  <button class="sidebar-toggle app-topbar__menu"
+          type="button"
+          data-action="click->sidebar#toggle"
+          aria-label="Toggle menu">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+
+  <nav class="ws__crumbs app-topbar__crumbs" aria-label="<%= t("workspace.breadcrumb") %>">
+    <ol>
+      <li class="app-topbar__brand-crumb">
+        <%= link_to root_path, class: "app-topbar__brand" do %>
+          <img src="<%= brand_icon_path %>" alt="" width="28" height="28">
+          <span class="app-topbar__wordmark"><%= brand_wordmark(work_class: "text-white", pulse_class: "text-accent") %></span>
+        <% end %>
+      </li>
+      <% if ws %>
+        <li>
+          <% if overview && current == overview && current_page?(overview.path) %>
+            <span aria-current="page"><%= ws.title %></span>
+          <% else %>
+            <%= link_to ws.title, ws.root_path %>
+          <% end %>
+        </li>
+        <% if current && current != overview %>
+          <li>
+            <% if current_page?(current.path) %>
+              <span aria-current="page"><%= current.label %></span>
+            <% else %>
+              <%# Deep page (show/new/edit…) — the section crumb doubles as "back". %>
+              <%= link_to current.label, current.path %>
+            <% end %>
+          </li>
+        <% end %>
+      <% end %>
+    </ol>
+  </nav>
+
+  <%= render "layouts/user_menu" %>
+</header>
