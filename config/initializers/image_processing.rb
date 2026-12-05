@@ -32,6 +32,6 @@ begin
   require "image_processing/vips"
   ImageProcessing::Vips::Processor.prepend(ImageProcessingVipsSharpenDefault)
 rescue LoadError => e
-  Rails.logger.warn("[image_processing] libvips not available (#{e.message.lines.first&.strip}); " \
-                    "default resize sharpening not installed — no image can be processed here")
+  Rails.logger.warn("[image_processing] image processing unavailable (#{e.message.lines.first&.strip}); " \
+                    "default resize sharpening not installed — no image can be processed in this process")
 end

@@ -78,7 +78,18 @@ RSpec.describe "image_processing 2.x" do
       processor = ImageProcessing::Vips::Processor
       expect(processor.private_method_defined?(:thumbnail)).to be(true)
       expect(processor.public_method_defined?(:thumbnail)).to be(false)
-      expect { ImageProcessing::Vips.source(source).thumbnail(10, 10).call }.to raise_error(StandardError)
+      expect(processor.ancestors.first).to eq(ImageProcessingVipsSharpenDefault)
+
+      # Naming `thumbnail` as an operation reaches libvips' own `thumbnail`
+      # operation (which rejects these arguments) — never the private override.
+      expect(ImageProcessingVipsSharpenDefault.private_instance_methods(false)).to eq([ :thumbnail ])
+      override_calls = 0
+      trace = TracePoint.new(:call) { |tp| override_calls += 1 if tp.defined_class == ImageProcessingVipsSharpenDefault }
+      trace.enable do
+        expect { ImageProcessing::Vips.source(source).thumbnail(10, 10).call }
+          .to raise_error(Vips::Error, /unable to call thumbnail/)
+      end
+      expect(override_calls).to eq(0)
     end
   end
 
