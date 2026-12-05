@@ -11,9 +11,17 @@ and the attendance roadmap (`docs/architecture/attendance-requirements-and-cost-
 
 1. **Route baseline (generated).** `script/quality/route_inventory.rb` lists
    every application route with its domain (from the dependency inventory), its
-   authorization style and the request / system specs that reference it, into
-   `docs/quality/ui-ux-route-inventory.csv`. "Referenced" is a text match, so a
-   zero is a candidate gap to verify, not proof of no coverage.
+   controller's authorization style and the request / system specs that
+   reference it, into `docs/quality/ui-ux-route-inventory.csv`
+   (`RAILS_ENV=test OUT=… bin/rails runner script/quality/route_inventory.rb`;
+   spec: `spec/script/quality/route_inventory_spec.rb`). The `controller_auth`
+   column is **controller-level**, not per action: `pundit` means the controller
+   calls `authorize` / `policy_scope` somewhere, not that every action does —
+   verify an action before relying on it. "Referenced" is a text match, so a
+   zero is a candidate gap to verify, not proof of no coverage. Framework
+   controllers (Rails, Active Storage, Action Mailbox, Turbo, Devise's gem
+   controllers) are excluded; the app's own Devise controllers
+   (`users/sessions`, `users/registrations`) are listed.
 2. **Scenarios (audited).** Each workflow is walked end to end — creation,
    validation, approval, review, finalization, reporting — per role, and
    recorded in §4 with the columns below. A scenario is "Verified" only when it
@@ -39,18 +47,23 @@ Priority follows the program order: data integrity and financial correctness →
 authorization → payroll / attendance / leave / lifecycle → broken workflows →
 mobile → accessibility and consistency → performance and polish.
 
-## 2. Baseline (generated, `main` 36cb6f7)
+## 2. Baseline (generated, `main` 3e0a3c3, regenerated 2026-12-05)
 
 | Domain | Routes | Controllers | Routes with no request/system spec reference |
 |---|---:|---:|---:|
 | Attendance & Payroll | 160 | 29 | 5 |
-| Workforce | 157 | 21 | 54 |
-| Finance & Sales | 193 | 24 | 70 |
-| Inventory & Purchasing | 180 | 30 | 45 |
-| Organization & Access | 43 | 10 | 18 |
-| Reporting | 6 | 5 | 0 |
+| Workforce | 154 | 21 | 52 |
+| Finance & Sales | 193 | 24 | 69 |
+| Inventory & Purchasing | 217 | 40 | 44 |
+| Organization & Access | 43 | 10 | 16 |
+| Reporting | 5 | 4 | 0 |
 | Infrastructure | 2 | 1 | 0 |
-| **Total** | **741** | **120** | **192** |
+| **Total** | **774** | **129** | **186** |
+
+Routes without an app controller: 0 (BUG-047 resolved by `1879cfda`). The
+first baseline (`main` 36cb6f7, 2026-11-13) had 741 routes / 120 controllers /
+192 unreferenced; the candidate gaps (§2.1) and scenarios (§4) below were
+audited against that baseline and are not re-audited by the regeneration.
 
 * **Authorization:** every controller authorizes with Pundit except a known set
   that authorizes another way — verified, no finding: the device-token
@@ -63,7 +76,7 @@ mobile → accessibility and consistency → performance and polish.
   `birthday_celebrations` (own record).
 * **System (browser) specs:** 12 files today (`spec/system`, plus `admin`,
   `finance`, `inventory` folders) — the browser coverage is thin compared with
-  741 routes; most workflow coverage is request-level.
+  774 routes; most workflow coverage is request-level.
 
 ### 2.1 Candidate coverage gaps (to verify in the waves below)
 
@@ -118,6 +131,6 @@ each row is closed by either pointing to the existing test or adding one.
 | WF-REQ-01 | WF / attendance requirement change | HR (`manage_employees`, business scope) | rollout off (R3.2) | change requirement | refused: not enabled | Verified (service) | screen arrives in G8 | changer `:rollout_inactive` | changer spec | — | R3.2 G5 (#132), G8 |
 | WF-REQ-02 | WF / attendance requirement change | HR | rollout on, period Under Review | backdated change | refused, period and stage named | Verified (service, two connections) | screen G8 | D4 protocol §19.14 | changer + concurrency specs | — | R3.2 G5 |
 | AP-SFR-01 | A&P / Submit for Review | `submit_payroll_review` | Draft period; a stale page | submit twice | one submission; the second refused with a message | Verified | message wording is technical ("Period must be draft…") | `SubmitForReview` lock | submit specs | S5 | R3.2 G4 (#130); wording → W6 |
-| API-ROUTE-01 | API / routing | API client | — | `GET /api/v1/shifts/new`, `/api/v1/shift_assignments/new`, `/api/v1/users…` | not routed | routes exist without actions (users: no controller) → not found | — | dead routes | — | S5 | BUG-047 |
+| API-ROUTE-01 | API / routing | API client | — | `GET /api/v1/shifts/new`, `/api/v1/shift_assignments/new`, `/api/v1/users…` | not routed | routes exist without actions (users: no controller) → not found | — | dead routes | — | S5 | BUG-047 (Resolved, `1879cfda`) |
 
 Rows are added per wave; every confirmed defect also gets a `BUG-NNN` entry or a fix PR.
