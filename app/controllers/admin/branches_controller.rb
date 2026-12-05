@@ -71,7 +71,8 @@ class Admin::BranchesController < Admin::BaseController
     authorize @branch
     result = OrganizationAccess::CreateBranch.new(actor: current_user, attributes: branch_params.to_h,
                                                   terminal_rows: pos_terminal_rows,
-                                                  warehouse_option_id: submitted_warehouse_option).call
+                                                  warehouse_option_id: submitted_warehouse_option,
+                                                  new_warehouse_name: submitted_new_warehouse_name).call
     @branch = result.record
 
     if result.ok?
@@ -97,7 +98,8 @@ class Admin::BranchesController < Admin::BaseController
     authorize @branch
     result = OrganizationAccess::UpdateBranch.new(@branch.id, actor: current_user, attributes: branch_params.to_h,
                                                   terminal_rows: pos_terminal_rows,
-                                                  warehouse_option_id: submitted_warehouse_option).call
+                                                  warehouse_option_id: submitted_warehouse_option,
+                                                  new_warehouse_name: submitted_new_warehouse_name).call
     @branch = result.record
 
     if result.ok?
@@ -174,24 +176,35 @@ class Admin::BranchesController < Admin::BaseController
                                             status: :see_other
   end
 
-  # The Location form's optional associated warehouse: the current one plus
-  # every eligible unassociated one (OrganizationAccess::LocationWarehouse).
-  # After a refused save, the submitted choice is shown again.
+  # The Location form's warehouse section (OrganizationAccess::LocationWarehouse).
+  # A Location's warehouse is immutable (R-e): when it has one, it is shown
+  # read-only. Otherwise the only choices are "No warehouse" and — for a user
+  # who may create warehouses, when nothing blocks it — "Create a new
+  # warehouse". An existing warehouse is never offered. After a refused save,
+  # the submitted choice is shown again.
   def load_warehouse_options
-    @warehouse_options  = OrganizationAccess::LocationWarehouse.options_for(branch: @branch)
-    @warehouse_selected = if submitted_warehouse_option.equal?(OrganizationAccess::CreateBranch::KEEP)
-      OrganizationAccess::LocationWarehouse.current_for(branch: @branch)&.id
-    else
-      submitted_warehouse_option.presence&.to_i
-    end
+    @current_warehouse     = OrganizationAccess::LocationWarehouse.current_for(branch: @branch)
+    @warehouse_blocker     = OrganizationAccess::LocationWarehouse.creation_blocker_for(branch: @branch) unless @current_warehouse
+    @can_create_warehouse  = @current_warehouse.nil? && @warehouse_blocker.nil? &&
+                             OrganizationAccess::LocationWarehouse.creatable_by?(actor: current_user)
+    @creating_warehouse    = @can_create_warehouse && submitted_warehouse_option == OrganizationAccess::LocationWarehouse::NEW_OPTION
   end
 
-  # The submitted associated-warehouse choice: "" = none, an id, or KEEP when
-  # the form did not send the field (the association is left as it is).
+  # The submitted warehouse choice: "" = none (no change), NEW_OPTION, or KEEP
+  # when the form did not send the field. Any other value is refused by the
+  # contract (an existing warehouse is never chosen on the form).
   def submitted_warehouse_option
     return OrganizationAccess::CreateBranch::KEEP unless params[:branch].respond_to?(:key?) && params[:branch].key?(:associated_warehouse_id)
 
     params[:branch][:associated_warehouse_id].to_s
+  end
+
+  # The name for a warehouse created with the location ("Create a new
+  # warehouse"); blank takes the default "<Location Name> – المخزن".
+  def submitted_new_warehouse_name
+    return nil unless params[:branch].respond_to?(:key?)
+
+    params[:branch][:new_warehouse_name].to_s.strip.presence
   end
 
   def load_managers

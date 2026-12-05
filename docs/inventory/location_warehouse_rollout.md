@@ -22,6 +22,9 @@ Consequence to plan for: after deploy, a Laundry location consumes nothing until
 1. PRs B–G are merged **and deployed**, and migration `20261203100000` has been applied by the deploy.
 2. A fresh, verified production backup exists (`pg_dump`, restored once into a scratch database). Record its file name and time.
 3. An **active** user who manages locations (`manage_branches`; an owner is simplest) is the actor. Every audit entry names them. Record `ACTOR_ID` and `BUSINESS_ID`.
+   - **`ACTOR_ID` must be the person who approved this rollout.**
+   - The task verifies that user's authority (active, `manage_branches`, business approved) and records their name.
+   - It **cannot** verify who is operating the shell, so the operator must not use anyone else's id.
 4. The read-only checks below have been run and reviewed.
 
 ## Read-only checks (replica / approved environment)
@@ -66,54 +69,70 @@ It then lists every warehouse that no location owns or is associated with: centr
 ## Step 2 — manual review (record the decisions)
 
 For each `REQUIRES_MANUAL_REVIEW` line, decide with the owner and record the decision:
-- associate a specific existing warehouse (step 4b);
+- link a specific existing warehouse: an explicit pair listed in both `PAIRS` and `MANUAL_PAIRS` (step 4);
 - leave the location without one;
 - for an inactive owned warehouse, reactivate it first or leave it.
 
 **Laundry locations need a decision before Laundry consumption is used again.** Do not create a warehouse as part of this
-rollout. If one is genuinely needed, create a central warehouse on the Warehouses page, then associate it (step 4b).
+rollout. If one is genuinely needed, create it from the location itself: **Locations → (location) → Edit → Warehouse → Create a new warehouse** (warehouses are created only from a location since 2026-12-03). This is possible only for a location that has no warehouse and owns no unlinked legacy warehouse: a location's warehouse is set once and can never be removed or replaced.
 
 ## Step 3 — owner approval
 
 The owner approves:
-- the list of `PROPOSED` location ids for step 4a;
-- the manual associations for step 4b.
+- that the `PROPOSED` lines of step 1 are correct;
+- the exact pair list for step 4, with any `MANUAL_PAIRS`.
 
-## Step 4 — associate (writes; approval required)
+## Step 4 — link from explicit pairs (writes; approval required)
 
-**4a. Approved proposals:**
+Every link is a typed `location_id:warehouse_id` pair that the owner has approved for that environment (decision Q3). Nothing is inferred from names or from ownership. The plan from step 1 is only a cross-check.
 
 ```
-bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_IDS=<business id> LOCATION_IDS=<id,id,…>          # dry run
-bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_IDS=<business id> LOCATION_IDS=<id,id,…> EXECUTE=1
+bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_IDS=<business id> PAIRS=<loc:wh,loc:wh,…>            # dry run
+bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_IDS=<business id> PAIRS=<loc:wh,loc:wh,…> EXECUTE=1
 ```
 
-- It writes only with `EXECUTE=1` exactly, and refuses a business that is not listed.
-- Each location is re-planned and re-checked under the business → location → warehouse locks:
-  - a location no longer `PROPOSED` is `FAILED` with the reason, and nothing is written for it;
-  - one already associated is `SKIPPED`.
-- Every association is audited fail-closed (`associate_location`, the actor, the location).
-- The task exits non-zero if any location failed.
+- **Development's approved pairs:** `PAIRS=3:2,4:3,5:4` (step 1 output of 2026-12-03). **Production's pairs must come from Production's own step 1 output.**
+- **A pair that is not the plan's own `PROPOSED` pair** is refused unless it is also listed in `MANUAL_PAIRS` (separately approved).
+- **Never accepted, `MANUAL_PAIRS` or not:**
+  - a Location or warehouse of another business, or one that is missing;
+  - the transit warehouse;
+  - an inactive warehouse;
+  - a warehouse owned by another Location;
+  - a warehouse already linked elsewhere;
+  - a Location already linked.
 
-**4b. Manual decisions:** open **Locations → (location) → Edit → Associated Warehouse**, choose the approved warehouse and save. The change is audited the same way.
+  An existing link is never overwritten.
+- **The input is refused before anything is read or written** when:
+  - PAIRS is missing or malformed;
+  - a Location or a warehouse is named twice;
+  - `MANUAL_PAIRS` lists pairs that are not in `PAIRS`;
+  - the business is not in `APPROVED_BUSINESS_IDS`.
+
+  The retired `LOCATION_IDS` input is refused too.
+- **Writes only with `EXECUTE=1` exactly. The whole batch is one transaction — every pair is linked, or none.**
+  - Locks: the business row, then every named Location (ascending id), then every named warehouse and every warehouse already linked to those Locations (ascending id).
+  - Under the locks, the actor is re-authorized and every pair is re-checked.
+  - **Any refusal, failed link, failed audit write, lost permission or unexpected error rolls the entire batch back.** The task prints `ROLLED BACK` (or `UNEXPECTED ERROR`, which is also reported) and exits non-zero.
+    - **One exception:** if an unexpected error happens while committing (for example a lost connection), the outcome is unknown. Run the same command without `EXECUTE=1` to see the actual state.
+  - It refuses to run inside a transaction opened by the caller.
+- **Audit:** each link is audited fail-closed: `associate_location`, the actor, the Location, source `rollout_pairs`.
+- **Only `warehouses.associated_branch_id` is written.** Kind, ownership, status, stock, movements and documents are untouched.
+- **Idempotent:** a pair already linked is reported `ALREADY_ASSOCIATED` and writes nothing. After a rollback, the same command can simply be run again.
+- **The task exits non-zero** if any pair is refused or fails.
+- **Never run by a migration, a deploy or a job.**
 
 ## Verification (read-only)
 
-1. Re-run step 1. Every approved location should be `ALREADY_ASSOCIATED`.
+1. Re-run step 1, and the step 4 dry run with the same `PAIRS`. Every approved pair should be `ALREADY_ASSOCIATED`.
 2. R2 shows each `associated` value exactly as approved. No warehouse kind, owner, status, stock or movement changed (compare with the pre-rollout R2 output).
-3. `SELECT action, count(*) FROM audit_logs WHERE auditable_type = 'Warehouse' AND action IN ('associate_location','dissociate_location') AND created_at > '<start>' GROUP BY 1;` matches the number of associations made.
+3. `SELECT action, count(*) FROM audit_logs WHERE auditable_type = 'Warehouse' AND action = 'associate_location' AND created_at > '<start>' GROUP BY 1;` matches the number of associations made.
 4. On a Laundry batch page of an associated Laundry location, the consumption form shows that warehouse. Without an association, it shows the blocking instruction.
 5. Access is unchanged: R5 of `branch_warehouse_rollout.md` (role scopes) gives the same rows as before.
 
 ## Compensation / rollback
 
-- **A wrong association:** on the location's Edit page, choose **No warehouse** (or the right one) and save. This is audited (`dissociate_location`). Nothing else changes: no stock, movement, document or access depends on the association except Laundry consumption.
-- **Code rollback:**
-  1. Remove the associations first (every `associate_location` entry has its reverse on the Edit page).
-  2. Revert the code.
-  3. Roll back migration `20261203100000` only after the column is empty: `SELECT count(*) FROM warehouses WHERE associated_branch_id IS NOT NULL` must be 0.
-
-  The audit entries remain as the record.
+- **A wrong association:** no application path can undo it. A location's warehouse is set once (decision R-e); the Location page and the association service have no unlink, move or replace. Correcting it needs a **separately approved, audited data fix**. That is why each environment's exact pair list is approved before `EXECUTE=1`.
+- **Code rollback:** reverting the code leaves the links in place. They are data, recorded by their `associate_location` audit entries. Migration `20261203100000` can only be rolled back once the column is empty (`SELECT count(*) FROM warehouses WHERE associated_branch_id IS NOT NULL` must be 0), which would itself be an approved data change. In practice, roll forward.
 - The backup from precondition 2 is for disasters only. Restoring it discards every change made since.
 
 ## Development snapshot (2026-12-03)

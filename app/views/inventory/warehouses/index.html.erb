@@ -8,11 +8,18 @@
         <%= link_to t("product_availability.reconciliation.title"), inventory_availability_reconciliation_path,
               class: "btn btn-secondary btn-sm", data: { testid: "availability-reconciliation-link" } %>
       <% end %>
-      <% if policy(Warehouse).create? %>
-        <%= link_to t("inventory.warehouses.add"), new_inventory_warehouse_path, class: "btn btn-primary btn-sm" %>
-      <% end %>
     </div>
   </div>
+
+  <%# Warehouses are created only from a Location's page (2026-12-03). %>
+  <% if policy(Warehouse).create? %>
+    <p class="form-hint mb-4" data-testid="warehouse-creation-hint">
+      <%= t("inventory.warehouses.created_from_location_hint") %>
+      <% if policy(Branch).index? %>
+        <%= link_to t("inventory.warehouses.go_to_locations"), admin_branches_path, class: "link" %>
+      <% end %>
+    </p>
+  <% end %>
 
   <% if @warehouses.empty? %>
     <div class="empty-state">

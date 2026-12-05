@@ -61,21 +61,8 @@ RSpec.describe Inventory::LocationWarehouseAssociationPlan do
     expect { described_class.new(actor: viewer) }.to raise_error(described_class::Refused)
   end
 
-  describe "#apply!" do
-    it "associates only the PROPOSED locations listed, audited; refuses the others without writing" do
-      outcomes = plan.apply!(location_ids: [ shubra.id, nasr.id, hq.id, closed.id ])
-
-      expect(outcomes.map { |o| [ o.location_id, o.status ] })
-        .to eq([ [ shubra.id, "ASSOCIATED" ], [ nasr.id, "SKIPPED" ], [ hq.id, "FAILED" ], [ closed.id, "FAILED" ] ])
-      expect(shubra_wh.reload.associated_branch_id).to eq(shubra.id)
-      expect(closed_wh.reload.associated_branch_id).to be_nil
-      expect(AuditLog.where(action: "associate_location", auditable_id: shubra_wh.id)).to exist
-    end
-
-    it "refuses another business's location ids" do
-      foreign = create(:branch, business: other)
-      expect(plan.apply!(location_ids: [ foreign.id ]).sole.status).to eq("FAILED")
-    end
+  it "never applies anything itself (links come only from explicit pairs — LocationWarehousePairRollout)" do
+    expect(plan).not_to respond_to(:apply!)
   end
 
   describe "the rake tasks" do
@@ -102,19 +89,10 @@ RSpec.describe Inventory::LocationWarehouseAssociationPlan do
       expect(output).not_to include("Foreign")
     end
 
-    it "apply is a dry run without EXECUTE=1, and refuses an unapproved business" do
+    it "apply refuses the retired LOCATION_IDS input — links come only from explicit PAIRS" do
       expect { run("inventory:location_warehouses:apply", "ACTOR_ID" => owner.id.to_s, "APPROVED_BUSINESS_IDS" => business.id.to_s,
-                                                          "LOCATION_IDS" => shubra.id.to_s) }.not_to change(AuditLog, :count)
-      expect(shubra_wh.reload.associated_branch_id).to be_nil
-      expect { run("inventory:location_warehouses:apply", "ACTOR_ID" => owner.id.to_s, "APPROVED_BUSINESS_IDS" => other.id.to_s,
                                                           "LOCATION_IDS" => shubra.id.to_s, "EXECUTE" => "1") }.to raise_error(SystemExit)
       expect(shubra_wh.reload.associated_branch_id).to be_nil
-    end
-
-    it "apply with EXECUTE=1 associates the approved proposals" do
-      run("inventory:location_warehouses:apply", "ACTOR_ID" => owner.id.to_s, "APPROVED_BUSINESS_IDS" => business.id.to_s,
-                                                 "LOCATION_IDS" => shubra.id.to_s, "EXECUTE" => "1")
-      expect(shubra_wh.reload.associated_branch_id).to eq(shubra.id)
     end
   end
 end
