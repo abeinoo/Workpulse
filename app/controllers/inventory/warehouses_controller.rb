@@ -1,16 +1,13 @@
 class Inventory::WarehousesController < Inventory::BaseController
   def index
     authorize Warehouse
-    base = policy_scope(Warehouse, policy_scope_class: WarehousePolicy::CatalogScope) # business + reachable warehouses — the filter only narrows it
-    by_kind = base.group(:kind).count
-    @kind_counts = {
-      "all"          => by_kind.values.sum,
-      "central"      => by_kind["central"].to_i,
-      "branch"       => by_kind["branch"].to_i,
-      "unclassified" => by_kind[nil].to_i
-    }
-    @kind_filter = Warehouse::KIND_FILTERS.include?(params[:kind]) ? params[:kind] : nil
-    @warehouses  = base.for_kind_filter(@kind_filter).includes(:branch).ordered
+    # Every warehouse the user reaches, in name order. No Type column and no
+    # type filter (2026-12-03, UI only — Warehouse#kind and its logic are unchanged).
+    # The Location column: the ASSOCIATED location (associated_branch_id) once
+    # the D1 switch is on, the legacy owner (branch_id) until then — preloaded
+    # either way (helpers/inventory_helper.rb#warehouse_location_label).
+    location = Inventory::LocationAssociationReads.enabled? ? :associated_branch : :branch
+    @warehouses = policy_scope(Warehouse, policy_scope_class: WarehousePolicy::CatalogScope).includes(location).ordered
   end
 
   def show

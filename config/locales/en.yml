@@ -4628,14 +4628,11 @@ en:
       kind: "Type"
       kinds:
         central: "Central"
-        branch: "Branch"
+        branch: "Location"
         unclassified: "Unclassified"
       branch: "Branch"
+      location: "Location"
       branch_inactive: "(Inactive)"
-      filters:
-        label: "Filter by type"
-        all: "All"
-      empty_for_kind: "No warehouses of this type."
       classification:
         action: "Classify warehouse"
         title: "Classify Warehouse"
@@ -4643,7 +4640,7 @@ en:
         permanent: "Classification is permanent: the type and branch cannot be changed afterwards."
         kinds:
           central: "Central warehouse"
-          branch: "Branch warehouse"
+          branch: "Location warehouse"
         branch_prompt: "Select a sales branch"
         branch_hint: "Required for a branch warehouse: an active sales branch that has no warehouse yet."
         no_branches: "No active sales branch without a warehouse is available — only Central can be chosen."
