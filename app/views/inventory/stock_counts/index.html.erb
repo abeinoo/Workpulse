@@ -8,13 +8,15 @@
     <% end %>
   </div>
 
+  <%= render layout: "shared/filter_panel", locals: { id: "stock-count-filters", count: active_filter_count(:status, :warehouse_id) } do %>
   <%= form_with url: inventory_stock_counts_path, method: :get, class: "filter-bar" do |f| %>
     <%= f.select :warehouse_id, options_from_collection_for_select(@warehouses, :id, :name, params[:warehouse_id]),
           { include_blank: t("inventory.stock_counts.all_warehouses") }, class: "form-control" %>
     <%= f.select :status,
           StockCount.statuses.keys.map { |s| [t("inventory.stock_counts.statuses.#{s}"), s] },
-          { include_blank: t("inventory.stock_counts.all_statuses") }, class: "form-control" %>
+          { include_blank: t("inventory.stock_counts.all_statuses"), selected: params[:status] }, class: "form-control" %>
     <%= f.submit t("common.search"), class: "btn btn-secondary btn-sm" %>
+  <% end %>
   <% end %>
 
   <% if @stock_counts.empty? %>

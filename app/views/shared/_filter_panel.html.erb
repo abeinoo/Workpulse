@@ -1,0 +1,61 @@
+<%#
+  Collapsible filter panel — one shared pattern for every list page's filters.
+
+  Rendered as a layout around a page's existing filter fields, so each page
+  keeps its own form, fields, auto-submit and clear links unchanged:
+
+    render layout: "shared/filter_panel",
+           locals: { id: "expenses-filters", count: active_filter_count(:status, :branch_id) } do
+      …the page's filter form (or its fields, when the panel sits inside the form)…
+    end
+
+  Collapsed by default (rendered with `hidden`, so there is no flash before
+  JavaScript); the Filters button toggles it through the shared `collapsible`
+  controller. Collapsing only hides the fields — they stay in the form, so
+  every applied value is submitted again and nothing is reset.
+
+  Locals:
+    id      - unique id of the panel body (aria-controls target).
+    count   - number of applied filters (ApplicationHelper#active_filter_count);
+              shown on the button when positive.
+    toolbar - (optional) always-visible content beside the button, e.g. the
+              page's search field. When the panel sits inside the page's
+              <form>, the toolbar's fields still submit with the filters.
+    open    - (optional, default false) render expanded — only for a filter
+              the page cannot work without (e.g. a report's required product
+              before one is chosen).
+%>
+<% panel_id = local_assigns.fetch(:id) %>
+<% count    = local_assigns.fetch(:count, 0).to_i %>
+<% toolbar  = local_assigns[:toolbar] %>
+<% open     = local_assigns.fetch(:open, false) ? true : false %>
+
+<div class="filter-panel" data-controller="collapsible" data-collapsible-open-value="<%= open %>" data-testid="filter-panel">
+  <div class="filter-panel__bar">
+    <% if toolbar.present? %>
+      <div class="filter-panel__toolbar"><%= toolbar %></div>
+    <% end %>
+
+    <button type="button"
+            class="filter-panel__toggle"
+            data-action="collapsible#toggle"
+            data-collapsible-target="trigger"
+            aria-expanded="<%= open %>"
+            aria-controls="<%= panel_id %>"
+            data-testid="filter-panel-toggle">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      <span class="filter-panel__label"><%= t("filter_panel.toggle") %></span>
+      <% if count.positive? %>
+        <span class="filter-panel__count" data-testid="filter-panel-count">
+          <span aria-hidden="true"><%= count %></span>
+          <span class="visually-hidden"><%= t("filter_panel.active_count", count: count) %></span>
+        </span>
+      <% end %>
+      <svg class="filter-panel__chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+  </div>
+
+  <div class="filter-panel__body" id="<%= panel_id %>" data-collapsible-target="content" data-testid="filter-panel-body" <%= "hidden" unless open %>>
+    <%= yield %>
+  </div>
+</div>

@@ -1,4 +1,5 @@
 <%# Locals: url (path the filter form submits to) %>
+<%= render layout: "shared/filter_panel", locals: { id: "review-filters", count: active_filter_count(:status, :employee_id, :reviewer_id, :branch_id, :department_id, :from_date, :to_date) } do %>
 <%= form_with url: url, method: :get, class: "filter-bar", data: { controller: "auto-submit" } do %>
   <div class="filter-bar__fields">
     <div class="filter-bar__field">
@@ -48,4 +49,5 @@
       <%= link_to t("performance.reviews.analytics.filter_reset"), url, class: "btn btn-ghost btn-sm" %>
     <% end %>
   </div>
+<% end %>
 <% end %>

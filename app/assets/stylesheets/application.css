@@ -3692,6 +3692,91 @@ body.is-authenticated {
   gap: var(--space-4);
 }
 
+/* ── Collapsible filter panel (shared/_filter_panel) ─────────────────────
+   One compact bar — the page's search (toolbar) and a Filters button with
+   the applied-filter count — over the page's own filter fields, collapsed
+   by default. Logical properties only: the same rules hold in RTL. */
+.filter-panel { margin-bottom: var(--space-4); min-width: 0; }
+.filter-panel__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.filter-panel__toolbar {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.filter-panel__toolbar > * { min-width: 0; }
+.filter-panel__search,
+.filter-panel__toolbar > .adj-filter-search { flex: 1 1 260px; max-width: 480px; }
+.filter-panel__toolbar .search-input-wrap { width: 100%; }
+/* Icon-led search fields keep room for their icon (a later .form-control--sm
+   padding would otherwise win). */
+.filter-panel__toolbar .search-input-wrap .search-input-wrap__input {
+  width: 100%;
+  padding-inline-start: calc(var(--space-3) + 14px + var(--space-2));
+}
+.filter-panel__toolbar > .filter-bar__field { gap: 0; }
+.filter-panel__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition), color var(--transition);
+}
+.filter-panel__toggle:hover { border-color: var(--accent); color: var(--accent); }
+.filter-panel__toggle:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+.filter-panel__toggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent);
+}
+.filter-panel__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.filter-panel__chevron { opacity: 0.6; transition: transform var(--transition); }
+.filter-panel__toggle[aria-expanded="true"] .filter-panel__chevron { transform: rotate(180deg); }
+.filter-panel__body { margin-top: var(--space-3); min-width: 0; }
+.filter-panel__body[hidden] { display: none; }
+.filter-panel__body:not([hidden]) { animation: filter-panel-open 160ms ease-out; }
+/* The page's own filter card inside the panel: the panel owns the spacing. */
+.filter-panel__body > .filter-bar,
+.filter-panel__body > form > .filter-bar,
+.filter-panel__body > :last-child { margin-bottom: 0; }
+@keyframes filter-panel-open {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filter-panel__body:not([hidden]) { animation: none; }
+}
+
 /* When the active-filter chips (.filter-chips) are nested inside a
    .filter-bar — Finance Dashboard puts them at the bottom of the same card
    instead of as a separate floating section — drop their own external
@@ -8427,21 +8512,19 @@ details:not([open]) .permission-group__chevron {
   font-weight: 400;
 }
 
-/* ── Filter section ───────────────────────────────────────────────────────── */
-.adj-filter-section {
+/* ── Filter section (shared/_filter_panel) ─────────────────────────────────
+   The search stays in the panel's bar; the other filters open in a card. */
+.adj-filter-form .filter-panel__body,
+.attn-filter-form .filter-panel__body {
+  padding: var(--space-4);
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  overflow: hidden;
 }
-.adj-filter-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  cursor: pointer;
-  user-select: none;
-}
+.adj-filter-form .adj-filter-search,
+.attn-filter-form .adj-filter-search { flex: 1 1 260px; max-width: 420px; }
+
+/* Heading of Employee Obligations' own filter panel. */
 .adj-filter-header__title {
   display: flex;
   align-items: center;
@@ -8450,24 +8533,6 @@ details:not([open]) .permission-group__chevron {
   font-weight: 600;
   color: var(--text-2);
 }
-.adj-filter-header__active-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  flex-shrink: 0;
-}
-.adj-filter-toggle { padding: var(--space-1) var(--space-2); }
-.adj-filter-toggle__chevron {
-  transition: transform 0.2s;
-}
-.collapsible--open .adj-filter-toggle__chevron { transform: rotate(180deg); }
-
-.adj-filter-body {
-  padding: var(--space-4);
-  border-top: 1px solid var(--border);
-}
-.adj-filter-body[hidden] { display: none; }
 
 .adj-filter-grid {
   display: grid;
@@ -8477,8 +8542,6 @@ details:not([open]) .permission-group__chevron {
 @media (min-width: 768px)  { .adj-filter-grid { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 1024px) { .adj-filter-grid { grid-template-columns: repeat(5, 1fr); } }
 
-.adj-filter-search { grid-column: 1 / -1; }
-@media (min-width: 640px)  { .adj-filter-search { grid-column: auto; } }
 
 .adj-filter-actions {
   display: flex;
@@ -16940,6 +17003,11 @@ td .pcombo { min-width: 220px; }
 }
 .products-filters__selects .form-control { min-width: 0; }
 .products-filters__buttons { display: flex; gap: var(--space-2); flex: 0 0 auto; }
+/* Shared filter panel inside the row: search + sort stay in its bar, the
+   category / brand / stock selects collapse into its body. */
+.products-filters > .filter-panel { flex: 1 1 100%; margin-bottom: 0; }
+.products-filters__sort { flex: 0 1 230px; min-width: 0; }
+.products-filters__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .products-index__chips { margin-bottom: var(--space-3); }
 
 /* Selection bar: quiet until something is selected. */
@@ -17028,7 +17096,7 @@ td .pcombo { min-width: 220px; }
   .products-context__select { flex-basis: 100%; }
   .products-summary__card { flex-direction: column; align-items: flex-start; padding: var(--space-2) var(--space-3); }
   .products-summary__value { font-size: var(--text-lg); }
-  .products-filters__search, .products-filters__selects { flex-basis: 100%; }
+  .products-filters__search, .products-filters__selects, .products-filters__sort { flex-basis: 100%; }
   .products-filters__selects { grid-template-columns: 1fr 1fr; }
   .products-filters__selects > :last-child { grid-column: 1 / -1; }
   .products-filters__buttons { flex-basis: 100%; }
@@ -17259,21 +17327,6 @@ td .pcombo { min-width: 220px; }
 .stt-filters__field .form-label { margin-bottom: var(--space-1); font-size: var(--text-xs); }
 .stt-filters__field--search { flex: 2 1 280px; }
 .stt-filters__buttons { display: flex; gap: var(--space-2); flex: 0 0 auto; }
-.stt-filters__more { margin-top: var(--space-2); }
-.stt-filters__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--accent);
-  list-style: none;
-}
-.stt-filters__toggle::-webkit-details-marker { display: none; }
-.stt-filters__toggle::before { content: "▸"; display: inline-block; transition: transform 0.15s ease; }
-[dir="rtl"] .stt-filters__toggle::before { transform: scaleX(-1); }
-.stt-filters__more[open] .stt-filters__toggle::before { transform: rotate(90deg); }
 .stt-filters__row--more { margin-top: var(--space-2); }
 
 /* Loading: Turbo marks <html aria-busy> while the next page loads. */

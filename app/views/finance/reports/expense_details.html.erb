@@ -40,6 +40,7 @@
   <% end %>
 
   <%# ── Filter panel: PERIOD + SCOPE groups, explicit Apply/Reset ──────────── %>
+  <%= render layout: "shared/filter_panel", locals: { id: "expense-details-filters", count: active_filter_count(:branch_id, :section) + (default_period ? 0 : 1) } do %>
   <%= form_with url: finance_expense_details_report_path, method: :get, class: "filter-bar", data: { controller: "period-filter" } do %>
     <div class="filter-bar__fields">
       <div class="filter-bar__field" style="grid-column: 1 / -1;">
@@ -127,6 +128,7 @@
       <%= submit_tag t("finance.reports.expense_details.filters.apply"), class: "btn btn-primary btn-sm" %>
       <%= link_to t("finance.reports.expense_details.filters.reset"), finance_expense_details_report_path, class: "btn btn-secondary btn-sm" %>
     </div>
+  <% end %>
   <% end %>
 
   <% if !default_period || selected_branch_name || selected_section_title %>

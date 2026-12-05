@@ -104,6 +104,7 @@
       page-level context, not a search filter. Same @filter_* values and
       query params as before — pure UI layout change, no filtering-logic
       changes. ── %>
+  <%= render layout: "shared/filter_panel", locals: { id: "daily-reconciliation-filters", count: active_filter_count(:status, :from, :to, :verification_status, :outstanding_exists, :bank_imported) } do %>
   <%= form_with url: finance_daily_reconciliations_path, method: :get, class: "filter-bar" do |f| %>
     <%= hidden_field_tag :branch_id, @filter_branch %>
 
@@ -174,6 +175,7 @@
               class: "btn btn-ghost btn-sm" %>
       <% end %>
     </div>
+  <% end %>
   <% end %>
 
   <% if @reconciliations.empty? %>

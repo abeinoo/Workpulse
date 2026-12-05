@@ -4,6 +4,7 @@
     <h1 class="page-title"><%= t("admin.attendance_records.index.title") %></h1>
   </div>
 
+  <%= render layout: "shared/filter_panel", locals: { id: "attendance-records-admin-filters", count: active_filter_count(:date, :branch_id) } do %>
   <div class="filter-bar">
     <%= form_with url: admin_attendance_records_path, method: :get, local: true, class: "filter-form" do |f| %>
       <%= f.date_field :date, value: params[:date], class: "form-control form-control--sm", placeholder: t("admin.attendance_records.index.filter_date") %>
@@ -15,6 +16,7 @@
       <%= link_to t("admin.attendance_records.index.clear"), admin_attendance_records_path, class: "btn btn-ghost btn-sm" if params[:date].present? || params[:branch_id].present? %>
     <% end %>
   </div>
+  <% end %>
 
   <div class="table-wrap table-wrap--cards">
     <table>

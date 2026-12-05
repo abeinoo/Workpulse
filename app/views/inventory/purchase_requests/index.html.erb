@@ -80,6 +80,16 @@
 
   <%# ── Filter bar (GET form → filters live in the URL query string) ────────── %>
   <%= form_with url: inventory_purchase_requests_path, method: :get, local: true, class: "filter-bar pr-filter-bar" do |f| %>
+    <% toolbar = capture do %>
+      <div class="filter-bar__field filter-panel__search">
+        <%= f.label :q, t("inventory.purchase_requests.filters.search_placeholder"), class: "visually-hidden" %>
+        <%= f.text_field :q, value: @filters[:q], class: "filter-bar__input",
+              placeholder: t("inventory.purchase_requests.filters.search_placeholder") %>
+      </div>
+    <% end %>
+    <%= render layout: "shared/filter_panel",
+               locals: { id: "purchase-request-filters", toolbar: toolbar,
+                         count: active_filter_count(:status, :receiving_status, :supplier_id, :date_from, :date_to, :created_by_id) } do %>
     <div class="filter-bar__fields pr-filters">
       <div class="filter-bar__field">
         <%= f.label :status, t("inventory.purchase_requests.filters.status_label"), class: "filter-bar__label" %>
@@ -111,12 +121,6 @@
       </div>
 
       <div class="filter-bar__field">
-        <%= f.label :q, t("inventory.purchase_requests.filters.search_placeholder"), class: "filter-bar__label" %>
-        <%= f.text_field :q, value: @filters[:q], class: "filter-bar__input",
-              placeholder: t("inventory.purchase_requests.filters.search_placeholder") %>
-      </div>
-
-      <div class="filter-bar__field">
         <%= f.label :date_from, t("inventory.purchase_requests.filters.date_from"), class: "filter-bar__label" %>
         <%= f.date_field :date_from, value: @filters[:date_from], class: "filter-bar__input" %>
       </div>
@@ -140,6 +144,7 @@
         <%= link_to t("inventory.purchase_requests.filters.clear"), inventory_purchase_requests_path, class: "btn btn-sm btn-ghost" %>
       <% end %>
     </div>
+    <% end %>
   <% end %>
 
   <%

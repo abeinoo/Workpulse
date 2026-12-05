@@ -6,7 +6,8 @@ module ProductsIndexHelper
 
   # The page's inventory context (not a filter): kept by the status tabs,
   # the filter chips and "Clear filters" — and never counted as filtered.
-  PRODUCTS_INDEX_CONTEXT = %i[status warehouse_id].freeze
+  # The sort order is context too (Inventory::ProductIndexSort).
+  PRODUCTS_INDEX_CONTEXT = %i[status warehouse_id sort].freeze
 
   # The index's current query (status tab, warehouse + filters), with
   # overrides; blank values dropped so links stay clean.
