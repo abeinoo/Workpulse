@@ -258,6 +258,43 @@ RSpec.describe "Inventory::Warehouses — index columns and scope", type: :reque
       expect(location_of(central)).to eq("Shubra Renamed")
     end
 
+    it "shows the associated location even where it is not the warehouse's owner" do
+      # An owned warehouse can only be associated with its own owner (database
+      # check warehouses_owned_associated_only_with_owner), so owner ≠ location
+      # arises for a warehouse owned by nobody but associated with a location.
+      associate(central, shubra)
+      refused = Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: nasr.id, warehouse_id: shubra_wh.id)
+      expect(refused.code).to eq(:warehouse_owned_by_other_location) # owned by Shubra
+      visit_index
+      expect(central.reload.branch_id).to be_nil
+      expect(location_of(central)).to eq("Shubra")
+      expect(location_of(shubra_wh)).to eq("—")
+      expect(shubra_wh.reload.associated_branch_id).to be_nil
+    end
+
+    it "reflects an association made after the page was first shown" do
+      visit_index
+      expect(location_of(central)).to eq("—")
+
+      associate(central, nasr)
+      get inventory_warehouses_path
+      expect(location_of(central)).to eq("Nasr")
+      expect(central.reload).to have_attributes(kind: "central", branch_id: nil) # never made its owner
+    end
+
+    it "renders in Arabic" do
+      owner.update!(preferred_locale: "ar")
+      associate(nasr_wh, nasr)
+      nasr.update_column(:active, false)
+      visit_index
+
+      I18n.with_locale(:ar) do
+        expect(headers).to include("المقر")
+        expect(location_of(nasr_wh)).to eq("Nasr (غير نشط)")
+        expect(location_of(shubra_wh)).to eq("—") # owned, not associated
+      end
+    end
+
     it "runs the same number of queries for 2 or 6 associated warehouses (no N+1)" do
       count_queries = lambda do
         queries = 0
