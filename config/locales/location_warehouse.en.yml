@@ -11,4 +11,7 @@ en:
         invalid: "The warehouse association could not be saved."
         audit_failed: "The warehouse association could not be recorded in the audit log; nothing was changed."
         location_owns_warehouse: "This location owns the warehouse %{warehouse}; a location that owns a warehouse cannot be deleted. Deactivate it instead."
-        location_has_associated_warehouse: "The warehouse %{warehouse} is associated with this location. Remove the association first."
+        location_has_associated_warehouse: "The warehouse %{warehouse} belongs to this location; a location with a warehouse cannot be deleted. Deactivate it instead."
+        association_immutable: "A location's warehouse is set once and cannot be removed, replaced or chosen from existing warehouses. Create a new warehouse for a location that has none."
+        location_has_warehouse: "This location already has the warehouse %{warehouse}. A location's warehouse cannot be replaced."
+        location_owns_unlinked_warehouse: "This location still owns the warehouse %{warehouse}, which is not yet linked to it. It must be linked first (the approved rollout) before a new warehouse can be created."

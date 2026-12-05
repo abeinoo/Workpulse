@@ -54,7 +54,16 @@ gem "kamal", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
+# image_processing 2.x makes the processor a soft dependency: the libvips
+# binding (Active Storage's :vips processor, the Rails 8.1 default) must be
+# listed explicitly. libvips itself comes from the Dockerfile / CI image.
+# require: false keeps Bundler.require from loading the binding: where libvips
+# is installed, Active Storage loads it at boot (active_storage/vips.rb, its
+# analyzer); where it is not (e.g. bin/importmap in CI's scan_js job), Active
+# Storage and config/initializers/image_processing.rb rescue the LoadError, so
+# the app still boots.
+gem "image_processing", "~> 2.2"
+gem "ruby-vips", "~> 2.3", require: false
 
 # S3-compatible storage for ActiveStorage (Cloudflare R2 in production)
 gem "aws-sdk-s3", require: false

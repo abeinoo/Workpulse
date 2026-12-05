@@ -42,7 +42,7 @@ RSpec.describe "Catalogue View / Manage permissions", type: :request do
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("Main Store")
       expect(response.body).not_to include("Annex Store", "Foreign Store")
-      expect(response.body).not_to include(new_inventory_warehouse_path)
+      expect(response.body).not_to include("/inventory/warehouses/new")
       get inventory_warehouse_path(main)
       expect(response).to have_http_status(:ok)
       expect(response.body).not_to include(edit_inventory_warehouse_path(main))
@@ -55,10 +55,6 @@ RSpec.describe "Catalogue View / Manage permissions", type: :request do
 
     it "View Warehouses cannot create, edit or delete" do
       sign_in user(:view_warehouses)
-      get new_inventory_warehouse_path
-      refused!
-      expect { post inventory_warehouses_path, params: { warehouse: { name: "New" } } }.not_to change(Warehouse, :count)
-      refused!
       get edit_inventory_warehouse_path(main)
       refused!
       patch inventory_warehouse_path(main), params: { warehouse: { name: "Renamed" } }
@@ -67,12 +63,14 @@ RSpec.describe "Catalogue View / Manage permissions", type: :request do
       expect { delete inventory_warehouse_path(main) }.not_to change(Warehouse, :count)
       refused!
       expect_no_operations!
+      # No independent creation for anyone (2026-12-03). Last: the unmatched route ends the session.
+      expect { post "/inventory/warehouses", params: { warehouse: { name: "New" } } }.not_to change(Warehouse, :count)
+      expect(response).to have_http_status(:not_found)
     end
 
-    it "Manage Warehouses: creates, edits and deletes inside its own scope only — and opens no stock operation" do
+    # Creation is only from a Location (2026-12-03): warehouse_creation_from_location_spec.rb.
+    it "Manage Warehouses: edits and deletes inside its own scope only, creates nothing here — and opens no stock operation" do
       sign_in user(:view_warehouses, :manage_warehouses)
-      expect { post inventory_warehouses_path, params: { warehouse: { name: "Depot 3" } } }.to change(Warehouse, :count).by(1)
-      expect(Warehouse.order(:id).last).to have_attributes(name: "Depot 3", kind: "central", business_id: business.id)
       patch inventory_warehouse_path(main), params: { warehouse: { name: "Main Renamed" } }
       expect(main.reload.name).to eq("Main Renamed")
       expect(AuditLog.where(auditable_type: "Warehouse", auditable_id: main.id, action: "update")).to exist
@@ -84,6 +82,8 @@ RSpec.describe "Catalogue View / Manage permissions", type: :request do
       expect { delete inventory_warehouse_path(main), params: { reason: "Closed" } }.to change(Warehouse, :count).by(-1)
       expect(AuditLog.where(auditable_type: "Warehouse", auditable_id: main.id, action: "destroy")).to exist
       expect_no_operations!
+      expect { post "/inventory/warehouses", params: { warehouse: { name: "Depot 3" } } }.not_to change(Warehouse, :count)
+      expect(response).to have_http_status(:not_found)
     end
 
     it "Manage Warehouses never reaches another business's warehouse" do
@@ -280,7 +280,8 @@ RSpec.describe "Catalogue View / Manage permissions", type: :request do
 
     it "manage_inventory still administers warehouses, products and suppliers" do
       sign_in user(:manage_inventory)
-      expect { post inventory_warehouses_path, params: { warehouse: { name: "Depot 9" } } }.to change(Warehouse, :count).by(1)
+      patch inventory_warehouse_path(main), params: { warehouse: { name: "Depot 9" } }
+      expect(main.reload.name).to eq("Depot 9")
       expect { post inventory_suppliers_path, params: { supplier: { name: "Gamma" } } }.to change(Supplier, :count).by(1)
       patch inventory_product_path(product), params: { product: { name: "Shampoo X" } }
       expect(product.reload.name).to eq("Shampoo X")
