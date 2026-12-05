@@ -66,6 +66,7 @@ here only so its stable ID and history are kept.
 | BUG-043 | Till custody flows resolve the cashier's branch with the UTC calendar date (`Date.current`), not the business day | Finance & Sales (till custody / daily reconciliations) | Medium (only near the business-day rollover AND with a shift-assignment change at that boundary) | Suspected (code; same mechanism Confirmed for `OpeningFloatsController` by `opening_floats_spec.rb`) | Deferred | Next Finance & Sales till-custody fix |
 | BUG-044 | Biometric device create, edit, branch reassignment, token regeneration and delete write no audit entry | Attendance & Payroll (device administration) | Low–Medium (configuration, not money; every punch log records its own branch, so attribution stays traceable) | Confirmed (code reading, 2026-11-03) | Deferred | Before devices are managed by more than the owner, or the next device-administration change |
 | BUG-045 | Draft Regenerate drops entry notes, API-added cash incentives and adjustment line-item review state | Attendance & Payroll (payroll regeneration) | Medium (an API cash incentive silently leaves net pay; draft periods only; the pre-regenerate snapshot shows the change) | Confirmed (reproduction 2026-11-04, rolled-back test transaction) | Deferred | Next payroll-regeneration change, or before the API incentive endpoint is used on draft periods |
+| BUG-047 | JSON API declares routes whose actions or controller do not exist (`/api/v1/shifts/new`, `/api/v1/shift_assignments/new` and their `edit`; every `/api/v1/users` route except nested salary profiles) | Workforce / Organization & Access (API routing) | Low (no data effect; a client gets not-found) | Confirmed (code reading + route inventory, 2026-11-13) | **Resolved** by `1879cfda` (2026-11-13, on `main`) | — |
 | BUG-048 | Advances on a Purchase Request with several line suppliers are not attributed to a supplier | Inventory & Purchasing / Finance & Sales (purchase request advances) | Low (no money is lost or double-counted; attribution only) | Improvement (owner decision 2026-11-13) | Open | Product decision, before advances are used on multi-supplier requests at scale |
 | BUG-049 | Company cash / bank funding of a responsible employee's custody has no company-side ledger entry | Finance & Sales (custody ledger, purchase request advance funding) | Medium (accounting completeness; no money is double-counted) | Known limitation (owner decision 2026-11-13: defer a Cash / Bank Account ledger) | Open | Before company cash / bank balances are reported from WorkPulse |
 | BUG-050 | Goods Receipts list loads each receipt's lines to show its total | Inventory & Purchasing (goods receipts list) | Low (performance only; one query per listed receipt) | Performance (found in the 2026-11-14 engineering audit; owner decision: separate task) | Open | Before the receipts list is paginated beyond its current page size or slows |
@@ -1581,6 +1582,26 @@ here only so its stable ID and history are kept.
   `recalculate_totals!`.
 * **Review milestone:** the next payroll-regeneration change, or before the API incentive endpoint is used on draft
   periods.
+
+## BUG-047 — JSON API declares routes whose actions or controller do not exist
+
+* **Source:** UI/UX and workflow scenario inventory, route baseline (`script/quality/route_inventory.rb`),
+  2026-11-13. **Discovered:** 2026-11-13. **Status:** **Resolved** by `1879cfda` "fix(api): route only the actions
+  the JSON API serves (BUG-047)" (2026-11-13, on `main`).
+* **Domain / files:** `config/routes.rb` (`namespace :api / :v1` — `resources :users`, `resources :shifts`,
+  `resources :shift_assignments` without `only:`); `app/controllers/api/v1/shifts_controller.rb` and
+  `shift_assignments_controller.rb` define no `new` / `edit`; there is no `Api::V1::UsersController` (only the nested
+  salary-profile controller exists).
+* **Observed:** the routes are listed by `bin/rails routes`; a request to them raises `ActionNotFound` /
+  uninitialized-controller and is answered as not found. Already noted for `/api/v1/users` in the R3.2 manifest.
+* **Expected:** the API declares only the actions it serves (`only:`), so the route list is the real contract.
+* **Impact:** none on data; misleading for API clients and for the route-based inventory.
+* **Recommended fix:** add `only:` to the three resources (keeping the nested salary-profile routes), with a
+  routing spec that every API route resolves to a defined action.
+* **Resolution:** `config/routes.rb` declares only what exists — `/api/v1/businesses` and `/api/v1/branches`
+  removed; `resources :users, only: []` keeps only the nested salary profiles; no `new` / `edit` for shifts and
+  shift assignments; the unserved `PATCH /api/v1/employee_requests/:id/pay` removed. `spec/routing/api_routes_resolve_spec.rb`
+  fails on any `/api` route without a controller or a public action. No served endpoint changed.
 
 ## BUG-048 — Advances on a Purchase Request with several line suppliers are not attributed to a supplier
 
