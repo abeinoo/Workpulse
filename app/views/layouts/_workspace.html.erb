@@ -23,7 +23,7 @@
   <header class="ws__header">
     <nav class="ws__crumbs" aria-label="<%= t("workspace.breadcrumb") %>">
       <ol>
-        <li><%= link_to "WorkPulse", root_path %></li>
+        <li><%= link_to t("app_name"), root_path %></li>
         <li>
           <% if overview && current == overview && current_page?(overview.path) %>
             <span aria-current="page"><%= ws.title %></span>

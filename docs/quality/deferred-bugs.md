@@ -2100,3 +2100,17 @@ here only so its stable ID and history are kept.
 * **Fix:** the listener moved to a classic inline script in the layout's `<head>`, before `<body>` is parsed and
   before any module, so no thumbnail can fail before it exists; the document outlives Turbo visits. A browser
   example pins that order.
+
+## BUG-080 — `ApplicationHelper#local_time` nil example fails when run on its own
+
+* **Source:** focused spec run while working on the app-icon rebrand (`spec/helpers/application_helper_spec.rb:16`).
+  **Discovered:** 2026-12-05. **Status:** Open. **Severity:** Low (test only; no production impact).
+* **Symptom:** `#<ActionView::Base …> does not implement: current_user` from
+  `allow(helper).to receive(:current_user)`. Reproduces on a clean checkout of `main` (8fc37d25), both for the single
+  example and for the whole file (22 examples, 1 failure); the other 21 examples pass.
+* **Suspected cause (not yet confirmed):** with partial-double verification on, the stub needs `current_user` to
+  exist on the helper's view. The sibling examples `create(:user)` before stubbing, which loads the User model and
+  Devise mapping that define it; the nil example stubs first, so its result depends on load order.
+* **Not done:** the spec was left unchanged (no unrelated test edits in the rebrand). A fix would make the example
+  independent of load order, e.g. stub only after loading the Devise mapping, or test the nil branch without stubbing
+  `current_user` (`local_time(nil)` returns before reading it).

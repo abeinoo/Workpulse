@@ -31,7 +31,7 @@ RSpec.describe "Inventory workspace navigation", type: :request do
 
       expect(doc.at_css(".ws__title").text).to eq(I18n.t("nav.inventory_workspace"))
       expect(doc.css(".ws__crumbs li").map { |li| li.text.strip })
-        .to eq([ "WorkPulse", I18n.t("nav.inventory_workspace") ])
+        .to eq([ "Work Pulse", I18n.t("nav.inventory_workspace") ])
       expect(rail_hrefs).to eq(ALL_SECTION_PATHS.map { |p| send(p) })
       expect(active_rail_href).to eq([ inventory_root_path ])
     end

@@ -2,7 +2,8 @@
 
   <div class="sidebar__header">
     <%= link_to root_path, class: "sidebar__brand", data: { action: "click->sidebar#close" } do %>
-      <span class="text-white">Work</span><span class="text-accent">Pulse</span>
+      <img src="<%= brand_icon_path %>" alt="" class="sidebar__logo-img" width="32" height="32">
+      <span><%= brand_wordmark(work_class: "text-white", pulse_class: "text-accent") %></span>
     <% end %>
   </div>
 

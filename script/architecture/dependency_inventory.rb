@@ -100,7 +100,7 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/admin/base_controller\.rb\z}, INFRA ],
       [ %r{\Aapp/serializers/api/v1/base_serializer\.rb\z}, INFRA ],
       [ %r{\Aapp/policies/application_policy\.rb\z}, INFRA ],
-      [ %r{\Aapp/helpers/(application|attachment|workspace)_helper\.rb\z}, INFRA ],
+      [ %r{\Aapp/helpers/(application|attachment|branding|workspace)_helper\.rb\z}, INFRA ],
       [ %r{\Aapp/views/(layouts|shared|pwa)/}, INFRA ],
       [ %r{\Aapp/(jobs/application_job|mailers/application_mailer)\.rb\z}, INFRA ],
       # Durable audit record (R3.1): writer, delivery, jobs (module-boundaries.md §16 Audit).

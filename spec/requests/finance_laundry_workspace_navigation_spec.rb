@@ -56,7 +56,7 @@ RSpec.describe "Finance & Laundry workspace navigation", type: :request do
           get send(primary.first)
           expect(response).to have_http_status(:ok)
           expect(doc.at_css(".ws.ws--#{key} .ws__title").text).to eq(I18n.t(title_key))
-          expect(doc.css(".ws__crumbs li").map { |li| li.text.strip }).to eq([ "WorkPulse", I18n.t(title_key) ])
+          expect(doc.css(".ws__crumbs li").map { |li| li.text.strip }).to eq([ "Work Pulse", I18n.t(title_key) ])
           expect(rail_hrefs).to match_array((primary + more).map { |p| send(p) })
           expect(tab_hrefs).to eq(primary.map { |p| send(p) })
           expect(more_hrefs).to eq(more.map { |p| send(p) })
