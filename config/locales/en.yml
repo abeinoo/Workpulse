@@ -6,7 +6,12 @@ en:
   audit_log:
     errors:
       write_failed: "The change could not be recorded in the audit history, so it was not saved. Please try again."
-  app_name: "WorkPulse"
+  app_name: "Work Pulse"
+  brand:
+    # Wordmark: each word is styled separately (work = navy, pulse = silver).
+    wordmark_html: "%{work} %{pulse}"
+    work: "Work"
+    pulse: "Pulse"
   app_tagline: "Employee attendance & HR management"
 
   nav:
@@ -3600,7 +3605,7 @@ en:
     next: "Next →"
 
   pwa:
-    install_title: "Install WorkPulse"
+    install_title: "Install Work Pulse"
     install_subtitle: "Add to your home screen for quick access"
     install_button: "Install"
     ios_tap: "Tap"

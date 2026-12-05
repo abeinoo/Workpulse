@@ -1,14 +1,14 @@
 // Bump CACHE_VERSION on each production deploy to invalidate stale caches.
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const STATIC_CACHE  = `workpulse-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `workpulse-runtime-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
   "/offline.html",
-  "/manifest.json",
-  "/icon-192.png",
-  "/icon.png",
-  "/apple-touch-icon.png"
+  "/manifest.json?v=2",
+  "/icon-192.png?v=2",
+  "/icon.png?v=2",
+  "/apple-touch-icon.png?v=2"
 ];
 
 self.addEventListener("install", (event) => {

@@ -57,6 +57,11 @@
   --accent-ring:   rgba(var(--accent-rgb), 0.35);
   --primary:       #0276AE;   /* alias → accent */
 
+  /* Brand identity (Deep Navy + Silver) — wordmark and app-icon chrome only.
+     UI accents keep using --accent. */
+  --brand-silver:      #5B6F8E;   /* "Pulse" on light surfaces (AA 5.1:1 on white) */
+  --brand-icon-shadow: 0 6px 18px rgba(1, 11, 29, 0.28);
+
   /* Text — ink on light */
   --text-1: #0F2540;   /* headings / primary    */
   --text-2: #4B5A70;   /* body / secondary      */
@@ -188,6 +193,10 @@
   --accent:       #54C6F9;
   --accent-hover: #29B6F6;
   --primary:      #54C6F9;
+
+  /* Brand identity (Deep Navy + Silver) */
+  --brand-silver:      #AFC1D9;   /* "Pulse" on navy surfaces */
+  --brand-icon-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 
   /* Text (light on navy) */
   --text-1: #E8EDF4;
@@ -2178,7 +2187,7 @@ tbody td {
   width: 64px;
   height: 64px;
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-accent);
+  box-shadow: var(--brand-icon-shadow);
 }
 
 .auth-logo__wordmark {
@@ -2187,7 +2196,12 @@ tbody td {
   letter-spacing: -0.04em;
 }
 .auth-logo__wordmark .work { color: var(--text-1); }
-.auth-logo__wordmark .pulse { color: var(--accent); }
+.auth-logo__wordmark .pulse { color: var(--brand-silver); }
+
+/* Arabic letters must stay joined: no negative tracking on RTL wordmarks. */
+[dir="rtl"] .auth-logo__wordmark,
+[dir="rtl"] .sidebar__brand,
+[dir="rtl"] .mobile-header__brand { letter-spacing: 0; }
 
 .auth-logo__tagline {
   font-size: var(--text-sm);
@@ -2771,6 +2785,10 @@ body.is-authenticated {
 }
 
 .sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-decoration: none;
   font-size: var(--text-lg);
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -2778,7 +2796,7 @@ body.is-authenticated {
 }
 
 .sidebar__brand .text-white  { color: var(--text-1); }
-.sidebar__brand .text-accent { color: var(--accent); }
+.sidebar__brand .text-accent { color: var(--brand-silver); }
 
 .sidebar__nav {
   flex: 1;
@@ -3105,7 +3123,7 @@ body.is-authenticated {
 }
 
 .mobile-header__brand .text-white  { color: var(--text-1); }
-.mobile-header__brand .text-accent { color: var(--accent); }
+.mobile-header__brand .text-accent { color: var(--brand-silver); }
 
 .mobile-header__right {
   display: flex;

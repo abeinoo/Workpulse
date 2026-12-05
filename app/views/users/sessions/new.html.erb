@@ -3,9 +3,9 @@
 <div class="auth-wrapper">
 
   <div class="auth-logo">
-    <img src="/icon.svg" alt="WorkPulse" class="auth-logo__icon">
+    <img src="<%= brand_icon_path %>" alt="<%= t("app_name") %>" class="auth-logo__icon" width="64" height="64">
     <div class="auth-logo__wordmark">
-      <span class="work">Work</span><span class="pulse">Pulse</span>
+      <%= brand_wordmark(work_class: "work", pulse_class: "pulse") %>
     </div>
     <p class="auth-logo__tagline"><%= t("app_tagline") %></p>
   </div>
