@@ -1,6 +1,8 @@
 module Inventory
-  # The single entry point for a warehouse's own lifecycle: create a central
-  # warehouse, keep an OWNED (legacy kind "branch") warehouse's name in step
+  # The single entry point for a warehouse's own lifecycle: create a
+  # warehouse FOR A LOCATION (the only way a warehouse is created, 2026-12-03 —
+  # never independently; the transit warehouse is the system's own,
+  # Inventory::TransitWarehouse), keep an OWNED (legacy kind "branch") warehouse's name in step
   # with its location, classify an unclassified one, update its descriptive
   # attributes, and delete a genuinely empty one. A location never provisions
   # or deletes a warehouse (Locations redesign, 2026-12-03); the optional
@@ -18,7 +20,7 @@ module Inventory
   # (Warehouse#structural_identity_unchanged).
   #
   #   manager = Inventory::WarehouseManager.new(actor: user)
-  #   manager.create(kind: "central", name: "Main")
+  #   manager.build_for_location(location: branch, name: "Main")  # unsaved; LocationWarehouseAssociation#create_for saves it
   #   manager.rename_branch_warehouse(branch: branch)     # branch rename only
   #   manager.classify(warehouse_id: 1, kind: "branch", branch_id: 3, reason: "…")  # kind NULL only
   #   manager.update(warehouse_id: 7, name: "Renamed")
@@ -74,10 +76,11 @@ module Inventory
     # The row locks every branch-lifecycle warehouse operation (re)takes, in
     # this order: business, then branch (OrganizationAccess::CreateBranch::LOCK).
     BRANCH_LIFECYCLE_LOCK = "FOR NO KEY UPDATE".freeze
-    # The only kind #create accepts; a location never gets a warehouse created
-    # for it (Locations redesign, 2026-12-03) — ownership ("branch") comes only
-    # from #classify of an unclassified warehouse.
-    CREATABLE_KINDS = %w[central].freeze
+    # The kind of a warehouse created for a location: central, i.e. NOT owned
+    # (kind "branch" + branch_id). Ownership drives Stock Issue attribution and
+    # the Sales-only branch_warehouse access scope, so an owned warehouse would
+    # grant access automatically; the location gets it by association only.
+    CREATED_KIND = "central".freeze
     # The classification reason's limit (the same as other audit reasons, e.g.
     # DepositResponsibilityTransfer::REJECTION_REASON_MAX_LENGTH).
     CLASSIFICATION_REASON_MAX_LENGTH = 500
@@ -88,27 +91,27 @@ module Inventory
       @actor = actor
     end
 
-    # Creates a CENTRAL warehouse — the manual creation path (the Warehouses
-    # page always passes kind "central"). Owned (kind "branch") warehouses are
-    # never created: kind "branch" or any branch_id is refused before anything
-    # is written.
+    # Builds — never saves — the warehouse a Location gets when one is
+    # created for it: the only way a warehouse comes into being (never
+    # independently of a Location, 2026-12-03). Kind central (CREATED_KIND),
+    # status active, no owning branch: creating grants nobody access. A blank
+    # name takes the approved "<Location Name> – المخزن".
     #
-    # A savepoint (requires_new) so a refusal inside a caller's transaction
-    # rolls back only this warehouse and its audit entry — never leaves the
-    # caller's transaction aborted. No business or branch lock is taken: a
-    # central warehouse belongs to no branch (the name lock still applies).
-    def create(kind:, name:, description: nil, status: "active", branch_id: nil)
+    # Writes nothing, so it needs no transaction of its own: its one caller,
+    # Inventory::LocationWarehouseAssociation#create_for, saves the record
+    # (with associated_branch_id already set) and audits it inside its own
+    # savepoint, under the business -> Location locks, after re-checking that
+    # the Location has no warehouse. Authorization: WarehousePolicy#create?
+    # (a warehouse-management permission); the Location must be a saved
+    # Location of the actor's business.
+    def build_for_location(location:, name: nil, description: nil)
       return failure(:not_authorized) unless WarehousePolicy.new(@actor, Warehouse).create?
-      return failure(:branch_warehouse_requires_provisioning) if kind.to_s == "branch" || branch_id.present?
-      return failure(:kind_required)  unless CREATABLE_KINDS.include?(kind.to_s)
-      return failure(:status_invalid) unless Warehouse::STATUSES.include?(status.to_s)
+      return failure(:location_required) unless location&.persisted? && location.business_id == @actor.business_id
 
-      warehouse = Warehouse.new(business_id: @actor.business_id, kind: kind.to_s, name: name,
-                                description: description, status: status.to_s)
-      Warehouse.transaction(requires_new: true) { persist_new!(warehouse) }
+      warehouse = Warehouse.new(business_id: @actor.business_id, kind: CREATED_KIND, status: "active",
+                                name: name.to_s.strip.presence || self.class.branch_warehouse_name(location),
+                                description: description.to_s.strip.presence)
       Result.new(ok: true, warehouse: warehouse)
-    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, AuditLoggable::AuditWriteFailed => e
-      creation_failure(e, warehouse)
     end
 
     # The approved branch warehouse name: "<Branch Name> – المخزن".
@@ -309,16 +312,6 @@ module Inventory
     def lock_branch_lifecycle(branch)
       Business.where(id: branch.business_id).lock(BRANCH_LIFECYCLE_LOCK).pick(:id)
       Branch.where(id: branch.id, business_id: branch.business_id).lock(BRANCH_LIFECYCLE_LOCK).pick(:id).present?
-    end
-
-    def persist_new!(warehouse, source: nil)
-      warehouse.save!
-      metadata = identity(warehouse)
-      metadata[:source] = source if source
-      log_audit!(actor: @actor, auditable: warehouse, action: "create",
-                 changes: { name: [ nil, warehouse.name ], kind: [ nil, warehouse.kind ],
-                            branch_id: [ nil, warehouse.branch_id ], status: [ nil, warehouse.status ] },
-                 metadata: metadata)
     end
 
     def creation_failure(error, warehouse)

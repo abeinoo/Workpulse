@@ -2,13 +2,14 @@ module OrganizationAccess
   # Updates a Location (Branch) of the actor's business from the Location
   # form, in one transaction with:
   #   * its optional associated warehouse (OrganizationAccess::LocationWarehouse
-  #     — kept, replaced or removed; never created);
+  #     — kept, replaced, removed, or a new one created when the user
+  #     explicitly chooses "Create a new warehouse");
   #   * the name of a warehouse the location OWNS (a legacy kind "branch"
   #     warehouse, OrganizationAccess::BranchProvisioning#rename!): it follows
   #     a rename ("<Location Name> – المخزن"). An associated warehouse it does
   #     not own is never renamed.
-  # No warehouse is ever created, deleted or re-associated by an update or a
-  # type change (Locations redesign, 2026-12-03). If anything is refused (e.g.
+  # No warehouse is ever created automatically, deleted or re-associated by an
+  # update or a type change (Locations redesign, 2026-12-03). If anything is refused (e.g.
   # the new warehouse name is taken), the whole update (type change,
   # attributes, POS terminals) rolls back.
   #
@@ -22,13 +23,16 @@ module OrganizationAccess
     LOCK = CreateBranch::LOCK
 
     # warehouse_option_id: as in CreateBranch — "" removes the association,
-    # an id sets or replaces it, KEEP leaves it as it is.
-    def initialize(branch_id, actor:, attributes:, terminal_rows: nil, warehouse_option_id: CreateBranch::KEEP)
+    # an id sets or replaces it, NEW_OPTION creates one for this location (and
+    # replaces the current one), KEEP leaves it as it is.
+    def initialize(branch_id, actor:, attributes:, terminal_rows: nil, warehouse_option_id: CreateBranch::KEEP,
+                   new_warehouse_name: nil)
       @branch_id     = branch_id
       @actor         = actor
       @attributes    = attributes
       @terminal_rows = terminal_rows
       @warehouse_option_id = warehouse_option_id
+      @new_warehouse_name  = new_warehouse_name
     end
 
     def call
@@ -52,7 +56,8 @@ module OrganizationAccess
 
         BranchProvisioning.rename!(branch: branch, actor: @actor) if branch.saved_change_to_name?
         unless @warehouse_option_id.equal?(CreateBranch::KEEP)
-          LocationWarehouse.associate!(branch: branch, option_id: @warehouse_option_id, actor: @actor)
+          LocationWarehouse.associate!(branch: branch, option_id: @warehouse_option_id, actor: @actor,
+                                       new_warehouse_name: @new_warehouse_name)
         end
         # Manager replaced / removed / assigned, or sales -> non-sales: audited
         # in this transaction (any failure rolls the edit back). Managing a

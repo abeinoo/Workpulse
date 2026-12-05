@@ -42,14 +42,20 @@ RSpec.describe "Admin locations — no warehouse provisioning", type: :request d
       expect([ Branch.exists?(branch.id), Warehouse.exists?(central.id) ]).to eq([ true, true ])
     end
 
-    it "deletes it once the association is removed on the Edit page; the warehouse stays" do
+    it "offers no way to remove the association to make deletion possible (R-e)" do
       Inventory::LocationWarehouseAssociation.new(actor: admin).call(branch_id: branch.id, warehouse_id: central.id)
       patch admin_branch_path(branch), params: { branch: { associated_warehouse_id: "" } }
       delete admin_branch_path(branch), params: { reason: "Created by mistake" }
 
+      expect(flash[:alert]).to include("Central")
+      expect(Branch.exists?(branch.id)).to be(true)
+      expect(Warehouse.find(central.id).associated_branch_id).to eq(branch.id)
+    end
+
+    it "deletes a location without any warehouse" do
+      delete admin_branch_path(branch), params: { reason: "Created by mistake" }
       expect(flash[:notice]).to eq(I18n.t("flash.branch_deleted"))
-      expect(Branch.exists?(branch.id)).to be(false)
-      expect(Warehouse.find(central.id).associated_branch_id).to be_nil
+      expect([ Branch.exists?(branch.id), Warehouse.exists?(central.id) ]).to eq([ false, true ])
     end
 
     it "refuses a location that owns a warehouse (legacy), even an empty one, and never deletes the warehouse" do

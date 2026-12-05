@@ -65,8 +65,16 @@ RSpec.describe "Inventory", type: :request do
   describe "creating records end-to-end" do
     before { sign_in owner }
 
+    # Warehouses are created only from a Location's page (2026-12-03).
+    def create_warehouse_from_location(name)
+      hq = business.branches.create!(name: "HQ #{name}", active: true)
+      patch admin_branch_path(hq), params: { branch: { name: hq.name, associated_warehouse_id: OrganizationAccess::LocationWarehouse::NEW_OPTION,
+                                                       new_warehouse_name: name } }
+      expect(response).to redirect_to(admin_branch_path(hq))
+    end
+
     it "creates a warehouse, product, posts a receipt, then a stock issue from the selected warehouse" do
-      post inventory_warehouses_path, params: { warehouse: { name: "Main", status: "active" } }
+      create_warehouse_from_location("Main")
       central = business.warehouses.find_by!(name: "Main")
       branch = business.branches.create!(name: "Main Branch", active: true)
       warehouse = branch_warehouse_for(branch)
@@ -124,7 +132,7 @@ RSpec.describe "Inventory", type: :request do
     end
 
     it "creates the stock issue draft regardless of on-hand stock, but refuses to approve (reserve) an over-issue" do
-      post inventory_warehouses_path, params: { warehouse: { name: "Main", status: "active" } }
+      create_warehouse_from_location("Main")
       warehouse = business.warehouses.find_by!(name: "Main")
       post inventory_products_path, params: { product: { name: "Mask", sku: "MK-1", initial_cost_price: 5 } }
       product = business.products.find_by!(sku: "MK-1")
@@ -158,9 +166,9 @@ RSpec.describe "Inventory", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it "cannot create a warehouse" do
-      post inventory_warehouses_path, params: { warehouse: { name: "X", status: "active" } }
-      expect(response).to redirect_to(root_path)
+    it "cannot create a warehouse (there is no independent creation for anyone)" do
+      post "/inventory/warehouses", params: { warehouse: { name: "X", status: "active" } }
+      expect(response).to have_http_status(:not_found)
       expect(business.warehouses.count).to eq(0)
     end
   end
