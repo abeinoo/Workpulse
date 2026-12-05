@@ -36,7 +36,7 @@ Related documents:
 - **Mechanism:** every reader that resolves a warehouse's Location through the association is gated by one per-environment switch, `INVENTORY_LOCATION_ASSOCIATION_READS=1` (`Rails.configuration.x.inventory.location_association_reads`).
   - The switch is **off by default**; while it's off, the existing ownership-based readers stay in force.
   - Turning it on in an environment is a deploy-time change that needs its own approval, after P0 has run and P1 has validated there.
-  - First user: the Warehouses index Location column (#189, contained in #188; open, not merged). Later: P2–P4.
+  - First user: the Warehouses index Location column (#189, merged with #188 on 2026-12-05 as `d8e22684`; switch **off**, not deployed). Later: P2–P4.
 
 ### D2 — `branch_warehouse` access scope
 - It is kept.
@@ -106,7 +106,7 @@ The retirement series (R1–R6, `warehouse-retirement.md`) needs #187 merged and
 | **Change** (PR #191) | `inventory:location_warehouses:apply` takes `PAIRS=<location>:<warehouse>,…`.<br>• Rules per pair: same business; the Location has no warehouse; the warehouse is unlinked, in service, not transit; an owned warehouse only with its owner.<br>• A pair that differs from the read-only plan is refused unless listed in `MANUAL_PAIRS`.<br>• Writes only with `EXECUTE=1` and `APPROVED_BUSINESS_IDS`; names are never used.<br>• **The whole batch is one transaction:** business → Locations → warehouses locked; the actor re-authorized; every pair re-checked under the locks. Any refusal, failed link, failed audit, lost permission or error rolls back every pair.<br>• Idempotent (already-linked pairs report `ALREADY_ASSOCIATED`).<br>• Each link is audited `associate_location` (source `rollout_pairs`). |
 | **Read-only verification first (each environment)** | Runbook R1–R4, the `plan` task output, and Q-P0 below. Ahmed approves the exact pair list for that environment. Development's verified plan is `3:2, 4:3, 5:4`. **Production must be read separately** (no access from here). |
 | **Approval boundaries** | ① merging the task code; ② running it on Development with the approved pairs (dry run, then `EXECUTE=1`); ③ deploying #180–#185 + this task to Production; ④ running it on Production with Production's approved pairs |
-| **Rollback / forward recovery** | It only fills `associated_branch_id`. **No application path can undo a link** once #187 is merged (R-e: #187 removes unlinking; R1 will add the database guard). Until #187 merges, `main` still has the unlink path on the Location form. A wrong pair can only be corrected by a separately approved, audited data fix. That's why each environment's exact pair list is approved before `EXECUTE=1`. |
+| **Rollback / forward recovery** | It only fills `associated_branch_id`. **No application path can undo a link** (R-e: #187, merged 2026-12-05, removed unlinking; R1 will add the database guard). An environment still running a build from before #187 has the old unlink path until #187 is deployed there. A wrong pair can only be corrected by a separately approved, audited data fix. That's why each environment's exact pair list is approved before `EXECUTE=1`. |
 | **Tests** | pairs parsing; each refusal; plan mismatch without `MANUAL_PAIRS`; dry run writes nothing; `EXECUTE=1` writes exactly the pairs; ownership columns unchanged; audit per pair |
 
 **Q-P0 parity read (read-only, `BEGIN READ ONLY … ROLLBACK`), each environment:**

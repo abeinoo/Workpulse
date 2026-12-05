@@ -1,6 +1,6 @@
 # Warehouse lifecycle: creation within a Location, retirement (design, rev 3)
 
-Status: **design approved; retirement is not implemented.** Nothing in R1–R6 exists yet. The creation and immutability rules of §10 are implemented in the open PRs #187 (creation within a Location, R-e) and #191 (P0 explicit pairs), **neither merged yet**; until they are, `main` still behaves as before them.
+Status: **design approved; retirement is not implemented.** Nothing in R1–R6 exists yet. The creation and immutability rules of §10 are implemented on `main` by #187 (creation within a Location, R-e) and #191 (P0 explicit pairs), both merged on 2026-12-05 and **not deployed**; P0 has not been executed in any environment.
 Decisions R-a … R-e and Q1 … Q4 were approved on 2026-12-03 (rev 3).
 Builds on `docs/architecture/location-warehouse-association.md`.
 
@@ -167,7 +167,7 @@ Every movement writer was reviewed:
   - The warehouse is inserted with `associated_branch_id` already set (one statement), under the business → Location locks.
   - The unique index (one warehouse per Location; one *in-service* warehouse once R1 lands) is the final guard, and a two-connection spec proves it.
 - **Default name:** `«<Location> – المخزن»`, or `… (2)`, `(3)`… when that name is already used (the suffix is R5; #187 refuses a taken name with `name_taken`). Names are unique per business, retired warehouses included. A retired warehouse's name never changes.
-- **The Location form** never offers clearing, replacing, or selecting an existing warehouse (R-e). #187 (open, not merged) implements this:
+- **The Location form** never offers clearing, replacing, or selecting an existing warehouse (R-e). #187 (merged 2026-12-05) implements this:
   - with a warehouse: it's shown read-only (later, with **Retire warehouse** and **Previous warehouses**);
   - without one: "No warehouse" (leave it so) or "Create a new warehouse".
 
@@ -272,7 +272,7 @@ Every movement writer was reviewed:
 | R2 | selector / history classification; Location contract in-service + `history_for` | none |
 | R3 | reversal guards in the voiders + the model change (R-d) | none |
 | R4 | `WarehouseRetirementCheck` + `WarehouseRetirement` + `BranchPolicy#retire_warehouse?` + Location and Warehouse UI | none |
-| R5 | Replacement naming after retirement; `warehouses_new_need_location` insert trigger. Also narrow `create_for` to in-service warehouses (§5 "Create a replacement"). (The form and service restrictions of R-e are implemented in #187, and explicit `PAIRS` in #191; both open, not merged.) | small |
+| R5 | Replacement naming after retirement; `warehouses_new_need_location` insert trigger. Also narrow `create_for` to in-service warehouses (§5 "Create a replacement"). (The form and service restrictions of R-e are implemented by #187, and explicit `PAIRS` by #191; both merged 2026-12-05.) | small |
 | R6 | M2: every non-transit warehouse has a Location (after cleanup, zero violations on Development and Production) | yes, separately approved |
 
 ## 14. Open questions
@@ -280,7 +280,7 @@ Every movement writer was reviewed:
 None for this design (R-a … R-e and Q1 … Q4 are approved). D1 … D5 are approved; see `warehouse-location-canonical-link.md`, which also orders the retirement series against P0 … P6.
 
 Existing prerequisites, each needing its own approval:
-- **#191 (P0 task) and #187 merged.** Both are blocked only by the gem advisories in `scan_ruby` (fixed by #192 and #193).
+- **#191 (P0 task) and #187 merged** — done 2026-12-05 (`e5ba7dca`, `2eb900bd`). Neither is deployed.
 - **P0 executed per environment**, with explicit pairs only (`PAIRS=3:2,4:3,5:4` on Development). The `LOCATION_IDS` form no longer exists.
 
 **Design approval is not permission to execute.** Every migration, rollout, validation and deployment above needs its own explicit approval for that environment.
