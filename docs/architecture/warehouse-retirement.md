@@ -36,20 +36,20 @@ Builds on `docs/architecture/location-warehouse-association.md`.
 | Q3 | Existing (legacy) warehouses are linked to Locations **only** through the approved rollout task:<br>• each Location id and Warehouse id is named explicitly;<br>• each execution is approved separately;<br>• nothing is ever inferred from names;<br>• ownership (`kind`, `branch_id`) and history are preserved. |
 | Q4 | Unchanged: an **inactive** warehouse can still be chosen in new role-scope selections. A **retired** one cannot. |
 
-### Related decisions not yet approved (from the legacy-cleanup audit)
+### Related decisions D1 … D5 (approved 2026-12-03)
 
-This design assumes the recommendation of **D1**: `associated_branch_id` is the one canonical Location link, and ownership (`kind = 'branch'` + `branch_id`) is frozen history. D1 and its follow-ups have been **proposed but not approved**:
-- **D2:** whether the `branch_warehouse` access scope resolves through the association;
-- **D3:** Stock Issue cost attribution for warehouses that are only associated;
-- **D4:** whether reports map warehouses to Locations through the association;
-- **D5:** whether an associated warehouse follows its Location's renames.
+D1 … D5 (with D3b and D3c) were approved on 2026-12-03 and are recorded, with their phases, in `docs/architecture/warehouse-location-canonical-link.md`. In short:
+- **D1:** `associated_branch_id` is the canonical link after the parity prerequisite; ownership is frozen history.
+- **D2:** `branch_warehouse` resolves through the shift Location's in-service associated warehouse (Sales-only, owner-granted, explicit permission).
+- **D3:** automatic attribution (`location_warehouse`, D3b) only for an **active** Sales Location (D3c).
+- **D4:** reports map through the association; Branch Comparison covers Sales Locations only; #1 stays central.
+- **D5:** default-name-only rename on a Location rename, never blocking.
 
-This design depends on none of them:
-- retirement reads only the association and the warehouse's own status;
-- it keeps ownership fields untouched;
-- it changes no access, attribution or report mapping.
-
-They remain separate decisions.
+This retirement design does not depend on them. Retirement reads only the association and the warehouse's own status. Retired warehouses:
+- keep their association, so they stay mapped for historical reports (D4);
+- are never renamed (D5);
+- are never resolved by `branch_warehouse` (D2);
+- can never be the source of a new issue (D3).
 
 ## 3. Schema (migration M1: safe on current data, reversible)
 
@@ -162,15 +162,22 @@ Every movement writer was reviewed:
 
 ## 10. Creation within a Location and replacement
 
-- **"Create a new warehouse"** (#187) is offered only when the Location has **no in-service** warehouse: none yet, or only retired ones.
-  - The warehouse is inserted with `associated_branch_id` already set (one statement).
-  - The new unique index forbids a second in-service warehouse; a race spec proves it.
+- **"Create a new warehouse"** (#187) is offered only when the Location has **no in-service** warehouse: none yet, or (after retirement exists) only retired ones.
+  - It is refused while the Location still **owns an unlinked legacy warehouse** (`kind = 'branch'`, `branch_id` = the Location). That warehouse must first be linked through P0, otherwise it would be left without a Location for good.
+  - The warehouse is inserted with `associated_branch_id` already set (one statement), under the business → Location locks.
+  - The unique index (one warehouse per Location; one *in-service* warehouse once R1 lands) is the final guard, and a two-connection spec proves it.
 - **Default name:** `«<Location> – المخزن»`, or `… (2)`, `(3)`… when that name is already used. Names are unique per business, retired warehouses included. A retired warehouse's name never changes.
-- **The Location form** no longer offers "No warehouse", replacement, or selection of an existing warehouse (R-e).
-  - With an in-service warehouse: shown read-only, with **Retire warehouse** and **Previous warehouses**.
-  - Without one: "Create a new warehouse", or nothing.
-- **`Inventory::LocationWarehouseAssociation`** keeps a single writer role: linking a legacy, unlinked warehouse once. Unlink and replace are removed, and the database trigger backs this up.
-- **Legacy links (Q3) go only through the rollout task.** The task changes from `LOCATION_IDS=3,4,5` (warehouse taken from the plan) to explicit pairs:
+- **The Location form** never offers clearing, replacing, or selecting an existing warehouse (R-e), and implements this in #187:
+  - with a warehouse: it's shown read-only (later, with **Retire warehouse** and **Previous warehouses**);
+  - without one: "No warehouse" (leave it so) or "Create a new warehouse".
+
+  A crafted request naming a warehouse id is refused by the service, and a blank value never unlinks.
+- **`Inventory::LocationWarehouseAssociation` is the only writer of `associated_branch_id`.** It has exactly two write paths:
+  - creating a new warehouse for a Location that has none (the form);
+  - linking a legacy, unlinked warehouse to a Location that has none, **only** for the P0 rollout task.
+
+  There is no unlink, move or replace path. R1's set-once trigger adds the database-level guarantee.
+- **Legacy links (Q3) go only through the rollout task** (PR #191), which takes explicit pairs only. The earlier `LOCATION_IDS` form, which took the warehouse from the plan, has been removed:
 
   ```
   PAIRS=3:2,4:3,5:4
@@ -260,18 +267,20 @@ Every movement writer was reviewed:
 
 | PR | Content | Migration |
 |---|---|---|
-| prerequisite | #187 merged; association rollout applied on Development (locations 3, 4, 5), later on Production after deploy and read-only checks | data only, separately approved |
+| prerequisite | #191 (P0 task) and #187 (creation within a Location, immutable association) merged; P0 executed on Development (pairs `3:2,4:3,5:4`), later on Production with Production's own approved pairs after deploy and read-only checks | data only, separately approved per environment |
 | R1 | M1 schema + model (status, `in_service`, scoped uniqueness, guards) | yes (safe, reversible) |
 | R2 | selector / history classification; Location contract in-service + `history_for` | none |
 | R3 | reversal guards in the voiders + the model change (R-d) | none |
 | R4 | `WarehouseRetirementCheck` + `WarehouseRetirement` + `BranchPolicy#retire_warehouse?` + Location and Warehouse UI | none |
-| R5 | Location form without unlink / replace / select (R-e); association service limited to the one-time legacy link; rollout task with explicit `PAIRS` (Q3); replacement naming; `warehouses_new_need_location` trigger | small |
+| R5 | Replacement naming after retirement; `warehouses_new_need_location` insert trigger. (The form and service restrictions of R-e are already implemented by #187; explicit `PAIRS` by #191.) | small |
 | R6 | M2: every non-transit warehouse has a Location (after cleanup, zero violations on Development and Production) | yes, separately approved |
 
 ## 14. Open questions
 
-None for this design (R-a … R-e and Q1 … Q4 are approved). D1 … D5 remain separate, pending decisions; see §2.
+None for this design (R-a … R-e and Q1 … Q4 are approved). D1 … D5 are approved; see `warehouse-location-canonical-link.md`, which also orders the retirement series against P0 … P6.
 
-Two existing prerequisites still need their own approval:
-- **#187 merged.** It is blocked only by the gem advisories in `scan_ruby`, which affect every branch.
-- **The Development association rollout.** It now uses the Q3 form, `PAIRS=3:2,4:3,5:4`, once R5's task change exists. Alternatively, the current task may be run with `LOCATION_IDS=3,4,5`; its plan was verified to propose exactly those pairs. **Your choice.**
+Existing prerequisites, each needing its own approval:
+- **#191 (P0 task) and #187 merged.** Both are blocked only by the gem advisories in `scan_ruby` (fixed by #192 and #193).
+- **P0 executed per environment**, with explicit pairs only (`PAIRS=3:2,4:3,5:4` on Development). The `LOCATION_IDS` form no longer exists.
+
+**Design approval is not permission to execute.** Every migration, rollout, validation and deployment above needs its own explicit approval for that environment.
