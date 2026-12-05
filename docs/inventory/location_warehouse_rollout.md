@@ -125,7 +125,7 @@ bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_ID
 
 1. Re-run step 1, and the step 4 dry run with the same `PAIRS`. Every approved pair should be `ALREADY_ASSOCIATED`.
 2. R2 shows each `associated` value exactly as approved. No warehouse kind, owner, status, stock or movement changed (compare with the pre-rollout R2 output).
-3. `SELECT action, count(*) FROM audit_logs WHERE auditable_type = 'Warehouse' AND action IN ('associate_location','dissociate_location') AND created_at > '<start>' GROUP BY 1;` matches the number of associations made.
+3. `SELECT action, count(*) FROM audit_logs WHERE auditable_type = 'Warehouse' AND action = 'associate_location' AND created_at > '<start>' GROUP BY 1;` matches the number of associations made.
 4. On a Laundry batch page of an associated Laundry location, the consumption form shows that warehouse. Without an association, it shows the blocking instruction.
 5. Access is unchanged: R5 of `branch_warehouse_rollout.md` (role scopes) gives the same rows as before.
 

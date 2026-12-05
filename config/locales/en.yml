@@ -2647,7 +2647,7 @@ en:
         reactivate_confirm: "Reactivate this location?"
         delete: "Delete permanently"
         delete_title: "Permanently delete %{name}"
-        delete_hint: "Only a location that was never used can be deleted. A warehouse is never deleted with it: a location that owns a warehouse, or has one associated, cannot be deleted (remove the association on the Edit page first). A location with any history must be deactivated instead."
+        delete_hint: "Only a location that was never used can be deleted. A warehouse is never deleted with it: a location that owns a warehouse, or has one associated, cannot be deleted — a location's warehouse is set once and cannot be removed, so deactivate it instead. A location with any history must be deactivated instead."
         delete_confirm: "Permanently delete this location? This cannot be undone."
         reason_label: "Reason"
         reason_placeholder: "Why is this being done?"
