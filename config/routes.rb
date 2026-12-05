@@ -344,7 +344,9 @@ Rails.application.routes.draw do
   namespace :inventory do
     root to: "dashboard#index"
 
-    resources :warehouses do
+    # No independent creation (2026-12-03): a warehouse is created only from a
+    # Location's Create / Edit page (Inventory::LocationWarehouseAssociation).
+    resources :warehouses, except: %i[new create] do
       # Classifying an unclassified warehouse (kind NULL) — Inventory::WarehouseManager#classify.
       resource :classification, only: %i[new create], controller: "warehouse_classifications"
       # Product availability in this warehouse (the warehouse's Products tab) —

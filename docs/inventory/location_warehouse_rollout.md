@@ -74,7 +74,7 @@ For each `REQUIRES_MANUAL_REVIEW` line, decide with the owner and record the dec
 - for an inactive owned warehouse, reactivate it first or leave it.
 
 **Laundry locations need a decision before Laundry consumption is used again.** Do not create a warehouse as part of this
-rollout. If one is genuinely needed, it is created from the Location itself ("Create a new warehouse", once that is available), never on the Warehouses page.
+rollout. If one is genuinely needed, create it from the location itself: **Locations → (location) → Edit → Warehouse → Create a new warehouse** (warehouses are created only from a location since 2026-12-03). This is possible only for a location that has no warehouse and owns no unlinked legacy warehouse: a location's warehouse is set once and can never be removed or replaced.
 
 ## Step 3 — owner approval
 
@@ -125,19 +125,14 @@ bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_ID
 
 1. Re-run step 1, and the step 4 dry run with the same `PAIRS`. Every approved pair should be `ALREADY_ASSOCIATED`.
 2. R2 shows each `associated` value exactly as approved. No warehouse kind, owner, status, stock or movement changed (compare with the pre-rollout R2 output).
-3. `SELECT action, count(*) FROM audit_logs WHERE auditable_type = 'Warehouse' AND action IN ('associate_location','dissociate_location') AND created_at > '<start>' GROUP BY 1;` matches the number of associations made.
+3. `SELECT action, count(*) FROM audit_logs WHERE auditable_type = 'Warehouse' AND action = 'associate_location' AND created_at > '<start>' GROUP BY 1;` matches the number of associations made.
 4. On a Laundry batch page of an associated Laundry location, the consumption form shows that warehouse. Without an association, it shows the blocking instruction.
 5. Access is unchanged: R5 of `branch_warehouse_rollout.md` (role scopes) gives the same rows as before.
 
 ## Compensation / rollback
 
-- **A wrong association:** until the set-once rule exists (retirement design, migration M1), it can be removed on the location's Edit page (audited `dissociate_location`). After M1, it needs a separately approved, audited data fix. Hence each pair list is approved per environment before `EXECUTE=1`.
-- **Code rollback:**
-  1. Remove the associations first (every `associate_location` entry has its reverse on the Edit page).
-  2. Revert the code.
-  3. Roll back migration `20261203100000` only after the column is empty: `SELECT count(*) FROM warehouses WHERE associated_branch_id IS NOT NULL` must be 0.
-
-  The audit entries remain as the record.
+- **A wrong association:** no application path can undo it. A location's warehouse is set once (decision R-e); the Location page and the association service have no unlink, move or replace. Correcting it needs a **separately approved, audited data fix**. That is why each environment's exact pair list is approved before `EXECUTE=1`.
+- **Code rollback:** reverting the code leaves the links in place. They are data, recorded by their `associate_location` audit entries. Migration `20261203100000` can only be rolled back once the column is empty (`SELECT count(*) FROM warehouses WHERE associated_branch_id IS NOT NULL` must be 0), which would itself be an approved data change. In practice, roll forward.
 - The backup from precondition 2 is for disasters only. Restoring it discards every change made since.
 
 ## Development snapshot (2026-12-03)
