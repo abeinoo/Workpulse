@@ -116,7 +116,7 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
       expect(body).not_to include(classify_link(legacy))
     end
 
-    it "classifies as a branch warehouse and the index shows the branch" do
+    it "classifies as a location (owned) warehouse; the index shows its owner until the D1 switch is on" do
       post_classification(as: company, kind: "branch", branch_id: shubra.id)
       expect(legacy.reload).to have_attributes(kind: "branch", branch_id: shubra.id)
       expect(AuditLog.where(auditable_type: "Warehouse", action: "classify").sole.actor_id).to eq(company.id)
@@ -124,7 +124,16 @@ RSpec.describe "Inventory::WarehouseClassifications", type: :request do
       get inventory_warehouses_path
       row = Nokogiri::HTML(response.body).css("table tbody tr").find { |tr| tr.at_css("td a")&.text == legacy.name }
       expect(row.at_css("td a").text).to eq(legacy.name)
-      expect(row.css("td").find { |td| td["data-label"] == I18n.t("inventory.warehouses.branch") }.text.strip).to eq("Shubra")
+      cell = ->(label) { row.css("td").find { |td| td["data-label"] == label }.text.strip }
+      # D1 switch off (the default): the legacy owner; on: the association, which classifying never sets.
+      expect(cell.call(I18n.t("inventory.warehouses.location"))).to eq("Shubra")
+
+      Rails.configuration.x.inventory.location_association_reads = true
+      get inventory_warehouses_path
+      row = Nokogiri::HTML(response.body).css("table tbody tr").find { |tr| tr.at_css("td a")&.text == legacy.name }
+      expect(cell.call(I18n.t("inventory.warehouses.location"))).to eq("—") # ownership is not an association
+    ensure
+      Rails.configuration.x.inventory.location_association_reads = false
     end
 
     it "re-renders with the error and changes nothing for a missing branch" do

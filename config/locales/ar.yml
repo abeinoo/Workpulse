@@ -4682,9 +4682,10 @@ ar:
       kind: "النوع"
       kinds:
         central: "مركزي"
-        branch: "فرع"
+        branch: "مقر"
         unclassified: "غير مصنف"
       branch: "الفرع"
+      location: "المقر"
       branch_inactive: "(غير نشط)"
       classification:
         action: "تصنيف المستودع"
@@ -4693,7 +4694,7 @@ ar:
         permanent: "التصنيف نهائي: لا يمكن تغيير النوع أو الفرع بعد ذلك."
         kinds:
           central: "مستودع مركزي"
-          branch: "مخزن فرع"
+          branch: "مخزن مقر"
         branch_prompt: "اختر فرع مبيعات"
         branch_hint: "مطلوب لمخزن الفرع: فرع مبيعات نشط ليس له مخزن بعد."
         no_branches: "لا يوجد فرع مبيعات نشط بدون مخزن — يمكن اختيار مركزي فقط."

@@ -3,7 +3,11 @@ class Inventory::WarehousesController < Inventory::BaseController
     authorize Warehouse
     # Every warehouse the user reaches, in name order. No Type column and no
     # type filter (2026-12-03, UI only — Warehouse#kind and its logic are unchanged).
-    @warehouses = policy_scope(Warehouse, policy_scope_class: WarehousePolicy::CatalogScope).includes(:branch).ordered
+    # The Location column: the ASSOCIATED location (associated_branch_id) once
+    # the D1 switch is on, the legacy owner (branch_id) until then — preloaded
+    # either way (helpers/inventory_helper.rb#warehouse_location_label).
+    location = Inventory::LocationAssociationReads.enabled? ? :associated_branch : :branch
+    @warehouses = policy_scope(Warehouse, policy_scope_class: WarehousePolicy::CatalogScope).includes(location).ordered
   end
 
   def show
