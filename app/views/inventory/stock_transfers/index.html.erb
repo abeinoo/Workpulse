@@ -2,7 +2,6 @@
 <% scope   = "inventory.stock_transfers" %>
 <% iscope  = "#{scope}.index" %>
 <% filters = @history.filters %>
-<% advanced_active = filters.slice(:person_id, :from, :to).any? %>
 
 <div class="admin-page stt-index">
   <%# ── Header: title, purpose, the one primary action ─────────────────── %>
@@ -75,21 +74,16 @@
     </div>
   </nav>
 
-  <%# ── Filters: search + route on one row; people and dates behind
-       "More filters" (open when one is set). Submitting drops ?page. %>
+  <%# ── Filters: search + apply / reset stay visible; route, people and dates
+       collapse into the shared filter panel. Submitting drops ?page. %>
   <%= form_with url: inventory_stock_transfers_path, method: :get, class: "stt-filters", role: "search",
         data: { testid: "history-filters" } do |f| %>
     <%= hidden_field_tag :status, filters[:status], id: nil if filters[:status] %>
-    <div class="stt-filters__row">
+    <% toolbar = capture do %>
       <div class="stt-filters__field stt-filters__field--search">
         <%= f.label :q, t("#{scope}.history.search"), class: "visually-hidden" %>
         <%= f.search_field :q, value: filters[:q], class: "form-control", dir: "auto", autocomplete: "off",
               placeholder: t("#{scope}.history.search_placeholder") %>
-      </div>
-      <div class="stt-filters__field">
-        <%= f.label :source_warehouse_id, t("#{scope}.source_warehouse"), class: "visually-hidden" %>
-        <%= f.select :source_warehouse_id, transfer_warehouse_options(@filter_warehouses, filters[:source_warehouse_id]),
-              { include_blank: t("#{iscope}.any_source") }, class: "form-control" %>
       </div>
       <div class="stt-filters__buttons">
         <%= f.submit t("#{scope}.history.apply"), class: "btn btn-primary btn-sm", name: nil,
@@ -99,18 +93,19 @@
                 class: "btn btn-ghost btn-sm", data: { testid: "reset-filters" } %>
         <% end %>
       </div>
-    </div>
-    <details class="stt-filters__more" <%= "open" if advanced_active %> data-testid="more-filters">
-      <summary class="stt-filters__toggle">
-        <%= t("#{iscope}.more_filters") %>
-        <% if advanced_active %>
-          <span class="badge badge-accent badge-xs"><%= filters.slice(:person_id, :from, :to).size %></span>
-        <% end %>
-      </summary>
-      <div class="stt-filters__row stt-filters__row--more">
+    <% end %>
+    <%= render layout: "shared/filter_panel",
+               locals: { id: "stock-transfer-filters", toolbar: toolbar,
+                         count: active_filter_count(:source_warehouse_id, :person_id, :from, :to) } do %>
+      <div class="stt-filters__row stt-filters__row--more" data-testid="more-filters">
+        <div class="stt-filters__field">
+          <%= f.label :source_warehouse_id, t("#{scope}.source_warehouse"), class: "form-label" %>
+          <%= f.select :source_warehouse_id, transfer_warehouse_options(@filter_warehouses, filters[:source_warehouse_id]),
+                { include_blank: t("#{iscope}.any_source") }, class: "form-control" %>
+        </div>
         <div class="stt-filters__field">
           <%= f.label :person_id, t("#{scope}.history.person"), class: "form-label" %>
-          <%= f.select :person_id, options_for_select(@filter_people.map { |u| [ u.full_name, u.id ] }, filters[:person_id]),
+          <%= f.select :person_id, options_for_select(@filter_people.map { |u| [ u.full_name, u.id ] }, filters[:person_id]&.to_i),
                 { include_blank: t("#{scope}.history.any") }, class: "form-control" %>
         </div>
         <div class="stt-filters__field">
@@ -122,7 +117,7 @@
           <%= f.date_field :to, value: filters[:to], class: "form-control" %>
         </div>
       </div>
-    </details>
+    <% end %>
   <% end %>
 
   <div class="stt-index__results" data-testid="transfer-results">

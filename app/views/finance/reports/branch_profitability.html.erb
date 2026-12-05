@@ -46,6 +46,7 @@
 
   <p class="form-hint mb-4"><%= t("finance.reports.profitability_formula") %></p>
 
+  <%= render layout: "shared/filter_panel", locals: { id: "branch-profitability-filters", count: active_filter_count(:branch_id, :year, :month, defaults: { year: Date.current.year, month: Date.current.month }) } do %>
   <%= form_with url: finance_branch_profitability_report_path, method: :get, data: { controller: "auto-submit" }, class: "filter-bar" do %>
     <div class="filter-bar__fields">
       <%= select_tag :month,
@@ -68,6 +69,7 @@
     <div class="filter-bar__actions">
       <%= submit_tag t("finance.common.filter"), class: "btn btn-secondary btn-sm" %>
     </div>
+  <% end %>
   <% end %>
 
   <div class="kpi-grid">

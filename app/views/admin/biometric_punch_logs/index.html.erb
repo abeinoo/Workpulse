@@ -7,6 +7,7 @@
   </div>
 
   <%# Filters %>
+  <%= render layout: "shared/filter_panel", locals: { id: "punch-log-filters", count: active_filter_count(:branch_id, :actual_branch_id, :employee_id, :device_id, :action_filter) } do %>
   <div class="card" style="margin-bottom: var(--space-4);">
     <%= form_with url: admin_biometric_punch_logs_path, method: :get, class: "form-grid",
           data: { turbo: false, controller: "auto-submit" } do |f| %>
@@ -63,6 +64,7 @@
       </div>
     <% end %>
   </div>
+  <% end %>
 
   <% if @logs.empty? %>
     <p style="color: var(--text-2); padding: var(--space-6) 0;"><%= t("admin.biometric_punch_logs.index.empty") %></p>

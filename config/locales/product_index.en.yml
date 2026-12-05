@@ -28,6 +28,17 @@ en:
           low_stock: "Low stock"
           out_of_stock: "Out of stock"
           stock_value: "Inventory value"
+        sort:
+          label: "Sort"
+          name_asc: "Name (A–Z)"
+          name_desc: "Name (Z–A)"
+          stock_asc: "Stock: lowest first"
+          stock_desc: "Stock: highest first"
+          cost_asc: "Average cost: lowest first"
+          cost_desc: "Average cost: highest first"
+          newest: "Newest first"
+          oldest: "Oldest first"
+          low_stock_first: "Low stock first"
         stock_status:
           label: "Stock status"
           all: "All stock statuses"

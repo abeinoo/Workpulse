@@ -184,6 +184,7 @@ RSpec.describe "Searchable product picker", type: :system do
     argan.update!(active: false)
     sign_in owner
     visit inventory_movements_report_path
+    open_filter_panel
     input = find("[data-product-combobox-target='input']")
     input.click
     input.fill_in(with: "argan")
@@ -191,6 +192,7 @@ RSpec.describe "Searchable product picker", type: :system do
     find("form.filter-bar").find("button[type='submit'], input[type='submit']", match: :first).click
 
     expect(page).to have_current_path(/product_id=#{argan.id}/)
+    open_filter_panel
     expect(find("[data-product-combobox-target='input']").value).to eq("Argan Oil")
   end
 end

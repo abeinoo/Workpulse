@@ -32,6 +32,17 @@ ar:
           low_stock: "مخزون منخفض"
           out_of_stock: "نفد المخزون"
           stock_value: "قيمة المخزون"
+        sort:
+          label: "الترتيب"
+          name_asc: "الاسم (أ - ي)"
+          name_desc: "الاسم (ي - أ)"
+          stock_asc: "المخزون: الأقل أولاً"
+          stock_desc: "المخزون: الأعلى أولاً"
+          cost_asc: "متوسط التكلفة: الأقل أولاً"
+          cost_desc: "متوسط التكلفة: الأعلى أولاً"
+          newest: "الأحدث أولاً"
+          oldest: "الأقدم أولاً"
+          low_stock_first: "المخزون المنخفض أولاً"
         stock_status:
           label: "حالة المخزون"
           all: "كل حالات المخزون"

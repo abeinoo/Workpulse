@@ -12,6 +12,25 @@ module ApplicationHelper
   # Returns grouped_options_for_select with priority Middle East / common zones
   # first, then all zones. Values are always IANA identifiers so they match what
   # the database stores.
+  # Number of applied filters for the shared filter panel (shared/_filter_panel):
+  # the given query keys whose value is present and differs from the page's
+  # default. Pass only filter keys — never q (search), page, sort or a status
+  # tab, which stay visible outside the panel. Arrays count once when any
+  # value is present.
+  #
+  #   active_filter_count(:status, :branch_id, :from, defaults: { from: Date.current.beginning_of_month })
+  def active_filter_count(*keys, defaults: {})
+    defaults = defaults.transform_keys(&:to_s)
+    keys.flatten.count do |key|
+      value = params[key]
+      value = Array(value).compact_blank if value.is_a?(Array)
+      next false if value.blank?
+
+      default = defaults[key.to_s]
+      default.nil? || value.to_s != default.to_s
+    end
+  end
+
   def timezone_select_options(selected)
     priority = TIMEZONE_PRIORITY.filter_map do |iana|
       zone = ActiveSupport::TimeZone[iana]

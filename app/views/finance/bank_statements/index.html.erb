@@ -20,6 +20,7 @@
   </div>
 
   <%# ── Filters ─────────────────────────────────────────────────────────── %>
+  <%= render layout: "shared/filter_panel", locals: { id: "bank-statement-filters", count: active_filter_count(:branch_id, :status, :from, :to) } do %>
   <%= form_with url: finance_bank_statements_path, method: :get,
         style: "display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-4);" do |f| %>
     <% if @filter_branches.size > 1 %>
@@ -39,6 +40,7 @@
     <% if params.slice(:status, :branch_id, :from, :to).values.any?(&:present?) %>
       <%= link_to t("shared.clear_filters"), finance_bank_statements_path, class: "btn btn-ghost btn-sm" %>
     <% end %>
+  <% end %>
   <% end %>
 
   <% if @statements.empty? %>

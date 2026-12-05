@@ -36,10 +36,22 @@ module Inventory
     # Pass warehouse_ids to restrict to a subset (e.g. a warehouse-scoped user);
     # nil means all warehouses.
     def self.totals_for(business, warehouse_ids: nil)
-      relation = InventoryMovement.for_business(business)
-      relation = relation.where(warehouse_id: warehouse_ids) if warehouse_ids
-      relation.group(:product_id)
-              .sum(Arel.sql(SIGNED))
+      movements_for(business, warehouse_ids).group(:product_id)
+                                             .sum(Arel.sql(SIGNED))
     end
+
+    # The same totals as a relation (product_id, quantity) — for joining into
+    # a product query, e.g. to sort a list by the stock it displays from
+    # totals_for. Same movements, same warehouse scope, same signed sum.
+    def self.totals_relation(business, warehouse_ids: nil)
+      movements_for(business, warehouse_ids).group(:product_id)
+                                             .select(:product_id, Arel.sql("SUM(#{SIGNED}) AS quantity"))
+    end
+
+    def self.movements_for(business, warehouse_ids)
+      relation = InventoryMovement.for_business(business)
+      warehouse_ids ? relation.where(warehouse_id: warehouse_ids) : relation
+    end
+    private_class_method :movements_for
   end
 end

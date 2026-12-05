@@ -113,46 +113,13 @@
   </div>
 
   <%# ── Filter section (collapsible) ──────────────────────────────────────── %>
-  <div class="adj-filter-section"
-       data-controller="collapsible"
-       data-collapsible-open-value="<%= @active_filter_count > 0 ? 'true' : 'false' %>">
-
-    <div class="adj-filter-header"
-         data-action="click->collapsible#toggle"
-         data-collapsible-target="trigger">
-      <span class="adj-filter-header__title">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-        </svg>
-        <%= t("shift_assignments.index.filter_title") %>
-        <% if @active_filter_count > 0 %>
-          <span class="attn-filter-count"><%= @active_filter_count %></span>
-        <% end %>
-      </span>
-      <button type="button" class="adj-filter-toggle btn btn-ghost btn-sm"
-              aria-expanded="<%= @active_filter_count > 0 ? 'true' : 'false' %>"
-              aria-label="<%= t("forms.toggle_filters") %>">
-        <svg class="adj-filter-toggle__chevron" width="14" height="14" viewBox="0 0 24 24"
-             fill="none" stroke="currentColor" stroke-width="2"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
-      </button>
-    </div>
-
-    <div class="adj-filter-body" data-collapsible-target="content">
-      <%= form_with url: shift_assignments_path, method: :get, local: true,
+  <%# Search stays visible; the other filters collapse (shared/_filter_panel). %>
+  <%= form_with url: shift_assignments_path, method: :get, local: true,
             class: "attn-filter-form" do |f| %>
-
-        <%# Preserve the active tab across filter submissions %>
-        <%= hidden_field_tag :tab, @tab %>
-
-        <div class="adj-filter-grid">
-
+    <% toolbar = capture do %>
           <%# Search %>
-          <div class="form-group adj-filter-search">
-            <%= f.label :q, t("shift_assignments.index.search_label"), class: "form-label" %>
+          <div class="adj-filter-search">
+            <%= f.label :q, t("shift_assignments.index.search_label"), class: "visually-hidden" %>
             <div class="search-input-wrap">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -164,6 +131,16 @@
                     class: "filter-bar__input search-input-wrap__input" %>
             </div>
           </div>
+    <% end %>
+    <%= render layout: "shared/filter_panel",
+               locals: { id: "shift-assignment-filters", toolbar: toolbar,
+                         count: active_filter_count(:branch_id, :shift_type, :source, :template_id, :from, :to) } do %>
+
+        <%# Preserve the active tab across filter submissions %>
+        <%= hidden_field_tag :tab, @tab %>
+
+        <div class="adj-filter-grid">
+
 
           <%# Branch %>
           <% if @filter_branches.any? %>
@@ -243,9 +220,8 @@
                 class: "btn btn-ghost btn-sm" %>
         </div>
 
-      <% end %>
-    </div>
-  </div>
+    <% end %>
+  <% end %>
 
   <%# ============================================================
       BULK ACTION BAR

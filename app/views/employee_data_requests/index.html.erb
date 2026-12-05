@@ -42,6 +42,7 @@
     <% end %>
   </div>
 
+  <%= render layout: "shared/filter_panel", locals: { id: "employee-data-request-filters", count: active_filter_count(:status, :submitted_by_id, :date_from, :date_to) } do %>
   <%= form_with url: employee_data_requests_path, method: :get, local: true, class: "filter-bar" do |f| %>
     <div class="filter-bar__fields">
       <div class="filter-bar__field">
@@ -77,6 +78,7 @@
         <%= link_to t("employee_data_requests.filters.clear"), employee_data_requests_path, class: "btn btn-sm btn-ghost" %>
       <% end %>
     </div>
+  <% end %>
   <% end %>
 
   <div class="table-wrap table-wrap--cards">

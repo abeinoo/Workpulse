@@ -89,6 +89,7 @@
   <% end %>
 
   <%# ── Filter bar (GET form → filters live in the URL query string) ────────── %>
+  <%= render layout: "shared/filter_panel", locals: { id: "employee-request-filters", count: active_filter_count(:request_type, :status, :user_id, :branch_id, :date_from, :date_to) } do %>
   <%= form_with url: employee_requests_path, method: :get, local: true, class: "filter-bar" do |f| %>
     <%# Preserve sort/dir so filtering doesn't reset the column sort %>
     <%= f.hidden_field :sort, value: @filters[:sort] if @filters[:sort].present? %>
@@ -173,6 +174,7 @@
         <%= link_to t("requests.filters.clear"), employee_requests_path, class: "btn btn-sm btn-ghost" %>
       <% end %>
     </div>
+  <% end %>
   <% end %>
 
   <%# ── Active filter chips ────────────────────────────────────────────────── %>

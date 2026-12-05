@@ -97,6 +97,7 @@ RSpec.describe "Purchase Requests bulk approval", type: :system do
     expect(all(".pr-bulk-check-row:checked")).to be_empty
 
     first(".pr-bulk-check-row").check
+    open_filter_panel
     select I18n.t("inventory.purchase_requests.statuses.pending_approval"), from: "status"
     click_button I18n.t("common.search")
     expect(page).to have_current_path(/status=pending_approval/)

@@ -43,6 +43,7 @@
   </div>
 
   <%# ── Filter bar ─────────────────────────────────────────────────────────── %>
+  <%= render layout: "shared/filter_panel", locals: { id: "expense-filters", count: active_filter_count(:status, :branch_id, :created_by_id, :expense_category_id, :expense_type_id, :from, :to) } do %>
   <%= form_with url: finance_expenses_path, method: :get, local: true, class: "filter-bar",
         data: {
           controller: "expense-type-select",
@@ -133,6 +134,7 @@
         <%= link_to t("finance.expenses.clear_filters"), finance_expenses_path, class: "btn btn-ghost btn-sm" %>
       <% end %>
     </div>
+  <% end %>
   <% end %>
 
   <% if @expenses.empty? %>
