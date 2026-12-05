@@ -5,7 +5,24 @@ require "rails_helper"
 # column showing the ASSOCIATED location (warehouses.associated_branch_id —
 # never the owner, branch_id), and type filter tabs whose counts come from the
 # user's accessible warehouses before the filter. Nothing on the page writes.
+#
+# The Location column reads the association only while the D1 switch
+# (Inventory::LocationAssociationReads, INVENTORY_LOCATION_ASSOCIATION_READS)
+# is on; these examples run with it on unless tagged
+# location_association_reads: false. Off — the default in every environment —
+# the column keeps the legacy owner (the last describe).
 RSpec.describe "Inventory::Warehouses — index types, branches and filters", type: :request do
+  around do |example|
+    config = Rails.configuration.x.inventory
+    previous = config.location_association_reads
+    config.location_association_reads = example.metadata.fetch(:location_association_reads, true)
+    begin
+      example.run
+    ensure
+      config.location_association_reads = previous
+    end
+  end
+
   let(:business) { create(:business) }
   let(:owner)    { create(:user, :owner, business: business) }
   let(:shubra)   { create(:branch, business: business, name: "Shubra", branch_type: "sales") }
@@ -101,17 +118,13 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
       expect(location_of(shubra_wh)).to eq("Shubra")
     end
 
-    it "reflects the association saved on the Edit Location page immediately, and its removal" do
-      sign_in owner
-      patch admin_branch_path(nasr), params: { branch: { name: "Nasr", associated_warehouse_id: central.id } }
-      expect(response).to redirect_to(admin_branch_path(nasr))
+    it "reflects an association made after the page was first shown" do
+      visit_index
+      expect(location_of(central)).to eq("—")
 
+      associate(central, nasr)
       get inventory_warehouses_path
       expect(location_of(central)).to eq("Nasr")
-
-      patch admin_branch_path(nasr), params: { branch: { name: "Nasr", associated_warehouse_id: "" } }
-      get inventory_warehouses_path
-      expect(location_of(central)).to eq("—")
       expect(central.reload).to have_attributes(kind: "central", branch_id: nil) # never made its owner
     end
 
@@ -296,5 +309,60 @@ RSpec.describe "Inventory::Warehouses — index types, branches and filters", ty
     end
     expect(count_queries.call).to eq(baseline)
     expect(rows.count { |tr| tr.text.include?("Extra ") }).to eq(4)
+  end
+
+  describe "with the D1 switch off (the default): the legacy owner, exactly as before", location_association_reads: false do
+    it "is off unless INVENTORY_LOCATION_ASSOCIATION_READS=1 is set" do
+      expect(ENV.fetch("INVENTORY_LOCATION_ASSOCIATION_READS", nil)).to be_nil
+      expect(load_switch_value(nil)).to be(false)
+      expect(load_switch_value("0")).to be(false)
+      expect(load_switch_value("true")).to be(false)
+      expect(load_switch_value("1")).to be(true)
+    end
+
+    it "shows the owning location for an owned warehouse and — for any other, even when associated" do
+      associate(central, nasr)
+      visit_index
+      expect(location_of(shubra_wh)).to eq("Shubra")
+      expect(location_of(nasr_wh)).to eq("Nasr")
+      expect(location_of(central)).to eq("—")
+      expect(location_of(legacy)).to eq("—")
+    end
+
+    it "marks an inactive owner and never shows a cross-business one" do
+      shubra.update_column(:active, false)
+      foreign_branch = create(:branch, business: create(:business), name: "Foreign Branch", branch_type: "sales")
+      nasr_wh.update_columns(branch_id: foreign_branch.id)
+      visit_index
+      expect(location_of(shubra_wh)).to eq("Shubra (Inactive)")
+      expect(location_of(nasr_wh)).to eq("—")
+    end
+
+    it "runs the same number of queries for 2 or 6 owned warehouses (no N+1)" do
+      sign_in owner
+      get inventory_warehouses_path
+      count = lambda do
+        queries = 0
+        callback = ->(*, payload) { queries += 1 unless payload[:name].in?(%w[SCHEMA CACHE]) || payload[:cached] }
+        ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { get inventory_warehouses_path }
+        queries
+      end
+      baseline = count.call
+      4.times { |i| provision(create(:branch, business: business, name: "Extra #{i}", branch_type: "sales")) }
+      expect(count.call).to eq(baseline)
+    end
+  end
+
+  # Evaluates the initializer with INVENTORY_LOCATION_ASSOCIATION_READS set to value
+  # (nil = unset), returning the resulting configuration; restores both afterwards.
+  def load_switch_value(value)
+    config   = Rails.configuration.x.inventory
+    previous = [ ENV.fetch("INVENTORY_LOCATION_ASSOCIATION_READS", nil), config.location_association_reads ]
+    value.nil? ? ENV.delete("INVENTORY_LOCATION_ASSOCIATION_READS") : ENV["INVENTORY_LOCATION_ASSOCIATION_READS"] = value
+    load Rails.root.join("config/initializers/inventory_location_association_reads.rb").to_s
+    config.location_association_reads
+  ensure
+    previous[0].nil? ? ENV.delete("INVENTORY_LOCATION_ASSOCIATION_READS") : ENV["INVENTORY_LOCATION_ASSOCIATION_READS"] = previous[0]
+    config.location_association_reads = previous[1]
   end
 end

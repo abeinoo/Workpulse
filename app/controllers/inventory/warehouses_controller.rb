@@ -10,9 +10,11 @@ class Inventory::WarehousesController < Inventory::BaseController
       "unclassified" => by_kind[nil].to_i
     }
     @kind_filter = Warehouse::KIND_FILTERS.include?(params[:kind]) ? params[:kind] : nil
-    # The Location column shows the ASSOCIATED location (associated_branch_id),
-    # preloaded — never the owner (branch_id).
-    @warehouses  = base.for_kind_filter(@kind_filter).includes(:associated_branch).ordered
+    # The Location column: the ASSOCIATED location (associated_branch_id) once
+    # the D1 switch is on, the legacy owner (branch_id) until then — preloaded
+    # either way (helpers/inventory_helper.rb#warehouse_location_label).
+    location = Inventory::LocationAssociationReads.enabled? ? :associated_branch : :branch
+    @warehouses  = base.for_kind_filter(@kind_filter).includes(location).ordered
   end
 
   def show

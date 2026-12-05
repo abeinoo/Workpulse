@@ -141,11 +141,16 @@ module InventoryHelper
     tag.span(t("inventory.warehouses.kinds.#{key}"), class: "badge #{WAREHOUSE_KIND_BADGES.fetch(key)}")
   end
 
-  # The Location the warehouse is ASSOCIATED with (warehouses.associated_branch_id,
-  # the Location ↔ Warehouse association), "—" when none, marked when inactive.
-  # Not the owner (kind "branch" + branch_id — warehouse_branch_label): the two
-  # are separate concepts and only the association is shown on the Warehouses page.
+  # The warehouse's Location on the Warehouses page, "—" when none, marked
+  # when inactive. Gated by the D1 switch (Inventory::LocationAssociationReads):
+  # ON  — the Location it is ASSOCIATED with (warehouses.associated_branch_id),
+  #       canonical once P0 has run and P1 is validated in the environment;
+  # OFF — (the default) the legacy owner, exactly as before (warehouse_branch_label).
+  # Owner and association are separate concepts; the switch picks which one
+  # the column reads, never data or access.
   def warehouse_location_label(warehouse)
+    return warehouse_branch_label(warehouse) unless Inventory::LocationAssociationReads.enabled?
+
     location = warehouse.associated_branch
     return "—" unless location && location.business_id == warehouse.business_id
     return location.name if location.active?
