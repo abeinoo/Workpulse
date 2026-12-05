@@ -4,11 +4,11 @@ RSpec.describe "Purchase Requests — close remaining", type: :request do
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let!(:product)  { business.products.create!(name: "Widget", sku: "W-1", average_cost_price: 100) }
 
   def approved_request(quantity: 10)
-    pr = business.purchase_requests.build(supplier: supplier, source: "low_stock_alert", created_by: owner)
+    pr = business.purchase_requests.build(supplier: supplier, source: "low_stock_alert", created_by: owner, warehouse: warehouse)
     pr.items.build(product: product, quantity: quantity, unit_price: 100)
     pr.save!
     pr.update_column(:status, "approved")
@@ -74,7 +74,7 @@ RSpec.describe "Purchase Requests — close remaining", type: :request do
     it "denies a user without approve_purchase_requests (or manage_inventory)" do
       pr = approved_request(quantity: 10)
       confirm_receipt!(pr, quantity: 6)
-      role = business.permission_roles.create!(name: "Creator only", permissions: %w[view_inventory create_purchase_requests])
+      role = inventory_role!(business, name: "Creator only", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_purchase_requests])
       user = create(:user, business: business)
       user.update_column(:permission_role_id, role.id)
       sign_in user

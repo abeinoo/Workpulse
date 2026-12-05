@@ -22,14 +22,26 @@ module Finance
     # All sources are computed in grouped queries keyed by branch_id, so the whole
     # report is a handful of queries regardless of branch count.
     #
-    # Branch Profitability is a Sales-branch report: revenue only ever comes
-    # from verified Daily Reconciliations, which only sales branches run, so
-    # non-sales branches (laundry, warehouse, headquarters, maintenance,
-    # other) never had meaningful profitability data to begin with — they're
-    # excluded from every aggregate here rather than showing as permanent
-    # all-zero rows. Same branch_type field and "sales" value Daily
-    # Reconciliation's own branch scoping already uses (see
-    # Finance::DailyReconciliationsController#sales_branches).
+    # Branch rows are Sales branches only: revenue only ever comes from
+    # verified Daily Reconciliations, which only sales branches run. Same
+    # branch_type field and "sales" value Daily Reconciliation's own branch
+    # scoping already uses (see Finance::DailyReconciliationsController#sales_branches).
+    # Every ACTIVE Sales branch has a row; an INACTIVE one has a row only for a
+    # month with figures (revenue or any cost) — its money never disappears
+    # from the totals, and a closed branch with nothing in the month is not
+    # listed.
+    #
+    # Non-Sales branches (laundry, warehouse, headquarters, maintenance,
+    # other) never get a row. Their INVENTORY consumption — attributed to them,
+    # so never Unallocated — is shown once on the consolidated "Non-Sales
+    # Operational Branches" line (Table#non_sales; ExpenseSources#
+    # non_sales_inventory_cost), outside the branch rows so no ranking, chart,
+    # insight or branch filter ever treats it as a branch, and counted once in
+    # the totals. Their payroll, direct and allocated expenses stay out of this
+    # report (unchanged business rule). Laundry note: Sales branches carry the
+    # STANDARD laundry charge in their expenses; the laundry's ACTUAL material
+    # consumption (Stock Issues attributed to the laundry branch) is on the
+    # non-Sales line — two different figures, both shown.
     #
     # The five cost sources themselves (payroll/inventory/direct/allocated/
     # laundry) live in Finance::Reports::ExpenseSources — the single place
@@ -38,8 +50,10 @@ module Finance
     # for the query-level reasoning behind each figure.
     #
     # Unallocated: business-level costs attributed to no branch — floating
-    # employees' gross salary and approved unallocated expenses (their employer
-    # insurance; ExpenseSources#unallocated_payroll_cost / #unallocated_expenses).
+    # employees' gross salary, approved unallocated expenses (their employer
+    # insurance; ExpenseSources#unallocated_payroll_cost / #unallocated_expenses)
+    # and inventory consumed from a central warehouse
+    # (ExpenseSources#unallocated_inventory_cost — never attributed to a branch).
     # They are on no branch row: Table#unallocated carries them as their own line
     # and the totals include them once (branch rows 50,000 + 40,000 + 30,000 and
     # 5,000 unallocated → total 125,000). Their payroll part is shown only with
@@ -52,6 +66,9 @@ module Finance
     # every row shows them. nil (the default) = every branch; the figures
     # themselves are computed exactly the same either way.
     class BranchProfitability
+      # Columns the consolidated non-Sales line does not carry (see #non_sales_row).
+      NON_SALES_EXCLUDED = %i[revenue payroll expenses].freeze
+
       # unallocated_payroll: whether the floating employees' salary may be shown
       # (Finance::PayrollCostAccess#unallocated?); unrestricted by default when
       # payroll_branch_ids is (console, jobs, specs).
@@ -66,7 +83,7 @@ module Finance
       end
 
       def call
-        branches = @business.branches.active.where(branch_type: "sales").order(:name)
+        branches = sales_branches
 
         rows = branches.map do |branch|
           revenue   = revenues[branch.id]   || 0
@@ -84,7 +101,8 @@ module Finance
         end
 
         unallocated = unallocated_row
-        summed      = unallocated ? rows + [ unallocated ] : rows
+        non_sales   = non_sales_row
+        summed      = rows + [ unallocated, non_sales ].compact
 
         Table.new(
           title:   I18n.t("finance.reports.titles.branch_profitability"),
@@ -98,6 +116,7 @@ module Finance
           ],
           rows:        rows,
           unallocated: unallocated,
+          non_sales:   non_sales,
           totals:      %i[revenue payroll inventory expenses net].index_with do |k|
             summed.any? { |r| r[k].nil? } ? nil : summed.sum { |r| r[k] }
           end
@@ -109,18 +128,47 @@ module Finance
       def payroll_shown?(branch_id) = @payroll_branch_ids.nil? || @payroll_branch_ids.include?(branch_id)
 
       # nil when there is no unallocated cost (the report is then exactly as before).
+      # Active Sales branches, plus inactive Sales branches with figures this month.
+      def sales_branches
+        @business.branches.where(branch_type: "sales").order(:name).select do |branch|
+          branch.active? || figures_in_month?(branch.id)
+        end
+      end
+
+      def figures_in_month?(branch_id)
+        [ revenues, payroll_costs, inventory_costs, direct_expenses, allocated_expenses, laundry_costs ]
+          .any? { |figures| (figures[branch_id] || 0).nonzero? }
+      end
+
+      # The consolidated non-Sales line: inventory consumption only. Revenue,
+      # payroll and expenses are not part of it (NON_SALES_EXCLUDED, shown as
+      # "—"); they are 0 here so the totals stay exact. nil when there is none.
+      def non_sales_row
+        inventory = sources.non_sales_inventory_cost
+        return nil if inventory.zero?
+
+        { branch:    I18n.t("finance.reports.non_sales_operational"),
+          revenue:   0,
+          payroll:   0,
+          inventory: inventory,
+          expenses:  0,
+          net:       -inventory,
+          excluded:  NON_SALES_EXCLUDED }
+      end
+
       def unallocated_row
-        payroll  = sources.unallocated_payroll_cost
-        expenses = sources.unallocated_expenses
-        return nil if payroll.zero? && expenses.zero?
+        payroll   = sources.unallocated_payroll_cost
+        expenses  = sources.unallocated_expenses
+        inventory = sources.unallocated_inventory_cost
+        return nil if payroll.zero? && expenses.zero? && inventory.zero?
 
         shown = @unallocated_payroll || payroll.zero? # nothing to withhold without a floating salary
         { branch:    I18n.t("finance.reports.unallocated"),
           revenue:   0,
           payroll:   shown ? payroll : nil,
-          inventory: 0,
+          inventory: inventory,
           expenses:  expenses,
-          net:       shown ? -(payroll + expenses) : nil }
+          net:       shown ? -(payroll + inventory + expenses) : nil }
       end
 
       def revenues

@@ -16,7 +16,8 @@ class PermissionRole < ApplicationRecord
 
   PERMISSION_GROUPS = {
     employees:             %w[view_employees manage_employees manage_salary_profiles view_salary_history
-                               view_salary_payment_holds manage_salary_payment_holds],
+                               view_salary_payment_holds manage_salary_payment_holds
+                               export_employees export_employee_identity],
     # Employee Add Requests (طلبات إضافة موظف) — the onboarding workflow, kept
     # separate from employee management: none of these grants editing
     # employees, salary, branches, permissions, payroll or attendance.
@@ -35,16 +36,36 @@ class PermissionRole < ApplicationRecord
     adjustments:           %w[view_adjustments manage_adjustments approve_adjustments edit_approved_adjustments],
     requests:              %w[view_requests approve_requests],
     shifts:                %w[view_shifts manage_shifts assign_shifts manage_holidays],
+    # view_dashboard / view_reports: temporarily unused since the Home consolidation
+    # (2026-12-02) — Operations and the Home analytics section were merged into the
+    # permission-driven Home. Kept (and role assignments untouched) until a separate
+    # retirement task decides their fate.
     reports:               %w[view_dashboard view_reports export_reports],
-    inventory:             %w[view_inventory manage_inventory view_inventory_reports
-                               manage_suppliers manage_products manage_stock_receipts
-                               create_goods_receipts approve_goods_receipts
+    # Catalogue access (2026-11-29): View (read-only) and Manage per resource —
+    # warehouses, products, suppliers — and a View per inventory document.
+    # view_inventory / manage_product_availability: RETIRED_PERMISSIONS (2026-11-29).
+    inventory:             %w[manage_inventory view_inventory_reports view_stock_valuation
+                               view_warehouses manage_warehouses view_products view_suppliers
+                               manage_suppliers manage_products
+                               view_goods_receipts create_goods_receipts approve_goods_receipts
                                confirm_goods_receipts void_goods_receipts
-                               manage_stock_issues approve_stock_issues confirm_stock_issues
-                               manage_stock_transfers
+                               manage_stock_transfers view_stock_adjustments
                                manage_stock_counts post_stock_counts view_stock_count_reports
-                               create_purchase_requests approve_purchase_requests
+                               view_purchase_requests create_purchase_requests approve_purchase_requests
                                manage_purchase_request_advances confirm_purchase_request_advances],
+    # Stock Issue & Quick Issue — one permission per operation
+    # (Inventory::StockIssueAuthorization). quick_issue_stock is independent
+    # of the standard ones. (manage_stock_issues: RETIRED_PERMISSIONS.)
+    stock_issues:          %w[view_stock_issues create_stock_issues approve_stock_issues confirm_stock_issues
+                               cancel_stock_issues void_stock_issues quick_issue_stock],
+    # Stock Transfers — one permission per operation
+    # (Inventory::StockTransferAuthorization). Independent of each other and
+    # of manage_stock_transfers (legacy: still view + create only, never
+    # approve / edit pending / reject / cancel). None of them grants
+    # warehouse access.
+    stock_transfers:       %w[view_stock_transfers create_stock_transfers approve_stock_transfers
+                               edit_pending_stock_transfers reject_stock_transfers cancel_stock_transfers
+                               dispatch_stock_transfers receive_stock_transfers resolve_stock_transfer_discrepancies],
     performance:           %w[view_performance_dashboard view_notes view_monthly_reviews
                                view_performance_reports manage_evaluation_templates
                                create_observations manage_reviews finalize_reviews],
@@ -64,6 +85,7 @@ class PermissionRole < ApplicationRecord
                                adjust_till_handover
                                void_till_deposit
                                settle_remaining_deposit_balance
+                               receive_shortage_settlement_cash
                                view_own_employee_reconciliation_summary
                                view_all_employee_reconciliation_summary
                                correct_opening_float
@@ -114,7 +136,39 @@ class PermissionRole < ApplicationRecord
                               manage_laundry_cost_settings]
   }.freeze
 
+  # Retired inventory permissions (owner decision 2026-11-28, replacing the
+  # earlier "keep read-only" rule). Verified against the catalogue, the code
+  # and the migration history: in no group, checked by no code, granting
+  # nothing. They are not valid values any more: every role save drops them
+  # (with their stored scope value; RoleWarehouseScopes.replace! drops their
+  # selection rows), nothing can grant them again, and roles still holding
+  # one are cleaned by OrganizationAccess::RetiredPermissionCleanup (run only
+  # with the owner's approval).
+  #   manage_stock_receipts   — replaced in July 2026 by create / confirm /
+  #     void_goods_receipts (migrations 20260716090100 and 20260717091600
+  #     backfilled them onto every role that held it).
+  #   manage_stock_issues     — replaced by create_stock_issues (never copied
+  #     to the new keys; Inventory::StockIssueAuthorization).
+  #   access_all_warehouses / manage_warehouse_access — removed with the
+  #     legacy warehouse access system (2026-11-27); no scope can be "all".
+  # view_inventory / manage_product_availability: retired 2026-11-29 (owner
+  # decision) — replaced by the explicit View / Manage permissions (View
+  # Products, View Suppliers, View Warehouses, View Goods Receipts, View
+  # Purchase Requests, View Stock Adjustments, View Stock Count Reports, View
+  # Stock Transfers, View Stock Valuation; availability: Manage Warehouses).
+  RETIRED_PERMISSIONS = %w[manage_stock_receipts manage_stock_issues access_all_warehouses manage_warehouse_access
+                           view_inventory manage_product_availability].freeze
+
+  def self.retired_permission?(perm) = RETIRED_PERMISSIONS.include?(perm.to_s)
+
+  # Every grantable — and every valid — permission (the catalogue Role Edit offers).
   ALL_PERMISSIONS = PERMISSION_GROUPS.values.flatten.freeze
+
+  # The inventory permissions (their groups + the retired inventory keys) —
+  # every change to them on a role is audited (OrganizationAccess::RoleWarehouseScopeSave),
+  # including a retired key dropped by a save.
+  INVENTORY_PERMISSIONS = (PERMISSION_GROUPS.values_at(:inventory, :stock_issues, :stock_transfers).flatten +
+                           RETIRED_PERMISSIONS).freeze
 
   # Default permission sets per role archetype. Applied when a new PermissionRole
   # is created with a role_type and no permissions have been manually chosen.
@@ -150,7 +204,8 @@ class PermissionRole < ApplicationRecord
       view_payroll view_draft_payroll view_payroll_analytics view_payroll_audit_log
       view_salary_payment_holds
       view_adjustments approve_adjustments
-      view_inventory view_inventory_reports view_stock_count_reports
+      view_products view_suppliers view_goods_receipts view_purchase_requests view_stock_adjustments
+      view_stock_transfers view_stock_valuation view_inventory_reports view_stock_count_reports
       view_deposit_verification import_bank_statement
       view_sales_transactions_verification manage_sales_import
       view_pos_import manage_pos_import
@@ -232,6 +287,7 @@ class PermissionRole < ApplicationRecord
       %w[finalize_payroll pay_payroll delete_payroll reopen_payroll
          approve_payroll_items create_payroll regenerate_payroll submit_payroll_review
          view_draft_payroll view_payroll_audit_log
+         export_employees export_employee_identity
          approve_adjustments edit_approved_adjustments manage_devices manage_shifts manage_holidays
          manage_evaluation_templates view_performance_reports] +
     # Which submitters' requests a reviewer sees (requests carry no branch; the
@@ -255,13 +311,73 @@ class PermissionRole < ApplicationRecord
     "business_wide"          => "business"
   }.freeze
 
+  # ── Inventory warehouse scopes — the ONLY source of inventory warehouse
+  # access (approved 2026-11-27) ─────────────────────────────────────────────
+  # WHERE an inventory permission may be used, configured per permission on
+  # the role (permission_scopes, the same Role Edit dropdown as the data
+  # scopes above, with their own values). Every warehouse-scopable permission
+  # a role holds MUST have one (#warehouse_scopes_present); there is no
+  # default, no fallback and no "all warehouses" value:
+  #   branch_warehouse     the branch warehouse of the holder's shift branch on
+  #                        today's business day (active sales branch only)
+  #   selected_warehouses  exactly the warehouses listed for (role, permission)
+  #                        in permission_role_warehouse_scopes (Inventory-owned;
+  #                        written only through OrganizationAccess::RoleWarehouseScopes)
+  # Resolved by Inventory::WarehouseAccess through
+  # OrganizationAccess::WarehouseAccessProvider, each permission on its own.
+  # A scope never grants a permission. Business owners are the only
+  # unrestricted case (User#inventory_warehouse_ids).
+  WAREHOUSE_SCOPE_OPTIONS = %w[branch_warehouse selected_warehouses].freeze
+
+  # Warehouse-scopable permissions whose scope is OPTIONAL (2026-12-01, owner
+  # decision): the permission itself is business-wide and works without a
+  # scope; the scope only decides where its ONE warehouse operation applies.
+  #   manage_products  the catalogue stays business-wide (ProductPolicy); its
+  #                    warehouse scope limits only "Exclude this product from
+  #                    this warehouse" (ProductWarehouseSettingPolicy#exclude?).
+  #                    No scope = that operation reaches no warehouse.
+  # Exempt from #warehouse_scopes_present and from the preset strip (I6), so
+  # roles holding it keep saving unchanged.
+  OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS = %w[manage_products].freeze
+
+  # Inventory permissions whose use depends on a warehouse. Not listed (no
+  # dropdown, no warehouse): the supplier catalogue permissions (business-wide
+  # data); the legacy permissions are in no group at all. manage_products is
+  # listed only for its optional exclusion scope (above).
+  WAREHOUSE_SCOPABLE_PERMISSIONS = (
+    PERMISSION_GROUPS.values_at(:inventory, :stock_issues, :stock_transfers).flatten -
+      %w[view_suppliers manage_suppliers]
+  ).freeze
+
+  def self.warehouse_scopable?(perm) = WAREHOUSE_SCOPABLE_PERMISSIONS.include?(perm.to_s)
+  def self.optional_warehouse_scope?(perm) = OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS.include?(perm.to_s)
+
+  # The scopable permissions whose scope is mandatory.
+  REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS = (WAREHOUSE_SCOPABLE_PERMISSIONS - OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS).freeze
+
   # The scope values a given permission may be assigned — every option except
-  # for permissions in BRANCH_MINIMUM_SCOPE_PERMISSIONS, which exclude "self".
-  # Single source of truth for both the permission-role form and
-  # #scopes_are_valid, so the UI restriction and server-side validation can
-  # never drift apart.
+  # for permissions in BRANCH_MINIMUM_SCOPE_PERMISSIONS, which exclude "self";
+  # the warehouse options for an inventory permission. Single source of truth
+  # for both the permission-role form and #scopes_are_valid, so the UI
+  # restriction and server-side validation can never drift apart.
   def self.scope_options_for(perm)
+    return WAREHOUSE_SCOPE_OPTIONS if warehouse_scopable?(perm)
+
     BRANCH_MINIMUM_SCOPE_PERMISSIONS.include?(perm.to_s) ? SCOPE_OPTIONS - %w[self] : SCOPE_OPTIONS
+  end
+
+  # The configured warehouse scope of an inventory permission, or nil (= no
+  # warehouse at all: a missing scope never grants access).
+  def warehouse_scope_for(permission)
+    return nil unless self.class.warehouse_scopable?(permission) && has_permission?(permission)
+
+    value = scope_for(permission)
+    WAREHOUSE_SCOPE_OPTIONS.include?(value) ? value : nil
+  end
+
+  # { permission => scope } of every configured warehouse scope.
+  def warehouse_scopes
+    WAREHOUSE_SCOPABLE_PERMISSIONS.filter_map { |perm| (scope = warehouse_scope_for(perm)) && [ perm, scope ] }.to_h
   end
 
   def self.normalize_scope(value)
@@ -327,30 +443,63 @@ class PermissionRole < ApplicationRecord
     "void_till_deposit"                => %w[view_daily_reconciliation],
     "correct_opening_float"            => %w[view_daily_reconciliation],
     "settle_remaining_deposit_balance"            => %w[view_daily_reconciliation],
+    # Bulk "Receive Cash" settlement of shortages (Daily Reconciliation index).
+    # Deliberately in no default role set — granted per role in the Role Editor.
+    "receive_shortage_settlement_cash"            => %w[settle_remaining_deposit_balance],
     "view_all_employee_reconciliation_summary"    => %w[view_daily_reconciliation],
     "view_sales_transactions_verification" => %w[view_daily_reconciliation],
     "manage_sales_import"      => %w[view_sales_transactions_verification],
     "manage_bank_disputes"              => %w[view_daily_reconciliation],
     "process_till_refund"               => %w[view_daily_reconciliation],
     "manage_obligations"               => %w[view_employees],
-    "manage_inventory"       => %w[view_inventory],
-    "manage_suppliers"       => %w[view_inventory],
-    "manage_products"        => %w[view_inventory],
-    "manage_stock_receipts"  => %w[view_inventory],
-    "create_goods_receipts"  => %w[view_inventory],
-    "approve_goods_receipts" => %w[view_inventory],
-    "confirm_goods_receipts" => %w[view_inventory],
-    "void_goods_receipts"    => %w[view_inventory],
-    "manage_stock_issues"    => %w[view_inventory],
-    "approve_stock_issues"   => %w[view_inventory],
-    "confirm_stock_issues"   => %w[view_inventory],
-    "manage_stock_transfers" => %w[view_inventory],
-    "create_purchase_requests" => %w[view_inventory],
-    "approve_purchase_requests" => %w[view_inventory],
-    "manage_purchase_request_advances"  => %w[view_inventory],
-    "confirm_purchase_request_advances" => %w[view_inventory],
-    "manage_stock_counts"    => %w[view_inventory],
-    "post_stock_counts"      => %w[view_inventory],
+    # Employee Data Export (admin/users#export): the exported rows are exactly
+    # the Employees page's (view_employees scope); National ID needs its own
+    # grant on top. Deliberately in no default role set.
+    "export_employees"                 => %w[view_employees],
+    "export_employee_identity"         => %w[export_employees],
+    # Catalogue (2026-11-29): each Manage needs its own View — never
+    # view_inventory (stock). Roles that already held manage_suppliers /
+    # manage_products stay valid (GRANDFATHERED_DEPENDENCIES).
+    "manage_warehouses"      => %w[view_warehouses],
+    "manage_suppliers"       => %w[view_suppliers],
+    "manage_products"        => %w[view_products],
+    # Product availability per warehouse (add / configure / deactivate a product
+    # in a warehouse) — always within the user's warehouse scope.
+    # Each document operation needs its own document View (2026-11-29).
+    "create_goods_receipts"  => %w[view_goods_receipts],
+    "approve_goods_receipts" => %w[view_goods_receipts],
+    "confirm_goods_receipts" => %w[view_goods_receipts],
+    "void_goods_receipts"    => %w[view_goods_receipts],
+    # Stock Issues: every standard operation needs the Stock Issue view —
+    # never view_inventory (the product pickers are opened to these
+    # operations by ProductPolicy#pick?). Quick Issue needs no other
+    # permission.
+    "create_stock_issues"    => %w[view_stock_issues],
+    "approve_stock_issues"   => %w[view_stock_issues],
+    "confirm_stock_issues"   => %w[view_stock_issues],
+    "cancel_stock_issues"    => %w[view_stock_issues],
+    "void_stock_issues"      => %w[view_stock_issues],
+
+    "manage_stock_transfers" => %w[view_stock_transfers],
+    # Stock Transfers: every operation needs the Stock Transfer view — never
+    # view_inventory and never manage_stock_transfers, so approval can be
+    # granted on its own.
+    "create_stock_transfers"       => %w[view_stock_transfers],
+    "approve_stock_transfers"      => %w[view_stock_transfers],
+    "edit_pending_stock_transfers" => %w[view_stock_transfers],
+    "reject_stock_transfers"       => %w[view_stock_transfers],
+    "cancel_stock_transfers"       => %w[view_stock_transfers],
+    # Transit workflow (Stock Transfer redesign): dispatch = source side,
+    # receive = destination side, resolve = discrepancies (both ends).
+    "dispatch_stock_transfers"             => %w[view_stock_transfers],
+    "receive_stock_transfers"              => %w[view_stock_transfers],
+    "resolve_stock_transfer_discrepancies" => %w[view_stock_transfers],
+    "create_purchase_requests" => %w[view_purchase_requests],
+    "approve_purchase_requests" => %w[view_purchase_requests],
+    "manage_purchase_request_advances"  => %w[view_purchase_requests],
+    "confirm_purchase_request_advances" => %w[view_purchase_requests],
+    "manage_stock_counts"    => %w[view_stock_count_reports],
+    "post_stock_counts"      => %w[view_stock_count_reports],
     "manage_evaluation_templates" => %w[view_performance_dashboard],
     "create_observations"         => %w[view_notes],
     "manage_reviews"              => %w[view_monthly_reviews],
@@ -378,6 +527,19 @@ class PermissionRole < ApplicationRecord
     "manage_laundry_cost_settings"       => %w[view_laundry_cost_reports]
   }.freeze
 
+  # Prerequisites added to an EXISTING permission (Stock Issue authorization:
+  # approve / confirm used to need view_inventory, now view_stock_issues).
+  # A saved role that already held the permission before stays valid and
+  # editable without the new prerequisite (its data is never rewritten); the
+  # prerequisite applies when the permission is newly added to a role.
+  GRANDFATHERED_DEPENDENCIES = {
+    "approve_stock_issues" => %w[view_stock_issues],
+    "confirm_stock_issues" => %w[view_stock_issues],
+    # Catalogue separation (2026-11-29): used to need view_inventory.
+    "manage_products"      => %w[view_products],
+    "manage_suppliers"     => %w[view_suppliers]
+  }.freeze
+
   # Reverse index: given a permission, which permissions depend on it?
   PERMISSION_DEPENDENTS = PERMISSION_DEPENDENCIES
     .each_with_object(Hash.new { |h, k| h[k] = [] }) do |(perm, deps), index|
@@ -386,12 +548,18 @@ class PermissionRole < ApplicationRecord
 
   before_validation do
     # Auto-fill default permissions when a role_type is set and no permissions
-    # have been explicitly chosen (new role creation convenience).
+    # have been explicitly chosen (new role creation convenience) — never the
+    # warehouse-scoped inventory ones (I6): each needs a warehouse scope only
+    # the user can choose, so an implicit fill would add a permission they
+    # never saw and could not save. Role Edit's "Apply defaults" ticks them
+    # visibly, with their scope rows.
     if role_type.present? && Array(permissions).reject(&:blank?).empty?
-      self.permissions = DEFAULT_PERMISSIONS_BY_ROLE_TYPE.fetch(role_type, [])
+      self.permissions = DEFAULT_PERMISSIONS_BY_ROLE_TYPE.fetch(role_type, []) - REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS
     end
 
-    self.permissions      = Array(permissions).reject(&:blank?).uniq
+    # A retired permission is never kept: dropped on every save, with its
+    # scope value (the select below), whoever saves and whatever is submitted.
+    self.permissions      = Array(permissions).reject(&:blank?).uniq - RETIRED_PERMISSIONS
     self.permission_scopes = (permission_scopes || {})
       .select { |k, _| has_permission?(k) }
       .transform_values { |v| self.class.normalize_scope(v) }
@@ -405,12 +573,14 @@ class PermissionRole < ApplicationRecord
   validates :business, presence: true
   validate  :permissions_are_valid
   validate  :scopes_are_valid
+  validate  :warehouse_scopes_present
   validate  :dependencies_satisfied
 
   scope :ordered, -> { order(:name) }
 
+  # A retired key still stored on a not-yet-cleaned role grants nothing.
   def has_permission?(perm)
-    permissions.include?(perm.to_s)
+    !RETIRED_PERMISSIONS.include?(perm.to_s) && permissions.include?(perm.to_s)
   end
 
   # Returns the explicitly configured scope for a permission, or nil if none is set.
@@ -443,12 +613,15 @@ class PermissionRole < ApplicationRecord
   end
 
   def dependencies_satisfied
+    previously = persisted? ? Array(attribute_in_database(:permissions)) : []
     Array(permissions).each do |perm|
       missing = PERMISSION_DEPENDENCIES.fetch(perm, []) - permissions
+      missing -= GRANDFATHERED_DEPENDENCIES.fetch(perm, []) if previously.include?(perm)
       missing.each do |dep|
         errors.add(
           :permissions,
-          "'#{perm}' requires '#{dep}' — please enable '#{dep}' as well"
+          "'#{perm}' requires '#{dep}' — please enable '#{dep}' as well",
+          permissions: [ perm ] # Role Edit shows it on the row (message unchanged)
         )
       end
     end
@@ -460,8 +633,21 @@ class PermissionRole < ApplicationRecord
     permission_scopes.each do |perm, scope_val|
       next if scope_val.blank?
       unless self.class.scope_options_for(perm).include?(scope_val.to_s)
-        errors.add(:permission_scopes, "invalid scope '#{scope_val}' for #{perm}")
+        errors.add(:permission_scopes, "invalid scope '#{scope_val}' for #{perm}", permissions: [ perm ])
+        next
       end
     end
+  end
+
+  # Every warehouse-scopable inventory permission the role holds needs an
+  # explicit warehouse scope — a role is never saved with one missing — except
+  # the optional ones (OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS).
+  def warehouse_scopes_present
+    missing = (Array(permissions) & REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS).reject { |perm| warehouse_scope_for(perm) }
+    return if missing.empty?
+
+    labels = missing.map { |perm| I18n.t("admin.permission_roles.permissions.#{perm}", default: perm) }
+    errors.add(:permission_scopes, I18n.t("admin.permission_roles.errors.warehouse_scope.required", permissions: labels.join(", ")),
+               permissions: missing) # the affected rows, for Role Edit (message unchanged)
   end
 end

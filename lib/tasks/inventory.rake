@@ -79,4 +79,119 @@ namespace :inventory do
     puts "#{issues.count(&:pending_approval?)} issue(s) pending approval; #{blocked.size} can't be approved right now:"
     issues.select { |i| blocked.include?(i.id) }.each { |i| puts "  #{i.issue_number} business=#{i.business_id}" }
   end
+
+  desc <<~DESC
+    Branch warehouse rollout, step 1 (READ-ONLY) — every UNCLASSIFIED warehouse
+    of the actor's business, with its stock, history and the active branches
+    without a warehouse whose name it matches (Inventory::WarehouseClassificationPlan).
+    Writes nothing. Each one is then classified by a person — to its branch when
+    it is that branch's physical site, otherwise as central — through the
+    Warehouses page (Classify, with a reason; audited). Ambiguous or unmatched
+    warehouses are never guessed. See docs/inventory/branch_warehouse_rollout.md.
+
+      bin/rails inventory:warehouse_classification_plan ACTOR_ID=12
+  DESC
+  task warehouse_classification_plan: :environment do
+    actor = User.find(Integer(ENV.fetch("ACTOR_ID")))
+    begin
+      entries = Inventory::WarehouseClassificationPlan.new(actor: actor).entries
+    rescue Inventory::WarehouseClassificationPlan::Refused => e
+      abort e.message
+    end
+
+    puts "Unclassified warehouses — classification plan (actor ##{actor.id}, business ##{actor.business_id}) — READ-ONLY"
+    puts "  none — every warehouse is classified" if entries.empty?
+    entries.each do |e|
+      puts format("  %-17s warehouse=%-6d on_hand=%-10s movements=%-6d other_records=%-3d %s",
+                  e.status, e.warehouse_id, e.on_hand_quantity.to_d.to_s("F"), e.movement_count, e.document_count, e.warehouse_name)
+      e.candidates.each { |c| puts format("      candidate branch=%-6d %-12s %s", c.id, c.branch_type, c.name) }
+      puts "      → #{e.reason}"
+    end
+    puts "NOTHING WAS WRITTEN."
+  end
+
+  namespace :location_warehouses do
+    desc <<~DESC
+      Locations redesign — READ-ONLY plan of the optional Location ↔ Warehouse
+      association for the actor's own business (no other business is shown):
+      every location with its type, owned warehouse, associated warehouse,
+      the ONE proposal (associate the warehouse it already owns), stock on hand,
+      movement count and why anything needs manual review; then the warehouses
+      no location owns or is associated with. Writes nothing.
+
+        ACTOR_ID   an active user of the business who manages locations
+
+        bin/rails inventory:location_warehouses:plan ACTOR_ID=12
+
+      See docs/inventory/location_warehouse_rollout.md.
+    DESC
+    task plan: :environment do
+      actor = User.find_by(id: ENV["ACTOR_ID"]) or abort "ACTOR_ID is required (an active user who manages locations)"
+      plan  = Inventory::LocationWarehouseAssociationPlan.new(actor: actor)
+
+      puts "Location ↔ warehouse association plan — business ##{plan.business.id} (actor ##{actor.id}) — READ-ONLY"
+      plan.entries.each do |e|
+        w = e.proposed || e.associated || e.owned
+        puts format("  %-22s location=%-6d %-12s %-8s owned=%-28s associated=%-28s on_hand=%-10s movements=%-6d %s",
+                    e.status, e.location.id, e.location.branch_type, e.location.active? ? "active" : "inactive",
+                    e.owned ? "#{e.owned.name} (##{e.owned.id})" : "-", e.associated ? "#{e.associated.name} (##{e.associated.id})" : "-",
+                    w ? e.on_hand.to_d.to_s("F") : "-", e.movement_count, e.location.name)
+        puts "      → #{e.reason}"
+        e.legacy_candidates.each { |c| puts "      retired supply link: #{c.name} (##{c.id}) — hint only" }
+      end
+      puts "Warehouses no location owns or is associated with (manual review; never proposed by name):"
+      plan.unattached.each do |u|
+        puts format("  warehouse=%-6d kind=%-13s %-8s on_hand=%-10s movements=%-6d %s%s",
+                    u.warehouse.id, u.warehouse.kind || "unclassified", u.warehouse.status, u.on_hand.to_d.to_s("F"),
+                    u.movement_count, u.warehouse.name,
+                    u.legacy_location_ids.any? ? " (retired supply links: locations #{u.legacy_location_ids.join(', ')})" : "")
+      end
+      counts = plan.entries.group_by(&:status).transform_values(&:size)
+      puts "Summary: #{counts.map { |k, v| "#{k}=#{v}" }.join(' ')}"
+      puts "NOTHING WAS WRITTEN."
+    end
+
+    desc <<~DESC
+      Locations redesign — APPLY the PROPOSED associations (each location's own
+      owned warehouse) for the listed locations only, through
+      Inventory::LocationWarehouseAssociation (locks, authorization, fail-closed
+      audit), one transaction per location. Requires owner approval of the plan.
+
+      DRY RUN unless EXECUTE=1 exactly. Refuses a business not listed in
+      APPROVED_BUSINESS_IDS. A location no longer PROPOSED is FAILED with the
+      reason and nothing is written for it; the others continue. Exits 1 if any failed.
+
+        ACTOR_ID               an active user of the business who manages locations
+        APPROVED_BUSINESS_IDS  comma-separated; must include the actor's business
+        LOCATION_IDS           comma-separated (required)
+        EXECUTE=1              actually associate
+
+        bin/rails inventory:location_warehouses:apply ACTOR_ID=12 APPROVED_BUSINESS_IDS=2 LOCATION_IDS=3,4,5
+        bin/rails inventory:location_warehouses:apply ACTOR_ID=12 APPROVED_BUSINESS_IDS=2 LOCATION_IDS=3,4,5 EXECUTE=1
+
+      Compensation: remove an association on the location's Edit page (audited);
+      nothing else changes. See docs/inventory/location_warehouse_rollout.md.
+    DESC
+    task apply: :environment do
+      actor = User.find_by(id: ENV["ACTOR_ID"]) or abort "ACTOR_ID is required (an active user who manages locations)"
+      approved = ENV.fetch("APPROVED_BUSINESS_IDS", "").split(",").map(&:strip).reject(&:empty?).map(&:to_i)
+      abort "business ##{actor.business_id} is not in APPROVED_BUSINESS_IDS — nothing was written" unless approved.include?(actor.business_id)
+      ids = ENV.fetch("LOCATION_IDS", "").split(",").map(&:strip).reject(&:empty?)
+      abort "LOCATION_IDS is required" if ids.empty?
+
+      plan = Inventory::LocationWarehouseAssociationPlan.new(actor: actor)
+      unless ENV["EXECUTE"] == "1"
+        ids.map(&:to_i).each do |id|
+          e = plan.entries.find { |entry| entry.location.id == id }
+          puts format("  %-22s location=%-6d %s", e&.status || "NOT_FOUND", id, e ? "#{e.location.name} → #{e.reason}" : "not a location of this business")
+        end
+        puts "DRY RUN — nothing was written (EXECUTE=1 to associate the PROPOSED ones)."
+        next
+      end
+
+      outcomes = plan.apply!(location_ids: ids)
+      outcomes.each { |o| puts format("  %-10s location=%-6d %s", o.status, o.location_id, o.reason) }
+      abort "#{outcomes.count(&:failed?)} location(s) FAILED — see above" if outcomes.any?(&:failed?)
+    end
+  end
 end

@@ -66,7 +66,8 @@ module ArchitectureSpecs
       "app/models/inventory_purchasing/product_category.rb" => "the model itself (folder collapsed: top-level constant, M7)",
       "app/models/product.rb"                               => "IP: brand / category references (same-business validated, SEC-P6-4/5)",
       "app/policies/brand_policy.rb"                        => "IP: brand authorization",
-      "app/policies/product_category_policy.rb"             => "IP: category authorization"
+      "app/policies/product_category_policy.rb"             => "IP: category authorization",
+      "app/helpers/products_index_helper.rb"                => "IP: the Products index brand / category filter chips (read only)"
     }.freeze
 
     # Classified exceptions outside the domain, each limited to its exact line.
@@ -77,7 +78,7 @@ module ArchitectureSpecs
       },
       "app/helpers/workspace_helper.rb" => {
         kind: "navigation (UI shell: the inventory Settings entry, gated by the catalogue policies' index?)",
-        shapes: [ /\A\[ :settings,\s+t\("KEY"\),\s+inventory_settings_path,\s+:settings,\s+false, policy\(ProductCategory\)\.index\? \|\| policy\(Brand\)\.index\? \|\| policy\(WarehouseBranchSupply\)\.index\? \]\z/ ]
+        shapes: [ /\A\[ :settings,\s+t\("KEY"\),\s+inventory_settings_path,\s+:settings,\s+false, policy\(ProductCategory\)\.index\? \|\| policy\(Brand\)\.index\? \]\z/ ]
       },
       "app/services/finance/reports/expense_sources.rb" => {
         kind: "Reporting read (module-boundaries.md §9): a consumed product's category name in the expense breakdown",
@@ -111,7 +112,7 @@ module ArchitectureSpecs
       ],
       "Reporting" => %w[
         app/services/dashboard/**/*.rb app/services/finance/dashboard/**/*.rb app/services/finance/reports/**/*.rb
-        app/controllers/{dashboard,operations_dashboard}_controller.rb
+        app/controllers/dashboard_controller.rb
         app/controllers/finance/{dashboard,reports}_controller.rb app/views/finance/dashboard/**/*.erb
         app/views/finance/reports/**/*.erb app/views/dashboard/**/*.erb
       ]
@@ -225,9 +226,11 @@ RSpec.describe "Architecture: Inventory & Purchasing product catalogue boundary"
     expect(boundary.matches_in(path, /\b(?:save|update|destroy|delete|update_columns?|update_all|touch)\b[!(]?/)).to be_empty
   end
 
-  it "the permissions gating the catalogue are authorization metadata in the catalogue (manage_products requires view_inventory)" do
-    expect(PermissionRole::ALL_PERMISSIONS).to include("view_inventory", "manage_inventory", "manage_products")
-    expect(PermissionRole::PERMISSION_DEPENDENCIES.fetch("manage_products")).to eq(%w[view_inventory])
+  it "the permissions gating the catalogue are authorization metadata in the catalogue (manage_products requires view_products, 2026-11-29)" do
+    expect(PermissionRole::ALL_PERMISSIONS).to include("manage_inventory", "view_products", "manage_products")
+    expect(PermissionRole::RETIRED_PERMISSIONS).to include("view_inventory") # retired 2026-11-29, recognized nowhere
+    expect(PermissionRole::ALL_PERMISSIONS).not_to include("view_inventory")
+    expect(PermissionRole::PERMISSION_DEPENDENCIES.fetch("manage_products")).to eq(%w[view_products])
   end
 
   it "the Organization & Access inverse associations stay lifecycle associations only" do

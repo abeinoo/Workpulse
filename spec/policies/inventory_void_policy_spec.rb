@@ -4,20 +4,30 @@ RSpec.describe "Inventory void & adjustment policies" do
   let(:business) { create(:business) }
 
   def user_with(*perms)
-    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms)
+    role = inventory_role!(business, name: "R-#{SecureRandom.hex(3)}", permissions: perms)
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
-  let(:viewer)         { user_with("view_inventory") }
-  let(:manager)        { user_with("view_inventory", "manage_inventory") }
-  let(:void_mgr)       { user_with("view_inventory", "void_goods_receipts") }
-  let(:creator)        { user_with("view_inventory", "create_goods_receipts") }
-  let(:approver)       { user_with("view_inventory", "approve_goods_receipts") }
-  let(:confirmer)      { user_with("view_inventory", "confirm_goods_receipts") }
+  # A role saved before manage_stock_receipts was retired (I2): the value is
+  # written to the column, as it can no longer be granted.
+  def legacy_user
+    user_with(*inventory_viewer_permissions).tap do |user|
+      role = user.permission_role
+      role.update_column(:permissions, role.permissions + %w[manage_stock_receipts])
+      user.reload
+    end
+  end
+
+  let(:viewer)         { user_with(*inventory_viewer_permissions) }
+  let(:manager)        { user_with(*inventory_viewer_permissions, "manage_inventory") }
+  let(:void_mgr)       { user_with(*inventory_viewer_permissions, "void_goods_receipts") }
+  let(:creator)        { user_with(*inventory_viewer_permissions, "create_goods_receipts") }
+  let(:approver)       { user_with(*inventory_viewer_permissions, "approve_goods_receipts") }
+  let(:confirmer)      { user_with(*inventory_viewer_permissions, "confirm_goods_receipts") }
 
   describe GoodsReceiptPolicy do
     it "gates create behind manage_inventory or create_goods_receipts (manage_stock_receipts alone is no longer enough)" do
-      legacy = user_with("view_inventory", "manage_stock_receipts")
+      legacy = legacy_user
       expect(GoodsReceiptPolicy.new(viewer, GoodsReceipt).create?).to be(false)
       expect(GoodsReceiptPolicy.new(legacy, GoodsReceipt).create?).to be(false)
       expect(GoodsReceiptPolicy.new(creator, GoodsReceipt).create?).to be(true)
@@ -25,7 +35,7 @@ RSpec.describe "Inventory void & adjustment policies" do
     end
 
     it "allows void only for managers / dedicated void permission" do
-      legacy = user_with("view_inventory", "manage_stock_receipts")
+      legacy = legacy_user
       expect(GoodsReceiptPolicy.new(viewer, GoodsReceipt).void?).to be(false)
       expect(GoodsReceiptPolicy.new(legacy, GoodsReceipt).void?).to be(false)
       expect(GoodsReceiptPolicy.new(manager, GoodsReceipt).void?).to be(true)
@@ -86,7 +96,7 @@ RSpec.describe "Inventory void & adjustment policies" do
     it "is a terminal state: a voided receipt permits no workflow action, regardless of its status/approval_status" do
       warehouse = business.warehouses.create!(name: "Main")
       product   = business.products.create!(name: "P4", sku: "P-4")
-      manager_and_all = user_with("view_inventory", "manage_inventory")
+      manager_and_all = user_with(*inventory_viewer_permissions, "manage_inventory")
 
       [
         { status: "draft", approval_status: "draft" },

@@ -2,13 +2,13 @@ require "rails_helper"
 
 RSpec.describe "Inventory::GoodsReceipts#cancel", type: :request do
   let(:business)  { create(:business) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product) do
     business.products.create!(name: "Hair Color", sku: "HC-1", initial_cost_price: 0, average_cost_price: 0)
   end
-  let(:creator_role) { create(:permission_role, business: business, permissions: %w[view_inventory create_goods_receipts]) }
+  let(:creator_role) { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_goods_receipts]) }
   let(:creator)       { create(:user, business: business, permission_role: creator_role) }
-  let(:viewer_role)  { create(:permission_role, business: business, permissions: %w[view_inventory]) }
+  let(:viewer_role)  { inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation]) }
   let(:viewer)       { create(:user, business: business, permission_role: viewer_role) }
   let(:actor)        { create(:user, :super_admin, business: business) }
 

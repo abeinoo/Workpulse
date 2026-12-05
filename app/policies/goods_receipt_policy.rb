@@ -1,5 +1,6 @@
 class GoodsReceiptPolicy < ApplicationPolicy
-  def index?   = can?(:view_inventory) || can?(:manage_inventory)
+  # view_goods_receipts (2026-11-29) or the manage_inventory umbrella.
+  def index?   = Inventory::WarehousePermissions::RECEIPTS_VISIBLE.any? { can?(_1) }
   def show?    = index?
   def create?  = can?(:manage_inventory) || can?(:create_goods_receipts)
   def update?  = create? && not_voided? &&
@@ -37,18 +38,25 @@ class GoodsReceiptPolicy < ApplicationPolicy
   # receipt's financial decision at approval — no employee-balance permission
   # is needed to pay from someone's custody; the service enforces the custody
   # rules (active account, sufficient balance). Independent of receiving status.
+  # P1 (2026-11-28): only in the warehouses the APPROVE permissions' own
+  # scope reaches — never through a view permission's scope.
   def settle? = (can?(:manage_inventory) || can?(:approve_goods_receipts)) && not_voided? &&
                 (!record.is_a?(GoodsReceipt) ||
-                  (record.approval_approved? && record.remaining_settlement_amount.positive?))
+                  (record.approval_approved? && record.remaining_settlement_amount.positive? && in_scope?(:approve)))
 
   # Reversing ONE recorded settlement (Inventory::GoodsReceiptSettlementReverser)
   # — the same reversing-entry mechanism as a void, so it's gated like #void?.
+  # P1: only in the warehouses the VOID permissions' own scope reaches.
   def reverse_settlement? = (can?(:manage_inventory) || can?(:void_goods_receipts)) && not_voided? &&
-                            (!record.is_a?(GoodsReceipt) || record.approval_approved?)
+                            (!record.is_a?(GoodsReceipt) || (record.approval_approved? && in_scope?(:void)))
 
   class Scope < ApplicationPolicy::Scope
-    def resolve
-      for_accessible_warehouses(scope.for_business(user.business))
+    def resolve = resolve_for(Inventory::WarehousePermissions::RECEIPTS_VISIBLE)
+
+    # The documents `permissions`' own warehouse scopes reach — the lookup of
+    # one action (Inventory::WarehousePermissions.lookup, P2).
+    def resolve_for(permissions)
+      for_accessible_warehouses(scope.for_business(user.business), permissions: permissions)
     end
   end
 
@@ -59,5 +67,11 @@ class GoodsReceiptPolicy < ApplicationPolicy
   # a voided receipt, regardless of what those enums still say.
   def not_voided?
     !record.is_a?(GoodsReceipt) || !record.voided?
+  end
+
+  # The receipt's warehouse inside the scope of `operation`'s own permissions
+  # (Inventory::WarehousePermissions::RECEIPTS) — business isolation included.
+  def in_scope?(operation)
+    Inventory::WarehouseReach.permits?(user, record.warehouse_id, permissions: Inventory::WarehousePermissions::RECEIPTS.fetch(operation))
   end
 end

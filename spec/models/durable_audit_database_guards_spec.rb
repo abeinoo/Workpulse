@@ -140,6 +140,31 @@ RSpec.describe "Durable audit database guards" do
     expect(ActiveRecord::Base.connection.select_values("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal"))
       .to contain_exactly("durable_audit_receipts_append_only", "pending_audit_event_attempts_append_only",
                           "pending_audit_events_guard",
-                          "employee_attendance_requirements_append_only") # R3.2 G1 (OD-15 T2)
+                          "employee_attendance_requirements_append_only", # R3.2 G1 (OD-15 T2)
+                          # History protection of the packaging rows and the average-cost ledger
+                          # (db/migrate/20261123091000, 20261123092000); the packaging structure
+                          # checks were dropped by 20261123110000 (measurement is informational).
+                          "inventory_packaging_entries_append_only", "inventory_average_cost_changes_append_only",
+                          "product_packaging_levels_immutable",
+                          # Stock Transfer redesign, Phase A (migration 20261125100000): the system
+                          # transit warehouse guards and the receipt / resolution ledgers.
+                          *%w[goods_receipts purchase_requests purchase_request_items stock_adjustments stock_counts
+                              stock_issues stock_issue_import_batches stock_transfers warehouse_assignments
+                              warehouse_branch_supplies product_warehouse_settings inventory_packaging_entries
+                              inventory_unit_conversion_lines].map { "#{_1}_operational_warehouse_only" },
+                          "inventory_movements_transit_legs",
+                          "stock_transfer_receipts_append_only", "stock_transfer_receipt_lines_append_only",
+                          "stock_transfer_resolutions_append_only",
+                          # Role warehouse scopes (20261126120000): never transit, one business.
+                          "permission_role_warehouse_scopes_operational_warehouse_only",
+                          "permission_role_warehouse_scopes_same_business",
+                          # Stock count submissions (20261130140000): append-only count history.
+                          "stock_count_submissions_guard",
+                          # Stock issue cost attribution (20261202110000): source ↔ beneficiary rule
+                          # and frozen attribution of issued issues and of movements.
+                          "stock_issues_attribution_matches_source", "stock_issues_attribution_frozen",
+                          "inventory_movements_branch_frozen",
+                          # Location ↔ warehouse association (20261203100000): same business only.
+                          "warehouses_association_same_business")
   end
 end

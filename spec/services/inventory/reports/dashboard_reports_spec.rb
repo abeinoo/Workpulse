@@ -5,13 +5,12 @@ require "rails_helper"
 RSpec.describe "Inventory::Reports dashboard services", type: :model do
   let(:business) { create(:business) }
   let(:user)     { create(:user, :super_admin, business: business) }
-  let(:main)     { business.warehouses.create!(name: "Main") }
-  let(:outlet)   { business.warehouses.create!(name: "Outlet") }
+  let!(:main)     { business.warehouses.create!(name: "Main") }
+  let!(:outlet)   { business.warehouses.create!(name: "Outlet") }
   let(:branch)   { business.branches.create!(name: "Nasr City", active: true) }
   let(:supplier) { business.suppliers.create!(name: "Acme") }
   let(:product) do
-    business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 10, average_cost_price: 10,
-                              reorder_level: 5, reorder_quantity: 12)
+    business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 10, average_cost_price: 10)
   end
   let(:idle) do
     business.products.create!(name: "Idle Wax", sku: "IW-1", initial_cost_price: 4, average_cost_price: 4)
@@ -33,7 +32,7 @@ RSpec.describe "Inventory::Reports dashboard services", type: :model do
   def transfer(qty:, on: today)
     t = business.stock_transfers.build(source_warehouse: main, destination_warehouse: outlet, transferred_on: on)
     t.items.build(product: product, quantity: qty)
-    Inventory::StockTransferPoster.new(t).call.tap { |res| expect(res.ok?).to be(true) }.transfer
+    post_stock_transfer(t).tap { |res| expect(res.ok?).to be(true) }.transfer
   end
 
   def adjust(diff:, reason: "damaged", on: today, user_id: user.id)
@@ -92,13 +91,14 @@ RSpec.describe "Inventory::Reports dashboard services", type: :model do
     end
 
     it "excludes untracked products" do
-      product.update!(track_inventory: false)
+      product.update_column(:track_inventory, false) # existing untracked data (turning it off now refuses while stock remains)
       expect(described_class.new(business).rows.map(&:product)).not_to include(product)
     end
   end
 
   describe Inventory::Reports::LowStock do
-    it "lists products at or below the reorder level with the configured reorder quantity as the suggestion" do
+    it "lists products at or below the warehouse's threshold with its own reorder quantity as the suggestion" do
+      product.product_warehouse_settings.create!(warehouse: main, low_stock_level: 5, reorder_quantity: 12)
       receive(qty: 4)
       row = described_class.new(business).rows.find { |r| r.product == product }
       expect(row.on_hand).to eq(4)
@@ -203,7 +203,7 @@ RSpec.describe "Inventory::Reports dashboard services", type: :model do
     it "includes approved stock counts and filters by reason" do
       receive(qty: 10)
       adjust(diff: 2, reason: "manual_correction")
-      counter = create(:user, :super_admin, business: business)
+      counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) # :super_admin would replace the owner
       count = record_stock_count!(business: business, warehouse: main, counter: counter, counted_on: today,
                                   lines: [ [ product, 9 ] ], complete: true)
       expect(approve_stock_count(count, user).ok?).to be(true)

@@ -1,5 +1,5 @@
 class ProductCategoryPolicy < ApplicationPolicy
-  def index?   = can?(:view_inventory) || can?(:manage_inventory)
+  def index?   = can?(:view_products) || can?(:manage_inventory) # product catalogue
   def show?    = index?
   def create?  = can?(:manage_inventory) || can?(:manage_products)
   def update?  = create?

@@ -6,9 +6,9 @@ require "rails_helper"
 RSpec.describe "Stock count movement traceability", type: :request do
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :owner, business: business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts) }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts) }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 4, average_cost_price: 4) }
 
   let!(:count) do

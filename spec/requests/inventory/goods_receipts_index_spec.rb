@@ -19,7 +19,7 @@ RSpec.describe "Goods receipts index — filters", type: :request do
   end
 
   def user_with(*perms)
-    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms)
+    role = inventory_role!(business, name: "R-#{SecureRandom.hex(3)}", permissions: perms)
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -69,8 +69,8 @@ RSpec.describe "Goods receipts index — filters", type: :request do
     end
 
     it "restricts the dropdown to warehouses the current user is assigned to" do
-      scoped_user = user_with("view_inventory")
-      WarehouseAssignment.create!(user: scoped_user, warehouse: warehouse_a)
+      scoped_user = user_with(*inventory_viewer_permissions)
+      assign_warehouse!(scoped_user, warehouse_a)
       sign_in scoped_user
 
       get inventory_goods_receipts_path
@@ -82,8 +82,8 @@ RSpec.describe "Goods receipts index — filters", type: :request do
     it "does not leak receipts from an unauthorized warehouse when the id is manipulated in the URL" do
       other_warehouse_receipt = receive!(warehouse: warehouse_b)
 
-      scoped_user = user_with("view_inventory")
-      WarehouseAssignment.create!(user: scoped_user, warehouse: warehouse_a)
+      scoped_user = user_with(*inventory_viewer_permissions)
+      assign_warehouse!(scoped_user, warehouse_a)
       sign_in scoped_user
 
       get inventory_goods_receipts_path, params: { warehouse_id: warehouse_b.id }

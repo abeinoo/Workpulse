@@ -17,15 +17,17 @@
 
     <div class="flex items-center justify-between" style="flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3);">
       <p class="td-secondary" style="margin: 0;">
-        <strong><%= @report.product.name %></strong> · <%= @report.product.sku %> ·
+        <%= product_thumbnail(@report.product, size: :xs) %> <strong><%= @report.product.name %></strong> · <%= @report.product.sku %> ·
         <%= t("#{bc}.period", from: local_date(@report.from), to: local_date(@report.to), days: @report.period_days) %>
       </p>
-      <div class="flex items-center" style="gap: var(--space-2);">
-        <%= link_to t("inventory.reports.export_xlsx"), inventory_branch_comparison_report_export_path(comparison_filter_params.merge(file: "xlsx")),
-              class: "btn btn-secondary btn-sm", data: { turbo: false } %>
-        <%= link_to t("inventory.reports.export_csv"), inventory_branch_comparison_report_export_path(comparison_filter_params.merge(file: "csv")),
-              class: "btn btn-ghost btn-sm", data: { turbo: false } %>
-      </div>
+      <% if policy(:inventory_report).export? %>
+        <div class="flex items-center" style="gap: var(--space-2);" data-testid="report-exports">
+          <%= link_to t("inventory.reports.export_xlsx"), inventory_branch_comparison_report_export_path(comparison_filter_params.merge(file: "xlsx")),
+                class: "btn btn-secondary btn-sm", data: { turbo: false } %>
+          <%= link_to t("inventory.reports.export_csv"), inventory_branch_comparison_report_export_path(comparison_filter_params.merge(file: "csv")),
+                class: "btn btn-ghost btn-sm", data: { turbo: false } %>
+        </div>
+      <% end %>
     </div>
 
     <%# ── Summary ─────────────────────────────────────────────────────── %>
@@ -67,19 +69,17 @@
         <%= t("#{bc}.branches_title") %>
       </h2>
 
-      <% if @report.branch_rows.empty? %>
+      <% unallocated = @report.unallocated_row %>
+      <% if @report.branch_rows.empty? && unallocated.nil? %>
         <div class="empty-state"><p class="empty-state__title"><%= t("#{bc}.no_branches") %></p></div>
       <% else %>
-        <% if @report.branch_rows.any?(&:shared?) %>
-          <p class="td-secondary"><span class="badge badge-neutral"><%= t("#{bc}.shared") %></span> <%= t("#{bc}.shared_hint") %></p>
-        <% end %>
+        <p class="td-secondary"><%= t("#{bc}.branches_hint") %></p>
 
         <div class="table-wrap table-wrap--cards">
           <table class="report-table">
             <thead><tr>
               <th><%= t("inventory.reports.fields.branch") %></th>
-              <th><%= t("#{bc}.cols.supplying_warehouse") %></th>
-              <th><%= t("#{bc}.cols.warehouse_status") %></th>
+              <th><%= t("#{bc}.cols.branch_warehouse") %></th>
               <th style="text-align: end;"><%= t("#{bc}.cols.warehouse_stock") %></th>
               <th style="text-align: end;"><%= t("#{bc}.cols.issued") %></th>
               <th style="text-align: end;"><%= t("#{bc}.cols.reversed") %></th>
@@ -97,21 +97,12 @@
                           inventory_branch_comparison_report_path(comparison_filter_params.merge(drill_branch_id: row.branch.id, anchor: "branch-movements")),
                           class: "link" %>
                   </td>
-                  <td class="td-secondary td-wrap"><%= render "inventory/warehouse_supplies/link_label", warehouses: row.warehouses, source: row.source %></td>
-                  <td>
-                    <% if row.warehouses.empty? %>
-                      <span class="td-secondary">—</span>
-                    <% else %>
-                      <span class="badge <%= row.exclusive? ? 'badge-success' : 'badge-neutral' %>">
-                        <%= row.exclusive? ? t("#{bc}.exclusive") : t("#{bc}.shared") %>
-                      </span>
-                    <% end %>
-                  </td>
+                  <td class="td-secondary td-wrap"><%= row.warehouse&.name || "—" %></td>
                   <td style="text-align: end;">
                     <% if row.warehouse_stock %>
                       <%= qty.(row.warehouse_stock) %>
                     <% else %>
-                      <span class="td-secondary" title="<%= t("#{bc}.stock_in_warehouse_section") %>">—</span>
+                      <span class="td-secondary" title="<%= t("#{bc}.no_branch_warehouse_in_scope") %>">—</span>
                     <% end %>
                   </td>
                   <td style="text-align: end;"><%= qty.(row.issued) %></td>
@@ -123,14 +114,28 @@
                   <td style="text-align: end;"><%= number_with_precision(row.avg_daily_consumption, precision: 2) %></td>
                   <td style="text-align: end;">
                     <% if row.coverage_days %>
-                      <%= t("#{bc}.days", count: row.coverage_days.floor) %>
-                    <% elsif row.shared? && row.consuming? %>
-                      <span class="td-secondary" title="<%= t("#{bc}.coverage_shared_hint") %>"><%= t("#{bc}.coverage_shared") %></span>
+                      <span title="<%= t("#{bc}.branch_coverage_hint") %>"><%= t("#{bc}.days", count: row.coverage_days.floor) %></span>
                     <% else %>
                       <span class="td-secondary">—</span>
                     <% end %>
                   </td>
                   <td class="td-secondary"><%= local_date(row.last_consumed_on) %></td>
+                </tr>
+              <% end %>
+              <% if unallocated %>
+                <%# Central-warehouse consumption: attributed to no branch (never ranked). %>
+                <tr data-testid="branch-comparison-unallocated">
+                  <td class="td-wrap"><em><%= t("inventory.reports.unallocated") %></em>
+                    <span class="td-secondary" style="display: block;"><%= t("inventory.reports.unallocated_hint") %></span></td>
+                  <td class="td-secondary">—</td>
+                  <td style="text-align: end;" class="td-secondary">—</td>
+                  <td style="text-align: end;"><%= qty.(unallocated.issued) %></td>
+                  <td style="text-align: end;"><%= unallocated.reversed.positive? ? "−#{qty.(unallocated.reversed)}" : "—" %></td>
+                  <td style="text-align: end; font-weight: 600;"><%= qty.(unallocated.net_consumption) %></td>
+                  <td style="text-align: end;"><%= number_to_percentage(unallocated.share, precision: 1) %></td>
+                  <td style="text-align: end;"><%= number_with_precision(unallocated.avg_daily_consumption, precision: 2) %></td>
+                  <td style="text-align: end;" class="td-secondary">—</td>
+                  <td class="td-secondary"><%= local_date(unallocated.last_consumed_on) %></td>
                 </tr>
               <% end %>
             </tbody>
@@ -172,7 +177,7 @@
           <table class="report-table">
             <thead><tr>
               <th><%= t("inventory.reports.fields.warehouse") %></th>
-              <th><%= t("#{bc}.cols.supplies") %></th>
+              <th><%= t("#{bc}.cols.owner") %></th>
               <th style="text-align: end;"><%= t("#{bc}.cols.opening") %></th>
               <th style="text-align: end;"><%= t("#{bc}.cols.receipts") %></th>
               <th style="text-align: end;"><%= t("#{bc}.cols.transfers_in") %></th>
@@ -191,9 +196,9 @@
                 <tr>
                   <td class="td-wrap">
                     <%= row.warehouse.name %>
-                    <% if row.shared? %><span class="badge badge-neutral"><%= t("#{bc}.shared") %></span><% end %>
+                    <% if row.central? %><span class="badge badge-neutral"><%= row.warehouse.kind_central? ? t("#{bc}.export.owner.central") : t("#{bc}.export.owner.unclassified") %></span><% end %>
                   </td>
-                  <td class="td-secondary td-wrap"><%= row.branches.map(&:name).join("، ").presence || "—" %></td>
+                  <td class="td-secondary td-wrap"><%= row.owner&.name || "—" %></td>
                   <td style="text-align: end;"><%= qty.(row.opening) %></td>
                   <td style="text-align: end;"><%= signed.(row.receipts) %></td>
                   <td style="text-align: end;"><%= signed.(row.transfers_in) %></td>
@@ -213,7 +218,11 @@
                   </td>
                   <td style="text-align: end;"><%= format_currency(row.stock_value) %></td>
                   <td style="text-align: end;">
-                    <%= row.coverage_days ? t("#{bc}.days", count: row.coverage_days.floor) : content_tag(:span, no_consumption, class: "td-secondary") %>
+                    <% if row.coverage_days %>
+                      <span title="<%= row.central? ? t("#{bc}.central_coverage_hint") : t("#{bc}.branch_coverage_hint") %>"><%= t("#{bc}.days", count: row.coverage_days.floor) %></span>
+                    <% else %>
+                      <%= content_tag(:span, no_consumption, class: "td-secondary") %>
+                    <% end %>
                   </td>
                 </tr>
               <% end %>
@@ -234,10 +243,12 @@
           <p class="td-secondary" style="margin: 0;"><%= t("inventory.reports.results_count", count: @drill_total) %></p>
           <% drill_filters = { product_id: @report.product.id, branch_id: @drill_branch.id, from: @report.from.iso8601, to: @report.to.iso8601,
                                warehouse_id: params[:warehouse_id] }.compact_blank %>
-          <span class="report-card__exports">
-            <%= link_to t("inventory.reports.export_xlsx"), inventory_movements_report_export_path(drill_filters.merge(file: "xlsx")), data: { turbo: false } %>
-            <%= link_to t("inventory.reports.export_csv"),  inventory_movements_report_export_path(drill_filters.merge(file: "csv")),  data: { turbo: false } %>
-          </span>
+          <% if policy(:inventory_report).export? %>
+            <span class="report-card__exports" data-testid="report-exports">
+              <%= link_to t("inventory.reports.export_xlsx"), inventory_movements_report_export_path(drill_filters.merge(file: "xlsx")), data: { turbo: false } %>
+              <%= link_to t("inventory.reports.export_csv"),  inventory_movements_report_export_path(drill_filters.merge(file: "csv")),  data: { turbo: false } %>
+            </span>
+          <% end %>
         </div>
 
         <% if @drill_rows.empty? %>

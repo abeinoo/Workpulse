@@ -68,8 +68,33 @@ module Laundry
       Result.new(ok: false, error: e.record.errors.full_messages.to_sentence)
     end
 
-    def record_consumption(actor:, warehouse:, product:, quantity:)
+    # Material is consumed ONLY from the warehouse ASSOCIATED with the batch's
+    # Laundry location (Locations redesign, 2026-12-03 —
+    # Warehouse#associated_branch_id = batch.laundry_branch_id): never a central
+    # fallback, never another location's warehouse, never picked by name or as
+    # "the first available". No associated warehouse: refused, with an
+    # instruction to associate one. Stock held elsewhere reaches it by a Stock
+    # Transfer first. A caller may pass `warehouse:`; anything but that one
+    # warehouse is refused. Association grants no access: the actor must still
+    # reach the warehouse for record_batch_consumption.
+    def record_consumption(actor:, product:, quantity:, warehouse: nil)
       return Result.new(ok: false, error: I18n.t("laundry.batches.errors.not_in_progress")) unless @batch.in_progress?
+
+      own = consumption_warehouse
+      return Result.new(ok: false, error: I18n.t("laundry.batches.errors.laundry_warehouse_missing")) if own.nil?
+      if warehouse && warehouse.id != own.id
+        return Result.new(ok: false, error: I18n.t("laundry.batches.errors.not_laundry_warehouse", warehouse: own.name))
+      end
+
+      warehouse = own
+      unless warehouse_accessible?(actor, warehouse)
+        return Result.new(ok: false, error: I18n.t("laundry.batches.errors.warehouse_not_accessible"))
+      end
+      # No material from an inactive warehouse (the movement ledger refuses it
+      # too — InventoryMovement#warehouse_active_for_new_stock).
+      unless warehouse.active?
+        return Result.new(ok: false, error: I18n.t("errors.messages.warehouse_inactive", warehouse: warehouse.name))
+      end
 
       outcome = BatchMaterialConsumer.new(@batch, warehouse).call(product: product, quantity: quantity)
       return Result.new(ok: false, error: outcome.error) unless outcome.ok?
@@ -142,7 +167,27 @@ module Laundry
       Result.new(ok: false, error: e.record.errors.full_messages.to_sentence)
     end
 
+    # The warehouse associated with the batch's Laundry location, or nil when
+    # it has none (Inventory::LocationWarehouseAssociation — an administrator
+    # associates one on the Location's Edit page). Display and the consumption
+    # rule both use this one lookup.
+    def consumption_warehouse
+      Warehouse.operational.find_by(business_id: @batch.business_id, associated_branch_id: @batch.laundry_branch_id)
+    end
+
     private
+
+    # Material may only be taken from a warehouse of the batch's business that
+    # the actor reaches for record_batch_consumption (its explicit warehouse
+    # scope; owners reach every warehouse). Checked before
+    # BatchMaterialConsumer writes any movement, whatever the caller.
+    def warehouse_accessible?(actor, warehouse)
+      return false if actor.nil? || warehouse.nil?
+      return false unless warehouse.business_id == @batch.business_id && actor.business_id == @batch.business_id
+
+      ids = actor.inventory_warehouse_ids(*Inventory::WarehousePermissions::LAUNDRY_CONSUMPTION)
+      ids.nil? || ids.include?(warehouse.id)
+    end
 
     def post_output_entries(actor)
       [ [ :clean, @batch.output_clean_quantity, "wash_output" ],

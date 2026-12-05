@@ -37,9 +37,6 @@ module RequestValidationReadsCharacterization
     hint_own_no_profile: "<p class=\"form-hint form-hint--warning\" id=\"advance-limit-hint\">\n            No salary profile is configured for this employee, so a salary advance cannot be calculated. Contact an administrator to set one up.\n          </p>",
     hint_own_outstanding: "<p class=\"form-hint form-hint--advance\" id=\"advance-limit-hint\">\n            Max advance: 50.0% of your monthly salary (3,210.00 SAR).\n              &nbsp;\n              1,000.00 SAR already outstanding.\n            <br>\n            <strong>\n              Available: 2,210.00 SAR\n            </strong>\n          </p>",
     on_behalf_errors: [ [ "exceeds the employee's available advance limit" ], [ "exceeds the employee's available advance limit" ] ],
-    original_card_absent: "<div class=\"info-card\" style=\"margin-top: 1rem;\">\n      <p class=\"info-card__section-title\">Original Attendance</p>\n        <p class=\"info-card__empty\">No attendance record found for this date.</p>\n    </div>",
-    original_card_incomplete: "<div class=\"info-card\" style=\"margin-top: 1rem;\">\n      <p class=\"info-card__section-title\">Original Attendance</p>\n        <div class=\"info-card__row\">\n          <span class=\"info-card__label\">Original Check-In</span>\n          <span>Sep 18, 2026 — <bdi dir=\"ltr\" class=\"clock-12h\">08:05 AM</bdi></span>\n        </div>\n        <div class=\"info-card__row\">\n          <span class=\"info-card__label\">Original Check-Out</span>\n          <span>Missing</span>\n        </div>\n        <div class=\"info-card__row\">\n          <span class=\"info-card__label\">Status</span>\n          <span>Checked in</span>\n        </div>\n    </div>",
-    original_card_present: "<div class=\"info-card\" style=\"margin-top: 1rem;\">\n      <p class=\"info-card__section-title\">Original Attendance</p>\n        <div class=\"info-card__row\">\n          <span class=\"info-card__label\">Original Check-In</span>\n          <span>Sep 18, 2026 — <bdi dir=\"ltr\" class=\"clock-12h\">08:00 AM</bdi></span>\n        </div>\n        <div class=\"info-card__row\">\n          <span class=\"info-card__label\">Original Check-Out</span>\n          <span>Sep 18, 2026 — <bdi dir=\"ltr\" class=\"clock-12h\">07:00 PM</bdi></span>\n        </div>\n        <div class=\"info-card__row\">\n          <span class=\"info-card__label\">Status</span>\n          <span>Present</span>\n        </div>\n    </div>",
     own_no_profile_errors: [ "cannot be requested because no salary profile is configured for this employee" ],
     own_outstanding_errors: [ "exceeds your available advance limit (210.0 SAR remaining)" ],
     own_over_limit_errors: [ "exceeds your available advance limit (3210.0 SAR remaining)" ],
@@ -415,10 +412,24 @@ RSpec.describe "Characterization: Workforce request-validation reads (Batch V M1
       expect(response).to have_http_status(:ok)
     end
 
-    # The "Original Attendance" card: the info-card that contains its section title.
-    def original_card
-      title = body.index(">#{I18n.t('requests.show.original_attendance', locale: :en)}</p>") or return nil
-      raw_element_at(body, body.rindex('<div class="info-card"', title))
+    # Site 3's attendance record as the review page shows it. The "Original
+    # Attendance" card pinned here on bc6682b was replaced by the fingerprint
+    # correction comparison (2026-12-01, owner-requested redesign); its pins
+    # (original_card_*) were retired with it rather than re-recorded, and the
+    # same facts are asserted on the comparison instead.
+    def comparison = Nokogiri::HTML(body).at_css("[data-testid='punch-comparison']")
+    def current(punch) = comparison.at_css("[data-testid='compare-current-#{punch}']").text.squish
+    def no_record = comparison.at_css("[data-testid='compare-no-record']")&.text&.squish
+
+    def attendance_status
+      row = Nokogiri::HTML(body).css(".info-card__row")
+                    .find { |r| r.at_css(".info-card__label")&.text&.strip == I18n.t("attendance.status", locale: :en) }
+      row&.css("span")&.last&.text&.squish
+    end
+
+    def expect_attendance(check_in:, check_out:, status:, record: true)
+      expect([ current("check-in"), current("check-out"), attendance_status ]).to eq([ check_in, check_out, status ])
+      expect(no_record).to(record ? be_nil : eq("No attendance record found for this date."))
     end
 
     def duration_alert = raw_element(body, 'data-testid="duration-alert"')
@@ -431,7 +442,7 @@ RSpec.describe "Characterization: Workforce request-validation reads (Batch V M1
         sign_in reviewer
         show(correction)
         pin(:duration_alert_suspicious, duration_alert)
-        pin(:original_card_present, original_card)
+        expect_attendance(check_in: "08:00 AM", check_out: "07:00 PM", status: "Present")
       end
 
       it "requester: the original attendance only — no alert, no resulting-duration panel" do
@@ -439,7 +450,7 @@ RSpec.describe "Characterization: Workforce request-validation reads (Batch V M1
         show(correction)
         expect(duration_alert).to be_nil
         expect(resulting_card).to be_nil
-        expect(original_card).to eq(RequestValidationReadsCharacterization::RECORDED.fetch(:original_card_present))
+        expect_attendance(check_in: "08:00 AM", check_out: "07:00 PM", status: "Present")
       end
     end
 
@@ -462,14 +473,14 @@ RSpec.describe "Characterization: Workforce request-validation reads (Batch V M1
       sign_in reviewer
       show(correction(type: "missing_check_out", time: "17:00"))
       expect(duration_alert).to be_nil
-      pin(:original_card_incomplete, original_card)
+      expect_attendance(check_in: "08:05 AM", check_out: "Not found", status: "Checked in")
     end
 
     it "no record for the date: the empty state" do
       sign_in reviewer
       show(correction(type: "missing_check_in", time: "08:00"))
       expect(duration_alert).to be_nil
-      pin(:original_card_absent, original_card)
+      expect_attendance(check_in: "Not found", check_out: "Not found", status: nil, record: false)
     end
 
     it "a record of another employee on the same date is not shown" do
@@ -478,7 +489,7 @@ RSpec.describe "Characterization: Workforce request-validation reads (Batch V M1
                                  check_in_at: at(18, 7), check_out_at: at(18, 22), worked_minutes: 900, status: "present")
       sign_in reviewer
       show(correction(type: "missing_check_in", time: "08:00"))
-      expect(original_card).to eq(RequestValidationReadsCharacterization::RECORDED.fetch(:original_card_absent))
+      expect_attendance(check_in: "Not found", check_out: "Not found", status: nil, record: false)
       expect(duration_alert).to be_nil
     end
 

@@ -1,0 +1,8 @@
+<%# P6.3: which transfer warehouse(s) a step's own scope must include — one
+    tag used by both the rows and the Stock Transfers explanation.
+    Locals: endpoint (:both, :source, :destination), perm (optional). %>
+<% perm = local_assigns[:perm] %>
+<span class="permission-capability permission-endpoint permission-endpoint--<%= endpoint %>"
+      <% if perm %>data-testid="transfer-endpoint-<%= perm %>"<% end %> data-endpoint="<%= endpoint %>">
+  <%= t("admin.permission_roles.inventory_sections.endpoints.#{endpoint}") %>
+</span>

@@ -5,11 +5,11 @@ RSpec.describe "Inventory::StockCounts", type: :request do
   let(:owner)    { create(:user, :super_admin, business: business) }
 
   let(:counter) do  # can create sessions and edit counts, but NOT approve
-    role = business.permission_roles.create!(name: "Counter", permissions: %w[view_inventory manage_stock_counts])
+    role = inventory_role!(business, name: "Counter", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_stock_counts])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
   let(:approver) do # can approve
-    role = business.permission_roles.create!(name: "Approver", permissions: %w[view_inventory post_stock_counts])
+    role = inventory_role!(business, name: "Approver", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation post_stock_counts])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -288,7 +288,7 @@ RSpec.describe "Inventory::StockCounts", type: :request do
         expect(AuditLog.for_auditable(count).where(action: "record_counts").count).to eq(1)   # no new recount
       end
 
-      it "records a new physical recount only when the quantity is changed and saved" do
+      it "saves a changed quantity from the sheet as a new count with a new time and baseline; the sheet shows only it" do
         count, item = physical_count_with_serum(3)
         first_counted_at = item.counted_at
         receive_more = business.goods_receipts.build(warehouse: warehouse, received_on: Date.current)
@@ -299,15 +299,27 @@ RSpec.describe "Inventory::StockCounts", type: :request do
         expect(item.reload).to have_attributes(counted_quantity: 5, quantity_source: "physical",
                                                system_quantity: BigDecimal("6.004"), difference: BigDecimal("-1.004"))
         expect(item.counted_at).to be > first_counted_at
+        expect(item.submissions.map { [ _1.revision, _1.counted_quantity, _1.system_quantity ] })
+          .to eq([ [ 1, 3, BigDecimal("4.004") ], [ 2, 5, BigDecimal("6.004") ] ])
         expect(serum_input(count)).to eq("5")
+        expect(response.body).not_to include("Recount")
       end
 
-      it "records a retyped quantity equal to the previous one as a fresh physical count" do
+      it "refuses a sheet whose displayed quantity was changed by someone else meanwhile" do
+        count, item = physical_count_with_serum(3)
+        Inventory::StockCountSubmitter.new(stock_count_id: count.id, actor: counter, item_id: item.id, counted_quantity: "4").call
+        params = { stock_count: { items_attributes: { "0" => { id: item.id, counted_quantity: "5", original_counted_quantity: "3", entered: "1" } } } }
+        patch inventory_stock_count_path(count), params: params
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(item.reload.counted_quantity).to eq(4)
+      end
+
+      it "keeps a count unchanged when the same quantity is retyped" do
         count, item = physical_count_with_serum(3)
         first = item.counted_at
         travel_to(1.hour.from_now) { submit_sheet_as_rendered(count, serum => 3) }
-        expect(item.reload).to have_attributes(counted_quantity: 3, quantity_source: "physical")
-        expect(item.counted_at).to be > first
+        expect(item.reload).to have_attributes(counted_quantity: 3, quantity_source: "physical", counted_at: first)
+        expect(item.submissions.count).to eq(1)
       end
 
       it "leaves rows that were never counted blank and uncounted" do
@@ -509,7 +521,7 @@ RSpec.describe "Inventory::StockCounts", type: :request do
         get inventory_stock_count_path(count)
         row = Nokogiri::HTML(response.body).css("tr").find { |tr| tr.text.include?("GKM-84978") }
         cells = row.css("td").map { |td| td.text.squish }
-        expect(cells[2..4]).to eq([ "4.004", "4.004", "0" ])
+        expect(cells[2..4]).to eq([ "4.004", "4.004", "0" ]) # inventory units, never the product's measure
         expect(cells[5]).to include(I18n.t("inventory.stock_counts.sources.system"))
       end
 
@@ -566,20 +578,20 @@ RSpec.describe "Inventory::StockCounts", type: :request do
         expect(count.items.find_by!(product: serum)).to have_attributes(quantity_source: "system", counted_quantity: BigDecimal("4.004"))
       end
 
-      it "Save & Complete saves the typed quantities, then completes" do
+      it "Save & Submit for Approval saves the typed quantities, then completes" do
         count = legacy_in_progress_count
         sign_in counter
-        submit_sheet_as_rendered(count, { serum => 3 }, { "save_and_complete" => "Save & Complete" })
+        submit_sheet_as_rendered(count, { serum => 3 }, { "save_and_complete" => "Save & Submit for Approval" })
         expect(response).to redirect_to(inventory_stock_count_path(count))
         expect(flash[:notice]).to eq(I18n.t("inventory.stock_counts.saved_and_completed"))
         expect(count.reload).to be_completed
         expect(count.items.find_by!(product: serum)).to have_attributes(quantity_source: "physical", counted_quantity: 3)
       end
 
-      it "Save & Complete does not complete when saving fails" do
+      it "Save & Submit for Approval does not complete when saving fails" do
         count = legacy_in_progress_count
         sign_in counter
-        submit_sheet_as_rendered(count, { serum => "2.5" }, { "save_and_complete" => "Save & Complete" })
+        submit_sheet_as_rendered(count, { serum => "2.5" }, { "save_and_complete" => "Save & Submit for Approval" })
         expect(response).to have_http_status(:unprocessable_entity)
         expect(response.body).to include("GKM-84978: ")
         expect(count.reload).to be_in_progress
@@ -602,8 +614,9 @@ RSpec.describe "Inventory::StockCounts", type: :request do
 
       it "names the product's SKU in a completion error" do
         count = legacy_in_progress_count
-        business.products.create!(name: "Serum mini", sku: "GKM-84978-M", parent_product_id: serum.id,
-                                  initial_cost_price: 50, average_cost_price: 50)
+        # A negative ledger balance cannot be adopted as a counted quantity (>= 0).
+        InventoryMovement.create!(business: business, product: serum, warehouse: warehouse, direction: :out,
+                                  quantity: 100, unit_cost: 50, reason: :adjustment, occurred_on: Date.current)
         complete_as(count, counter)
         expect(count).to be_in_progress
         expect(flash[:alert]).to start_with("GKM-84978: ")

@@ -9,7 +9,13 @@ module OrganizationAccess
   # * every other table referencing branches has a foreign key without
   #   ON DELETE (pinned by spec/models/branch_deletion_constraints_spec.rb), so
   #   the database raises ActiveRecord::InvalidForeignKey;
-  # * a branch with lifecycle audit entries (e.g. once deactivated) has history.
+  # * a branch with lifecycle audit entries (e.g. once deactivated) has history;
+  # * a warehouse is NEVER deleted with its location (Locations redesign,
+  #   2026-12-03): a location that owns a warehouse (legacy kind "branch") or
+  #   has one associated is refused (:warehouse_blocks_deletion, naming it —
+  #   OrganizationAccess::LocationWarehouse#blocker_for). An association can be
+  #   removed on the Location form first; ownership cannot, so such a location
+  #   is deactivated instead. Nothing is deleted or cascaded.
   # Any refusal rolls the whole transaction back.
   #
   # The last active branch of a business is never deleted. Locks business →
@@ -18,7 +24,7 @@ module OrganizationAccess
   class DeleteBranch
     include AuditLoggable
 
-    Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
+    Result = Struct.new(:ok, :record, :error, :message, keyword_init: true) { def ok? = ok }
 
     def initialize(branch_id, actor:, reason:)
       @branch_id = branch_id
@@ -59,6 +65,8 @@ module OrganizationAccess
         if !BranchPolicy.new(@actor, branch).destroy? then :not_authorized
         elsif branch.active? && !business.branches.active.where.not(id: branch.id).exists? then :last_active_branch
         elsif AuditLog.where(auditable_type: "Branch", auditable_id: branch.id).exists? then :has_history
+        elsif (blocker = LocationWarehouse.blocker_for(branch: branch))
+          return Result.new(ok: false, record: branch, error: :warehouse_blocks_deletion, message: blocker)
         end
       Result.new(ok: false, record: branch, error: error) if error
     end

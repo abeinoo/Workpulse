@@ -29,6 +29,8 @@ module Inventory
   class StockCountReopener
     include StockCountService
 
+    def count_permissions = WarehousePermissions::COUNTS[:approve]
+
     def initialize(stock_count_id:, actor:, reason: nil)
       @stock_count_id = stock_count_id
       @actor          = actor
@@ -40,7 +42,7 @@ module Inventory
       ActiveRecord::Base.transaction do
         lock_count!
         from = @count.status
-        @error = precondition_error
+        @error = count_reachable? ? precondition_error : WarehouseReach.message
         raise ActiveRecord::Rollback if @error
 
         reversed = (reverse_active_adjustment! if @count.approved?)

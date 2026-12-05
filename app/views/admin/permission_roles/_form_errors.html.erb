@@ -1,0 +1,20 @@
+<%# P6.5 (2026-11-29): after a refused save, the permissions the server's
+    errors name, each a link that opens its section and row. The messages are
+    the server's own (shared/error_messages lists them all above); this only
+    points at the rows. Locals: errors_by_perm ({ permission => [message] }). %>
+<% sections = PermissionRolesHelper::INVENTORY_DISPLAY_SECTIONS %>
+<nav class="permission-form-errors" aria-labelledby="permission-form-errors-title" tabindex="-1"
+     data-permission-role-form-target="errorSummary" data-testid="permission-form-errors">
+  <p class="permission-form-errors__title" id="permission-form-errors-title"><%= t("admin.permission_roles.form_safety.errors_title") %></p>
+  <ul class="permission-form-errors__list">
+    <% errors_by_perm.each_key do |perm| %>
+      <% section = sections.find { |_, perms| perms.include?(perm) }&.first %>
+      <% group   = section ? inventory_section_group(section) : PermissionRole::PERMISSION_GROUPS.find { |_, perms| perms.include?(perm) }&.first %>
+      <li>
+        <a href="#perm-error-<%= perm %>" data-section="<%= group %>" data-perm="<%= perm %>"
+           data-action="click->permission-role-form#jumpToError" data-testid="permission-form-error-link-<%= perm %>">
+          <%= t("admin.permission_roles.permissions.#{perm}", default: perm) %></a>
+      </li>
+    <% end %>
+  </ul>
+</nav>

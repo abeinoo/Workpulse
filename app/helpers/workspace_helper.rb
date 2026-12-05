@@ -41,6 +41,7 @@ module WorkspaceHelper
     purchasing:   '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>',
     receipts:     '<path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/>',
     issues:       '<path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>',
+    quick_issue:  '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
     transfers:    '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
     adjustments:  '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     stocktake:    '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
@@ -140,12 +141,20 @@ module WorkspaceHelper
 
   # ── Inventory ──────────────────────────────────────────────────────────────
   def inventory_workspace_config
-    reports_access = current_user.can?(:view_inventory_reports) ||
-                     current_user.can?(:view_inventory) ||
-                     current_user.can?(:manage_inventory)
+    # The Overview, Stock Movement and Reports links: the controllers' own gate.
+    reports_access = policy(:inventory_report).access?
     {
       # Mirrors Inventory::BaseController#require_inventory_access!
-      access:   reports_access,
+      access:   reports_access || current_user.can?(:manage_inventory) ||
+                # Each inventory screen's own View (2026-11-29).
+                %i[view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports
+                   view_stock_valuation].any? { current_user.can?(_1) } ||
+                current_user.can?(:view_stock_issues) || policy(StockIssue).quick_issue? ||
+                policy(StockTransfer).index? ||
+                # Catalogue access (2026-11-29): View Products / Warehouses / Suppliers
+                # (each Manage requires its View; the legacy routes are checked above).
+                current_user.can?(:view_products) || current_user.can?(:view_warehouses) ||
+                current_user.can?(:view_suppliers),
       title:    t("nav.inventory_workspace"),
       subtitle: t("inventory.workspace.subtitle"),
       groups:   { catalog: "inventory.workspace.groups.catalog", purchasing: "inventory.workspace.groups.purchasing",
@@ -153,7 +162,7 @@ module WorkspaceHelper
                   settings: nil },
       sections: [
         # Overview: gated by Inventory::BaseController itself.
-        [ :overview,    t("nav.inventory_dashboard"),         inventory_root_path,              nil,         true,  true ],
+        [ :overview,    t("nav.inventory_dashboard"),         inventory_root_path,              nil,         true,  reports_access ],
         [ :items,       t("nav.inventory_products"),          inventory_products_path,          :catalog,    true,  policy(Product).index? ],
         [ :warehouses,  t("nav.inventory_warehouses"),        inventory_warehouses_path,        :catalog,    false, policy(Warehouse).index? ],
         [ :suppliers,   t("nav.inventory_suppliers"),         inventory_suppliers_path,         :catalog,    false, policy(Supplier).index? ],
@@ -165,7 +174,7 @@ module WorkspaceHelper
         [ :stocktake,   t("nav.inventory_stock_counts"),      inventory_stock_counts_path,      :operations, true,  policy(StockCount).index? ],
         [ :movements,   t("nav.inventory_movements"),         inventory_movements_report_path,  :insights,   false, reports_access ],
         [ :reports,     t("nav.inventory_reports"),           inventory_reports_path,           :insights,   false, reports_access ],
-        [ :settings,    t("nav.inventory_settings"),          inventory_settings_path,          :settings,   false, policy(ProductCategory).index? || policy(Brand).index? || policy(WarehouseBranchSupply).index? ]
+        [ :settings,    t("nav.inventory_settings"),          inventory_settings_path,          :settings,   false, policy(ProductCategory).index? || policy(Brand).index? ]
       ]
     }
   end
@@ -184,7 +193,7 @@ module WorkspaceHelper
     when "stock_adjustments"                             then :adjustments
     when "stock_counts"                                  then :stocktake
     when "reports"                                       then action_name == "movements" ? :movements : :reports
-    when "settings", "brands", "product_categories", "warehouse_supplies" then :settings
+    when "settings", "brands", "product_categories"     then :settings
     end
   end
 

@@ -1,0 +1,43 @@
+<%# ── Today's KPIs (live) — rendered inside the Business Analytics overview ──
+    One row, one employee set (attendance_employee_scope — see
+    DashboardController#load_team_today), so the numbers always agree. Each
+    card opens the page that explains it. Colour only when a value needs
+    attention. Absent = assigned a shift today with no attendance record. %>
+
+<% kpi   = @team_kpis %>
+<% today = business_today %>
+<% day   = { date_from: today, date_to: today } %>
+<% card = lambda do |testid:, label:, url:, value:, sub: nil, tone: nil| %>
+  <% capture do %>
+    <%= link_to url, class: "stat-card home-kpi #{"stat-card--#{tone}" if tone}", data: { testid: testid } do %>
+      <p class="stat-card__value"><%= value %><% if sub %> <span class="stat-card__sub"><%= sub %></span><% end %></p>
+      <p class="stat-card__label"><%= label %></p>
+    <% end %>
+  <% end %>
+<% end %>
+
+<h3 class="home-subsection__title"><%= t("dashboard.home.today") %></h3>
+<div class="home-kpis" id="home-today">
+    <%= card.(testid: "kpi-checked-in", label: t("dashboard.stats.checked_in_today"),
+              url: attendance_records_path(day), value: kpi[:checked_in], sub: "/ #{kpi[:total]}") %>
+    <%= card.(testid: "kpi-active-now", label: t("dashboard.stats.active_now"),
+              url: "#home-who-here", value: kpi[:active_now]) %>
+    <%= card.(testid: "kpi-late", label: t("dashboard.stats.late_today"),
+              url: attendance_records_path(day.merge(late: 1)), value: kpi[:late],
+              tone: ("warning" if kpi[:late].positive?)) %>
+    <%= card.(testid: "kpi-absent", label: t("dashboard.stats.absent_today"),
+              url: "#home-rest", value: kpi[:absent], tone: ("danger" if kpi[:absent].positive?)) %>
+    <%= card.(testid: "kpi-checked-out", label: t("dashboard.stats.checked_out_today"),
+              url: attendance_records_path(day), value: kpi[:checked_out]) %>
+    <%= card.(testid: "kpi-missing-checkouts", label: t("dashboard.area_manager.stats.missing_checkouts"),
+              url: attendance_records_path(date_from: today - 1, date_to: today - 1, missing_checkout: 1),
+              value: kpi[:missing_checkouts], tone: ("warning" if kpi[:missing_checkouts].positive?)) %>
+    <%= card.(testid: "kpi-attendance-pct", label: t("dashboard.stats.attendance_pct"),
+              url: attendance_records_path(day), value: "#{kpi[:attendance_pct]}%") %>
+    <%= card.(testid: "kpi-on-time-pct", label: t("dashboard.stats.on_time_pct"),
+              url: attendance_records_path(day), value: "#{kpi[:on_time_pct]}%") %>
+    <% if show_pending_actions? %>
+      <%= card.(testid: "kpi-pending", label: t("dashboard.home.pending_actions"), url: "#home-pending",
+                value: @pending_total, tone: ("accent" if @pending_total.positive?)) %>
+    <% end %>
+</div>

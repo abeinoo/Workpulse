@@ -9,7 +9,7 @@ require "rails_helper"
 RSpec.describe "Security: product category business isolation", type: :request do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
-  let(:manager)  { api_user_with(business, :view_inventory, :manage_inventory) }
+  let(:manager)  { api_user_with(business, *inventory_viewer_permissions, :manage_inventory) }
   let!(:category)         { business.product_categories.create!(name: "Own Category") }
   let!(:foreign_category) { other.product_categories.create!(name: "Foreign Category Secret") }
 

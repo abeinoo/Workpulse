@@ -227,9 +227,12 @@ RSpec.describe "Characterization: POS terminals through the branch form", type: 
         expect(response).to redirect_to(admin_branch_path(branch))
       end
 
+      # Branch and terminal changes stay unaudited, and since the Locations
+      # redesign (2026-12-03) a new location creates no warehouse either.
       it "writes no AuditLog row for a branch created with terminals" do
         expect { create_branch("0" => { terminal_id: "TERM-N1" }) }.not_to change(AuditLog, :count)
         expect(response).to have_http_status(:redirect)
+        expect(Warehouse.count).to eq(0)
       end
     end
 

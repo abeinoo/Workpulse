@@ -1,94 +1,82 @@
 module Inventory
-  # Posts a warehouse-to-warehouse transfer: validates that every product has
-  # enough on-hand in the SOURCE warehouse, then records a paired OUT (source)
-  # and IN (destination) movement per line. Quantity moves between warehouses;
-  # the product's average cost is unchanged (same product, same business), so
-  # both movements are valued at the current average cost for ledger consistency.
+  # The PHYSICAL posting step of a stock transfer — internal to approval.
+  # Invoked only by Inventory::StockTransferApproval, inside its transaction,
+  # on the row-locked pending transfer; it is never a way to create or post a
+  # transfer on its own (creating a transfer makes a draft —
+  # Inventory::StockTransferDraftService). It refuses (ArgumentError) any
+  # transfer that is not a persisted pending_approval row, and any call outside
+  # an open transaction.
   #
-  # Transfers are intentionally immediate — there is no draft/approval stage
-  # (no status column, no edit route); creating one IS posting it.
+  # Under the Product row locks (FOR UPDATE, id order — taken here again,
+  # a no-op when the caller already holds them) it:
   #
-  # All-or-nothing: the transfer row and BOTH movements of every line are
-  # written in one transaction, so a failure can never move stock out of the
-  # source without moving it into the destination. The product rows are
-  # locked before the source-stock check (inside that transaction), so two
-  # concurrent transfers/issues can't both pass the check and overdraw it.
+  #   1. values every line at the product's current average, read from the
+  #      locked rows (BUG-071) — quantity moves between warehouses, the
+  #      average cost is unchanged;
+  #   2. refuses a product whose availability in the DESTINATION warehouse is
+  #      Inactive (Inventory::IncomingAvailabilityGuard; the source side is
+  #      never checked);
+  #   3. re-validates the source: every product must be available after what
+  #      OTHER documents reserve (StockAvailability.validate_transfer! — the
+  #      transfer's own reservation is excluded, so it is consumed, never
+  #      counted against itself, and nothing is deducted twice);
+  #   4. writes a paired OUT (source) and IN (destination) movement per line,
+  #      dated posted_on (the approval Business Day).
+  #
+  # #post! returns true, or false with the reasons on transfer.errors (nothing
+  # written by it that the caller's rollback would not undo). The caller
+  # changes the status and writes the audit entry in the same transaction, so
+  # stock can never leave the source without arriving at the destination.
   class StockTransferPoster
-    Result = Struct.new(:ok, :transfer, keyword_init: true) do
-      def ok? = ok
+    def initialize(transfer, posted_on:)
+      @transfer  = transfer
+      @posted_on = posted_on
     end
 
-    def initialize(transfer)
-      @transfer = transfer
-    end
+    def post!
+      ensure_internal_call!
 
-    def call
+      StockAvailability.lock_products!(lines.map(&:product_id))
       value_items
-      return Result.new(ok: false, transfer: @transfer) unless valid_warehouses?
+      return false unless destination_accepts_incoming?
+      return false unless StockAvailability.validate_transfer!(@transfer)
 
-      ActiveRecord::Base.transaction do
-        lock_products!
-        raise ActiveRecord::Rollback unless availability_ok?
-
-        @transfer.transfer_number = NumberSequencer.new(@transfer.business, :stock_transfer).next_number if @transfer.transfer_number.blank?
-
-        raise ActiveRecord::Rollback unless @transfer.save
-
-        @transfer.items.each { |item| post_item(item) }
-        return Result.new(ok: true, transfer: @transfer)
+      lines.each do |item|
+        item.save!
+        post_item(item)
       end
-
-      Result.new(ok: false, transfer: @transfer)
+      true
     end
+
+    # The movements this posting wrote (for the approval audit entry).
+    def movement_ids = @movement_ids ||= []
 
     private
 
+    def ensure_internal_call!
+      unless @transfer.persisted? && @transfer.status_in_database == "pending_approval"
+        raise ArgumentError, "StockTransferPoster posts only a persisted pending transfer, from its approval"
+      end
+      raise ArgumentError, "StockTransferPoster must run inside the approval transaction" unless StockTransfer.connection.transaction_open?
+      raise ArgumentError, "posted_on is required" if @posted_on.nil?
+    end
+
+    def lines = @lines ||= @transfer.items.reject(&:marked_for_destruction?)
+
+    # Valued with the average read under the product locks (BUG-071).
     def value_items
-      @transfer.items.each do |item|
+      averages = StockAvailability.locked_averages(lines.map(&:product_id))
+      lines.each do |item|
         next if item.product.nil?
-        item.unit_cost = item.product.average_cost_price
+        item.unit_cost = averages.fetch(item.product_id, item.product.average_cost_price)
       end
     end
 
-    # Row locks (FOR UPDATE, id order to avoid deadlocks) serialize posts that
-    # touch the same products until this transaction commits.
-    def lock_products!
-      ids = @transfer.items.map(&:product_id).compact.uniq.sort
-      Product.where(id: ids).order(:id).lock.load if ids.any?
-    end
-
-    # Surfaces the "same warehouse" validation early so availability isn't even
-    # checked against a nonsensical source == destination — and refuses any
-    # warehouse or product of another business before availability reads (and
-    # reports) that business's on-hand (IP-1).
-    def valid_warehouses?
-      @transfer.valid?
-      @transfer.errors[:destination_warehouse_id].empty? &&
-        @transfer.errors.none? { |error| error.type == :other_business }
-    end
-
-    # Sums requested quantity per product and compares against on-hand in the
-    # source warehouse, blocking transfers that would overdraw it.
-    def availability_ok?
-      ok = true
-      @transfer.items.reject(&:marked_for_destruction?)
-               .group_by(&:product_id).each do |_product_id, items|
-        product = items.first.product
-        next if product.nil?
-
-        requested = items.sum { |i| i.quantity.to_d }
-        available = product.stock_in(@transfer.source_warehouse)
-        next if requested <= available
-
-        ok = false
-        @transfer.errors.add(:base, :insufficient_stock,
-                             product:   product.name,
-                             sku:       product.sku,
-                             available: available.to_s,
-                             requested: requested.to_s)
-      end
-
-      ok
+    # Runs under the product locks; locks the destination pair rows last.
+    def destination_accepts_incoming?
+      guard = IncomingAvailabilityGuard.new(warehouse_id: @transfer.destination_warehouse_id,
+                                            product_ids:  lines.map(&:product_id))
+      !guard.refuse!(@transfer)
     end
 
     def post_item(item)
@@ -97,15 +85,16 @@ module Inventory
         product:     item.product,
         quantity:    item.quantity,
         unit_cost:   item.unit_cost,
-        occurred_on: @transfer.transferred_on
+        occurred_on: @posted_on
       }
 
-      @transfer.inventory_movements.create!(
+      out = @transfer.inventory_movements.create!(
         common.merge(warehouse: @transfer.source_warehouse,      direction: :out, reason: :transfer_out)
       )
-      @transfer.inventory_movements.create!(
+      inn = @transfer.inventory_movements.create!(
         common.merge(warehouse: @transfer.destination_warehouse, direction: :in,  reason: :transfer_in)
       )
+      movement_ids.push(out.id, inn.id)
     end
   end
 end

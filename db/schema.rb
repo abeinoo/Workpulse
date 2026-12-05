@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -121,7 +121,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["user_id", "status"], name: "idx_att_records_user_status"
     t.index ["user_id", "status"], name: "index_attendance_records_on_user_id_and_status"
     t.index ["user_id", "work_date"], name: "idx_att_records_user_date"
-    t.index ["user_id", "work_date"], name: "index_attendance_records_on_user_id_and_work_date", unique: true
+    t.index ["user_id", "work_date"], name: "index_attendance_records_active_user_work_date", unique: true, where: "(deleted_at IS NULL)"
     t.index ["user_id"], name: "index_attendance_records_on_user_id"
   end
 
@@ -412,6 +412,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["custody_account_id"], name: "index_custody_transactions_on_custody_account_id"
     t.index ["expense_id"], name: "index_custody_transactions_on_expense_id"
     t.index ["financial_settlement_id"], name: "index_custody_transactions_on_financial_settlement_id", unique: true
+    t.index ["source_id"], name: "idx_custody_txn_one_active_shortage_settlement", unique: true, where: "(((txn_type)::text = 'shortage_settlement_deposit'::text) AND ((source_type)::text = 'RemainingDepositBalance'::text) AND (voided_at IS NULL))"
     t.index ["source_type", "source_id"], name: "index_custody_transactions_on_source"
     t.index ["transfer_counterparty_id"], name: "index_custody_transactions_on_transfer_counterparty_id"
     t.index ["voided_by_id"], name: "index_custody_transactions_on_voided_by_id"
@@ -667,6 +668,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.string "original_check_out_source"
     t.datetime "approved_punch_at"
     t.bigint "submitted_by_id"
+    t.string "requested_check_in_time"
+    t.string "requested_check_out_time"
+    t.boolean "submitted_record_found"
+    t.bigint "submitted_attendance_record_id"
+    t.datetime "submitted_check_in_at"
+    t.datetime "submitted_check_out_at"
+    t.datetime "approved_check_in_at"
+    t.datetime "approved_check_out_at"
+    t.bigint "attendance_record_id"
     t.index ["cancelled_by_id"], name: "index_employee_requests_on_cancelled_by_id"
     t.index ["reviewed_by_id"], name: "index_employee_requests_on_reviewed_by_id"
     t.index ["submitted_by_id"], name: "index_employee_requests_on_submitted_by_id"
@@ -850,14 +860,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.bigint "goods_receipt_id", null: false
     t.bigint "product_id", null: false
     t.decimal "quantity", precision: 12, scale: 3, null: false
-    t.decimal "unit_cost", precision: 12, scale: 4, null: false
+    t.decimal "unit_cost", precision: 16, scale: 8, null: false
     t.decimal "total_cost", precision: 14, scale: 4, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "purchase_request_item_id"
+    t.decimal "entered_quantity", precision: 12, scale: 3
+    t.bigint "packaging_level_id"
+    t.decimal "entered_unit_cost", precision: 16, scale: 8
+    t.string "unit_of_measure"
     t.index ["goods_receipt_id"], name: "index_goods_receipt_items_on_goods_receipt_id"
+    t.index ["packaging_level_id"], name: "index_goods_receipt_items_on_packaging_level_id"
     t.index ["product_id"], name: "index_goods_receipt_items_on_product_id"
     t.index ["purchase_request_item_id"], name: "index_goods_receipt_items_on_purchase_request_item_id"
+    t.check_constraint "entered_quantity IS NULL OR entered_quantity > 0::numeric", name: "goods_receipt_items_entered_quantity_positive"
   end
 
   create_table "goods_receipts", force: :cascade do |t|
@@ -909,6 +925,53 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.check_constraint "kind::text = ANY (ARRAY['public'::character varying, 'company'::character varying]::text[])", name: "holidays_kind_known"
   end
 
+  create_table "inventory_access_scope_branches", force: :cascade do |t|
+    t.bigint "inventory_access_scope_id", null: false
+    t.bigint "branch_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["branch_id"], name: "index_inventory_access_scope_branches_on_branch_id"
+    t.index ["inventory_access_scope_id", "branch_id"], name: "index_inventory_access_scope_branches_unique", unique: true
+  end
+
+  create_table "inventory_access_scopes", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "user_id", null: false
+    t.string "scope_type", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_inventory_access_scopes_on_business_id"
+    t.index ["user_id"], name: "index_inventory_access_scopes_on_user_id", unique: true
+    t.check_constraint "scope_type::text = ANY (ARRAY['current_shift_branch'::character varying, 'assigned_branches'::character varying, 'selected_warehouses'::character varying, 'all_sales_branches'::character varying]::text[])", name: "inventory_access_scopes_scope_type_valid"
+  end
+
+  create_table "inventory_average_cost_changes", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "product_id", null: false
+    t.decimal "previous_average_cost", precision: 16, scale: 8, null: false
+    t.decimal "new_average_cost", precision: 16, scale: 8, null: false
+    t.decimal "on_hand_before", precision: 14, scale: 3
+    t.decimal "quantity", precision: 14, scale: 3
+    t.decimal "unit_cost", precision: 16, scale: 8
+    t.string "trigger", null: false
+    t.string "source_type"
+    t.bigint "source_id"
+    t.bigint "inventory_movement_id"
+    t.string "operation_ref"
+    t.bigint "actor_id"
+    t.boolean "system", default: false, null: false
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.index ["actor_id"], name: "index_inventory_average_cost_changes_on_actor_id"
+    t.index ["business_id"], name: "index_inventory_average_cost_changes_on_business_id"
+    t.index ["inventory_movement_id"], name: "index_inventory_average_cost_changes_on_inventory_movement_id"
+    t.index ["operation_ref"], name: "index_inventory_average_cost_changes_on_operation_ref"
+    t.index ["product_id"], name: "index_inventory_average_cost_changes_on_product_id"
+    t.index ["source_type", "source_id"], name: "index_inventory_average_cost_changes_on_source"
+    t.check_constraint "actor_id IS NOT NULL OR system", name: "inventory_average_cost_changes_actor_or_system"
+    t.check_constraint "trigger::text = ANY (ARRAY['receipt_posted'::character varying, 'opening_balance_posted'::character varying, 'document_voided'::character varying, 'manual_recalculation'::character varying, 'batch_replay'::character varying, 'unit_conversion'::character varying]::text[])", name: "inventory_average_cost_changes_trigger_check"
+  end
+
   create_table "inventory_movements", force: :cascade do |t|
     t.bigint "business_id", null: false
     t.bigint "product_id", null: false
@@ -916,13 +979,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.string "direction", null: false
     t.string "reason", null: false
     t.decimal "quantity", precision: 12, scale: 3, null: false
-    t.decimal "unit_cost", precision: 12, scale: 4, default: "0.0", null: false
+    t.decimal "unit_cost", precision: 16, scale: 8, default: "0.0", null: false
     t.string "source_type"
     t.bigint "source_id"
     t.date "occurred_on", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "branch_id"
+    t.string "unit_of_measure"
     t.index ["branch_id", "occurred_on"], name: "index_inventory_movements_on_branch_id_and_occurred_on"
     t.index ["business_id", "occurred_on"], name: "index_inventory_movements_on_business_id_and_occurred_on"
     t.index ["business_id"], name: "index_inventory_movements_on_business_id"
@@ -930,6 +994,86 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["product_id"], name: "index_inventory_movements_on_product_id"
     t.index ["source_type", "source_id"], name: "index_inventory_movements_on_source"
     t.index ["warehouse_id"], name: "index_inventory_movements_on_warehouse_id"
+  end
+
+  create_table "inventory_packaging_entries", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "product_id", null: false
+    t.bigint "warehouse_id", null: false
+    t.bigint "packaging_level_id", null: false
+    t.integer "package_delta", null: false
+    t.string "kind", null: false
+    t.bigint "inventory_movement_id"
+    t.string "source_type"
+    t.bigint "source_id"
+    t.date "occurred_on", null: false
+    t.datetime "created_at", null: false
+    t.index ["business_id"], name: "index_inventory_packaging_entries_on_business_id"
+    t.index ["inventory_movement_id"], name: "index_inventory_packaging_entries_on_inventory_movement_id"
+    t.index ["product_id", "warehouse_id", "packaging_level_id"], name: "index_inventory_packaging_entries_balance"
+    t.index ["source_type", "source_id"], name: "index_inventory_packaging_entries_on_source"
+    t.check_constraint "kind::text = ANY (ARRAY['moved'::character varying, 'breakdown'::character varying, 'count_correction'::character varying, 'conversion'::character varying]::text[])", name: "inventory_packaging_entries_kind_check"
+    t.check_constraint "package_delta <> 0", name: "inventory_packaging_entries_delta_nonzero"
+  end
+
+  create_table "inventory_unit_conversion_lines", force: :cascade do |t|
+    t.bigint "inventory_unit_conversion_id", null: false
+    t.bigint "warehouse_id", null: false
+    t.decimal "quantity_before", precision: 14, scale: 3, null: false
+    t.decimal "quantity_after", precision: 14, scale: 3, null: false
+    t.jsonb "packages", default: {}, null: false
+    t.bigint "out_movement_id"
+    t.bigint "in_movement_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["in_movement_id"], name: "index_inventory_unit_conversion_lines_on_in_movement_id"
+    t.index ["inventory_unit_conversion_id", "warehouse_id"], name: "index_unit_conversion_lines_on_conversion_and_warehouse", unique: true
+    t.index ["inventory_unit_conversion_id"], name: "idx_on_inventory_unit_conversion_id_d12e5de889"
+    t.index ["out_movement_id"], name: "index_inventory_unit_conversion_lines_on_out_movement_id"
+    t.index ["warehouse_id"], name: "index_inventory_unit_conversion_lines_on_warehouse_id"
+  end
+
+  create_table "inventory_unit_conversions", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "product_id", null: false
+    t.string "conversion_number", null: false
+    t.string "from_unit", null: false
+    t.string "to_unit", null: false
+    t.decimal "factor", precision: 20, scale: 10, null: false
+    t.text "reason", null: false
+    t.string "status", default: "posted", null: false
+    t.decimal "stock_before", precision: 14, scale: 3, default: "0.0", null: false
+    t.decimal "stock_after", precision: 14, scale: 3, default: "0.0", null: false
+    t.decimal "value_before", precision: 16, scale: 4, default: "0.0", null: false
+    t.decimal "value_after", precision: 16, scale: 4, default: "0.0", null: false
+    t.decimal "previous_average_cost", precision: 16, scale: 8, null: false
+    t.decimal "new_average_cost", precision: 16, scale: 8, null: false
+    t.decimal "previous_last_purchase_price", precision: 16, scale: 8
+    t.decimal "new_last_purchase_price", precision: 16, scale: 8
+    t.decimal "previous_measure_amount", precision: 12, scale: 3
+    t.decimal "new_measure_amount", precision: 12, scale: 3
+    t.datetime "previous_unit_converted_at"
+    t.bigint "movements_before_id"
+    t.bigint "movements_after_id"
+    t.jsonb "packaging_snapshot", default: {}, null: false
+    t.jsonb "thresholds_snapshot", default: {}, null: false
+    t.bigint "posted_by_id", null: false
+    t.datetime "posted_at", null: false
+    t.bigint "voided_by_id"
+    t.datetime "voided_at"
+    t.text "void_reason"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id", "conversion_number"], name: "idx_on_business_id_conversion_number_307901ba45", unique: true
+    t.index ["business_id"], name: "index_inventory_unit_conversions_on_business_id"
+    t.index ["posted_by_id"], name: "index_inventory_unit_conversions_on_posted_by_id"
+    t.index ["product_id"], name: "index_inventory_unit_conversions_on_product_id"
+    t.index ["voided_by_id"], name: "index_inventory_unit_conversions_on_voided_by_id"
+    t.check_constraint "(status::text = 'voided'::text) = (voided_at IS NOT NULL)", name: "inventory_unit_conversions_voided_at"
+    t.check_constraint "factor > 0::numeric", name: "inventory_unit_conversions_factor_positive"
+    t.check_constraint "from_unit::text <> to_unit::text", name: "inventory_unit_conversions_units_differ"
+    t.check_constraint "length(btrim(reason)) > 0", name: "inventory_unit_conversions_reason_present"
+    t.check_constraint "status::text = ANY (ARRAY['posted'::character varying, 'voided'::character varying]::text[])", name: "inventory_unit_conversions_status_check"
   end
 
   create_table "job_titles", force: :cascade do |t|
@@ -947,7 +1091,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.bigint "product_id", null: false
     t.bigint "inventory_movement_id", null: false
     t.decimal "quantity", precision: 12, scale: 3, null: false
-    t.decimal "unit_cost_snapshot", precision: 12, scale: 4, default: "0.0", null: false
+    t.decimal "unit_cost_snapshot", precision: 16, scale: 8, default: "0.0", null: false
     t.decimal "total_cost_snapshot", precision: 14, scale: 4, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -1396,6 +1540,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["reviewer_id"], name: "index_performance_reviews_on_reviewer_id"
   end
 
+  create_table "permission_role_warehouse_scopes", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "permission_role_id", null: false
+    t.string "permission", null: false
+    t.bigint "warehouse_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_permission_role_warehouse_scopes_on_business_id"
+    t.index ["permission_role_id", "permission", "warehouse_id"], name: "index_permission_role_warehouse_scopes_unique", unique: true
+    t.index ["warehouse_id"], name: "index_permission_role_warehouse_scopes_on_warehouse_id"
+    t.check_constraint "permission::text <> ''::text", name: "permission_role_warehouse_scopes_permission_present"
+  end
+
   create_table "permission_roles", force: :cascade do |t|
     t.string "name", null: false
     t.text "description"
@@ -1510,6 +1667,44 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["business_id"], name: "index_product_categories_on_business_id"
   end
 
+  create_table "product_images", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "product_id", null: false
+    t.integer "position", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_product_images_on_business_id"
+    t.index ["product_id", "position"], name: "index_product_images_on_product_id_and_position"
+    t.check_constraint "\"position\" > 0", name: "product_images_position_positive"
+  end
+
+  create_table "product_packaging_levels", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "product_id", null: false
+    t.integer "position", null: false
+    t.string "package_unit", null: false
+    t.decimal "contains_quantity", precision: 12, scale: 3, null: false
+    t.decimal "base_quantity", precision: 16, scale: 3, null: false
+    t.string "status", default: "active", null: false
+    t.datetime "retired_at"
+    t.bigint "retired_by_id"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_product_packaging_levels_on_business_id"
+    t.index ["created_by_id"], name: "index_product_packaging_levels_on_created_by_id"
+    t.index ["id", "product_id"], name: "index_product_packaging_levels_on_id_and_product", unique: true
+    t.index ["product_id", "package_unit"], name: "index_product_packaging_levels_active_unit", unique: true, where: "((status)::text = 'active'::text)"
+    t.index ["product_id", "position"], name: "index_product_packaging_levels_active_position", unique: true, where: "((status)::text = 'active'::text)"
+    t.index ["retired_by_id"], name: "index_product_packaging_levels_on_retired_by_id"
+    t.check_constraint "(status::text = 'retired'::text) = (retired_at IS NOT NULL)", name: "product_packaging_levels_retired_at"
+    t.check_constraint "\"position\" = 1 OR contains_quantity = trunc(contains_quantity)", name: "product_packaging_levels_outer_whole"
+    t.check_constraint "\"position\" >= 1 AND \"position\" <= 4", name: "product_packaging_levels_position_range"
+    t.check_constraint "base_quantity > 0::numeric", name: "product_packaging_levels_base_positive"
+    t.check_constraint "contains_quantity > 0::numeric", name: "product_packaging_levels_contains_positive"
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'retired'::character varying]::text[])", name: "product_packaging_levels_status_check"
+  end
+
   create_table "product_variants", force: :cascade do |t|
     t.bigint "product_id", null: false
     t.string "name", null: false
@@ -1529,9 +1724,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.decimal "reorder_quantity", precision: 12, scale: 3, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "status", default: "active", null: false
+    t.boolean "receive_low_stock_notification", default: true, null: false
+    t.bigint "business_id", null: false
+    t.datetime "status_changed_at"
+    t.bigint "status_changed_by_id"
+    t.text "status_reason"
+    t.bigint "created_by_id"
+    t.bigint "updated_by_id"
+    t.boolean "exclude_from_low_stock_alerts", default: false, null: false
+    t.index ["business_id", "warehouse_id", "status"], name: "index_pws_on_business_warehouse_status"
     t.index ["product_id", "warehouse_id"], name: "idx_on_product_id_warehouse_id_c543ed27c8", unique: true
     t.index ["product_id"], name: "index_product_warehouse_settings_on_product_id"
     t.index ["warehouse_id"], name: "index_product_warehouse_settings_on_warehouse_id"
+    t.check_constraint "low_stock_level >= 0::numeric AND reorder_quantity >= 0::numeric", name: "pws_quantities_non_negative"
+    t.check_constraint "status::text = 'active'::text OR status_changed_at IS NOT NULL", name: "pws_inactive_has_change_time"
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'inactive'::character varying]::text[])", name: "pws_status_known"
   end
 
   create_table "products", force: :cascade do |t|
@@ -1541,9 +1749,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.string "name", null: false
     t.string "sku", null: false
     t.string "barcode"
-    t.decimal "initial_cost_price", precision: 12, scale: 4, default: "0.0", null: false
-    t.decimal "last_purchase_price", precision: 12, scale: 4
-    t.decimal "average_cost_price", precision: 12, scale: 4, default: "0.0", null: false
+    t.decimal "initial_cost_price", precision: 16, scale: 8, default: "0.0", null: false
+    t.decimal "last_purchase_price", precision: 16, scale: 8
+    t.decimal "average_cost_price", precision: 16, scale: 8, default: "0.0", null: false
     t.decimal "low_stock_level", precision: 12, scale: 3, default: "0.0", null: false
     t.decimal "reorder_quantity", precision: 12, scale: 3, default: "0.0", null: false
     t.decimal "selling_markup_percentage", precision: 8, scale: 2, default: "0.0", null: false
@@ -1558,6 +1766,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.boolean "active", default: true, null: false
     t.datetime "archived_at"
     t.string "unit_of_measure", default: "pieces", null: false
+    t.decimal "measure_amount", precision: 12, scale: 3
+    t.datetime "unit_converted_at"
     t.index "business_id, lower((barcode)::text)", name: "index_products_on_business_id_and_lower_barcode", unique: true, where: "((barcode IS NOT NULL) AND ((barcode)::text <> ''::text))"
     t.index "business_id, lower((sku)::text)", name: "index_products_on_business_id_and_lower_sku", unique: true
     t.index ["brand_id"], name: "index_products_on_brand_id"
@@ -1567,6 +1777,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["default_supplier_id"], name: "index_products_on_default_supplier_id"
     t.index ["parent_product_id"], name: "index_products_on_parent_product_id"
     t.index ["product_category_id"], name: "index_products_on_product_category_id"
+    t.check_constraint "measure_amount IS NULL OR measure_amount > 0::numeric", name: "products_measure_amount_positive"
   end
 
   create_table "purchase_request_advances", force: :cascade do |t|
@@ -1592,6 +1803,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.bigint "financial_settlement_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "recipient_custody_account_id"
+    t.bigint "funding_transaction_id"
+    t.bigint "funding_reversal_transaction_id"
     t.index ["business_id", "idempotency_key"], name: "index_pr_advances_on_business_and_idempotency_key", unique: true, where: "(idempotency_key IS NOT NULL)"
     t.index ["business_id"], name: "index_purchase_request_advances_on_business_id"
     t.index ["cancelled_by_id"], name: "index_purchase_request_advances_on_cancelled_by_id"
@@ -1599,25 +1813,37 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["created_by_id"], name: "index_purchase_request_advances_on_created_by_id"
     t.index ["custody_account_id"], name: "index_purchase_request_advances_on_custody_account_id"
     t.index ["financial_settlement_id"], name: "index_purchase_request_advances_on_financial_settlement_id", unique: true
+    t.index ["funding_reversal_transaction_id"], name: "idx_on_funding_reversal_transaction_id_4f4bfae67c", unique: true
+    t.index ["funding_transaction_id"], name: "index_purchase_request_advances_on_funding_transaction_id", unique: true
     t.index ["purchase_request_id", "status"], name: "idx_on_purchase_request_id_status_fd0ad49a4e"
     t.index ["purchase_request_id"], name: "index_purchase_request_advances_on_purchase_request_id"
+    t.index ["recipient_custody_account_id"], name: "idx_on_recipient_custody_account_id_036d512a54"
     t.index ["reversed_by_id"], name: "index_purchase_request_advances_on_reversed_by_id"
     t.check_constraint "amount > 0::numeric", name: "pr_advances_amount_positive"
+    t.check_constraint "recipient_custody_account_id IS NULL OR recipient_custody_account_id <> custody_account_id", name: "pr_advances_recipient_differs_from_source"
   end
 
   create_table "purchase_request_items", force: :cascade do |t|
     t.bigint "purchase_request_id", null: false
     t.bigint "product_id", null: false
     t.decimal "quantity", precision: 12, scale: 3, null: false
-    t.decimal "unit_price", precision: 12, scale: 4, null: false
+    t.decimal "unit_price", precision: 16, scale: 8, null: false
     t.decimal "total_cost", precision: 14, scale: 4, default: "0.0", null: false
     t.bigint "source_warehouse_id"
     t.text "notes"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "supplier_id"
+    t.decimal "entered_quantity", precision: 12, scale: 3
+    t.bigint "packaging_level_id"
+    t.decimal "entered_unit_price", precision: 16, scale: 8
+    t.string "unit_of_measure"
+    t.index ["packaging_level_id"], name: "index_purchase_request_items_on_packaging_level_id"
     t.index ["product_id"], name: "index_purchase_request_items_on_product_id"
     t.index ["purchase_request_id"], name: "index_purchase_request_items_on_purchase_request_id"
     t.index ["source_warehouse_id"], name: "index_purchase_request_items_on_source_warehouse_id"
+    t.index ["supplier_id"], name: "index_purchase_request_items_on_supplier_id"
+    t.check_constraint "entered_quantity IS NULL OR entered_quantity > 0::numeric", name: "purchase_request_items_entered_quantity_positive"
   end
 
   create_table "purchase_requests", force: :cascade do |t|
@@ -1644,6 +1870,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.datetime "closed_remaining_at"
     t.bigint "closed_remaining_by_id"
     t.text "close_remaining_reason"
+    t.bigint "warehouse_id"
+    t.bigint "responsible_employee_id"
+    t.index "idempotency_key, COALESCE(warehouse_id, (0)::bigint)", name: "index_purchase_requests_on_idem_key_warehouse_no_supplier", unique: true, where: "((idempotency_key IS NOT NULL) AND (supplier_id IS NULL))"
     t.index ["approved_by_id"], name: "index_purchase_requests_on_approved_by_id"
     t.index ["business_id", "request_number"], name: "index_purchase_requests_on_business_id_and_request_number", unique: true
     t.index ["business_id"], name: "index_purchase_requests_on_business_id"
@@ -1651,10 +1880,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["closed_remaining_by_id"], name: "index_purchase_requests_on_closed_remaining_by_id"
     t.index ["created_by_id"], name: "index_purchase_requests_on_created_by_id"
     t.index ["idempotency_key", "supplier_id"], name: "index_purchase_requests_on_idem_key_and_supplier", unique: true, where: "(idempotency_key IS NOT NULL)"
-    t.index ["idempotency_key"], name: "index_purchase_requests_on_idem_key_without_supplier", unique: true, where: "((idempotency_key IS NOT NULL) AND (supplier_id IS NULL))"
     t.index ["rejected_by_id"], name: "index_purchase_requests_on_rejected_by_id"
+    t.index ["responsible_employee_id"], name: "index_purchase_requests_on_responsible_employee_id"
     t.index ["submitted_by_id"], name: "index_purchase_requests_on_submitted_by_id"
     t.index ["supplier_id"], name: "index_purchase_requests_on_supplier_id"
+    t.index ["warehouse_id"], name: "index_purchase_requests_on_warehouse_id"
   end
 
   create_table "recurring_expense_allocations", force: :cascade do |t|
@@ -1704,7 +1934,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.bigint "payment_method_id"
     t.string "reference_number"
     t.bigint "bank_dispute_id"
+    t.bigint "custody_transaction_id"
     t.index ["bank_dispute_id"], name: "idx_on_bank_dispute_id_9a77f70cc7"
+    t.index ["custody_transaction_id"], name: "idx_rdbt_on_custody_transaction_id", unique: true
     t.index ["new_responsible_user_id"], name: "idx_rdbt_on_new_user_id"
     t.index ["payment_method_id"], name: "idx_on_payment_method_id_43b68ad05c"
     t.index ["performed_by_id"], name: "idx_rdbt_on_performed_by_id"
@@ -2108,10 +2340,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.bigint "stock_adjustment_id", null: false
     t.bigint "product_id", null: false
     t.decimal "quantity_difference", precision: 12, scale: 3, null: false
-    t.decimal "unit_cost", precision: 12, scale: 4, default: "0.0", null: false
+    t.decimal "unit_cost", precision: 16, scale: 8, default: "0.0", null: false
     t.decimal "total_cost", precision: 14, scale: 4, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "packaging_differences"
+    t.string "unit_of_measure"
     t.index ["product_id"], name: "index_stock_adjustment_items_on_product_id"
     t.index ["stock_adjustment_id"], name: "index_stock_adjustment_items_on_stock_adjustment_id"
   end
@@ -2151,10 +2385,42 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.datetime "baseline_at"
     t.string "quantity_source"
     t.decimal "legacy_counted_quantity", precision: 12, scale: 3
+    t.jsonb "counted_breakdown"
+    t.jsonb "system_breakdown"
     t.index ["product_id"], name: "index_stock_count_items_on_product_id"
     t.index ["stock_count_id", "product_id"], name: "index_stock_count_items_on_stock_count_id_and_product_id", unique: true
     t.index ["stock_count_id"], name: "index_stock_count_items_on_stock_count_id"
     t.check_constraint "quantity_source IS NULL OR (quantity_source::text = ANY (ARRAY['physical'::character varying, 'system'::character varying]::text[]))", name: "stock_count_items_quantity_source_check"
+  end
+
+  create_table "stock_count_submissions", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "stock_count_id", null: false
+    t.bigint "stock_count_item_id", null: false
+    t.bigint "product_id", null: false
+    t.bigint "warehouse_id", null: false
+    t.bigint "submitted_by_id", null: false
+    t.integer "revision", null: false
+    t.string "kind", null: false
+    t.string "source", null: false
+    t.decimal "counted_quantity", precision: 12, scale: 3, null: false
+    t.decimal "system_quantity", precision: 12, scale: 3, null: false
+    t.decimal "difference", precision: 12, scale: 3, null: false
+    t.bigint "ledger_position"
+    t.datetime "submitted_at", null: false
+    t.decimal "previous_quantity", precision: 12, scale: 3
+    t.string "previous_source"
+    t.string "client_request_id"
+    t.datetime "created_at", null: false
+    t.index ["product_id"], name: "index_stock_count_submissions_on_product_id"
+    t.index ["stock_count_id", "client_request_id"], name: "index_stock_count_submissions_on_count_and_request", unique: true, where: "(client_request_id IS NOT NULL)"
+    t.index ["stock_count_id"], name: "index_stock_count_submissions_on_stock_count_id"
+    t.index ["stock_count_item_id", "revision"], name: "index_stock_count_submissions_on_item_and_revision", unique: true
+    t.index ["submitted_by_id"], name: "index_stock_count_submissions_on_submitted_by_id"
+    t.check_constraint "difference = (counted_quantity - system_quantity)", name: "stock_count_submissions_difference_check"
+    t.check_constraint "kind::text = ANY (ARRAY['count'::character varying, 'recount'::character varying]::text[])", name: "stock_count_submissions_kind_check"
+    t.check_constraint "revision > 0 AND counted_quantity >= 0::numeric", name: "stock_count_submissions_values_check"
+    t.check_constraint "source::text = ANY (ARRAY['screen'::character varying, 'sheet'::character varying, 'import'::character varying]::text[])", name: "stock_count_submissions_source_check"
   end
 
   create_table "stock_counts", force: :cascade do |t|
@@ -2189,7 +2455,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   create_table "stock_issue_import_batches", force: :cascade do |t|
     t.bigint "business_id", null: false
     t.bigint "warehouse_id", null: false
-    t.bigint "branch_id", null: false
+    t.bigint "branch_id"
     t.bigint "created_by_id"
     t.bigint "stock_issue_id", null: false
     t.string "status", default: "draft", null: false
@@ -2225,12 +2491,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.bigint "stock_issue_id", null: false
     t.bigint "product_id", null: false
     t.decimal "quantity", precision: 12, scale: 3, null: false
-    t.decimal "unit_cost", precision: 12, scale: 4, default: "0.0", null: false
+    t.decimal "unit_cost", precision: 16, scale: 8, default: "0.0", null: false
     t.decimal "total_cost", precision: 14, scale: 4, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.decimal "entered_quantity", precision: 12, scale: 3
+    t.bigint "packaging_level_id"
+    t.string "unit_of_measure"
+    t.index ["packaging_level_id"], name: "index_stock_issue_items_on_packaging_level_id"
     t.index ["product_id"], name: "index_stock_issue_items_on_product_id"
     t.index ["stock_issue_id"], name: "index_stock_issue_items_on_stock_issue_id"
+    t.check_constraint "entered_quantity IS NULL OR entered_quantity > 0::numeric", name: "stock_issue_items_entered_quantity_positive"
   end
 
   create_table "stock_issues", force: :cascade do |t|
@@ -2259,6 +2530,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.bigint "cancelled_by_id"
     t.datetime "cancelled_at"
     t.text "cancellation_reason"
+    t.string "workflow", default: "standard", null: false
+    t.string "issue_reason"
+    t.text "issue_reason_note"
+    t.string "warehouse_source", default: "selected", null: false
+    t.string "cost_attribution"
+    t.text "unallocated_reason"
     t.index ["approved_by_id"], name: "index_stock_issues_on_approved_by_id"
     t.index ["branch_id"], name: "index_stock_issues_on_branch_id"
     t.index ["business_id", "issue_number"], name: "index_stock_issues_on_business_id_and_issue_number", unique: true
@@ -2271,18 +2548,78 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.index ["submitted_by_id"], name: "index_stock_issues_on_submitted_by_id"
     t.index ["voided_by_id"], name: "index_stock_issues_on_voided_by_id"
     t.index ["warehouse_id"], name: "index_stock_issues_on_warehouse_id"
+    t.check_constraint "\nCASE\n    WHEN cost_attribution::text = 'unallocated'::text THEN btrim(COALESCE(unallocated_reason, ''::text)) <> ''::text\n    ELSE unallocated_reason IS NULL\nEND", name: "stock_issues_unallocated_reason"
+    t.check_constraint "cost_attribution IS NULL OR (cost_attribution::text = ANY (ARRAY['warehouse_owner'::character varying, 'beneficiary'::character varying, 'unallocated'::character varying]::text[]))", name: "stock_issues_cost_attribution_known"
+    t.check_constraint "cost_attribution IS NULL OR (cost_attribution::text = ANY (ARRAY['warehouse_owner'::character varying, 'beneficiary'::character varying]::text[])) AND branch_id IS NOT NULL OR cost_attribution::text = 'unallocated'::text AND branch_id IS NULL", name: "stock_issues_cost_attribution_branch"
+    t.check_constraint "issue_reason IS NULL OR (issue_reason::text = ANY (ARRAY['internal_use'::character varying, 'damaged'::character varying, 'expired'::character varying, 'lost'::character varying, 'other'::character varying]::text[]))", name: "stock_issues_issue_reason_check"
+    t.check_constraint "issue_reason::text IS DISTINCT FROM 'other'::text OR btrim(COALESCE(issue_reason_note, ''::text)) <> ''::text", name: "stock_issues_other_reason_note_required"
+    t.check_constraint "warehouse_source::text = ANY (ARRAY['selected'::character varying, 'branch_warehouse'::character varying]::text[])", name: "stock_issues_warehouse_source_check"
+    t.check_constraint "workflow::text <> 'quick_issue'::text OR issue_reason IS NOT NULL", name: "stock_issues_quick_issue_reason_required"
+    t.check_constraint "workflow::text = ANY (ARRAY['standard'::character varying, 'quick_issue'::character varying]::text[])", name: "stock_issues_workflow_check"
   end
 
   create_table "stock_transfer_items", force: :cascade do |t|
     t.bigint "stock_transfer_id", null: false
     t.bigint "product_id", null: false
     t.decimal "quantity", precision: 12, scale: 3, null: false
-    t.decimal "unit_cost", precision: 12, scale: 4, default: "0.0", null: false
+    t.decimal "unit_cost", precision: 16, scale: 8, default: "0.0", null: false
     t.decimal "total_cost", precision: 14, scale: 4, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.decimal "entered_quantity", precision: 12, scale: 3
+    t.bigint "packaging_level_id"
+    t.string "unit_of_measure"
+    t.decimal "requested_quantity", precision: 12, scale: 3
+    t.index ["packaging_level_id"], name: "index_stock_transfer_items_on_packaging_level_id"
     t.index ["product_id"], name: "index_stock_transfer_items_on_product_id"
     t.index ["stock_transfer_id"], name: "index_stock_transfer_items_on_stock_transfer_id"
+    t.check_constraint "entered_quantity IS NULL OR entered_quantity > 0::numeric", name: "stock_transfer_items_entered_quantity_positive"
+    t.check_constraint "requested_quantity IS NULL OR requested_quantity > 0::numeric", name: "stock_transfer_items_requested_quantity_positive"
+  end
+
+  create_table "stock_transfer_receipt_lines", force: :cascade do |t|
+    t.bigint "stock_transfer_receipt_id", null: false
+    t.bigint "stock_transfer_item_id", null: false
+    t.decimal "quantity", precision: 12, scale: 3, null: false
+    t.datetime "created_at", null: false
+    t.index ["stock_transfer_item_id"], name: "index_stock_transfer_receipt_lines_on_stock_transfer_item_id"
+    t.index ["stock_transfer_receipt_id", "stock_transfer_item_id"], name: "index_receipt_lines_one_per_item", unique: true
+    t.index ["stock_transfer_receipt_id"], name: "idx_on_stock_transfer_receipt_id_5f89d66fcd"
+    t.check_constraint "quantity > 0::numeric", name: "stock_transfer_receipt_lines_quantity_positive"
+  end
+
+  create_table "stock_transfer_receipts", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "stock_transfer_id", null: false
+    t.bigint "received_by_id", null: false
+    t.datetime "received_at", null: false
+    t.date "received_on", null: false
+    t.boolean "closes_with_shortfall", default: false, null: false
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.index ["business_id"], name: "index_stock_transfer_receipts_on_business_id"
+    t.index ["received_by_id"], name: "index_stock_transfer_receipts_on_received_by_id"
+    t.index ["stock_transfer_id"], name: "index_stock_transfer_receipts_on_stock_transfer_id"
+  end
+
+  create_table "stock_transfer_resolutions", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "stock_transfer_id", null: false
+    t.bigint "stock_transfer_item_id", null: false
+    t.bigint "resolved_by_id", null: false
+    t.string "kind", null: false
+    t.decimal "quantity", precision: 12, scale: 3, null: false
+    t.text "reason", null: false
+    t.datetime "resolved_at", null: false
+    t.date "resolved_on", null: false
+    t.datetime "created_at", null: false
+    t.index ["business_id"], name: "index_stock_transfer_resolutions_on_business_id"
+    t.index ["resolved_by_id"], name: "index_stock_transfer_resolutions_on_resolved_by_id"
+    t.index ["stock_transfer_id"], name: "index_stock_transfer_resolutions_on_stock_transfer_id"
+    t.index ["stock_transfer_item_id"], name: "index_stock_transfer_resolutions_on_stock_transfer_item_id"
+    t.check_constraint "btrim(reason) <> ''::text", name: "stock_transfer_resolutions_reason_present"
+    t.check_constraint "kind::text = ANY (ARRAY['return_to_source'::character varying, 'write_off'::character varying]::text[])", name: "stock_transfer_resolutions_kind_valid"
+    t.check_constraint "quantity > 0::numeric", name: "stock_transfer_resolutions_quantity_positive"
   end
 
   create_table "stock_transfers", force: :cascade do |t|
@@ -2298,12 +2635,42 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.datetime "voided_at"
     t.bigint "voided_by_id"
     t.text "void_reason"
+    t.string "status", default: "draft", null: false
+    t.datetime "submitted_at"
+    t.bigint "submitted_by_id"
+    t.datetime "approved_at"
+    t.bigint "approved_by_id"
+    t.datetime "rejected_at"
+    t.bigint "rejected_by_id"
+    t.text "rejection_reason"
+    t.datetime "cancelled_at"
+    t.bigint "cancelled_by_id"
+    t.text "cancellation_reason"
+    t.string "posting_mode", default: "direct", null: false
+    t.datetime "dispatched_at"
+    t.bigint "dispatched_by_id"
+    t.date "dispatched_on"
+    t.datetime "received_at"
+    t.index ["approved_by_id"], name: "index_stock_transfers_on_approved_by_id"
+    t.index ["business_id", "posting_mode", "status"], name: "index_stock_transfers_on_business_mode_status"
+    t.index ["business_id", "status"], name: "index_stock_transfers_on_business_id_and_status"
     t.index ["business_id", "transfer_number"], name: "index_stock_transfers_on_business_id_and_transfer_number", unique: true
     t.index ["business_id"], name: "index_stock_transfers_on_business_id"
+    t.index ["cancelled_by_id"], name: "index_stock_transfers_on_cancelled_by_id"
     t.index ["created_by_id"], name: "index_stock_transfers_on_created_by_id"
     t.index ["destination_warehouse_id"], name: "index_stock_transfers_on_destination_warehouse_id"
+    t.index ["dispatched_by_id"], name: "index_stock_transfers_on_dispatched_by_id"
+    t.index ["rejected_by_id"], name: "index_stock_transfers_on_rejected_by_id"
     t.index ["source_warehouse_id"], name: "index_stock_transfers_on_source_warehouse_id"
+    t.index ["submitted_by_id"], name: "index_stock_transfers_on_submitted_by_id"
     t.index ["voided_by_id"], name: "index_stock_transfers_on_voided_by_id"
+    t.check_constraint "(status::text <> ALL (ARRAY['in_transit'::character varying, 'discrepancy'::character varying, 'received'::character varying]::text[])) OR dispatched_at IS NOT NULL AND dispatched_by_id IS NOT NULL AND dispatched_on IS NOT NULL", name: "stock_transfers_dispatch_recorded"
+    t.check_constraint "posting_mode::text = 'direct'::text AND (status::text = ANY (ARRAY['draft'::character varying, 'pending_approval'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying]::text[])) OR posting_mode::text = 'via_transit'::text AND (status::text = ANY (ARRAY['draft'::character varying, 'pending_approval'::character varying, 'awaiting_dispatch'::character varying, 'in_transit'::character varying, 'discrepancy'::character varying, 'received'::character varying, 'rejected'::character varying, 'cancelled'::character varying]::text[]))", name: "stock_transfers_status_matches_posting_mode"
+    t.check_constraint "posting_mode::text = ANY (ARRAY['direct'::character varying, 'via_transit'::character varying]::text[])", name: "stock_transfers_posting_mode_valid"
+    t.check_constraint "status::text <> 'cancelled'::text OR cancellation_reason IS NOT NULL AND btrim(cancellation_reason) <> ''::text", name: "stock_transfers_cancellation_reason_required"
+    t.check_constraint "status::text <> 'received'::text OR received_at IS NOT NULL", name: "stock_transfers_receipt_recorded"
+    t.check_constraint "status::text <> 'rejected'::text OR rejection_reason IS NOT NULL AND btrim(rejection_reason) <> ''::text", name: "stock_transfers_rejection_reason_required"
+    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'pending_approval'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying, 'awaiting_dispatch'::character varying, 'in_transit'::character varying, 'discrepancy'::character varying, 'received'::character varying]::text[])", name: "stock_transfers_status_valid"
   end
 
   create_table "suppliers", force: :cascade do |t|
@@ -2623,8 +2990,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     t.string "status", default: "active", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "kind"
+    t.bigint "branch_id"
+    t.bigint "associated_branch_id"
+    t.index ["associated_branch_id"], name: "index_warehouses_one_per_associated_branch", unique: true, where: "(associated_branch_id IS NOT NULL)"
+    t.index ["branch_id"], name: "index_warehouses_one_per_branch", unique: true, where: "(branch_id IS NOT NULL)"
     t.index ["business_id", "name"], name: "index_warehouses_on_business_id_and_name"
     t.index ["business_id"], name: "index_warehouses_on_business_id"
+    t.index ["business_id"], name: "index_warehouses_one_transit_per_business", unique: true, where: "((kind)::text = 'transit'::text)"
+    t.check_constraint "(NOT kind::text IS DISTINCT FROM 'branch'::text) = (branch_id IS NOT NULL)", name: "warehouses_branch_only_for_branch_kind"
+    t.check_constraint "kind IS NULL OR (kind::text = ANY (ARRAY['central'::character varying, 'branch'::character varying, 'transit'::character varying]::text[]))", name: "warehouses_kind_known"
+    t.check_constraint "kind::text IS DISTINCT FROM 'branch'::text OR associated_branch_id IS NULL OR associated_branch_id = branch_id", name: "warehouses_owned_associated_only_with_owner"
+    t.check_constraint "kind::text IS DISTINCT FROM 'transit'::text OR associated_branch_id IS NULL", name: "warehouses_transit_never_associated"
+    t.check_constraint "kind::text IS DISTINCT FROM 'transit'::text OR status::text = 'active'::text", name: "warehouses_transit_always_active"
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
@@ -2754,6 +3132,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "financial_settlements", "financial_settlements", column: "reverses_settlement_id"
   add_foreign_key "financial_settlements", "users", column: "created_by_id"
   add_foreign_key "goods_receipt_items", "goods_receipts"
+  add_foreign_key "goods_receipt_items", "product_packaging_levels", column: ["packaging_level_id", "product_id"], primary_key: ["id", "product_id"], name: "fk_goods_receipt_items_packaging_level_same_product"
   add_foreign_key "goods_receipt_items", "products"
   add_foreign_key "goods_receipt_items", "purchase_request_items"
   add_foreign_key "goods_receipts", "businesses"
@@ -2766,10 +3145,31 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "goods_receipts", "warehouses"
   add_foreign_key "holidays", "businesses"
   add_foreign_key "holidays", "users", column: "created_by_id"
+  add_foreign_key "inventory_access_scope_branches", "branches"
+  add_foreign_key "inventory_access_scope_branches", "inventory_access_scopes", on_delete: :cascade
+  add_foreign_key "inventory_access_scopes", "businesses"
+  add_foreign_key "inventory_access_scopes", "users", on_delete: :cascade
+  add_foreign_key "inventory_average_cost_changes", "businesses"
+  add_foreign_key "inventory_average_cost_changes", "inventory_movements"
+  add_foreign_key "inventory_average_cost_changes", "products"
+  add_foreign_key "inventory_average_cost_changes", "users", column: "actor_id"
   add_foreign_key "inventory_movements", "branches"
   add_foreign_key "inventory_movements", "businesses"
   add_foreign_key "inventory_movements", "products"
   add_foreign_key "inventory_movements", "warehouses"
+  add_foreign_key "inventory_packaging_entries", "businesses"
+  add_foreign_key "inventory_packaging_entries", "inventory_movements"
+  add_foreign_key "inventory_packaging_entries", "product_packaging_levels", column: ["packaging_level_id", "product_id"], primary_key: ["id", "product_id"], name: "fk_inventory_packaging_entries_level_same_product"
+  add_foreign_key "inventory_packaging_entries", "products"
+  add_foreign_key "inventory_packaging_entries", "warehouses"
+  add_foreign_key "inventory_unit_conversion_lines", "inventory_movements", column: "in_movement_id"
+  add_foreign_key "inventory_unit_conversion_lines", "inventory_movements", column: "out_movement_id"
+  add_foreign_key "inventory_unit_conversion_lines", "inventory_unit_conversions"
+  add_foreign_key "inventory_unit_conversion_lines", "warehouses"
+  add_foreign_key "inventory_unit_conversions", "businesses"
+  add_foreign_key "inventory_unit_conversions", "products"
+  add_foreign_key "inventory_unit_conversions", "users", column: "posted_by_id"
+  add_foreign_key "inventory_unit_conversions", "users", column: "voided_by_id"
   add_foreign_key "job_titles", "businesses"
   add_foreign_key "laundry_batch_consumptions", "branches", column: "laundry_branch_id"
   add_foreign_key "laundry_batch_consumptions", "inventory_movements"
@@ -2834,6 +3234,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "performance_reviews", "departments"
   add_foreign_key "performance_reviews", "users", column: "employee_id"
   add_foreign_key "performance_reviews", "users", column: "reviewer_id"
+  add_foreign_key "permission_role_warehouse_scopes", "businesses"
+  add_foreign_key "permission_role_warehouse_scopes", "permission_roles", on_delete: :cascade
+  add_foreign_key "permission_role_warehouse_scopes", "warehouses"
   add_foreign_key "permission_roles", "businesses"
   add_foreign_key "pos_import_ignored_rows", "businesses"
   add_foreign_key "pos_import_ignored_rows", "pos_imports"
@@ -2849,8 +3252,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "product_barcodes", "product_variants", column: "variant_id"
   add_foreign_key "product_barcodes", "products"
   add_foreign_key "product_categories", "businesses"
+  add_foreign_key "product_images", "businesses"
+  add_foreign_key "product_images", "products"
+  add_foreign_key "product_packaging_levels", "businesses"
+  add_foreign_key "product_packaging_levels", "products"
+  add_foreign_key "product_packaging_levels", "users", column: "created_by_id"
+  add_foreign_key "product_packaging_levels", "users", column: "retired_by_id"
   add_foreign_key "product_variants", "products"
+  add_foreign_key "product_warehouse_settings", "businesses"
   add_foreign_key "product_warehouse_settings", "products"
+  add_foreign_key "product_warehouse_settings", "users", column: "created_by_id"
+  add_foreign_key "product_warehouse_settings", "users", column: "status_changed_by_id"
+  add_foreign_key "product_warehouse_settings", "users", column: "updated_by_id"
   add_foreign_key "product_warehouse_settings", "warehouses"
   add_foreign_key "products", "brands"
   add_foreign_key "products", "businesses"
@@ -2859,14 +3272,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "products", "suppliers", column: "default_supplier_id"
   add_foreign_key "purchase_request_advances", "businesses"
   add_foreign_key "purchase_request_advances", "custody_accounts"
+  add_foreign_key "purchase_request_advances", "custody_accounts", column: "recipient_custody_account_id"
+  add_foreign_key "purchase_request_advances", "custody_transactions", column: "funding_reversal_transaction_id"
+  add_foreign_key "purchase_request_advances", "custody_transactions", column: "funding_transaction_id"
   add_foreign_key "purchase_request_advances", "financial_settlements"
   add_foreign_key "purchase_request_advances", "purchase_requests"
   add_foreign_key "purchase_request_advances", "users", column: "cancelled_by_id"
   add_foreign_key "purchase_request_advances", "users", column: "confirmed_by_id"
   add_foreign_key "purchase_request_advances", "users", column: "created_by_id"
   add_foreign_key "purchase_request_advances", "users", column: "reversed_by_id"
+  add_foreign_key "purchase_request_items", "product_packaging_levels", column: ["packaging_level_id", "product_id"], primary_key: ["id", "product_id"], name: "fk_purchase_request_items_packaging_level_same_product"
   add_foreign_key "purchase_request_items", "products"
   add_foreign_key "purchase_request_items", "purchase_requests"
+  add_foreign_key "purchase_request_items", "suppliers"
   add_foreign_key "purchase_request_items", "warehouses", column: "source_warehouse_id"
   add_foreign_key "purchase_requests", "businesses"
   add_foreign_key "purchase_requests", "suppliers"
@@ -2875,7 +3293,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "purchase_requests", "users", column: "closed_remaining_by_id"
   add_foreign_key "purchase_requests", "users", column: "created_by_id"
   add_foreign_key "purchase_requests", "users", column: "rejected_by_id"
+  add_foreign_key "purchase_requests", "users", column: "responsible_employee_id"
   add_foreign_key "purchase_requests", "users", column: "submitted_by_id"
+  add_foreign_key "purchase_requests", "warehouses"
   add_foreign_key "recurring_expense_allocations", "branches"
   add_foreign_key "recurring_expense_allocations", "recurring_expenses"
   add_foreign_key "recurring_expenses", "branches"
@@ -2884,6 +3304,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "recurring_expenses", "expense_types"
   add_foreign_key "recurring_expenses", "users", column: "created_by_id"
   add_foreign_key "remaining_deposit_balance_transactions", "bank_disputes"
+  add_foreign_key "remaining_deposit_balance_transactions", "custody_transactions"
   add_foreign_key "remaining_deposit_balance_transactions", "payment_methods"
   add_foreign_key "remaining_deposit_balance_transactions", "remaining_deposit_balances"
   add_foreign_key "remaining_deposit_balance_transactions", "users", column: "new_responsible_user_id"
@@ -2943,6 +3364,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "stock_adjustments", "warehouses"
   add_foreign_key "stock_count_items", "products"
   add_foreign_key "stock_count_items", "stock_counts"
+  add_foreign_key "stock_count_submissions", "businesses"
+  add_foreign_key "stock_count_submissions", "products"
+  add_foreign_key "stock_count_submissions", "stock_count_items"
+  add_foreign_key "stock_count_submissions", "stock_counts"
+  add_foreign_key "stock_count_submissions", "users", column: "submitted_by_id"
+  add_foreign_key "stock_count_submissions", "warehouses"
   add_foreign_key "stock_counts", "businesses"
   add_foreign_key "stock_counts", "stock_adjustments"
   add_foreign_key "stock_counts", "users", column: "approved_by_id"
@@ -2958,6 +3385,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "stock_issue_import_rows", "products"
   add_foreign_key "stock_issue_import_rows", "stock_issue_import_batches", column: "batch_id"
   add_foreign_key "stock_issue_import_rows", "stock_issue_items"
+  add_foreign_key "stock_issue_items", "product_packaging_levels", column: ["packaging_level_id", "product_id"], primary_key: ["id", "product_id"], name: "fk_stock_issue_items_packaging_level_same_product"
   add_foreign_key "stock_issue_items", "products"
   add_foreign_key "stock_issue_items", "stock_issues"
   add_foreign_key "stock_issues", "branches"
@@ -2970,10 +3398,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "stock_issues", "users", column: "submitted_by_id"
   add_foreign_key "stock_issues", "users", column: "voided_by_id"
   add_foreign_key "stock_issues", "warehouses"
+  add_foreign_key "stock_transfer_items", "product_packaging_levels", column: ["packaging_level_id", "product_id"], primary_key: ["id", "product_id"], name: "fk_stock_transfer_items_packaging_level_same_product"
   add_foreign_key "stock_transfer_items", "products"
   add_foreign_key "stock_transfer_items", "stock_transfers"
+  add_foreign_key "stock_transfer_receipt_lines", "stock_transfer_items"
+  add_foreign_key "stock_transfer_receipt_lines", "stock_transfer_receipts"
+  add_foreign_key "stock_transfer_receipts", "businesses"
+  add_foreign_key "stock_transfer_receipts", "stock_transfers"
+  add_foreign_key "stock_transfer_receipts", "users", column: "received_by_id"
+  add_foreign_key "stock_transfer_resolutions", "businesses"
+  add_foreign_key "stock_transfer_resolutions", "stock_transfer_items"
+  add_foreign_key "stock_transfer_resolutions", "stock_transfers"
+  add_foreign_key "stock_transfer_resolutions", "users", column: "resolved_by_id"
   add_foreign_key "stock_transfers", "businesses"
+  add_foreign_key "stock_transfers", "users", column: "approved_by_id"
+  add_foreign_key "stock_transfers", "users", column: "cancelled_by_id"
   add_foreign_key "stock_transfers", "users", column: "created_by_id"
+  add_foreign_key "stock_transfers", "users", column: "dispatched_by_id"
+  add_foreign_key "stock_transfers", "users", column: "rejected_by_id"
+  add_foreign_key "stock_transfers", "users", column: "submitted_by_id"
   add_foreign_key "stock_transfers", "users", column: "voided_by_id"
   add_foreign_key "stock_transfers", "warehouses", column: "destination_warehouse_id"
   add_foreign_key "stock_transfers", "warehouses", column: "source_warehouse_id"
@@ -3033,6 +3476,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
   add_foreign_key "warehouse_branch_supplies", "users", column: "created_by_id"
   add_foreign_key "warehouse_branch_supplies", "users", column: "updated_by_id"
   add_foreign_key "warehouse_branch_supplies", "warehouses"
+  add_foreign_key "warehouses", "branches"
+  add_foreign_key "warehouses", "branches", column: "associated_branch_id"
   add_foreign_key "warehouses", "businesses"
 
   # Functions and triggers (config/initializers/schema_dumper_database_guards.rb).
@@ -3054,6 +3499,59 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     BEGIN
       RAISE EXCEPTION 'employee_attendance_requirements is append-only' USING ERRCODE = 'restrict_violation';
     END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.inventory_average_cost_changes_append_only()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      RAISE EXCEPTION 'inventory_average_cost_changes is append-only (% refused)', TG_OP
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'inventory_average_cost_changes_append_only';
+    END
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.inventory_movement_branch_frozen()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF NEW.branch_id IS DISTINCT FROM OLD.branch_id THEN
+        RAISE EXCEPTION 'inventory movement %: its branch attribution never changes', OLD.id
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.inventory_movements_transit_legs()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    DECLARE
+      transit boolean;
+    BEGIN
+      SELECT kind = 'transit' INTO transit FROM warehouses WHERE id = NEW.warehouse_id;
+      IF coalesce(transit, false) <> (NEW.reason IN ('transit_in', 'transit_out', 'transfer_loss')) THEN
+        RAISE EXCEPTION 'inventory movement % in warehouse %: the transit warehouse takes only transit legs, and transit legs only go there',
+          NEW.reason, NEW.warehouse_id USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.inventory_packaging_entries_append_only()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      RAISE EXCEPTION 'inventory_packaging_entries is append-only (% refused)', TG_OP
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'inventory_packaging_entries_append_only';
+    END
     $function$
   SQL
   execute <<~'SQL'
@@ -3086,15 +3584,245 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_110000) do
     $function$
   SQL
   execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.permission_role_warehouse_scopes_same_business()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM permission_roles WHERE id = NEW.permission_role_id AND business_id = NEW.business_id)
+         OR NOT EXISTS (SELECT 1 FROM warehouses WHERE id = NEW.warehouse_id AND business_id = NEW.business_id) THEN
+        RAISE EXCEPTION 'permission_role_warehouse_scopes: role, warehouse and business must be the same business'
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.product_packaging_levels_immutable()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF NEW.product_id <> OLD.product_id OR NEW.business_id <> OLD.business_id OR NEW.position <> OLD.position
+         OR NEW.package_unit <> OLD.package_unit OR NEW.contains_quantity <> OLD.contains_quantity
+         OR NEW.base_quantity <> OLD.base_quantity THEN
+        RAISE EXCEPTION 'a packaging level is never edited; retire it and add a new one'
+          USING ERRCODE = 'check_violation', CONSTRAINT = 'product_packaging_levels_immutable';
+      END IF;
+      IF OLD.status = 'retired' AND NEW.status <> 'retired' THEN
+        RAISE EXCEPTION 'a retired packaging level stays retired'
+          USING ERRCODE = 'check_violation', CONSTRAINT = 'product_packaging_levels_immutable';
+      END IF;
+      RETURN NEW;
+    END
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.reject_transit_warehouse_reference()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    DECLARE
+      column_name text;
+      referenced  bigint;
+    BEGIN
+      FOREACH column_name IN ARRAY TG_ARGV LOOP
+        referenced := (to_jsonb(NEW) ->> column_name)::bigint;
+        IF referenced IS NOT NULL AND EXISTS (SELECT 1 FROM warehouses WHERE id = referenced AND kind = 'transit') THEN
+          RAISE EXCEPTION '%.% cannot reference the system transit warehouse', TG_TABLE_NAME, column_name
+            USING ERRCODE = 'check_violation';
+        END IF;
+      END LOOP;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.stock_count_submissions_guard()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF TG_OP <> 'INSERT' THEN
+        RAISE EXCEPTION 'stock_count_submissions is append-only (% refused)', TG_OP
+          USING ERRCODE = 'restrict_violation';
+      END IF;
+      PERFORM 1
+        FROM stock_count_items i
+        JOIN stock_counts c ON c.id = i.stock_count_id
+       WHERE i.id = NEW.stock_count_item_id
+         AND i.stock_count_id = NEW.stock_count_id
+         AND i.product_id = NEW.product_id
+         AND c.warehouse_id = NEW.warehouse_id
+         AND c.business_id = NEW.business_id;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'stock_count_submissions: row does not match its stock count item'
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.stock_issue_attribution_frozen()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF OLD.status = 'issued' AND (NEW.branch_id IS DISTINCT FROM OLD.branch_id
+                                    OR NEW.cost_attribution IS DISTINCT FROM OLD.cost_attribution
+                                    OR NEW.unallocated_reason IS DISTINCT FROM OLD.unallocated_reason) THEN
+        RAISE EXCEPTION 'stock issue %: the attribution of an issued stock issue never changes', OLD.id
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.stock_issue_attribution_matches_source()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    DECLARE
+      source_kind   text;
+      source_branch bigint;
+    BEGIN
+      IF NEW.cost_attribution IS NULL THEN
+        RETURN NEW;
+      END IF;
+      SELECT kind, branch_id INTO source_kind, source_branch FROM warehouses WHERE id = NEW.warehouse_id;
+      IF NEW.cost_attribution = 'warehouse_owner' THEN
+        IF source_kind IS DISTINCT FROM 'branch' OR NEW.branch_id IS DISTINCT FROM source_branch THEN
+          RAISE EXCEPTION 'stock issue %: warehouse_owner attribution must name the source branch warehouse''s owner', NEW.id
+            USING ERRCODE = 'check_violation';
+        END IF;
+      ELSIF source_kind = 'branch' THEN
+        RAISE EXCEPTION 'stock issue %: an issue from a branch warehouse is attributed to its owner', NEW.id
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.stock_transfer_ledgers_append_only()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      RAISE EXCEPTION '% is append-only (% refused)', TG_TABLE_NAME, TG_OP USING ERRCODE = 'restrict_violation';
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.warehouses_association_same_business()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF NEW.associated_branch_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM public.branches b WHERE b.id = NEW.associated_branch_id AND b.business_id = NEW.business_id
+      ) THEN
+        RAISE EXCEPTION 'warehouse % cannot be associated with a location of another business', NEW.id
+          USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
     CREATE TRIGGER durable_audit_receipts_append_only BEFORE DELETE OR UPDATE ON public.durable_audit_receipts FOR EACH ROW EXECUTE FUNCTION audit_append_only_guard();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER employee_attendance_requirements_append_only BEFORE DELETE OR UPDATE ON public.employee_attendance_requirements FOR EACH ROW EXECUTE FUNCTION employee_attendance_requirements_append_only();
   SQL
   execute <<~'SQL'
+    CREATE TRIGGER goods_receipts_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.goods_receipts FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER inventory_average_cost_changes_append_only BEFORE DELETE OR UPDATE ON public.inventory_average_cost_changes FOR EACH ROW EXECUTE FUNCTION inventory_average_cost_changes_append_only();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER inventory_movements_branch_frozen BEFORE UPDATE OF branch_id ON public.inventory_movements FOR EACH ROW EXECUTE FUNCTION inventory_movement_branch_frozen();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER inventory_movements_transit_legs BEFORE INSERT OR UPDATE OF warehouse_id, reason ON public.inventory_movements FOR EACH ROW EXECUTE FUNCTION inventory_movements_transit_legs();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER inventory_packaging_entries_append_only BEFORE DELETE OR UPDATE ON public.inventory_packaging_entries FOR EACH ROW EXECUTE FUNCTION inventory_packaging_entries_append_only();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER inventory_packaging_entries_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.inventory_packaging_entries FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER inventory_unit_conversion_lines_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.inventory_unit_conversion_lines FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
     CREATE TRIGGER pending_audit_event_attempts_append_only BEFORE DELETE OR UPDATE ON public.pending_audit_event_attempts FOR EACH ROW EXECUTE FUNCTION audit_append_only_guard();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER pending_audit_events_guard BEFORE DELETE OR UPDATE ON public.pending_audit_events FOR EACH ROW EXECUTE FUNCTION pending_audit_events_guard();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER permission_role_warehouse_scopes_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.permission_role_warehouse_scopes FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER permission_role_warehouse_scopes_same_business BEFORE INSERT OR UPDATE ON public.permission_role_warehouse_scopes FOR EACH ROW EXECUTE FUNCTION permission_role_warehouse_scopes_same_business();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER product_packaging_levels_immutable BEFORE UPDATE ON public.product_packaging_levels FOR EACH ROW EXECUTE FUNCTION product_packaging_levels_immutable();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER product_warehouse_settings_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.product_warehouse_settings FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER purchase_request_items_operational_warehouse_only BEFORE INSERT OR UPDATE OF source_warehouse_id ON public.purchase_request_items FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('source_warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER purchase_requests_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.purchase_requests FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_adjustments_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.stock_adjustments FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_count_submissions_guard BEFORE INSERT OR DELETE OR UPDATE ON public.stock_count_submissions FOR EACH ROW EXECUTE FUNCTION stock_count_submissions_guard();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_counts_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.stock_counts FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_issue_import_batches_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.stock_issue_import_batches FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_issues_attribution_frozen BEFORE UPDATE OF branch_id, cost_attribution, unallocated_reason ON public.stock_issues FOR EACH ROW EXECUTE FUNCTION stock_issue_attribution_frozen();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_issues_attribution_matches_source BEFORE INSERT OR UPDATE OF warehouse_id, branch_id, cost_attribution ON public.stock_issues FOR EACH ROW EXECUTE FUNCTION stock_issue_attribution_matches_source();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_issues_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.stock_issues FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_transfer_receipt_lines_append_only BEFORE DELETE OR UPDATE ON public.stock_transfer_receipt_lines FOR EACH ROW EXECUTE FUNCTION stock_transfer_ledgers_append_only();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_transfer_receipts_append_only BEFORE DELETE OR UPDATE ON public.stock_transfer_receipts FOR EACH ROW EXECUTE FUNCTION stock_transfer_ledgers_append_only();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_transfer_resolutions_append_only BEFORE DELETE OR UPDATE ON public.stock_transfer_resolutions FOR EACH ROW EXECUTE FUNCTION stock_transfer_ledgers_append_only();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER stock_transfers_operational_warehouse_only BEFORE INSERT OR UPDATE OF source_warehouse_id, destination_warehouse_id ON public.stock_transfers FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('source_warehouse_id', 'destination_warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER warehouse_assignments_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.warehouse_assignments FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER warehouse_branch_supplies_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.warehouse_branch_supplies FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER warehouses_association_same_business BEFORE INSERT OR UPDATE OF associated_branch_id, business_id ON public.warehouses FOR EACH ROW EXECUTE FUNCTION warehouses_association_same_business();
   SQL
 end

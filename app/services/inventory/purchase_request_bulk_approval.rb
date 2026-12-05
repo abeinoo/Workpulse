@@ -33,7 +33,11 @@ module Inventory
 
       approved = []
       ActiveRecord::Base.transaction do
-        requests = PurchaseRequest.where(business_id: @actor.business_id, id: @ids).order(:id).lock.to_a
+        # Business AND warehouse scoped (PurchaseRequestPolicy::Scope, D5): a
+        # selected request of a warehouse the actor cannot reach makes the
+        # count fall short, so the whole batch is refused as unavailable.
+        requests = PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[:approve])
+                                               .where(id: @ids).order(:id).lock.to_a
         raise BatchError, message(:bulk_unavailable) if requests.size != @ids.size
 
         stale = requests.reject(&:pending_approval?)
@@ -41,6 +45,9 @@ module Inventory
 
         own = requests.select { |r| PurchaseRequestApproval.self_approval?(r, @actor) }
         raise BatchError, message(:bulk_self_approval, numbers: numbers(own)) if own.any?
+
+        edited = requests.select { |r| PurchaseRequestApproval.review_editor?(r, @actor) }
+        raise BatchError, message(:bulk_review_editor, numbers: numbers(edited)) if edited.any?
 
         requests.each do |request|
           result = PurchaseRequestApproval.new(purchase_request_id: request.id, actor: @actor)

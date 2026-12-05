@@ -1,0 +1,63 @@
+<%# Inventory warehouse scope of ONE permission — the only source of its
+    warehouse access (approved 2026-11-27): Branch warehouse or Selected
+    warehouses, chosen explicitly (no default; a role is not saved without one).
+    P6.2 (2026-11-28): the row is a compact summary chip. The form state stays
+    in the same fields as before — the scope <select> (hidden; Branch
+    warehouse still disabled for a non-owner editor) and one hidden
+    warehouse_scopes[perm][] input per selected warehouse — and the shared
+    picker (_warehouse_scope_picker) edits them only when the user applies.
+    As before, only warehouses offered for THIS permission are carried
+    (an inactive one only when already selected).
+    Display only — PermissionRole validates the value and
+    OrganizationAccess::RoleWarehouseScopes validates and saves the list.
+    Locals: perm, permission_role, options (the contract's plain-data list),
+    selected_ids (Integers). %>
+<% current = permission_role.scope_for(perm).presence_in(PermissionRole::WAREHOUSE_SCOPE_OPTIONS) %>
+<%# Branch warehouse is owner-only (I1): disabled for anyone else. The
+    server refuses it regardless (OrganizationAccess::RoleWarehouseScopes). %>
+<% branch_owner_only = !current_user.owner? %>
+<% offered = options.select { |option| option[:grantable_for].include?(perm) } %>
+<% carried = offered.select { |option| selected_ids.include?(option[:id]) }.map { _1[:id] } %>
+<% optional = PermissionRole.optional_warehouse_scope?(perm) %>
+<% summary = inventory_scope_summary(granted: permission_role.has_permission?(perm), scope: current,
+                                     selected_ids: carried, offered: offered, optional: optional) %>
+<div class="permission-scope-row permission-scope-row--warehouse"
+     data-permission-role-form-target="scopeRow"
+     data-inventory-scope-picker-target="row"
+     data-for-perm="<%= perm %>"
+     data-permission-name="<%= t("admin.permission_roles.permissions.#{perm}") %>"
+     data-saved-ids="<%= carried.join(" ") %>"
+     <% if optional %>data-scope-optional="true"<% end %>
+     data-testid="warehouse-scope-<%= perm %>">
+  <%= select_tag "permission_role[permission_scopes][#{perm}]",
+        options_for_select(
+          PermissionRole::WAREHOUSE_SCOPE_OPTIONS.map { |s| [ t("admin.permission_roles.warehouse_scope.options.#{s}"), s ] },
+          selected: current, disabled: (branch_owner_only ? [ "branch_warehouse" ] : [])
+        ),
+        prompt: t("admin.permission_roles.warehouse_scope.prompt"),
+        id: "warehouse_scope_#{perm}",
+        hidden: true,
+        tabindex: -1,
+        "aria-hidden": "true",
+        data: { "permission-role-form-target": "scopeSelect", role: "scope-value" } %>
+  <%= hidden_field_tag "permission_role[warehouse_scopes][#{perm}][]", "", id: nil %>
+  <span data-role="scope-ids">
+    <% carried.each do |id| %>
+      <%= hidden_field_tag "permission_role[warehouse_scopes][#{perm}][]", id, id: nil, data: { scope_id: id } %>
+    <% end %>
+  </span>
+  <button type="button" class="permission-scope-chip permission-scope-chip--<%= summary[:state] %>"
+          data-action="inventory-scope-picker#open"
+          data-role="scope-chip"
+          data-state="<%= summary[:state] %>"
+          aria-haspopup="dialog"
+          data-testid="scope-chip-<%= perm %>"
+          <%= "disabled" if summary[:state] == :not_granted %>>
+    <span class="sr-only"><%= t("admin.permission_roles.warehouse_scope.chip.open", permission: t("admin.permission_roles.permissions.#{perm}")) %>:</span>
+    <span data-role="scope-chip-label"><%= summary[:label] %></span>
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+  <% if optional %>
+    <p class="form-hint permission-scope-row__hint" data-testid="optional-scope-hint-<%= perm %>"><%= t("admin.permission_roles.warehouse_scope.optional_hint.#{perm}") %></p>
+  <% end %>
+</div>

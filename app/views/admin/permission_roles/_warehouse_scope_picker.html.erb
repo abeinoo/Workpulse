@@ -1,0 +1,100 @@
+<%# P6.2 (2026-11-28): the ONE warehouse scope picker of Role Edit, opened from
+    a permission's scope chip (inventory_scope_picker_controller.js). It edits
+    a pending copy of that permission's scope and warehouses and writes them
+    back to the row's own fields only on Apply; Cancel / Escape discard.
+    Nothing in here is submitted: the inputs have no name, or a form owner
+    that does not exist (the radios), so the request carries exactly the
+    row fields as before.
+    It offers, per permission, the warehouses the contract lists as grantable
+    for it (OrganizationAccess::RoleWarehouseScopes.options_for). An inactive
+    warehouse is shown, labelled and disabled — unless that permission
+    already has it selected, which may stay (the server's rule).
+    Locals: options. %>
+<% s = "admin.permission_roles.warehouse_scope" %>
+<% detached = "inventory-scope-picker-detached" %>
+<dialog class="scope-picker" aria-labelledby="scope-picker-title" aria-describedby="scope-picker-permission" data-form-ignore
+        data-inventory-scope-picker-target="dialog"
+        data-action="cancel->inventory-scope-picker#cancel close->inventory-scope-picker#closed"
+        data-testid="scope-picker">
+  <div class="scope-picker__header">
+    <h2 class="scope-picker__title" id="scope-picker-title"><%= t("#{s}.picker.title") %></h2>
+    <p class="scope-picker__permission" id="scope-picker-permission" data-inventory-scope-picker-target="permissionName"
+       data-testid="scope-picker-permission"></p>
+  </div>
+
+  <fieldset class="scope-picker__kinds">
+    <legend class="sr-only"><%= t("#{s}.label") %></legend>
+    <%# None — only for an OPTIONAL scope (PermissionRole::OPTIONAL_WAREHOUSE_SCOPE_PERMISSIONS);
+        shown and enabled by the controller on such a row only. Applying it
+        empties the scope value and the warehouse list. %>
+    <label class="scope-picker__kind" data-inventory-scope-picker-target="noneKind" hidden>
+      <input type="radio" name="scope_picker_kind" form="<%= detached %>" value=""
+             data-inventory-scope-picker-target="kind"
+             data-action="change->inventory-scope-picker#chooseKind"
+             data-testid="scope-picker-kind-none" disabled>
+      <span>
+        <strong><%= t("#{s}.options.none") %></strong>
+        <span class="scope-picker__hint"><%= t("#{s}.none_hint") %></span>
+      </span>
+    </label>
+    <% PermissionRole::WAREHOUSE_SCOPE_OPTIONS.each do |kind| %>
+      <label class="scope-picker__kind">
+        <input type="radio" name="scope_picker_kind" form="<%= detached %>" value="<%= kind %>"
+               data-inventory-scope-picker-target="kind"
+               data-action="change->inventory-scope-picker#chooseKind"
+               data-testid="scope-picker-kind-<%= kind %>"
+               <%= "disabled" if kind == "branch_warehouse" && !current_user.owner? %>>
+        <span>
+          <strong><%= t("#{s}.options.#{kind}") %></strong>
+          <span class="scope-picker__hint"><%= t("admin.permission_roles.inventory_module.#{kind}") %></span>
+        </span>
+      </label>
+    <% end %>
+    <% unless current_user.owner? %>
+      <p class="form-hint" data-testid="warehouse-scope-branch-owner-only"><%= t("#{s}.branch_owner_only") %></p>
+    <% end %>
+  </fieldset>
+
+  <div class="scope-picker__warehouses" data-inventory-scope-picker-target="listPanel" hidden>
+    <div class="scope-picker__toolbar">
+      <input type="search" class="form-control form-control--sm" autocomplete="off" form="<%= detached %>"
+             aria-label="<%= t("#{s}.search_label") %>" placeholder="<%= t("#{s}.search_placeholder") %>"
+             data-inventory-scope-picker-target="search" data-action="input->inventory-scope-picker#filter"
+             data-testid="scope-picker-search">
+      <span class="badge badge-neutral badge-xs" aria-live="polite"
+            data-inventory-scope-picker-target="count" data-testid="scope-picker-count"></span>
+    </div>
+    <div class="scope-picker__bulk">
+      <button type="button" class="btn btn-ghost btn-sm" data-action="inventory-scope-picker#selectListed"
+              data-testid="scope-picker-select-listed"><%= t("#{s}.picker.select_listed") %></button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="inventory-scope-picker#clearSelection"
+              data-testid="scope-picker-clear"><%= t("#{s}.picker.clear") %></button>
+    </div>
+    <p class="scope-picker__notice" role="note" data-testid="scope-picker-explicit-note"><%= t("#{s}.picker.explicit_list") %></p>
+
+    <div class="scope-picker__list" role="group" aria-label="<%= t("#{s}.list_label") %>">
+      <% options.each do |option| %>
+        <label class="scope-picker__option" data-inventory-scope-picker-target="option"
+               data-id="<%= option[:id] %>" data-active="<%= option[:active] %>"
+               data-grantable-for="<%= option[:grantable_for].join(" ") %>"
+               data-search="<%= "#{option[:name]} #{option[:context]}".downcase %>"
+               data-testid="scope-picker-option-<%= option[:id] %>" hidden>
+          <input type="checkbox" value="<%= option[:id] %>" form="<%= detached %>"
+                 data-name="<%= option[:name] %>"
+                 data-action="change->inventory-scope-picker#tick">
+          <span><bdi><%= option[:name] %></bdi><% if option[:context].present? %> <span class="td-secondary">· <bdi><%= option[:context] %></bdi></span><% end %>
+            <% unless option[:active] %><span class="badge badge-neutral badge-xs"><%= t("#{s}.inactive") %></span><% end %></span>
+        </label>
+      <% end %>
+      <p class="form-hint" data-inventory-scope-picker-target="noMatch" hidden><%= t("#{s}.no_match") %></p>
+      <p class="form-hint" data-inventory-scope-picker-target="noOptions" hidden><%= t("#{s}.no_options") %></p>
+    </div>
+  </div>
+
+  <div class="scope-picker__footer">
+    <button type="button" class="btn btn-secondary" data-action="inventory-scope-picker#cancel"
+            data-testid="scope-picker-cancel"><%= t("forms.cancel") %></button>
+    <button type="button" class="btn btn-primary" data-action="inventory-scope-picker#apply"
+            data-testid="scope-picker-apply"><%= t("#{s}.picker.apply") %></button>
+  </div>
+</dialog>

@@ -13,8 +13,7 @@
     <%= link_to t("dashboard.missing_checkout.cta"),
           new_employee_request_path(
             request_type:       "punch_correction",
-            requested_for_date: Date.yesterday,
-            correction_type:    "missing_check_out"
+            requested_for_date: Date.yesterday
           ),
           class: "missing-punch-alert__btn" %>
   </div>

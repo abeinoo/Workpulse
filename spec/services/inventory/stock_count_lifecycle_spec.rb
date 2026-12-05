@@ -8,10 +8,10 @@ require "rails_helper"
 # D7–D9 (legacy, unverified quantities).
 RSpec.describe "Stock count lifecycle", type: :model do
   let(:business)  { create(:business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts) }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
-  let(:other_warehouse) { business.warehouses.create!(name: "Annex") }
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts) }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:other_warehouse) { business.warehouses.create!(name: "Annex") }
   let(:shampoo)   { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 3, average_cost_price: 3) }
   let(:wax)       { business.products.create!(name: "Wax", sku: "WX-1", initial_cost_price: 2, average_cost_price: 2) }
   let(:branch)    { business.branches.create!(name: "Branch", active: true) }
@@ -85,12 +85,25 @@ RSpec.describe "Stock count lifecycle", type: :model do
       expect(count.items.find_by(product: shampoo).counted_at).to eq(first)
     end
 
-    it "ignores a client-supplied system quantity and clears a row left blank" do
+    it "ignores a client-supplied system quantity and never clears a submitted count left blank" do
       count = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [ [ shampoo, 10 ] ])
       item  = count.items.find_by(product: shampoo)
-      Inventory::StockCountRecorder.new(stock_count_id: count.id, actor: counter,
-                                        entries: [ { id: item.id, counted_quantity: "", system_quantity: "999" } ]).call
-      expect(item.reload).to have_attributes(counted_quantity: nil, counted_at: nil, quantity_source: nil, system_quantity: 12)
+      before = item.attributes
+      result = Inventory::StockCountRecorder.new(stock_count_id: count.id, actor: counter,
+                                                 entries: [ { id: item.id, counted_quantity: "", system_quantity: "999" } ]).call
+      expect(result.ok?).to be(true)
+      expect(item.reload.attributes).to eq(before)
+      expect(item).to have_attributes(counted_quantity: 10, quantity_source: "physical", system_quantity: 12)
+      expect(item.submissions.count).to eq(1)
+    end
+
+    it "saves a changed quantity from the sheet / an import as a new submission, keeping the earlier one" do
+      count = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [ [ shampoo, 10 ] ])
+      result = Inventory::StockCountRecorder.new(stock_count_id: count.id, actor: counter,
+                                                 entries: [ { product_id: shampoo.id, counted_quantity: "8" } ]).call
+      expect(result.ok?).to be(true)
+      expect(count.items.find_by(product: shampoo)).to have_attributes(counted_quantity: 8, difference: -4)
+      expect(StockCountSubmission.where(stock_count: count).order(:revision).pluck(:counted_quantity)).to eq([ 10, 8 ])
     end
 
     it "rejects an unparseable quantity and a row of another count, writing nothing" do
@@ -224,7 +237,7 @@ RSpec.describe "Stock count lifecycle", type: :model do
 
     it "re-approval posts a new adjustment from the edited counts; history keeps both" do
       reopen_stock_count(count, approver)
-      record_counts!(count, counter, [ [ shampoo, 9 ] ])  # recounted now against 12 → −3
+      update_count!(count, counter, shampoo, 9)          # changed now against 12 → −3
       complete_stock_count!(count, counter)
       expect(approve_stock_count(count, approver).ok?).to be(true)
 
@@ -332,15 +345,27 @@ RSpec.describe "Stock count lifecycle", type: :model do
       expect(entry.metadata).to include("count_number" => count.count_number, "reason" => "Started by mistake", "status" => "draft")
     end
 
-    it "hard-deletes an in-progress count, and a reopened count that never posted" do
+    it "hard-deletes an in-progress count that holds no counted quantities" do
+      in_progress = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [])
+      in_progress.update_columns(status: "in_progress")
+
+      expect { expect(removal(in_progress).delete!.ok?).to be(true) }.not_to change(InventoryMovement, :count)
+      expect(StockCount.exists?(in_progress.id)).to be(false)
+      expect(AuditLog.where(auditable_type: "StockCount", action: "delete").count).to eq(1)
+    end
+
+    it "never hard-deletes a count holding count history (in progress, or reopened and never posted); it is cancelled, keeping every submission" do
       in_progress = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [ [ shampoo, 3 ] ])
       reopened = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [ [ shampoo, 3 ] ], complete: true)
       reopen_stock_count(reopened, approver)
 
-      expect { [ in_progress, reopened ].each { |c| expect(removal(c).delete!.ok?).to be(true) } }
-        .not_to change(InventoryMovement, :count)
-      expect(StockCount.where(id: [ in_progress.id, reopened.id ])).to be_empty
-      expect(AuditLog.where(auditable_type: "StockCount", action: "delete").count).to eq(2)
+      [ in_progress, reopened ].each do |c|
+        expect(c.reload).not_to be_deletable
+        expect(removal(c).delete!.error).to eq(I18n.t("inventory.stock_counts.errors.not_deletable"))
+        expect { expect(removal(c, reason: "Superseded").cancel!.ok?).to be(true) }.not_to change(InventoryMovement, :count)
+        expect(c.reload).to be_cancelled
+        expect(StockCountSubmission.where(stock_count: c).count).to eq(1)
+      end
     end
 
     it "never hard-deletes a count that once posted stock; it is cancelled instead, preserving history" do
@@ -374,8 +399,8 @@ RSpec.describe "Stock count lifecycle", type: :model do
       expect { approved.reload.destroy }.to raise_error(ImmutableDocument::DeletionNotAllowedError)
     end
 
-    it "refuses to cancel a count that never posted (delete it instead)" do
-      count = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [ [ shampoo, 3 ] ])
+    it "refuses to cancel a count with nothing to keep (delete it instead)" do
+      count = record_stock_count!(business: business, warehouse: warehouse, counter: counter, lines: [])
       expect(removal(count).cancel!.error).to eq(I18n.t("inventory.stock_counts.errors.not_cancellable"))
     end
 

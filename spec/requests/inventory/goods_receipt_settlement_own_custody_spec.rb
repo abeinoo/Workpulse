@@ -5,8 +5,10 @@ require "rails_helper"
 # ever taken from the request.
 RSpec.describe "Goods receipt settlement — Employee Custody is the current user's own", type: :request do
   let(:business) { create(:business) }
+  # First, so the roles below can select it (a warehouse is reachable only once selected).
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:approver_role) do
-    create(:permission_role, business: business, permissions: %w[view_inventory approve_goods_receipts])
+    inventory_role!(business, permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation approve_goods_receipts])
   end
   let(:ahmed)   { create(:user, business: business, permission_role: approver_role) } # logged in
   let(:mohamed) { create(:user, business: business) }                                  # someone else
@@ -15,7 +17,6 @@ RSpec.describe "Goods receipt settlement — Employee Custody is the current use
   let!(:ahmed_account)   { custody_for(ahmed, 14_027.32) }
   let!(:mohamed_account) { custody_for(mohamed, 50_000) }
 
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:product) do
     business.products.create!(name: "Hair Color", sku: "HC-1", initial_cost_price: 0, average_cost_price: 0)
   end

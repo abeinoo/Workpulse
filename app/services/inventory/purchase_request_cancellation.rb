@@ -42,7 +42,7 @@ module Inventory
     private
 
     def request
-      @request ||= PurchaseRequest.where(business_id: @actor.business_id).find(@purchase_request_id)
+      @request ||= PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[:create]).find(@purchase_request_id) # warehouse reach, as PurchaseRequestApproval (Phase 2)
     end
 
     def invalid_transition_error

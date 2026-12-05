@@ -63,6 +63,29 @@ module Finance
         @inventory_costs ||= consumption_ledger.cost_by_branch
       end
 
+      # Consumption attributed to NO branch — Stock Issues from a central (or
+      # other non-branch) warehouse, which are never attributed to a branch
+      # automatically, net of their voids. Historical issues keep the branch
+      # they were recorded with. Shown as its own Unallocated line and
+      # included once in the company totals.
+      def unallocated_inventory_cost
+        inventory_costs[nil] || 0
+      end
+
+      # Every non-Sales branch of the business (Laundry, HQ, Maintenance,
+      # Warehouse, Other — active or not). Their inventory consumption is shown
+      # once, on the consolidated "Non-Sales Operational Branches" line; their
+      # payroll and expenses stay out of the profitability report (unchanged).
+      def non_sales_branch_ids
+        @non_sales_branch_ids ||= @business.branches.where.not(branch_type: "sales").order(:id).pluck(:id)
+      end
+
+      # Inventory consumption attributed to a non-Sales branch — attributed (not
+      # Unallocated), counted once and never on a branch row.
+      def non_sales_inventory_cost
+        non_sales_branch_ids.sum(BigDecimal("0")) { |id| inventory_costs[id] || 0 }
+      end
+
       def direct_expenses
         @direct_expenses ||= direct_expenses_scope.group(:branch_id).sum(:amount)
       end

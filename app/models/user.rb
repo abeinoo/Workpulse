@@ -35,8 +35,6 @@ class User < ApplicationRecord
   # column, which is kept for backward compatibility). New features use this.
   belongs_to :department,       optional: true
 
-  has_many :warehouse_assignments, dependent: :destroy
-  has_many :assigned_warehouses,   through: :warehouse_assignments, source: :warehouse
   # Employee history is never deleted with the user (F-A5): any of these rows
   # refuses the deletion (restrict_with_error) — deactivate the employee instead.
   # See OrganizationAccess::DeleteUser.
@@ -104,15 +102,16 @@ class User < ApplicationRecord
 
   attr_accessor :login
 
-  # Account-claim invitation (OA-S6): knowing a phone/email is not enough to
-  # activate a pending account — the claimant must present this signed token,
-  # issued by an administrator. Stateless (no column); it stops working once a
-  # password is set or the account is deactivated, and after 7 days. The block
-  # value is embedded (signed, not encrypted) in the token, so it must never
-  # include secrets such as the password digest.
-  generates_token_for :account_claim, expires_in: 7.days do
-    [ encrypted_password.present?, active? ]
-  end
+  # The person changing this account's status — set only by
+  # OrganizationAccess::Accounts (the status toggle and the employee form), so
+  # a deactivation can be attributed and audited. Not persisted.
+  attr_accessor :account_actor
+
+  # A branch manager's account deactivated by a person: recorded on each
+  # managed branch (OrganizationAccess::BranchManagerLifecycle, audited) inside
+  # this save's transaction.
+  after_update :record_branch_manager_deactivation,
+               if: -> { account_actor && saved_change_to_active?(from: true, to: false) }
 
   validates :preferred_locale, inclusion: { in: %w[en ar] }, allow_blank: true
   validates :employee_code,            uniqueness: { scope: :business_id, case_sensitive: false },
@@ -269,20 +268,35 @@ class User < ApplicationRecord
   # active employee who can record deposits (TillDepositPolicy#create?).
   def eligible_depositor? = active? && can?(:create_till_deposit)
 
-  # Warehouse-scoped inventory access.
-  #
-  # Returns nil when the user may see EVERY warehouse (owners, and anyone with no
-  # explicit warehouse assignments — accountants, admins), or an array of the
-  # warehouse ids they're restricted to. Assigning warehouses to a user narrows
-  # their inventory visibility to exactly those.
-  def inventory_warehouse_ids
+  # Inventory warehouse access — the ONE rule (approved 2026-11-27): the
+  # explicit warehouse scope configured on the user's role for each inventory
+  # permission (PermissionRole::WAREHOUSE_SCOPE_OPTIONS). Pass the
+  # permission(s) the check is about: the ones that each authorize that same
+  # action on their own (e.g. approve_goods_receipts or its umbrella
+  # manage_inventory — Inventory::WarehousePermissions). For each of them the
+  # user HOLDS, its own scope contributes its own warehouses:
+  #   branch_warehouse     today's shift-branch warehouse (or none)
+  #   selected_warehouses  exactly that permission's list (or none)
+  #   no scope             nothing — a missing scope never grants access
+  # A scope is never shared with, inherited from or widened by another
+  # permission. Returns a sorted Array (possibly empty = no warehouse);
+  # nil — every operational warehouse of their own business — only for the
+  # business owner, the single unrestricted case. Naming no permission is a
+  # programming error.
+  def inventory_warehouse_ids(*permissions)
+    requested = permissions.flatten.compact.map(&:to_s).uniq
+    raise ArgumentError, "name the inventory permission(s) this warehouse check is about" if requested.empty?
     return nil if owner?
-    ids = warehouse_assignments.pluck(:warehouse_id)
-    ids.empty? ? nil : ids
-  end
 
-  def warehouse_scoped?
-    !inventory_warehouse_ids.nil?
+    role = permission_role
+    return [] if role.nil? || business_id.nil?
+
+    requested.each_with_object([]) do |permission, union|
+      next unless can?(permission)
+
+      scope = role.warehouse_scope_for(permission)
+      union.concat(scoped_inventory_warehouse_ids(permission, scope)) if scope
+    end.uniq.sort
   end
 
   # Returns the explicitly configured data scope for a permission, or nil if unset.
@@ -295,6 +309,19 @@ class User < ApplicationRecord
   end
 
   private
+
+  def record_branch_manager_deactivation
+    OrganizationAccess::BranchManagerLifecycle.manager_deactivated!(user: self, actor: account_actor)
+  end
+
+  # One configured scope's answer: always an Array — anything else raises
+  # rather than ever resolving to "every warehouse".
+  def scoped_inventory_warehouse_ids(permission, scope)
+    ids = OrganizationAccess::WarehouseAccessProvider.scoped_warehouse_ids_for(self, permission: permission, scope: scope)
+    return ids if ids.is_a?(Array)
+
+    raise ArgumentError, "WarehouseAccessProvider returned #{ids.inspect} for the #{scope} scope of #{permission}"
+  end
 
   def generate_employee_code?
     employee_code.blank? && business_id.present?

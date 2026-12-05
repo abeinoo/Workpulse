@@ -86,7 +86,7 @@ RSpec.describe Requests::PunchCorrectionAssessment do
       assessment.duration_severity
 
       expect(contract).to have_received(:correction_facts).once
-        .with(request: req, field: :check_in, effective_at: at(9), baseline: nil)
+        .with(request: req, changes: { check_in: at(9) }, baseline: nil)
     end
 
     it "the reviewer's date / time override the proposal" do
@@ -96,7 +96,7 @@ RSpec.describe Requests::PunchCorrectionAssessment do
       described_class.for(req, date: day + 1, time_str: "01:30").inside_window?
 
       expect(contract).to have_received(:correction_facts)
-        .with(request: req, field: :check_out, effective_at: at(1, 30, date: day + 1), baseline: nil)
+        .with(request: req, changes: { check_out: at(1, 30, date: day + 1) }, baseline: nil)
     end
 
     it "an applied correction: baseline is the request's snapshot (punches and sources)" do
@@ -108,7 +108,7 @@ RSpec.describe Requests::PunchCorrectionAssessment do
       described_class.for(req).inside_window?
 
       expect(contract).to have_received(:correction_facts).with(
-        request: req, field: :check_in, effective_at: at(9, 0),
+        request: req, changes: { check_in: at(9, 0) },
         baseline: contract::Snapshot.new(check_in_at: at(9, 40), check_out_at: at(15, 0),
                                          check_in_source: "device", check_out_source: "mobile")
       )
@@ -127,7 +127,7 @@ RSpec.describe Requests::PunchCorrectionAssessment do
       assessment.inside_window?
 
       expect(contract).to have_received(:correction_facts)
-        .with(request: req, field: :check_in, effective_at: legacy, baseline: an_instance_of(contract::Snapshot))
+        .with(request: req, changes: { check_in: legacy }, baseline: an_instance_of(contract::Snapshot))
     end
 
     it "is lazy: building an assessment alone does not call the contract" do
@@ -139,16 +139,17 @@ RSpec.describe Requests::PunchCorrectionAssessment do
   describe "callers route through the contract" do
     before { spy_on_facts }
 
-    it "EmployeeRequest#check_out_after_check_in (create validation)" do
+    # (Legacy requests are no longer created, so the legacy create-time order
+    # validation that judged them through the contract is gone; a punch edit's
+    # own rules are pure — Requests::PunchEdit.)
+    it "a punch edit's assessment (the request form's window hold) judges only its changed punches" do
       attendance
-      req = build(:employee_request, :punch_correction, user: employee, requested_for_date: day,
-                                                        correction_type: "wrong_check_out_time", proposed_time: "09:30",
-                                                        proposed_date: day)
+      req = create(:employee_request, :punch_edit, user: employee, requested_for_date: day,
+                                                   requested_check_in_time: "09:40", requested_check_out_time: "16:30")
 
-      expect(req).not_to be_valid
-      expect(req.errors[:base]).to include(I18n.t("requests.errors.check_out_not_after_check_in"))
+      expect(described_class.for(req).inside_window?).to be(true)
       expect(contract).to have_received(:correction_facts)
-        .with(request: req, field: :check_out, effective_at: at(9, 30), baseline: nil)
+        .with(request: req, changes: { check_out: at(16, 30) }, baseline: nil)
     end
 
     it "Requests::Approver#approve_punch_correction (the final reviewer moment)" do
@@ -159,7 +160,7 @@ RSpec.describe Requests::PunchCorrectionAssessment do
 
       expect(result).to be_success
       expect(contract).to have_received(:correction_facts)
-        .with(request: req, field: :check_in, effective_at: at(9, 5), baseline: nil)
+        .with(request: req, changes: { check_in: at(9, 5) }, baseline: nil)
     end
 
     it "Requests::Approver refuses the confirmation gate from the routed facts, unchanged" do

@@ -12,6 +12,27 @@ class Admin::UsersController < Admin::BaseController
              when "inactive" then scope.where(active: false)
              else                 scope
              end
+    # Employee Data Export dialog: only the fields this viewer may export.
+    @export_fields = Employee::Export::FieldCatalog.permitted_fields(current_user) if policy(User).export?
+  end
+
+  # Employee Data Export (Employee::Export::Exporter): the rows, fields and
+  # field-level access are decided by the service, which refuses the whole
+  # request when any requested field is not permitted.
+  def export
+    authorize User, :export?
+
+    fields = params[:fields].is_a?(Array) ? params[:fields].map(&:to_s) : []
+    result = Employee::Export::Exporter.new(actor_id: current_user.id, field_keys: fields,
+                                            format: params[:file_format], status: params[:employee_status]).call
+    if result.ok?
+      download = result.record
+      response.headers["Cache-Control"] = "no-store" # personal data: never cached
+      send_data download.data, filename: download.filename, type: download.content_type, disposition: "attachment"
+    else
+      redirect_to admin_users_path(status: params[:employee_status].presence_in(%w[active inactive])),
+                  alert: t("admin.users.export.errors.#{result.error}")
+    end
   end
 
   def new
@@ -27,11 +48,9 @@ class Admin::UsersController < Admin::BaseController
     p.delete(:remove_profile_photo)
     p.delete(:remove_national_id_front)
     p.delete(:remove_national_id_back)
-    warehouse_ids = p.delete(:assigned_warehouse_ids)
     account = p.extract!(*OrganizationAccess::Accounts::FIELDS)
     @user.assign_attributes(p.except(:permission_role_id))
     stage_account(@user, account)
-    assign_warehouse_access(@user, warehouse_ids)
 
     if !assign_role(@user, p)
       render :new, status: :unprocessable_entity
@@ -67,11 +86,9 @@ class Admin::UsersController < Admin::BaseController
 
     p = user_params
     removals = p.extract!(:remove_profile_photo, :remove_national_id_front, :remove_national_id_back)
-    warehouse_ids = p.delete(:assigned_warehouse_ids)
     account = p.extract!(*OrganizationAccess::Accounts::FIELDS)
     @user.assign_attributes(p.except(:permission_role_id))
     stage_account(@user, account)
-    assign_warehouse_access(@user, warehouse_ids)
 
     if !assign_role(@user, p)
       render :edit, status: :unprocessable_entity
@@ -223,15 +240,6 @@ class Admin::UsersController < Admin::BaseController
   # interface and saved with the rest of the form (decision D1, §14.2 #7).
   def stage_account(user, account)
     OrganizationAccess::Accounts.stage(actor: current_user, user: user, attributes: account)
-  end
-
-  # Warehouse access (Inventory & Purchasing) goes through the Organization &
-  # Access UserWarehouseAccess contract, at the point the attribute was assigned
-  # before (Batch W): after the other attributes, before the role check and the
-  # save — for a persisted user it applies immediately, as it always has.
-  # Absent from the request (or not permitted by the account tier): untouched.
-  def assign_warehouse_access(user, warehouse_ids)
-    OrganizationAccess::UserWarehouseAccess.assign(user: user, warehouse_ids: warehouse_ids) unless warehouse_ids.nil?
   end
 
   # Stages a requested role change on the (possibly unsaved) user, saved with

@@ -1,8 +1,65 @@
 module InventoryHelper
+  STOCK_TRANSFER_BADGE_CLASSES = {
+    "draft" => "badge-neutral", "pending_approval" => "badge-warning", "approved" => "badge-success",
+    "posted_direct" => "badge-success", "awaiting_dispatch" => "badge-accent", "in_transit" => "badge-warning",
+    "partially_received" => "badge-warning", "discrepancy" => "badge-danger", "received" => "badge-success",
+    "rejected" => "badge-danger", "cancelled" => "badge-neutral"
+  }.freeze
+
+  # The Stock Transfers index status navigation: every filter of
+  # Inventory::StockTransferHistory::STATUS_FILTERS, in lifecycle order, split
+  # into still-moving and finished. Presentation only — the statuses, their
+  # transitions and the filtering stay in StockTransfer / StockTransferHistory.
+  STOCK_TRANSFER_STATUS_GROUPS = {
+    "open"   => %w[draft pending_approval awaiting_dispatch in_transit partially_received discrepancy],
+    "closed" => %w[received approved rejected cancelled]
+  }.freeze
+
+  # A transfer's warehouse for the index route: its name, with the owning
+  # branch (if any) as the secondary line.
+  def transfer_route_end(warehouse, role)
+    branch = warehouse.owning_branch
+    tag.span(class: "stt-route__end stt-route__end--#{role}") do
+      safe_join([ tag.span(warehouse.display_name, class: "stt-route__name", dir: "auto", title: transfer_warehouse_label(warehouse)),
+                  (tag.span(branch.name, class: "stt-route__branch", dir: "auto") if branch) ].compact)
+    end
+  end
+
+  # A warehouse as offered on the transfer form: its name with the owning
+  # branch's ("North Store — North Branch"); central / unclassified by name only.
+  def transfer_warehouse_label(warehouse)
+    branch = warehouse.owning_branch
+    branch ? "#{warehouse.display_name} — #{branch.name}" : warehouse.display_name
+  end
+
+  def transfer_warehouse_options(warehouses, selected_id)
+    options_for_select(warehouses.map { |w| [ transfer_warehouse_label(w), w.id ] }, selected_id)
+  end
+
+  # A transfer's workflow status — a voided (reversed) posted transfer shows as voided.
+  def stock_transfer_status_badge(transfer)
+    if transfer.voided?
+      return tag.span(t("inventory.void.status_voided"), class: "badge badge-danger")
+    end
+
+    key = transfer.status
+    key = "partially_received" if transfer.in_transit? && transfer.receipts.any?
+    key = "posted_direct" if transfer.approved? && transfer.direct?
+    tag.span(t("inventory.stock_transfers.statuses.#{key}"),
+             class: "badge #{STOCK_TRANSFER_BADGE_CLASSES.fetch(key, 'badge-neutral')}",
+             data: { transfer_status: key })
+  end
+
   # Badge colour for a stock-count session status.
   STOCK_COUNT_STATUS_BADGES = {
     "draft" => "badge-neutral", "in_progress" => "badge-warning",
     "completed" => "badge-accent", "approved" => "badge-success", "cancelled" => "badge-danger"
+  }.freeze
+
+  # Badge colour for a warehouse type (kind; NULL = unclassified).
+  WAREHOUSE_KIND_BADGES = {
+    "central" => "badge-accent", "branch" => "badge-neutral", "unclassified" => "badge-warning",
+    "transit" => "badge-neutral"
   }.freeze
 
   # Links a ledger movement's source document by its number — the document a
@@ -60,9 +117,71 @@ module InventoryHelper
     end
   end
 
+  # Badge colour for a product's availability in one warehouse.
+  AVAILABILITY_STATE_BADGES = {
+    "active" => "badge-success", "inactive" => "badge-neutral", "not_configured" => "badge-warning",
+    "included" => "badge-success", "excluded" => "badge-neutral"
+  }.freeze
+
+  # Active / Inactive / Not Configured, for a ProductWarehouseSetting status
+  # (or "not_configured" when there is no row).
+  def availability_state_badge(state)
+    tag.span(t("product_availability.states.#{state}"), class: "badge #{AVAILABILITY_STATE_BADGES.fetch(state.to_s)}",
+                                                        style: "white-space: nowrap;", data: { availability_state: state })
+  end
+
+  # A stock quantity or threshold without trailing zeros (2, 2.5, 0.125).
+  def availability_quantity(value)
+    number_with_precision(value.to_d, precision: 3, strip_insignificant_zeros: true)
+  end
+
+  # The warehouse type, from its stored kind only (never inferred from the name).
+  def warehouse_kind_badge(warehouse)
+    key = warehouse.kind.presence || "unclassified"
+    tag.span(t("inventory.warehouses.kinds.#{key}"), class: "badge #{WAREHOUSE_KIND_BADGES.fetch(key)}")
+  end
+
+  # The owning branch's name ("—" for central / unclassified), marked when inactive.
+  def warehouse_branch_label(warehouse)
+    branch = warehouse.owning_branch
+    return "—" unless branch
+    return branch.name if branch.active?
+
+    "#{branch.name} #{t('inventory.warehouses.branch_inactive')}"
+  end
+
   # Inventory quantities exactly as stored (4.004 stays 4.004; 7.000 shows 7).
   def inventory_quantity(value) = Inventory::QuantityFormat.plain(value)
+
+  # ── Measure (Product#unit_of_measure) — informational only ──────────────
+  # It describes the contents of one inventory unit; it is never shown as the
+  # unit of an inventory quantity (those are plain numbers of units).
+  # "Millilitres (ml)" — the dropdown label.
+  def measure_name(code) = t("inventory.measures.#{code.presence || Product::DEFAULT_UNIT_OF_MEASURE}.name")
+  # "ml" / "مل" — beside the product's Amount.
+  def measure_short(product_or_code)
+    code = product_or_code.respond_to?(:unit_of_measure) ? product_or_code.unit_of_measure : product_or_code
+    t("inventory.measures.#{code.presence || Product::DEFAULT_UNIT_OF_MEASURE}.short")
+  end
+
+  # The short label rides along for the form's Amount suffix (product_measure_controller.js).
+  def measure_options = Product::UNITS_OF_MEASURE.map { |code| [ measure_name(code), code, { "data-short" => measure_short(code) } ] }
+
+  # The contents of one unit: Amount + Measure ("355 ml", "0.5 kg"), or nil
+  # without an amount.
+  def product_measurement(product)
+    return nil if product&.measure_amount.blank?
+
+    "#{inventory_quantity(product.measure_amount)} #{measure_short(product)}"
+  end
+
   def inventory_signed_quantity(value) = Inventory::QuantityFormat.signed(value)
+
+  # Unit cost for display (Decisions 11, 18): up to 8 dp, trailing zeros and
+  # point removed, never scientific — 25.00000000 → "25", 0.70400000 → "0.704".
+  def format_unit_cost(value)
+    CostFormat.unit(value)
+  end
 
   def stock_count_status_class(status)
     STOCK_COUNT_STATUS_BADGES.fetch(status.to_s, "badge-neutral")
@@ -111,6 +230,7 @@ module InventoryHelper
     created: "activity-timeline__marker--neutral", submitted: "activity-timeline__marker--warning",
     reopened: "activity-timeline__marker--neutral",
     approved: "activity-timeline__marker--success", rejected: "activity-timeline__marker--danger",
+    quick_issue_approved: "activity-timeline__marker--warning",
     settled: "activity-timeline__marker--accent", received: "activity-timeline__marker--success",
     voided: "activity-timeline__marker--danger", settlement_reversed: "activity-timeline__marker--warning"
   }.freeze
@@ -219,9 +339,15 @@ module InventoryHelper
     key ? PURCHASE_REQUEST_RECEIVING_BADGES.fetch(key, "badge-neutral") : "badge-neutral"
   end
 
-  # A Purchase Request's supplier, or "بدون مورد" when none is set.
+  # A Purchase Request's supplier: the legacy request-level one, else its
+  # lines' — the name when they share one, "عدة موردين" when they differ, and
+  # "بدون مورد" when none is set. Preload items: :supplier for lists.
   def purchase_request_supplier_name(pr)
-    pr.supplier&.name || t("inventory.purchase_requests.no_supplier")
+    suppliers = pr.suppliers_on_items
+    return t("inventory.purchase_requests.no_supplier") if suppliers.empty?
+    return suppliers.first.name if suppliers.one?
+
+    t("inventory.purchase_requests.multiple_suppliers")
   end
 
   # The approval decision alone, for the "الحالة" badge: the status column also
@@ -242,6 +368,17 @@ module InventoryHelper
   # Marker colour + icon for one Activity Timeline entry (built by
   # Inventory::StockIssuesController#build_timeline_events). Reuses the exact
   # same icon set as goods receipts for the events they share.
+  STOCK_TRANSFER_TIMELINE_MARKER_CLASSES = {
+    submitted: "warning", edited: "warning", draft_edited: "neutral", approved: "success", approved_posted: "success",
+    rejected: "danger", cancelled: "neutral", dispatched: "warning", received_partially: "warning",
+    received_in_full: "success", received_with_shortfall: "danger", resolved: "warning", voided: "danger",
+    posted: "success", legacy_posted: "success"
+  }.freeze
+
+  def stock_transfer_timeline_marker_class(type)
+    "activity-timeline__marker--#{STOCK_TRANSFER_TIMELINE_MARKER_CLASSES.fetch(type, 'neutral')}"
+  end
+
   STOCK_ISSUE_TIMELINE_MARKER_CLASSES = {
     created: "activity-timeline__marker--neutral", submitted: "activity-timeline__marker--warning",
     reopened: "activity-timeline__marker--neutral",
@@ -253,6 +390,15 @@ module InventoryHelper
 
   def stock_issue_timeline_marker_class(type)
     STOCK_ISSUE_TIMELINE_MARKER_CLASSES.fetch(type, "activity-timeline__marker--neutral")
+  end
+
+  # A Quick Issue's fixed reason (and the description of "other"), for the
+  # issue page, its timeline and the reports. nil when no reason was recorded.
+  def stock_issue_reason_text(issue)
+    return nil if issue.issue_reason.blank?
+
+    label = t("inventory.stock_issues.reasons.#{issue.issue_reason}")
+    issue.issue_reason_note.present? ? "#{label} — #{issue.issue_reason_note}" : label
   end
 
   STOCK_ISSUE_TIMELINE_ICONS = {
@@ -267,6 +413,9 @@ module InventoryHelper
   # issued_legacy reuses the exact same icon as issued (see #stock_issue_timeline_icon) —
   # only the label differs (see the timeline.issued_legacy locale key).
   STOCK_ISSUE_TIMELINE_ICONS[:issued_legacy] = STOCK_ISSUE_TIMELINE_ICONS[:issued]
+  # A quick-issue self-approval keeps the approval tick; the warning marker
+  # and its own label set it apart from an independent approval.
+  STOCK_ISSUE_TIMELINE_ICONS[:quick_issue_approved] = STOCK_ISSUE_TIMELINE_ICONS[:approved]
   # Pencil — returned to draft for editing.
   STOCK_ISSUE_TIMELINE_ICONS[:approval_revoked] = STOCK_ISSUE_TIMELINE_ICONS[:rejected]
   STOCK_ISSUE_TIMELINE_ICONS[:reopened] = "m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125"
@@ -296,9 +445,12 @@ module InventoryHelper
     options_for_select(
       products.map { |p|
         barcode = barcodes[p.id]
+        # Every barcode of the product when they were loaded (scanning any of
+        # them matches this line), else the one from the bulk lookup.
+        all = p.association(:product_barcodes).loaded? ? p.product_barcodes.map(&:barcode) : [ barcode ].compact
         [ "#{p.name} (#{p.sku})", p.id, {
           "data-barcode"             => barcode,
-          "data-barcodes"            => barcode.to_s,
+          "data-barcodes"            => all.join("|"),
           "data-sku"                 => p.sku,
           "data-default-supplier-id" => p.default_supplier_id
         } ]
@@ -339,5 +491,37 @@ module InventoryHelper
       },
       selected_id
     )
+  end
+
+  # The beneficiary select's value for a Stock Issue form: what was just
+  # submitted (a re-rendered form), else what the issue has — a branch id or
+  # "unallocated"; "" (no default) for a new / not-yet-attributed issue.
+  def beneficiary_selection(issue, submitted = nil)
+    sent = submitted.respond_to?(:[]) ? submitted[:beneficiary] : nil
+    return sent.to_s unless sent.nil?
+
+    case issue&.cost_attribution
+    when "unallocated" then "unallocated"
+    when "beneficiary" then issue.branch_id.to_s
+    else ""
+    end
+  end
+
+  # A Stock Issue's beneficiary for display: the branch, "Unallocated" (with
+  # its reason shown separately), or — for an issue recorded before the
+  # attribution rules — a clear legacy label (plus the branch it carries, if any).
+  def issue_beneficiary_label(issue)
+    scope = "inventory.stock_issues.beneficiary"
+    case issue.cost_attribution
+    when "unallocated" then t("#{scope}.unallocated")
+    when "warehouse_owner", "beneficiary" then issue.branch&.name
+    else
+      legacy = t("#{scope}.legacy")
+      issue.branch ? "#{issue.branch.name} (#{legacy})" : legacy
+    end
+  end
+
+  def issue_attribution_label(issue)
+    t("inventory.stock_issues.beneficiary.attributions.#{issue.cost_attribution || 'legacy'}")
   end
 end

@@ -5,13 +5,13 @@ RSpec.describe "Inventory", type: :request do
   let(:owner)    { create(:user, :super_admin, business: business) }
 
   let(:manager) do
-    role = business.permission_roles.create!(name: "Inv Manager",
-                                             permissions: %w[view_inventory manage_inventory])
+    role = inventory_role!(business, name: "Inv Manager",
+                                             permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
   let(:accountant) do
-    role = business.permission_roles.create!(name: "Inv Accountant",
+    role = inventory_role!(business, name: "Inv Accountant",
                                              permissions: %w[view_inventory_reports])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
@@ -25,8 +25,14 @@ RSpec.describe "Inventory", type: :request do
       expect(response).to redirect_to(root_path)
     end
 
-    it "allows the inventory manager" do
+    it "refuses the Overview to an inventory manager without view_inventory_reports (2026-11-28)" do
       sign_in manager
+      get inventory_root_path
+      expect(response).to redirect_to(root_path)
+    end
+
+    it "allows the Overview with view_inventory_reports" do
+      sign_in user_with_stock_permissions(business, *inventory_viewer_permissions, :view_inventory_reports)
       get inventory_root_path
       expect(response).to have_http_status(:ok)
     end
@@ -59,9 +65,11 @@ RSpec.describe "Inventory", type: :request do
   describe "creating records end-to-end" do
     before { sign_in owner }
 
-    it "creates a warehouse, product, posts a receipt, then a stock issue" do
+    it "creates a warehouse, product, posts a receipt, then a stock issue from the selected warehouse" do
       post inventory_warehouses_path, params: { warehouse: { name: "Main", status: "active" } }
-      warehouse = business.warehouses.find_by!(name: "Main")
+      central = business.warehouses.find_by!(name: "Main")
+      branch = business.branches.create!(name: "Main Branch", active: true)
+      warehouse = branch_warehouse_for(branch)
 
       post inventory_products_path, params: {
         product: { name: "Shampoo", sku: "SH-1", initial_cost_price: 10, low_stock_level: 2 }
@@ -90,10 +98,9 @@ RSpec.describe "Inventory", type: :request do
       expect(product.reload.current_stock).to eq(10)
       expect(product.average_cost_price).to eq(12)
 
-      branch = business.branches.create!(name: "Main Branch", active: true)
       post inventory_stock_issues_path, params: {
         stock_issue: {
-          warehouse_id: warehouse.id, branch_id: branch.id, issued_on: Date.current,
+          warehouse_id: warehouse.id, issued_on: Date.current,
           items_attributes: { "0" => { product_id: product.id, quantity: 3 } }
         }
       }
@@ -111,7 +118,9 @@ RSpec.describe "Inventory", type: :request do
 
       post confirm_inventory_stock_issue_path(issue)
       expect(issue.reload).to be_issued
+      expect(issue.warehouse).to eq(warehouse)
       expect(product.reload.current_stock).to eq(7)
+      expect(InventoryMovement.where(warehouse: central)).to be_empty
     end
 
     it "creates the stock issue draft regardless of on-hand stock, but refuses to approve (reserve) an over-issue" do
@@ -120,10 +129,11 @@ RSpec.describe "Inventory", type: :request do
       post inventory_products_path, params: { product: { name: "Mask", sku: "MK-1", initial_cost_price: 5 } }
       product = business.products.find_by!(sku: "MK-1")
       branch = business.branches.create!(name: "Main Branch", active: true)
+      branch_warehouse_for(branch)
 
       post inventory_stock_issues_path, params: {
         stock_issue: {
-          warehouse_id: warehouse.id, branch_id: branch.id, issued_on: Date.current,
+          warehouse_id: warehouse.id, branch_id: branch.id, issued_on: Date.current, beneficiary: branch.id.to_s,
           items_attributes: { "0" => { product_id: product.id, quantity: 5 } }
         }
       }

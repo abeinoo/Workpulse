@@ -28,6 +28,8 @@ module Inventory
   class StockCountApprover
     include StockCountService
 
+    def count_permissions = WarehousePermissions::COUNTS[:approve]
+
     def initialize(stock_count_id:, actor:)
       @stock_count_id = stock_count_id
       @actor          = actor
@@ -37,7 +39,7 @@ module Inventory
       @error = nil
       ActiveRecord::Base.transaction do
         lock_count!
-        @error = precondition_error
+        @error = count_reachable? ? precondition_error : WarehouseReach.message
         raise ActiveRecord::Rollback if @error
 
         owner_exception = own_count?
@@ -95,7 +97,7 @@ module Inventory
         adjustment.items.build(product: item.product, quantity_difference: item.difference)
       end
 
-      result = AdjustmentPoster.new(adjustment).call
+      result = AdjustmentPoster.new(adjustment, actor: @actor, permissions: WarehousePermissions::COUNTS[:approve]).call
       return adjustment if result.ok?
 
       @error = adjustment.errors.full_messages.to_sentence.presence || t_error("approve_failed")

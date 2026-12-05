@@ -1,0 +1,81 @@
+<%# ── Alerts ────────────────────────────────────────────────────────
+    Only conditions that need someone to act, most urgent first (danger, then
+    warning). Content of the "Alerts & attendance trend" container
+    (_alerts_and_trend); renders nothing when there is nothing to act on. Person-level alerts come from the team set
+    (attendance_employee_scope); branch alerts from the branches the viewer
+    oversees. Low stock has its own Inventory section. %>
+
+<% today        = business_today %>
+<% absent       = show_team_today? ? @team_absent : [] %>
+<% missing      = show_team_today? ? @team_missing_checkouts : [] %>
+<% branch_alerts = show_branches_today? ? @branch_alerts : [] %>
+<% coverage     = branch_alerts.select { |a| a[:type] == :coverage_shortage } %>
+<% unassigned   = branch_alerts.find { |a| a[:type] == :no_assignments } %>
+<% warn_icon = capture do %><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><% end %>
+
+<% if absent.any? || missing.any? || coverage.any? || unassigned %>
+  <div class="home-subsection" id="home-alerts" data-testid="alerts">
+    <h3 class="home-subsection__title"><%= t("dashboard.home.alerts") %></h3>
+
+    <div class="am-alerts-list">
+
+      <% if absent.any? %>
+        <div class="am-alert-item am-alert-item--danger" data-testid="alert-absences">
+          <div class="am-alert-item__icon"><%= warn_icon %></div>
+          <div class="am-alert-item__body">
+            <p class="am-alert-item__title"><%= t("dashboard.area_manager.alerts.absences_today", count: absent.size) %></p>
+            <p class="am-alert-item__names"><%= absent.first(5).map(&:full_name).join(t("support.array.words_connector")) %><% if absent.size > 5 %>&hellip;<% end %></p>
+          </div>
+          <%= link_to t("dashboard.view_attendance"), attendance_records_path(date_from: today, date_to: today), class: "am-alert-item__action" %>
+        </div>
+      <% end %>
+
+      <% coverage.each do |alert| %>
+        <div class="am-alert-item am-alert-item--danger" data-testid="alert-coverage">
+          <div class="am-alert-item__icon"><%= warn_icon %></div>
+          <div class="am-alert-item__body">
+            <p class="am-alert-item__title"><%= t("dashboard.area_manager.alerts.coverage_shortage", branch: alert[:branch].name, pct: alert[:att_pct]) %></p>
+            <p class="am-alert-item__names"><%= t("dashboard.area_manager.alerts.coverage_shortage_detail", count: alert[:absent]) %></p>
+          </div>
+          <%= link_to t("dashboard.view_attendance"),
+                attendance_records_path(branch_id: alert[:branch].id, date_from: today, date_to: today),
+                class: "am-alert-item__action" %>
+        </div>
+      <% end %>
+
+      <% if missing.any? %>
+        <div class="am-alert-item am-alert-item--warning" data-testid="alert-missing-checkouts">
+          <div class="am-alert-item__icon"><%= warn_icon %></div>
+          <div class="am-alert-item__body">
+            <p class="am-alert-item__title"><%= t("dashboard.area_manager.alerts.missing_checkouts", count: missing.size) %></p>
+            <p class="am-alert-item__names">
+              <% can_fix = policy(AttendanceRecord).update? %>
+              <%= safe_join(missing.first(5).map { |rec|
+                    name = "#{rec.user.full_name} (#{t("dashboard.time_in")} #{local_time(rec.check_in_at)})"
+                    can_fix ? link_to(name, edit_attendance_record_path(rec)) : name
+                  }, t("support.array.words_connector")) %>
+              <% if missing.size > 5 %>&hellip;<% end %>
+            </p>
+          </div>
+          <%= link_to t("dashboard.view_attendance"),
+                attendance_records_path(date_from: today - 1, date_to: today - 1, missing_checkout: 1),
+                class: "am-alert-item__action" %>
+        </div>
+      <% end %>
+
+      <% if unassigned %>
+        <div class="am-alert-item am-alert-item--warning" data-testid="alert-no-assignments">
+          <div class="am-alert-item__icon"><%= warn_icon %></div>
+          <div class="am-alert-item__body">
+            <p class="am-alert-item__title"><%= t("dashboard.area_manager.alerts.no_assignments", count: unassigned[:branches].size) %></p>
+            <p class="am-alert-item__names"><%= unassigned[:branches].map(&:name).join(t("support.array.words_connector")) %></p>
+          </div>
+          <% if current_user.can?(:assign_shifts) %>
+            <%= link_to t("dashboard.area_manager.qa.assign_shift"), new_shift_assignment_path, class: "am-alert-item__action" %>
+          <% end %>
+        </div>
+      <% end %>
+
+    </div>
+  </div>
+<% end %>

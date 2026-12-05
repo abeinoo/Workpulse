@@ -21,13 +21,13 @@
         <tbody>
           <% @rows.each do |row| %>
             <tr>
-              <td class="td-wrap"><%= link_to row.product.name, inventory_product_path(row.product), class: "link" %></td>
+              <td class="td-wrap"><%= product_identity(row.product, link: inventory_product_path(row.product)) %></td>
               <td class="td-secondary"><%= row.product.sku %></td>
               <td style="text-align: end;">
                 <% if row.out_of_stock? %>
-                  <span class="badge badge-danger"><%= row.on_hand.to_i %></span>
+                  <span class="badge badge-danger"><%= inventory_quantity(row.on_hand) %></span>
                 <% else %>
-                  <%= row.on_hand.to_i %>
+                  <%= inventory_quantity(row.on_hand) %>
                 <% end %>
               </td>
               <td style="text-align: end;"><%= format_currency(row.last_cost) %></td>

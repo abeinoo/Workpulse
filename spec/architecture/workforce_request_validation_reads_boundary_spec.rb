@@ -16,7 +16,7 @@ require "rails_helper"
 #    than Advance — see workforce_request_advance_boundary_spec.rb — policies,
 #    Salary:: / Attendance:: / Payroll:: services); one classified exception in
 #    the shared helper.
-# 2. The seven read sites call the contract, with exactly the shapes below.
+# 2. The eight read sites call the contract, with exactly the shapes below (site 8 added 2026-12-01).
 # 3. The contract names nothing from Attendance & Payroll; the implementation
 #    never calls back into the Workforce request lifecycle; the implementation is
 #    the registered handler and only the composition root names it.
@@ -53,9 +53,13 @@ module ArchitectureSpecs
       "app/helpers/application_helper.rb" => [ /\Aif PayrollAdjustment::POSITIVE_TYPES\.include\?\(adj\.adjustment_type\)\z/ ]
     }.freeze
 
-    # The seven read sites (rule 2): file → the contract calls it makes.
+    # The eight read sites (rule 2): file → the contract calls it makes.
     CONTRACT_CALLS = {
       "app/models/employee_request.rb" => [
+        # site 8 (fingerprint correction redesign, 2026-12-01): the work date's
+        # record read on the server at submission — the baseline the request's
+        # times are compared with (EmployeeRequest#capture_submitted_attendance).
+        "Requests::RequestFormReads.attendance_day(user: user, date: requested_for_date)",
         "Requests::RequestFormReads.advance_limit(user: user)"                                        # site 1
       ],
       "app/controllers/employee_requests_controller.rb" => [
@@ -134,7 +138,7 @@ RSpec.describe "Architecture: Workforce reads Attendance & Payroll request data 
     expect(counts).to eq("app/helpers/application_helper.rb" => 1)
   end
 
-  it "the seven read sites call the contract with exactly the classified shapes, and nothing else does (rule 2)" do
+  it "the eight read sites call the contract with exactly the classified shapes, and nothing else does (rule 2)" do
     calls = boundary.workforce_files.to_h { |path| [ path, boundary.contract_calls_in(path) ] }.reject { |_, list| list.empty? }
     calls.delete(boundary::CONTRACT_FILE)
     expect(calls).to eq(boundary::CONTRACT_CALLS)

@@ -2,13 +2,13 @@ require "rails_helper"
 
 RSpec.describe GoodsReceiptPolicy, type: :policy do
   let(:business)  { create(:business) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") } # before the roles select warehouses
   let(:product) do
     business.products.create!(name: "Hair Color", sku: "HC-1", initial_cost_price: 0, average_cost_price: 0)
   end
 
   def user_with(*permissions)
-    role = create(:permission_role, business: business, permissions: permissions)
+    role = inventory_role!(business, permissions: permissions)
     create(:user, business: business, permission_role: role)
   end
 
@@ -22,19 +22,19 @@ RSpec.describe GoodsReceiptPolicy, type: :policy do
 
   describe "#settle?" do
     it "is granted by approve_goods_receipts or manage_inventory" do
-      expect(described_class.new(user_with("view_inventory", "approve_goods_receipts"), receipt).settle?).to be true
-      expect(described_class.new(user_with("view_inventory", "manage_inventory"), receipt).settle?).to be true
+      expect(described_class.new(user_with(*inventory_viewer_permissions, "approve_goods_receipts"), receipt).settle?).to be true
+      expect(described_class.new(user_with(*inventory_viewer_permissions, "manage_inventory"), receipt).settle?).to be true
     end
 
     it "is NOT granted to viewers, creators, confirmers, or employee-balance managers" do
-      expect(described_class.new(user_with("view_inventory"), receipt).settle?).to be false
-      expect(described_class.new(user_with("view_inventory", "create_goods_receipts"), receipt).settle?).to be false
-      expect(described_class.new(user_with("view_inventory", "confirm_goods_receipts"), receipt).settle?).to be false
-      expect(described_class.new(user_with("view_inventory", "view_employee_balances", "manage_employee_balances"), receipt).settle?).to be false
+      expect(described_class.new(user_with(*inventory_viewer_permissions), receipt).settle?).to be false
+      expect(described_class.new(user_with(*inventory_viewer_permissions, "create_goods_receipts"), receipt).settle?).to be false
+      expect(described_class.new(user_with(*inventory_viewer_permissions, "confirm_goods_receipts"), receipt).settle?).to be false
+      expect(described_class.new(user_with(*inventory_viewer_permissions, "view_employee_balances", "manage_employee_balances"), receipt).settle?).to be false
     end
 
     it "requires an approved, non-voided receipt with a remaining amount" do
-      user = user_with("view_inventory", "manage_inventory")
+      user = user_with(*inventory_viewer_permissions, "manage_inventory")
       expect(described_class.new(user, receipt(approval_status: "pending_approval")).settle?).to be false
       expect(described_class.new(user, receipt(approval_status: "draft")).settle?).to be false
 
@@ -50,10 +50,10 @@ RSpec.describe GoodsReceiptPolicy, type: :policy do
 
   describe "#reverse_settlement?" do
     it "is granted by void_goods_receipts or manage_inventory only" do
-      expect(described_class.new(user_with("view_inventory", "void_goods_receipts"), receipt).reverse_settlement?).to be true
-      expect(described_class.new(user_with("view_inventory", "manage_inventory"), receipt).reverse_settlement?).to be true
-      expect(described_class.new(user_with("view_inventory", "approve_goods_receipts"), receipt).reverse_settlement?).to be false
-      expect(described_class.new(user_with("view_inventory"), receipt).reverse_settlement?).to be false
+      expect(described_class.new(user_with(*inventory_viewer_permissions, "void_goods_receipts"), receipt).reverse_settlement?).to be true
+      expect(described_class.new(user_with(*inventory_viewer_permissions, "manage_inventory"), receipt).reverse_settlement?).to be true
+      expect(described_class.new(user_with(*inventory_viewer_permissions, "approve_goods_receipts"), receipt).reverse_settlement?).to be false
+      expect(described_class.new(user_with(*inventory_viewer_permissions), receipt).reverse_settlement?).to be false
     end
   end
 end

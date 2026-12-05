@@ -52,10 +52,13 @@ module ArchitectureSpecs
     INVENTORY_PURCHASING_FILES = {
       "app/models/inventory_purchasing/supplier.rb" => "the model itself (folder collapsed: top-level constant, M7)",
       "app/models/product.rb"          => "IP: default supplier (same-business validated, SEC-P6-2)",
-      "app/models/purchase_request.rb" => "IP: purchase requests own supplier selection",
+      "app/models/purchase_request.rb" => "IP: purchase requests own supplier selection (legacy request-level supplier)",
+      "app/models/purchase_request_item.rb" => "IP: each request line names its own supplier (same-business validated)",
+      "app/models/goods_receipt_item.rb" => "IP: a request line is received only with its own supplier",
       "app/models/goods_receipt.rb"    => "IP: receipts reference the supplier (same-business validated, SEC-P6-1)",
       "app/policies/supplier_policy.rb" => "IP: supplier authorization",
-      "app/helpers/inventory_helper.rb" => "IP: product options carry the default supplier for receipt prefill"
+      "app/helpers/inventory_helper.rb" => "IP: product options carry the default supplier for receipt prefill",
+      "app/helpers/product_thumbnail_helper.rb" => "IP: a product picker's selected option carries the default supplier (receipt / PR prefill)"
     }.freeze
 
     # Classified exceptions outside the domain, each limited to its exact line.
@@ -93,7 +96,7 @@ module ArchitectureSpecs
       ],
       "Reporting" => %w[
         app/services/dashboard/**/*.rb app/services/finance/dashboard/**/*.rb app/services/finance/reports/**/*.rb
-        app/controllers/{dashboard,operations_dashboard}_controller.rb
+        app/controllers/dashboard_controller.rb
         app/controllers/finance/{dashboard,reports}_controller.rb app/views/finance/dashboard/**/*.erb
       ]
     }.freeze
@@ -178,9 +181,9 @@ RSpec.describe "Architecture: Inventory & Purchasing Supplier boundary" do
     expect(unused).to be_empty
   end
 
-  it "the manage_suppliers permission is authorization metadata in the catalogue (requires view_inventory)" do
-    expect(PermissionRole::ALL_PERMISSIONS).to include("manage_suppliers")
-    expect(PermissionRole::PERMISSION_DEPENDENCIES.fetch("manage_suppliers")).to eq(%w[view_inventory])
+  it "the manage_suppliers permission is authorization metadata in the catalogue (requires view_suppliers, 2026-11-29)" do
+    expect(PermissionRole::ALL_PERMISSIONS).to include("manage_suppliers", "view_suppliers")
+    expect(PermissionRole::PERMISSION_DEPENDENCIES.fetch("manage_suppliers")).to eq(%w[view_suppliers])
   end
 
   it "the Organization & Access inverse association stays a lifecycle association only" do

@@ -1,0 +1,14 @@
+ar:
+  inventory:
+    location_warehouses:
+      errors:
+        location_not_found: "لم يتم العثور على هذا المقر."
+        not_authorized: "غير مسموح لك بتغيير مخزن هذا المقر."
+        warehouse_not_found: "لم يتم العثور على هذا المخزن."
+        warehouse_inactive: "المخزن %{warehouse} غير نشط ولا يمكن ربطه."
+        warehouse_taken: "هذا المخزن مرتبط بمقر آخر بالفعل."
+        warehouse_owned_by_other_location: "المخزن %{warehouse} تابع لمقر آخر."
+        invalid: "تعذّر حفظ ربط المخزن."
+        audit_failed: "تعذّر تسجيل ربط المخزن في سجل التدقيق، ولم يتم تغيير أي شيء."
+        location_owns_warehouse: "هذا المقر يملك المخزن %{warehouse}، ولا يمكن حذف مقر يملك مخزنًا. يمكنك إيقافه بدلًا من ذلك."
+        location_has_associated_warehouse: "المخزن %{warehouse} مرتبط بهذا المقر. أزل الربط أولًا."

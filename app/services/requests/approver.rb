@@ -24,11 +24,18 @@ module Requests
     # datetime ("YYYY-MM-DDTHH:MM" from a datetime-local input, or a Time).
     # approved_time — shorthand used when only a time is given: that time on
     # the proposed date. Blank → the employee's proposal.
+    # approved_check_in_time / approved_check_out_time — a punch edit's final
+    # attendance / departure times ("HH:MM") as the reviewer left them; blank →
+    # the employee's. The work date never changes and the dates follow the
+    # overnight rule (Requests::PunchEdit); a time set back to the record's
+    # original value is no longer a correction.
     def self.approve(request:, reviewed_by:, response_note: nil, approved_time: nil,
-                     approved_at: nil, confirm_out_of_window: false)
+                     approved_at: nil, confirm_out_of_window: false,
+                     approved_check_in_time: nil, approved_check_out_time: nil)
       new(request: request, reviewed_by: reviewed_by, response_note: response_note,
           approved_time: approved_time, approved_at: approved_at,
-          confirm_out_of_window: confirm_out_of_window).approve
+          confirm_out_of_window: confirm_out_of_window,
+          approved_check_in_time: approved_check_in_time, approved_check_out_time: approved_check_out_time).approve
     end
 
     DATETIME_LOCAL = /\A(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/
@@ -65,7 +72,10 @@ module Requests
     end
 
     def initialize(request:, reviewed_by:, response_note: nil, approved_time: nil, paid_at: nil,
-                   approved_at: nil, confirm_out_of_window: false)
+                   approved_at: nil, confirm_out_of_window: false,
+                   approved_check_in_time: nil, approved_check_out_time: nil)
+      @approved_check_in_time  = approved_check_in_time
+      @approved_check_out_time = approved_check_out_time
       @confirm_out_of_window = ActiveModel::Type::Boolean.new.cast(confirm_out_of_window) || false
       @approved_at   = approved_at
       @request       = request
@@ -78,6 +88,8 @@ module Requests
     def approve
       return err("Request is already #{@request.status}") unless @request.pending?
       return err(Approvals::SelfApproval.error_message) if self_approval?
+
+      return approve_punch_edit if @request.punch_edit?
 
       @request.punch_correction? ? approve_punch_correction : approve_standard
     end
@@ -279,6 +291,107 @@ module Requests
 
     def parse_approved_at
       self.class.parse_approved_at(@approved_at, business: @request.user.business)
+    end
+
+    # A fingerprint correction without a correction type: the punches the
+    # reviewer's (else the employee's) times change — judged against the record
+    # read at submission — are applied; the others are left exactly as they are.
+    # Every check runs on those final values, the request row is locked first
+    # and the attendance effect refuses a record changed since submission.
+    def approve_punch_edit
+      edit = @request.punch_edit(check_in_time: @approved_check_in_time.presence || @request.requested_check_in_time,
+                                 check_out_time: @approved_check_out_time.presence || @request.requested_check_out_time)
+      return err(punch_edit_error(edit.error)) unless edit.valid?
+
+      assessment = PunchCorrectionAssessment.for(@request, check_in_time: edit.check_in_time,
+                                                           check_out_time: edit.check_out_time)
+      return err(I18n.t("requests.errors.approval_attendance_record_deleted")) if assessment.submitted_record_deleted?
+      return err(I18n.t("requests.errors.approval_attendance_changed")) if assessment.attendance_changed_since_submission?
+      return err(assessment.punch_order_error) if assessment.punch_order_invalid?
+      if assessment.requires_confirmation? && !@confirm_out_of_window
+        return err(I18n.t("requests.errors.attendance_window_confirmation_required"))
+      end
+
+      applier_error = nil
+      approval      = nil
+
+      ActiveRecord::Base.transaction do
+        applier_error = locked_state_error
+        raise ActiveRecord::Rollback if applier_error
+
+        @request.update!(
+          status:               "approved",
+          reviewed_by:          @reviewed_by,
+          reviewed_at:          Time.current,
+          response_note:        @response_note,
+          approved_check_in_at:  edit.changes[:check_in],
+          approved_check_out_at: edit.changes[:check_out]
+        )
+
+        result = Requests::PunchCorrectionApplier.call(request: @request, actor: @reviewed_by)
+        unless result.success?
+          applier_error = result.error
+          raise ActiveRecord::Rollback
+        end
+        approval = result.approval
+      end
+
+      if applier_error
+        @request.reload
+        return err(applier_error)
+      end
+
+      log_audit(
+        actor:     @reviewed_by,
+        auditable: @request,
+        action:    "approve",
+        changes:   { status: [ "pending", "approved" ] },
+        metadata:  punch_edit_audit_metadata(edit, assessment, approval)
+      )
+
+      Result.new(success: true, request: @request)
+    rescue ActiveRecord::RecordInvalid => e
+      err(e.record.errors.full_messages.join(", "))
+    end
+
+    def punch_edit_error(error)
+      case error
+      when :invalid_time      then I18n.t("requests.errors.invalid_approved_date")
+      when :equal_times       then I18n.t("requests.errors.approved_departure_equals_attendance")
+      when :no_change         then I18n.t("requests.errors.approval_no_punch_change")
+      when :check_in_required then I18n.t("requests.errors.approval_check_in_required")
+      else I18n.t("requests.errors.check_out_not_after_check_in")
+      end
+    end
+
+    # What was there, what was asked, what the reviewer changed and what was
+    # applied — the audit row reads on its own.
+    def punch_edit_audit_metadata(edit, assessment, approval)
+      requested = @request.punch_edit.changes
+      {
+        request_type:         @request.request_type,
+        work_date:            @request.requested_for_date.iso8601,
+        original:             { record_found: @request.submitted_record_found,
+                                attendance_record_id: @request.submitted_attendance_record_id,
+                                check_in_at: @request.submitted_check_in_at&.iso8601,
+                                check_out_at: @request.submitted_check_out_at&.iso8601 },
+        requested:            { check_in_time: @request.requested_check_in_time,
+                                check_out_time: @request.requested_check_out_time,
+                                changed_punches: requested.keys.map(&:to_s) },
+        reviewer:             { check_in_time: edit.check_in_time, check_out_time: edit.check_out_time,
+                                modified: edit.changes != requested,
+                                reviewer_id: @reviewed_by.id, reviewer_name: @reviewed_by.full_name },
+        applied:              edit.changes.transform_keys(&:to_s).transform_values(&:iso8601),
+        changed_punches:      edit.changes.keys.map(&:to_s),
+        attendance_record_id: approval&.record_id,
+        record_created:       approval&.created == true,
+        response_note:        @response_note,
+        attendance_window:    assessment.audit_metadata.merge(
+          confirmed_by_reviewer:       assessment.requires_confirmation?,
+          resulting_worked_minutes:    approval&.worked_minutes,
+          resulting_duration_severity: approval&.duration_severity
+        )
+      }
     end
 
     # Locks and reloads the request, then repeats approve's / reject's own checks

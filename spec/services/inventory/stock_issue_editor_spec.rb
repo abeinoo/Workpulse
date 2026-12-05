@@ -2,9 +2,13 @@ require "rails_helper"
 
 RSpec.describe Inventory::StockIssueEditor, type: :model do
   let(:business)  { create(:business) }
-  let(:requester) { create(:user, business: business) }
-  let(:approver)  { create(:user, business: business) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  # The services check each operation's permission; the approver also edits
+  # and resubmits in the self-approval race example.
+  let(:requester) { stock_issue_user(business, :create_stock_issues) }
+  let(:approver)  do
+    stock_issue_user(business, :create_stock_issues, :approve_stock_issues, :confirm_stock_issues)
+  end
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:branch)    { business.branches.create!(name: "Nasr City", active: true) }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 10, average_cost_price: 10) }
   let(:product2)  { business.products.create!(name: "Towel", sku: "TW-1", initial_cost_price: 5, average_cost_price: 5) }
@@ -16,7 +20,7 @@ RSpec.describe Inventory::StockIssueEditor, type: :model do
   end
 
   def pending_issue
-    i = business.stock_issues.build(warehouse: warehouse, branch: branch, issued_on: Date.current, created_by: requester)
+    i = business.stock_issues.build(warehouse: warehouse, branch: branch, cost_attribution: "beneficiary", issued_on: Date.current, created_by: requester)
     i.items.build(product: product, quantity: 2)
     i.save!
     Inventory::StockIssueSubmission.new(stock_issue_id: i.id, actor: requester).call
@@ -176,7 +180,7 @@ RSpec.describe Inventory::StockIssueEditor, type: :model do
 
     it "frees the released stock for other issues" do
       issue = approved_issue(quantity: 8)
-      other = business.stock_issues.build(warehouse: warehouse, branch: branch, issued_on: Date.current, created_by: requester)
+      other = business.stock_issues.build(warehouse: warehouse, branch: branch, cost_attribution: "beneficiary", issued_on: Date.current, created_by: requester)
       other.items.build(product: product, quantity: 5)
       other.save!
       Inventory::StockIssueSubmission.new(stock_issue_id: other.id, actor: requester).call
@@ -263,7 +267,7 @@ RSpec.describe Inventory::StockIssueEditor, type: :model do
 
   it "refuses to edit an issued, rejected, or cancelled issue" do
     %w[issued rejected cancelled].each do |status|
-      i = business.stock_issues.build(warehouse: warehouse, branch: branch, issued_on: Date.current, created_by: requester)
+      i = business.stock_issues.build(warehouse: warehouse, branch: branch, cost_attribution: "beneficiary", issued_on: Date.current, created_by: requester)
       i.items.build(product: product, quantity: 2)
       save_stock_issue_in_status!(i, status)
 
@@ -332,9 +336,11 @@ RSpec.describe Inventory::StockIssueEditor, type: :model do
       GoodsReceipt.where(business: business).delete_all
       ProductBarcode.where(product_id: Product.where(business: business).select(:id)).delete_all
       Product.where(business: business).delete_all
+      PermissionRoleWarehouseScope.where(business: business).delete_all # the scope rows stock_issue_user created
       Warehouse.where(business: business).delete_all
       Branch.where(business: business).delete_all
       User.where(business: business).delete_all
+      PermissionRole.where(business: business).delete_all # the roles stock_issue_user created
       Business.where(id: business.id).delete_all
     end
 
@@ -343,7 +349,8 @@ RSpec.describe Inventory::StockIssueEditor, type: :model do
     # another connection while `first` is still holding the lock.
     def while_holding(signal, first, second)
       t1 = Thread.new { ActiveRecord::Base.connection_pool.with_connection(prevent_permanent_checkout: true) { first.call } }
-      signal.pop
+      # Never hang: if `first` fails before it signals, say so.
+      raise "the first operation never reached its lock (#{t1.join(0) && t1.value.inspect})" if signal.pop(timeout: 15).nil?
       t2 = Thread.new { ActiveRecord::Base.connection_pool.with_connection(prevent_permanent_checkout: true) { second.call } }
       [ t1.value, t2.value ]
     end
@@ -457,7 +464,7 @@ RSpec.describe Inventory::StockIssueEditor, type: :model do
     end
 
     it "two users saving the same form version: one wins, the other is refused as stale" do
-      other  = create(:user, business: business)
+      other  = stock_issue_user(business, :create_stock_issues) # a second user allowed to edit
       issue  = pending_issue
       token  = issue.lock_token
       signal = Queue.new

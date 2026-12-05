@@ -5,9 +5,9 @@ class Inventory::StockAdjustmentsController < Inventory::BaseController
   end
 
   def show
-    @stock_adjustment = find_adjustment
+    @stock_adjustment = find_adjustment(:show)
     authorize @stock_adjustment
-    @items = @stock_adjustment.items.includes(:product)
+    @items = @stock_adjustment.items.includes(product: Product::IMAGE_PRELOAD)
 
     # For stock-count adjustments, surface the originating count so the page can
     # link back and show the System/Counted/Difference behind each line.
@@ -28,9 +28,9 @@ class Inventory::StockAdjustmentsController < Inventory::BaseController
     @stock_adjustment = current_user.business.stock_adjustments.build(adjustment_params)
     @stock_adjustment.created_by = current_user
     authorize @stock_adjustment
-    ensure_warehouses_accessible!(@stock_adjustment.warehouse_id)
+    ensure_warehouses_accessible!(@stock_adjustment.warehouse_id, permissions: Inventory::WarehousePermissions::ADJUSTMENTS)
 
-    result = Inventory::AdjustmentPoster.new(@stock_adjustment).call
+    result = Inventory::AdjustmentPoster.new(@stock_adjustment, actor: current_user).call
     if result.ok?
       redirect_to inventory_stock_adjustment_path(@stock_adjustment), notice: t("inventory.stock_adjustments.created")
     else
@@ -41,7 +41,7 @@ class Inventory::StockAdjustmentsController < Inventory::BaseController
   end
 
   def void
-    @stock_adjustment = find_adjustment
+    @stock_adjustment = find_adjustment(:void)
     authorize @stock_adjustment, :void?
     result = Inventory::DocumentVoider.new(@stock_adjustment, user: current_user, reason: params[:void_reason],
                                            audit: true).call
@@ -55,13 +55,19 @@ class Inventory::StockAdjustmentsController < Inventory::BaseController
 
   private
 
-  def find_adjustment
-    policy_scope(StockAdjustment).find(params[:id])
+  # 2026-11-29: this screen's own View permission admits it; each action
+  # still authorizes.
+  def admitted_without_inventory_view? = policy(StockAdjustment).index?
+
+  # P2: looked up through the view permissions OR `operation`'s own.
+  def find_adjustment(operation)
+    find_inventory_document(StockAdjustment, :stock_adjustment, operation)
   end
 
   def load_options
-    @warehouses = accessible_warehouses
-    @products   = current_user.business.products.transactable.ordered
+    @warehouses = accessible_warehouses(Inventory::WarehousePermissions::ADJUSTMENTS)
+    # Line pickers search the catalogue on demand; only each line's product is rendered.
+    preload_line_products(@stock_adjustment&.items)
   end
 
   def adjustment_params

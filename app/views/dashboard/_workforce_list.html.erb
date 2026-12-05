@@ -1,0 +1,42 @@
+<%# One employee list of the Business & Workforce Overview (B or C), in the
+    shared compact row format (_team_member: photo, name, branch, in/out,
+    time worked, minutes late, status, Edit / History / Request on behalf).
+    Locals: key, title, entries ([user, record] pairs, already classified and
+    ordered by DashboardController#classify_team), empty_text, absent_ids,
+    can_fix, link_label / link_url (optional). The first VISIBLE rows are
+    always shown; the rest are one click away — nobody is dropped. %>
+<% visible_limit = 8 %>
+<% visible = entries.first(visible_limit) %>
+<% more    = entries.drop(visible_limit) %>
+<% row = lambda do |emp, rec|
+     render("dashboard/team_member", emp: emp, rec: rec, expected: absent_ids.include?(emp.id),
+                                     can_fix: can_fix, can_request: @request_on_behalf_ids.include?(emp.id))
+   end %>
+
+<div class="home-subsection home-workforce__list" id="home-<%= key %>" data-testid="workforce-<%= key %>">
+  <div class="home-subsection__head">
+    <h3 class="home-subsection__title">
+      <%= title %>
+      <span class="am-badge-count"><%= entries.size %></span>
+    </h3>
+    <% if local_assigns[:link_url] %>
+      <%= link_to link_label, link_url, class: "mgr-dashboard__section-link" %>
+    <% end %>
+  </div>
+
+  <% if entries.empty? %>
+    <p class="home-empty"><%= empty_text %></p>
+  <% else %>
+    <div class="team-list home-team-list">
+      <% visible.each do |emp, rec| %><%= row.(emp, rec) %><% end %>
+    </div>
+    <% if more.any? %>
+      <details class="home-team-more" data-testid="workforce-<%= key %>-more">
+        <summary class="link"><%= t("dashboard.home.view_all_count", count: entries.size) %></summary>
+        <div class="team-list home-team-list">
+          <% more.each do |emp, rec| %><%= row.(emp, rec) %><% end %>
+        </div>
+      </details>
+    <% end %>
+  <% end %>
+</div>

@@ -33,14 +33,21 @@ module Inventory
       def ok? = ok
     end
 
-    def initialize(goods_receipt_id:, actor:, reason:)
+    # permissions: the action's own permissions, whose warehouse scope the
+    # actor must reach — voiding (default), or a requester cancelling a draft /
+    # pending receipt (GoodsReceiptPolicy#cancel?: create permissions).
+    def initialize(goods_receipt_id:, actor:, reason:, permissions: WarehousePermissions::RECEIPTS[:void])
       @goods_receipt_id = goods_receipt_id
       @actor            = actor
       @reason           = reason
+      @permissions      = permissions
     end
 
     def call
       @receipt = GoodsReceipt.where(business_id: @actor.business_id).find(@goods_receipt_id)
+      unless WarehouseReach.permits?(@actor, @receipt.warehouse_id, permissions: @permissions) # service-level reach
+        return Result.new(ok: false, document: @receipt, error: WarehouseReach.message)
+      end
 
       ActiveRecord::Base.transaction do
         # Row lock first, reloading the receipt (BUG-015 / BUG-016): every decision

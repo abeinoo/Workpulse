@@ -30,10 +30,12 @@ RSpec.describe "Employee request attendance-window protection", type: :request d
 
   before { branch.update_column(:branch_manager_id, manager.id) }
 
-  def correction_params(proposed_date:, proposed_time:, type: "wrong_check_in_time", **extra)
-    { employee_request: { request_type: "punch_correction", correction_type: type,
-                          requested_for_date: work_date.iso8601, proposed_date: proposed_date&.iso8601,
-                          proposed_time: proposed_time, reason: "Forgot to punch", **extra } }
+  # The fingerprint correction form: the work date's attendance / departure
+  # times (prefilled from the record — 19:05 → 00:03 here).
+  def correction_params(check_in:, check_out:, **extra)
+    { employee_request: { request_type: "punch_correction", requested_for_date: work_date.iso8601,
+                          requested_check_in_time: check_in, requested_check_out_time: check_out,
+                          reason: "Forgot to punch", **extra } }
   end
 
   def html = Nokogiri::HTML(response.body)
@@ -43,35 +45,38 @@ RSpec.describe "Employee request attendance-window protection", type: :request d
 
     it "warns (Arabic) and does not save an out-of-window punch until acknowledged" do
       expect {
-        post employee_requests_path, params: correction_params(proposed_date: Date.new(2026, 9, 12), proposed_time: "15:10")
+        post employee_requests_path, params: correction_params(check_in: "19:05", check_out: "08:00")
       }.not_to change(EmployeeRequest, :count)
 
       expect(response).to have_http_status(:unprocessable_entity)
       warning = html.at_css("[data-testid='window-warning']").text.squish
       expect(warning).to include("تنبيه: الوقت المقترح خارج نطاق يوم العمل")
       expect(warning).to include("يوم العمل: 13 سبتمبر 2026")
-      expect(warning).to include("الوقت المقترح: 12 سبتمبر 2026 — 03:10 PM")
+      # 08:00 is before the 19:05 attendance, so it is the next day's 08:00 —
+      # past the business day and the 19:00 → 02:00 shift. Only the changed
+      # punch is listed.
+      expect(warning).to include("الانصراف بعد التعديل: 14 سبتمبر 2026 — 08:00 AM")
+      expect(warning).not_to include("الحضور بعد التعديل")
       expect(warning).to include("يرجى مراجعة التاريخ والوقت قبل إرسال الطلب.")
       # The entered values are redisplayed unchanged.
-      expect(html.at_css("#employee_request_proposed_date")["value"]).to eq("2026-09-12")
+      expect(html.at_css("#employee_request_requested_check_in_time")["value"]).to eq("19:05")
+      expect(html.at_css("#employee_request_requested_check_out_time")["value"]).to eq("08:00")
     end
 
     it "saves the request exactly as entered after explicit acknowledgement" do
       expect {
-        post employee_requests_path, params: correction_params(proposed_date: Date.new(2026, 9, 12),
-                                                               proposed_time: "15:10", acknowledge_out_of_window: "1")
+        post employee_requests_path, params: correction_params(check_in: "19:05", check_out: "08:00",
+                                                               acknowledge_out_of_window: "1")
       }.to change(EmployeeRequest, :count).by(1)
-      req = EmployeeRequest.last
-      expect(req.proposed_date).to eq(Date.new(2026, 9, 12))
-      expect(req.proposed_time).to eq("15:10")
+      expect(EmployeeRequest.last.punch_edit.changes).to eq(check_out: at(14, 8))
     end
 
     it "saves a normal in-window request directly (overnight check-out after midnight)" do
       expect {
-        post employee_requests_path, params: correction_params(proposed_date: Date.new(2026, 9, 14),
-                                                               proposed_time: "01:30", type: "wrong_check_out_time")
+        post employee_requests_path, params: correction_params(check_in: "19:05", check_out: "01:30")
       }.to change(EmployeeRequest, :count).by(1)
       expect(response).to redirect_to(employee_requests_path)
+      expect(EmployeeRequest.last.punch_edit.changes).to eq(check_out: at(14, 1, 30))
     end
   end
 

@@ -48,17 +48,15 @@ RSpec.describe "Characterization: Organization & Access access contracts", type:
   end
 
   describe "User#inventory_warehouse_ids (warehouse access consumed by Inventory)" do
-    it "is nil (all warehouses) for the owner and for users without assignments" do
-      expect(owner.inventory_warehouse_ids).to be_nil
-      expect(create(:user, business: business).inventory_warehouse_ids).to be_nil
+    # Only the explicit warehouse scopes of a role's inventory permissions
+    # (2026-11-27); full coverage in spec/models/permission_warehouse_scope_spec.rb.
+    it "is nil (every warehouse) for the owner only, and refuses a call naming no permission" do
+      expect(owner.inventory_warehouse_ids(:view_products)).to be_nil
+      expect { owner.inventory_warehouse_ids }.to raise_error(ArgumentError)
     end
 
-    it "lists the assigned warehouses otherwise" do
-      user = create(:user, business: business)
-      warehouse = Warehouse.create!(business: business, name: "Main #{SecureRandom.hex(2)}")
-      user.assigned_warehouses << warehouse
-      expect(user.inventory_warehouse_ids).to eq([ warehouse.id ])
-      expect(user.warehouse_scoped?).to be(true)
+    it "is empty for a user whose role has no scope for the permission — never every warehouse" do
+      expect(create(:user, business: business).inventory_warehouse_ids(:view_products)).to eq([])
     end
   end
 

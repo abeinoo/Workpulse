@@ -1,0 +1,28 @@
+<%# Excluding a product from a sales branch (the branch card's checkbox):
+    what changes, what stays and the dependency summary. No reason is asked.
+    Posts to WarehouseProductAvailabilitiesController#exclude_from_product —
+    except on the product Edit page (return_to "product_edit"), where the
+    exclusion is applied by the page's one Save (Inventory::ProductEditor).
+    locals: product, warehouse, dependencies, return_to %>
+<ul class="td-secondary availability-effects">
+  <li><%= t("product_availability.exclusion.no_incoming") %></li>
+  <li><%= t("product_availability.exclusion.no_alerts") %></li>
+  <li><%= t("product_availability.exclusion.outgoing_allowed") %></li>
+  <li><%= t("product_availability.exclusion.history_kept") %></li>
+  <li><%= t("product_availability.deactivation.receipts_exception") %></li>
+</ul>
+<%= render "inventory/warehouse_product_availabilities/dependency_summary", dependencies: dependencies %>
+
+<% if return_to == "product_edit" %>
+  <p class="form-hint"><%= t("product_availability.exclusion.applied_on_save") %></p>
+<% else %>
+<%= form_with url: availability_exclusion_inventory_product_path(product), method: :post,
+      data: { turbo_frame: "product-availability" } do %>
+  <%= hidden_field_tag :warehouse_id, warehouse.id, id: nil %>
+  <%= hidden_field_tag :return_to, return_to, id: nil %>
+  <div class="availability-disclosure__actions">
+    <%= button_tag t("product_availability.exclusion.confirm"), type: "submit", class: "btn btn-danger btn-sm",
+          data: { testid: "confirm-exclusion-#{warehouse.id}", turbo_submits_with: t("product_availability.saving") } %>
+  </div>
+<% end %>
+<% end %>

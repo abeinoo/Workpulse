@@ -49,6 +49,31 @@ module Inventory
 
     def call
       @issue   = StockIssue.where(business_id: @actor.business_id).find(@stock_issue_id)
+      unless StockIssueAuthorization.permits?(@actor, :create)
+        return Result.new(ok: false, issue: @issue, error: StockIssueAuthorization.message, reopened: false)
+      end
+      # The branch / attribution are never assigned from the request: the
+      # caller's beneficiary choice (IssueAttribution::PARAMS) is resolved by
+      # Inventory::IssueAttribution below, against the issue's warehouse.
+      @attributes  = (@attributes.respond_to?(:to_h) ? @attributes.to_h : @attributes).with_indifferent_access
+      @attribution = @attributes.slice(*IssueAttribution::PARAMS).symbolize_keys
+      @attributes  = @attributes.except(:branch_id, :cost_attribution, *IssueAttribution::PARAMS)
+      # Access to the issue's CURRENT warehouse first (visibility).
+      reach = IssueWarehouseReach.for(@actor, operation: :create)
+      unless reach.sees?(@issue)
+        return Result.new(ok: false, issue: @issue, error: WarehouseReach.message, reopened: false)
+      end
+      # Changing the warehouse: only to an ACTIVE warehouse the actor is
+      # authorized to use — the submitted id is re-checked, never trusted. The
+      # edit returns the issue to draft, so approval reserves (and confirmation
+      # deducts) against the new warehouse only. An unchanged warehouse is
+      # kept as it is, even if it was chosen under an earlier rule.
+      new_warehouse = @attributes[:warehouse_id]
+      if new_warehouse.present? && new_warehouse.to_s != @issue.warehouse_id.to_s
+        return Result.new(ok: false, issue: @issue, error: reach.message, reopened: false) unless reach.issuable?(new_warehouse)
+      else
+        @attributes = @attributes.except(:warehouse_id)
+      end
       reopened    = false
       error       = nil
       from_status = nil
@@ -61,9 +86,14 @@ module Inventory
 
         from_status  = @issue.status
         lines_before = line_snapshot
+        warehouse_before = @issue.warehouse_id
+        branch_before    = @issue.branch_id
+        attribution_before = @issue.slice(:cost_attribution, :unallocated_reason).symbolize_keys
         reopen_audit = reopen_metadata if StockIssue::REOPENED_BY_EDIT_STATUSES.include?(from_status)
 
         @issue.assign_attributes(@attributes)
+        error = resolve_attribution
+        raise ActiveRecord::Rollback if error
         preload_line_products
         if reopen_audit
           @issue.status       = :draft
@@ -90,7 +120,11 @@ module Inventory
                     changes: { status: [ from_status, "draft" ] }, metadata: reopen_audit)
         end
         log_audit(actor: @actor, auditable: @issue, action: "update",
-                  changes: { items: [ lines_before, lines_after ] }.reject { |_, (a, b)| a == b })
+                  changes: { items: [ lines_before, lines_after ], warehouse_id: [ warehouse_before, @issue.warehouse_id ],
+                             branch_id: [ branch_before, @issue.branch_id ],
+                             cost_attribution: [ attribution_before[:cost_attribution], @issue.cost_attribution ],
+                             unallocated_reason: [ attribution_before[:unallocated_reason], @issue.unallocated_reason ] }
+                             .reject { |_, (a, b)| a == b })
       end
 
       Result.new(ok: error.nil?, issue: @issue, error: error, reopened: reopened,
@@ -101,6 +135,22 @@ module Inventory
 
     private
 
+    # Re-resolves the cost attribution when the warehouse changes or the
+    # caller sends a beneficiary choice; otherwise the stored one is kept. A
+    # draft may be left without a beneficiary (it must have one to be
+    # submitted). nil when fine, otherwise the message (added to the issue).
+    def resolve_attribution
+      choice_sent = @attribution.values.any?(&:present?) || @attribution.key?(:beneficiary_branch_id)
+      return nil unless choice_sent || @issue.will_save_change_to_warehouse_id?
+
+      warehouse = Warehouse.find_by(id: @issue.warehouse_id, business_id: @actor.business_id)
+      outcome   = IssueAttribution.resolve(actor: @actor, warehouse: warehouse, require_choice: false, **@attribution)
+      return outcome.error.tap { |message| @issue.errors.add(:base, message) } unless outcome.ok?
+
+      @issue.assign_attributes(outcome.attributes)
+      nil
+    end
+
     def precondition_error
       unless StockIssue::EDITABLE_STATUSES.include?(@issue.status) && !@issue.voided?
         return I18n.t("inventory.stock_issues.errors.not_editable")
@@ -110,12 +160,12 @@ module Inventory
       I18n.t("inventory.stock_issues.errors.stale_edit")
     end
 
-    # Line validations read each line's product and whether it's a family
-    # (StockIssueItem#product_is_transactable) — load both for all lines in
-    # two queries instead of two per line.
+    # Line validations read each line's product
+    # (StockIssueItem#product_in_same_business) — load them for all lines in one
+    # query instead of one per line.
     def preload_line_products
       lines = @issue.items.reject(&:marked_for_destruction?)
-      ActiveRecord::Associations::Preloader.new(records: lines, associations: { product: :child_products }).call
+      ActiveRecord::Associations::Preloader.new(records: lines, associations: :product).call
     end
 
     # Captured before anything changes: what the reopen invalidates.

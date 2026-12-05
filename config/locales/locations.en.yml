@@ -1,0 +1,11 @@
+en:
+  admin:
+    branches:
+      associated_warehouse: "Associated Warehouse"
+      no_associated_warehouse: "No warehouse"
+      form:
+        warehouse_title: "Associated Warehouse"
+        warehouse_label: "Warehouse"
+        warehouse_none: "No warehouse"
+        warehouse_hint: "Optional. A location can have at most one warehouse, and a warehouse at most one location. Associating a warehouse does not give anyone access to it — inventory access is still set by each role's warehouse scopes."
+        warehouse_empty: "No warehouse is available: every active warehouse is already associated with another location. A location can be saved without one."

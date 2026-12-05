@@ -1,0 +1,93 @@
+<%# Fingerprint correction at a glance: the work date, the attendance punches
+    as they are (or were, before an applied correction) and the requested ones.
+    A missing punch is shown explicitly, never as a blank.
+    request:  EmployeeRequest (punch correction)
+    existing: EmployeeRequestsController::ExistingPunches
+    edit:     Requests::PunchEdit of a punch edit (the reviewer's times while
+              reviewing); nil for a legacy request %>
+<% applied = request.correction_applied? %>
+<% changes = if edit then (applied ? request.applied_punch_changes : edit.changes)
+              else { request.correction_field => true } # legacy: its one targeted punch
+              end %>
+<div class="info-card punch-compare" style="margin-top: 1rem;" data-testid="punch-comparison">
+  <p class="info-card__section-title"><%= t("requests.show.compare.title") %></p>
+
+  <div class="punch-compare__work-date" data-testid="compare-work-date">
+    <span class="info-card__label"><%= t("requests.show.compare.work_date") %></span>
+    <strong><%= l(request.requested_for_date, format: :long) %></strong>
+  </div>
+
+  <div class="punch-compare__scroll">
+    <table class="punch-compare__table">
+      <thead>
+        <tr>
+          <th scope="col"><span class="sr-only"><%= t("requests.show.compare.punch") %></span></th>
+          <th scope="col" class="punch-compare__current">
+            <%= existing.from_snapshot ? t("requests.show.compare.before_correction") : t("requests.show.compare.current") %>
+          </th>
+          <th scope="col" class="punch-compare__requested">
+            <%= applied && edit ? t("requests.show.compare.applied") : t("requests.show.compare.requested") %>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <% [ [ :check_in, existing.check_in_at ], [ :check_out, existing.check_out_at ] ].each do |field, existing_at| %>
+          <% changed = changes.key?(field) %>
+          <% punch = field.to_s.dasherize %>
+          <tr class="<%= 'punch-compare__row--target' if changed %>" data-testid="compare-<%= punch %>">
+            <th scope="row">
+              <%= t("requests.show.compare.#{field}") %>
+              <% if changed %>
+                <span class="badge badge-accent badge-xs" data-testid="compare-target-<%= punch %>">
+                  <% if applied %>
+                    <%= t("requests.show.compare.corrected") %>
+                  <% elsif existing_at.nil? && edit %>
+                    <%= t("requests.show.compare.to_add") %>
+                  <% else %>
+                    <%= t("requests.show.compare.to_correct") %>
+                  <% end %>
+                </span>
+              <% elsif edit %>
+                <span class="badge badge-neutral badge-xs" data-testid="compare-unchanged-<%= punch %>"><%= t("requests.show.compare.unchanged") %></span>
+              <% end %>
+            </th>
+            <td class="punch-compare__current" data-testid="compare-current-<%= punch %>">
+              <% if existing_at %>
+                <%= local_time_12h(existing_at) %>
+                <% if local_date(existing_at) != local_date(request.requested_for_date) %>
+                  <span class="punch-compare__date"><%= local_date(existing_at) %></span>
+                <% end %>
+              <% else %>
+                <span class="badge badge-danger" data-testid="compare-missing-<%= punch %>"><%= t("requests.show.compare.not_found") %></span>
+              <% end %>
+            </td>
+            <td class="punch-compare__requested" data-testid="compare-requested-<%= punch %>">
+              <% if edit %>
+                <% final_at = changed ? changes[field] : nil %>
+                <% if final_at %>
+                  <strong><%= local_time_12h(final_at) %></strong>
+                  <% if local_date(final_at) != local_date(request.requested_for_date) %>
+                    <span class="punch-compare__date" data-testid="compare-next-day">
+                      <%= t("requests.show.compare.next_day", date: local_date(final_at)) %>
+                    </span>
+                  <% end %>
+                <% else %>
+                  <span class="punch-compare__same">—</span>
+                <% end %>
+              <% elsif changed %>
+                <%# Legacy: the one proposed punch. %>
+                <strong><%= local_date_clock_12h(request.proposed_punch_date, request.proposed_time) %></strong>
+              <% else %>
+                —
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <% unless existing.record_found? %>
+    <p class="info-card__empty" data-testid="compare-no-record"><%= t("requests.show.no_attendance_record") %></p>
+  <% end %>
+</div>

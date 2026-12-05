@@ -1,0 +1,136 @@
+# Location ↔ Warehouse association — rollout runbook
+
+Design: `docs/architecture/location-warehouse-association.md`.
+
+**Every step that writes data needs the owner's explicit approval, for that step and that business.** Nothing here runs
+automatically: no deploy, migration or job associates a warehouse. The read-only steps may be run on a replica or an
+approved environment at any time.
+
+## What is rolled out
+
+| Part | Effect |
+|---|---|
+| Schema | Migration `20261203100000` adds `warehouses.associated_branch_id` (nullable). Every existing warehouse starts **unassociated**. No row is written. |
+| Locations | Creating, updating or reactivating a location never creates a warehouse. Deleting one never deletes a warehouse. |
+| Laundry | Consumption works only from the warehouse **associated** with the Laundry location. Without one it is blocked with an instruction. |
+| Ownership, attribution, access, reports | Unchanged. The legacy `kind = 'branch'` + `branch_id` ownership keeps driving Stock Issue owner attribution, the Sales-only `branch_warehouse` scope and Branch Comparison. |
+
+Consequence to plan for: after deploy, a Laundry location consumes nothing until a warehouse is associated with it (step 4).
+
+## Preconditions
+
+1. PRs B–G are merged **and deployed**, and migration `20261203100000` has been applied by the deploy.
+2. A fresh, verified production backup exists (`pg_dump`, restored once into a scratch database). Record its file name and time.
+3. An **active** user who manages locations (`manage_branches`; an owner is simplest) is the actor. Every audit entry names them. Record `ACTOR_ID` and `BUSINESS_ID`.
+4. The read-only checks below have been run and reviewed.
+
+## Read-only checks (replica / approved environment)
+
+Run in `psql` inside `BEGIN READ ONLY; … ROLLBACK;`.
+
+```sql
+-- R1 locations
+SELECT business_id, id, name, branch_type, active FROM branches ORDER BY 1, 2;
+-- R2 warehouses: kind, owner, association, stock, history, retired supply links
+SELECT w.business_id, w.id, w.name, coalesce(w.kind, '(unclassified)') AS kind, w.branch_id AS owner, w.associated_branch_id AS associated, w.status,
+       (SELECT count(*) FROM inventory_movements m WHERE m.warehouse_id = w.id) AS movements,
+       (SELECT coalesce(sum(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END), 0) FROM inventory_movements m WHERE m.warehouse_id = w.id) AS on_hand,
+       (SELECT string_agg(DISTINCT s.branch_id::text, ',') FROM warehouse_branch_supplies s WHERE s.warehouse_id = w.id) AS retired_links
+FROM warehouses w ORDER BY 1, 2;
+-- R3 locations owning more than one warehouse (must be empty: unique index)
+SELECT branch_id, count(*) FROM warehouses WHERE branch_id IS NOT NULL GROUP BY 1 HAVING count(*) > 1;
+-- R4 Laundry locations and whether they have consumed before
+SELECT b.business_id, b.id, b.name, count(c.id) AS consumptions
+FROM branches b LEFT JOIN laundry_batches lb ON lb.laundry_branch_id = b.id
+LEFT JOIN laundry_batch_consumptions c ON c.laundry_batch_id = lb.id
+WHERE b.branch_type = 'laundry' GROUP BY 1, 2, 3;
+```
+
+## Step 1 — plan (read-only)
+
+```
+bin/rails inventory:location_warehouses:plan ACTOR_ID=<id>
+```
+
+The task lists every location of the actor's business with one status:
+
+| Status | Meaning |
+|---|---|
+| `PROPOSED` | The location **owns** exactly one active warehouse that nothing is associated with. The proposal is to associate it with its owner, the relationship already in force. |
+| `ALREADY_ASSOCIATED` | Nothing to do. |
+| `NO_WAREHOUSE` | Valid as it is. A location may have no warehouse. |
+| `REQUIRES_MANUAL_REVIEW` | One of: a Laundry location without a warehouse, an inactive location or owned warehouse, retired supply links naming candidate warehouses (shown as hints, never proposed), or more than one owned warehouse. |
+
+It then lists every warehouse that no location owns or is associated with: central and unclassified, with stock and history. Nothing is proposed by name. The output ends with `NOTHING WAS WRITTEN.`
+
+## Step 2 — manual review (record the decisions)
+
+For each `REQUIRES_MANUAL_REVIEW` line, decide with the owner and record the decision:
+- associate a specific existing warehouse (step 4b);
+- leave the location without one;
+- for an inactive owned warehouse, reactivate it first or leave it.
+
+**Laundry locations need a decision before Laundry consumption is used again.** Do not create a warehouse as part of this
+rollout. If one is genuinely needed, create a central warehouse on the Warehouses page, then associate it (step 4b).
+
+## Step 3 — owner approval
+
+The owner approves:
+- the list of `PROPOSED` location ids for step 4a;
+- the manual associations for step 4b.
+
+## Step 4 — associate (writes; approval required)
+
+**4a. Approved proposals:**
+
+```
+bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_IDS=<business id> LOCATION_IDS=<id,id,…>          # dry run
+bin/rails inventory:location_warehouses:apply ACTOR_ID=<id> APPROVED_BUSINESS_IDS=<business id> LOCATION_IDS=<id,id,…> EXECUTE=1
+```
+
+- It writes only with `EXECUTE=1` exactly, and refuses a business that is not listed.
+- Each location is re-planned and re-checked under the business → location → warehouse locks:
+  - a location no longer `PROPOSED` is `FAILED` with the reason, and nothing is written for it;
+  - one already associated is `SKIPPED`.
+- Every association is audited fail-closed (`associate_location`, the actor, the location).
+- The task exits non-zero if any location failed.
+
+**4b. Manual decisions:** open **Locations → (location) → Edit → Associated Warehouse**, choose the approved warehouse and save. The change is audited the same way.
+
+## Verification (read-only)
+
+1. Re-run step 1. Every approved location should be `ALREADY_ASSOCIATED`.
+2. R2 shows each `associated` value exactly as approved. No warehouse kind, owner, status, stock or movement changed (compare with the pre-rollout R2 output).
+3. `SELECT action, count(*) FROM audit_logs WHERE auditable_type = 'Warehouse' AND action IN ('associate_location','dissociate_location') AND created_at > '<start>' GROUP BY 1;` matches the number of associations made.
+4. On a Laundry batch page of an associated Laundry location, the consumption form shows that warehouse. Without an association, it shows the blocking instruction.
+5. Access is unchanged: R5 of `branch_warehouse_rollout.md` (role scopes) gives the same rows as before.
+
+## Compensation / rollback
+
+- **A wrong association:** on the location's Edit page, choose **No warehouse** (or the right one) and save. This is audited (`dissociate_location`). Nothing else changes: no stock, movement, document or access depends on the association except Laundry consumption.
+- **Code rollback:**
+  1. Remove the associations first (every `associate_location` entry has its reverse on the Edit page).
+  2. Revert the code.
+  3. Roll back migration `20261203100000` only after the column is empty: `SELECT count(*) FROM warehouses WHERE associated_branch_id IS NOT NULL` must be 0.
+
+  The audit entries remain as the record.
+- The backup from precondition 2 is for disasters only. Restoring it discards every change made since.
+
+## Development snapshot (2026-12-03)
+
+The Development database is a production restore, at migration `20261202110000`. It was read in a read-only transaction and rolled back.
+
+| Business | Location (id, type) | Owns | Proposed | Notes |
+|---|---|---|---|---|
+| 1 | Riyadh HQ (1, sales) | — | — | `NO_WAREHOUSE`. The business has no warehouses. |
+| 1 | Jeddah Branch (2, sales) | — | — | `NO_WAREHOUSE` |
+| 2 | صالون جدو - شارع شبرا (3, sales) | #2 «… – المخزن», on hand 366, 131 movements | #2 | `PROPOSED` |
+| 2 | صالون جدو - الترعة البولاقية (4, sales) | #3, on hand 2, 2 movements | #3 | `PROPOSED`. The retired supply link (#3 → 4) agrees. |
+| 2 | صالون جدو - مدينة نصر (5, sales) | #4, on hand 151, 105 movements | #4 | `PROPOSED` |
+| 2 | دراي كلين (6, laundry) | — | — | `REQUIRES_MANUAL_REVIEW`: a Laundry location without a warehouse. It has no laundry batches, so nothing is blocked that works today. |
+
+Business 2 also has:
+- central #1 «المخزن الرئيسي» (on hand 2244, 2455 movements), listed for manual review and never proposed;
+- the transit warehouse #5, which is never associated.
+
+There are no unclassified warehouses and no location with more than one candidate. **The production state must be re-read with R1–R4 before step 1.** This snapshot may be stale.

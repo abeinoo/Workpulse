@@ -193,6 +193,11 @@ RSpec.describe "Branch lifecycle services (BUG-026)" do
       expect(audit.metadata).to include("reason" => "Reopened")
     end
 
+    it "never creates a warehouse for the location it reactivates" do
+      expect { expect(reactivate).to be_ok }.not_to change(Warehouse, :count)
+      expect(AuditLog.where(auditable_type: "Warehouse")).to be_empty
+    end
+
     it "refuses an already active branch without an audit entry" do
       branch.update_column(:active, true)
 
@@ -266,6 +271,58 @@ RSpec.describe "Branch lifecycle services (BUG-026)" do
     it "refuses a user without manage_branches" do
       expect(delete_branch(actor: create(:user, business: business)).error).to eq(:not_authorized)
       expect(Branch.exists?(branch.id)).to be(true)
+    end
+
+    # Locations redesign (2026-12-03): a warehouse is never deleted with its
+    # location. A location that owns one (legacy kind "branch") or has one
+    # associated is refused, naming the warehouse; nothing is deleted.
+    describe "with a warehouse" do
+      let!(:central) { business.warehouses.create!(name: "Central", kind: "central") }
+
+      it "is refused while a warehouse is associated — even an empty one — and deletes nothing" do
+        Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: branch.id, warehouse_id: central.id)
+
+        result = delete_branch
+        expect(result.error).to eq(:warehouse_blocks_deletion)
+        expect(result.message).to eq(I18n.t("inventory.location_warehouses.errors.location_has_associated_warehouse", warehouse: "Central"))
+        expect(Branch.exists?(branch.id)).to be(true)
+        expect(Warehouse.exists?(central.id)).to be(true)
+        expect(branch_audits).to be_empty
+      end
+
+      it "is deleted after the association is removed; the warehouse stays" do
+        manager = Inventory::LocationWarehouseAssociation.new(actor: owner)
+        manager.call(branch_id: branch.id, warehouse_id: central.id)
+        manager.call(branch_id: branch.id, warehouse_id: "")
+
+        expect(delete_branch).to be_ok
+        expect(Branch.exists?(branch.id)).to be(false)
+        expect(Warehouse.find(central.id)).to have_attributes(associated_branch_id: nil, kind: "central")
+      end
+
+      it "is refused while it owns a warehouse (legacy), even an empty one; the warehouse is never deleted" do
+        owned = branch_warehouse_for(branch, name: "Retiring – المخزن")
+
+        result = delete_branch
+        expect(result.error).to eq(:warehouse_blocks_deletion)
+        expect(result.message).to eq(I18n.t("inventory.location_warehouses.errors.location_owns_warehouse", warehouse: "Retiring – المخزن"))
+        expect(Warehouse.exists?(owned.id)).to be(true)
+        expect(AuditLog.where(auditable_type: "Warehouse", action: "destroy")).to be_empty
+      end
+
+      it "refuses a location with both history and a warehouse before writing anything (the warehouse is named first)" do
+        Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: branch.id, warehouse_id: central.id)
+        with_history
+
+        expect(delete_branch.error).to eq(:warehouse_blocks_deletion)
+        expect(Branch.exists?(branch.id)).to be(true)
+        expect(central.reload.associated_branch_id).to eq(branch.id)
+      end
+
+      it "refuses an unauthorized user before anything else" do
+        Inventory::LocationWarehouseAssociation.new(actor: owner).call(branch_id: branch.id, warehouse_id: central.id)
+        expect(delete_branch(actor: create(:user, business: business)).error).to eq(:not_authorized)
+      end
     end
   end
 end

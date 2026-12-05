@@ -38,8 +38,11 @@
   <% end %>
 
   <%= form_with model: @request, url: employee_requests_path, local: true, class: "form-card",
-                data: { controller: "punch-order-guard",
+                data: { controller: "punch-order-guard punch-lookup",
                         punch_order_guard_check_ins_value: @punch_check_ins.to_json,
+                        punch_lookup_url_value: attendance_for_date_employee_requests_path,
+                        punch_lookup_for_user_id_value: @for_user&.id,
+                        punch_lookup_discard_message_value: t("requests.new.lookup.discard_edits"),
                         action: "change->punch-order-guard#check input->punch-order-guard#check submit->punch-order-guard#validate" } do |f| %>
     <% if @for_user %>
       <%= hidden_field_tag "employee_request[for_user_id]", @for_user.id %>
@@ -55,7 +58,8 @@
               { include_blank: t("forms.select") },
               class: "form-control",
               id: "request_type_select",
-              data: { punch_order_guard_target: "requestType" } %>
+              data: { punch_order_guard_target: "requestType", punch_lookup_target: "requestType",
+                      action: "change->punch-lookup#typeChanged" } %>
         <% if @allowed_request_types.exclude?("late_permission") %>
           <p class="form-hint form-hint--info"><%= t("requests.new.late_permission_unavailable") %></p>
         <% end %>
@@ -103,35 +107,6 @@
         <% end %>
       </div>
 
-      <%# Correction type + proposed time — shown only for punch_correction requests %>
-      <div class="form-group form-group--full" id="correction-type-field">
-        <%= f.label :correction_type, t("requests.new.correction_type_label"), class: "form-label form-label--required" %>
-        <%= f.select :correction_type,
-              EmployeeRequest::CORRECTION_TYPES.map { |ct| [t("requests.correction_types.#{ct}"), ct] },
-              { include_blank: t("forms.select") },
-              class: "form-control",
-              data: { punch_order_guard_target: "correctionType" } %>
-      </div>
-
-      <div class="form-group" id="proposed-date-field">
-        <%= f.label :proposed_date, t("requests.new.proposed_date_label"), class: "form-label form-label--required" %>
-        <%= f.date_field :proposed_date,
-              class: "form-control",
-              value: @request.proposed_date,
-              data: { controller: "datepicker", punch_order_guard_target: "date" } %>
-        <p class="form-hint"><%= t("requests.new.proposed_date_hint") %></p>
-      </div>
-
-      <div class="form-group" id="proposed-time-field">
-        <%= f.label :proposed_time, t("requests.new.proposed_time_label"), class: "form-label form-label--required" %>
-        <%= f.time_field :proposed_time, class: "form-control", data: { controller: "datepicker", datepicker_mode_value: "time", punch_order_guard_target: "time" } %>
-        <p class="form-hint"><%= t("requests.new.proposed_time_hint") %></p>
-        <div class="alert alert-danger" role="alert" hidden
-             data-punch-order-guard-target="error" data-testid="punch-order-client-error">
-          <%= t("requests.errors.check_out_not_after_check_in") %>
-        </div>
-      </div>
-
       <%# Duration — shown for late_permission and early_leave requests %>
       <div class="form-group form-group--full" id="duration-field">
         <%= f.label :duration_minutes, t("requests.new.duration_label"), class: "form-label form-label--required" %>
@@ -157,20 +132,87 @@
         <% end %>
       </div>
 
+      <%# Work date — for punch corrections the workday the shift belongs to
+          (as on Manual Attendance Entry), never the departure's calendar date. %>
       <div class="form-group">
         <%= f.label :requested_for_date, t("requests.new.date_label"), class: "form-label form-label--required" %>
         <%= f.date_field :requested_for_date,
-              class: "form-control",
+              class: "form-control", required: true,
               value: @request.requested_for_date || Date.current,
-              data: { controller: "datepicker", punch_order_guard_target: "workDate" } %>
+              data: { controller: "datepicker", punch_order_guard_target: "workDate", punch_lookup_target: "workDate",
+                      action: "change->punch-lookup#dateChanged" } %>
         <p class="form-hint" id="work-date-hint" style="display:none;"><%= t("requests.new.work_date_hint") %></p>
       </div>
 
+      <%# Fingerprint correction, 1 — the work date's attendance as recorded
+          (read-only, loaded from the server by punch-lookup; never submitted:
+          the server reads it again itself at submission). %>
+      <div class="form-group form-group--full" id="punch-lookup-status">
+        <section class="punch-original" aria-labelledby="punch-original-title" data-testid="punch-original">
+          <p class="punch-original__title" id="punch-original-title"><%= t("requests.new.original.title") %></p>
+          <dl class="punch-original__facts">
+            <div>
+              <dt><%= t("requests.new.date_label") %></dt>
+              <dd data-punch-lookup-target="originalDate" data-testid="original-work-date">—</dd>
+            </div>
+            <% %w[check_in check_out].each do |field| %>
+              <% punch = field.dasherize %>
+              <div>
+                <dt><%= t("requests.new.original.recorded_#{field}") %></dt>
+                <dd data-testid="original-<%= punch %>">
+                  <bdi dir="ltr" class="clock-12h" data-punch-lookup-target="original<%= field.camelize %>">—</bdi>
+                  <span class="badge badge-danger" hidden data-punch-lookup-target="original<%= field.camelize %>Missing"
+                        data-testid="original-missing-<%= punch %>"><%= t("requests.show.compare.not_found") %></span>
+                </dd>
+              </div>
+            <% end %>
+          </dl>
+          <p class="form-hint" hidden data-punch-lookup-target="loading" data-testid="punch-lookup-loading" role="status">
+            <%= t("requests.new.lookup.loading") %>
+          </p>
+          <div class="alert alert-warning" hidden data-punch-lookup-target="noRecord" data-testid="punch-lookup-no-record" role="status">
+            <%= t("requests.new.lookup.no_record") %>
+          </div>
+          <div class="alert alert-danger" hidden data-punch-lookup-target="failed" data-testid="punch-lookup-failed" role="alert">
+            <%= t("requests.new.lookup.failed") %>
+          </div>
+        </section>
+        <p class="punch-requested__title" id="punch-requested-title"><%= t("requests.new.requested.title") %></p>
+        <p class="form-hint" data-testid="leave-blank-hint"><%= t("requests.new.requested.leave_blank_hint") %></p>
+      </div>
+
+      <%# Fingerprint correction, 2 — the requested corrections: empty until the
+          employee enters the punch(es) to correct. A blank field changes
+          nothing (Requests::PunchEdit). %>
+      <div class="form-group" id="check-in-time-field">
+        <%= f.label :requested_check_in_time, t("requests.new.check_in_time_label"), class: "form-label" %>
+        <%= f.time_field :requested_check_in_time,
+              class: "form-control",
+              data: { controller: "datepicker", datepicker_mode_value: "time",
+                      punch_order_guard_target: "attendanceTime", punch_lookup_target: "checkIn" } %>
+      </div>
+
+      <div class="form-group" id="check-out-time-field">
+        <%= f.label :requested_check_out_time, t("requests.new.check_out_time_label"), class: "form-label" %>
+        <%= f.time_field :requested_check_out_time,
+              class: "form-control",
+              data: { controller: "datepicker", datepicker_mode_value: "time",
+                      punch_order_guard_target: "time", punch_lookup_target: "checkOut" } %>
+        <p class="form-hint" data-testid="overnight-hint"><%= t("requests.new.overnight_hint") %></p>
+        <div class="alert alert-danger" role="alert" hidden
+             data-punch-order-guard-target="error" data-testid="punch-order-client-error">
+          <%= t("requests.errors.check_out_not_after_check_in") %>
+        </div>
+      </div>
+
       <div class="form-group form-group--full">
-        <%= f.label :reason, t("requests.new.reason_label"), class: "form-label form-label--required" %>
+        <%= f.label :reason, t("requests.new.reason_label"), class: "form-label form-label--required",
+              id: "reason-label",
+              data: { default_label: t("requests.new.reason_label"), punch_label: t("requests.new.notes_label") } %>
         <%= f.text_area :reason,
               rows: 3,
               class: "form-control",
+              required: true,
               placeholder: t("requests.new.reason_placeholder") %>
       </div>
     </div>
@@ -182,7 +224,7 @@
         <p class="window-alert__title">⚠️ <%= t("requests.new.window_warning.title") %></p>
         <dl class="window-alert__facts">
           <div><dt><%= t("requests.show.window.work_date") %>:</dt> <dd><%= local_date(@request.requested_for_date) %></dd></div>
-          <div><dt><%= t("requests.show.window.proposed_time") %>:</dt> <dd><%= local_datetime_12h(@window_warning.effective_at, separator: " — ") %></dd></div>
+          <%= render "punch_facts", assessment: @window_warning %>
         </dl>
         <p><%= t("requests.new.window_warning.body") %></p>
         <label class="window-confirm__check">
@@ -204,9 +246,10 @@
     var select = document.getElementById("request_type_select");
     var amountField         = document.getElementById("amount-field");
     var durationField       = document.getElementById("duration-field");
-    var correctionTypeField = document.getElementById("correction-type-field");
-    var proposedTimeField   = document.getElementById("proposed-time-field");
-    var proposedDateField   = document.getElementById("proposed-date-field");
+    var lookupStatus        = document.getElementById("punch-lookup-status");
+    var checkInTimeField    = document.getElementById("check-in-time-field");
+    var checkOutTimeField   = document.getElementById("check-out-time-field");
+    var reasonLabel         = document.getElementById("reason-label");
     var workDateHint        = document.getElementById("work-date-hint");
     var hintGeneric = document.getElementById("duration-hint-generic");
     var hintLate    = document.getElementById("duration-hint-late");
@@ -219,9 +262,12 @@
       var isPunchCorrection = t === "punch_correction";
       if (amountField)         amountField.style.display         = isAdvance         ? "" : "none";
       if (durationField)       durationField.style.display       = isPermission      ? "" : "none";
-      if (correctionTypeField) correctionTypeField.style.display = isPunchCorrection ? "" : "none";
-      if (proposedTimeField)   proposedTimeField.style.display   = isPunchCorrection ? "" : "none";
-      if (proposedDateField)   proposedDateField.style.display   = isPunchCorrection ? "" : "none";
+      if (lookupStatus)        lookupStatus.style.display        = isPunchCorrection ? "" : "none";
+      if (checkInTimeField)    checkInTimeField.style.display    = isPunchCorrection ? "" : "none";
+      if (checkOutTimeField)   checkOutTimeField.style.display   = isPunchCorrection ? "" : "none";
+      if (reasonLabel) {
+        reasonLabel.textContent = isPunchCorrection ? reasonLabel.dataset.punchLabel : reasonLabel.dataset.defaultLabel;
+      }
       if (workDateHint)        workDateHint.style.display        = isPunchCorrection ? "" : "none";
       if (hintGeneric)   hintGeneric.style.display   = isPermission && !hintLate && !hintEarly ? "" : "none";
       if (hintLate)      hintLate.style.display      = t === "late_permission" ? "" : "none";

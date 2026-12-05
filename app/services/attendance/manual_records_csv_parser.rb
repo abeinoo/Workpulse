@@ -114,7 +114,7 @@ module Attendance
         key = [ user.id, work_date ]
         if seen[key]
           errs << "Duplicate row for this employee and date in the file"
-        elsif AttendanceRecord.exists?(user_id: user.id, work_date: work_date)
+        elsif AttendanceRecord.active.exists?(user_id: user.id, work_date: work_date)
           duplicate = true
           errs << "Employee already has an attendance record for #{work_date}"
         else

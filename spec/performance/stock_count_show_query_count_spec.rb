@@ -66,6 +66,73 @@ RSpec.describe "Stock count show — query count and figures", type: :request do
     expect(large).to be <= 30
   end
 
+  # Counted through the real submission path, every other product's quantity
+  # changed (revision 2): the latest submission (and its submitter) is
+  # preloaded, so the page still does not scale with the number of products.
+  it "keeps the query count flat with count history and recounts" do
+    counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts, name: "Counter")
+    counted = lambda do |products|
+      count = business.stock_counts.build(warehouse: warehouse, counted_on: Date.current, created_by: owner)
+      products.each { |p| count.items.build(product: p, system_quantity: 0) }
+      count.save!
+      products.each_with_index do |p, i|
+        expect(submit_count(count, counter, p, 5)).to be_ok
+        expect(submit_count(count, owner, p, 6)).to be_ok if i.even?                 # changed: revision 2
+      end
+      count
+    end
+    small_count = counted.(add_products(4))
+    large_count = counted.(add_products(40))
+    small = queries_for(inventory_stock_count_path(small_count))
+    large = queries_for(inventory_stock_count_path(large_count))
+
+    expect(response).to have_http_status(:ok)
+    expect(StockCountSubmission.where(stock_count: large_count).maximum(:revision)).to eq(2)   # history kept …
+    page = Nokogiri::HTML(response.body)
+    first = large_count.items.min_by(&:id)
+    row = page.css("tbody tr").find { |tr| tr.at_css(".pident__sku")&.text&.squish == first.product.sku }
+    expect(row.css("td")[3].text.squish).to eq("6")                                     # … only the latest shown
+    expect(large).to eq(small)
+
+    # The counting worksheet (each row's revision and "Saved · by" come from
+    # the preloaded history) stays flat too.
+    small = queries_for(edit_inventory_stock_count_path(small_count))
+    large = queries_for(edit_inventory_stock_count_path(large_count))
+    expect(response).to have_http_status(:ok)
+    expect(large).to eq(small)
+  end
+
+  # The sheet save and the CSV import write two rows per counted product (the
+  # item UPDATE and the submission INSERT) and read nothing per product; a
+  # single auto-save costs the same whatever the count's size.
+  it "keeps sheet saves, CSV imports and auto-saves free of per-product reads" do
+    counter = user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts, name: "Counter")
+    open_count = lambda do |products|
+      count = business.stock_counts.build(warehouse: warehouse, counted_on: Date.current, created_by: owner)
+      products.each { |p| count.items.build(product: p, system_quantity: 0) }
+      count.save!
+      count
+    end
+    measure = lambda do |n|
+      products = add_products(n)
+      count = open_count.(products)
+      entries = products.map { |p| { product_id: p.id, counted_quantity: "3" } }
+      sheet = count_queries { expect(Inventory::StockCountRecorder.new(stock_count_id: count.id, actor: counter, entries: entries).call).to be_ok }
+      csv = "SKU,Counted Quantity\n" + products.map { |p| "#{p.sku},4" }.join("\n")
+      import = count_queries { expect(Inventory::Imports::StockCountImporter.new(count.reload, csv, actor: counter).call.applied_count).to eq(n) }
+      item = count.items.first
+      single = count_queries { expect(submit_count(count, counter, item.product, 9, expected_revision: 2)).to be_ok }
+      [ sheet, import, single ]
+    end
+    measure.(2)                                  # warm-up: one-time lookups (counter's role, warehouse)
+    small = measure.(5)
+    large = measure.(30)
+
+    expect(large[0] - small[0]).to eq(25 * 2)   # sheet: UPDATE + INSERT per product, nothing read
+    expect(large[1] - small[1]).to eq(25 * 2)   # import: the same (SKUs resolved in one query)
+    expect(large[2]).to eq(small[2])            # one auto-save: flat
+  end
+
   it "shows the same summary figures, adjustment value and rows as computed from fresh records" do
     count = stock_count(add_products(13))
 
@@ -81,9 +148,16 @@ RSpec.describe "Stock count show — query count and figures", type: :request do
     expect(fresh.adjustment_value).not_to be_zero
 
     worksheet = page.css("table").find { |table| table.text.include?(I18n.t("inventory.stock_counts.quantity_source")) }
-    rows = worksheet.css("tbody tr").map { |tr| tr.css("td").first(5).map { |td| td.text.squish } }
+    rows = worksheet.css("tbody tr").map do |tr|
+      cells = tr.css("td").first(5)
+      # The product cell is the product identity (thumbnail, name, SKU — ProductThumbnailHelper).
+      product = "#{cells.first.at_css('.pident__name').text.squish} (#{cells.first.at_css('.pident__sku').text.squish})"
+      [ product, *cells.drop(1).map { |td| td.text.squish } ]
+    end
     expected = fresh.items.map do |item|
       diff = item.difference.to_d
+      # Plain numbers of inventory units — quantities are never labelled with
+      # the product's measure (packaging removal decision, product_measure_spec).
       [ "#{item.product.name} (#{item.product.sku})", item.product.barcode.presence || "—", item.system_quantity.to_i.to_s,
         item.counted? ? item.counted_quantity.to_i.to_s : "—", item.counted? ? "#{diff.positive? ? '+' : ''}#{diff.to_i}" : "—" ]
     end
@@ -95,10 +169,7 @@ RSpec.describe "Stock count show — query count and figures", type: :request do
     products = add_products(6)
     receive_ten_of_each(products)
     count = stock_count(products)
-    approver = create(:user, business: business).tap do |u|
-      role = business.permission_roles.create!(name: "Approver", permissions: %w[view_inventory post_stock_counts])
-      u.update_column(:permission_role_id, role.id)
-    end
+    approver = user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts, name: "Approver")
     expect(Inventory::StockCountApprover.new(stock_count_id: count.id, actor: approver).call.ok?).to be(true)
     adjustment = count.reload.active_stock_adjustment
 
@@ -126,13 +197,9 @@ RSpec.describe "Stock count show — query count and figures", type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
-    it "hides a count in a warehouse the user is not assigned to" do
+    it "hides a count in a warehouse outside the viewer's view_inventory scope" do
       count = stock_count(add_products(2), warehouse: warehouse2)
-      scoped = create(:user, business: business).tap do |u|
-        role = business.permission_roles.create!(name: "Viewer", permissions: %w[view_inventory])
-        u.update_column(:permission_role_id, role.id)
-        u.warehouse_assignments.create!(warehouse: warehouse)
-      end
+      scoped = user_with_stock_permissions(business, *inventory_viewer_permissions, name: "Viewer", warehouses: [ warehouse ])
       sign_in scoped
 
       get inventory_stock_count_path(count)

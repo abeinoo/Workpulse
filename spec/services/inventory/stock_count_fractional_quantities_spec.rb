@@ -10,9 +10,9 @@ require "rails_helper"
 # Quantities are never rounded: 4.004 stays BigDecimal("4.004").
 RSpec.describe "Stock count fractional and system-derived quantities", type: :model do
   let(:business)  { create(:business) }
-  let(:counter)   { user_with_stock_permissions(business, :view_inventory, :manage_stock_counts) }
-  let(:approver)  { user_with_stock_permissions(business, :view_inventory, :post_stock_counts) }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let(:counter)   { user_with_stock_permissions(business, *inventory_viewer_permissions, :manage_stock_counts) }
+  let(:approver)  { user_with_stock_permissions(business, *inventory_viewer_permissions, :post_stock_counts) }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:serum)     { business.products.create!(name: "Serum", sku: "GKM-84978", initial_cost_price: 50, average_cost_price: 50) }
   let(:wax)       { business.products.create!(name: "Wax", sku: "WX-1", initial_cost_price: 2, average_cost_price: 2) }
   let(:gel)       { business.products.create!(name: "Gel", sku: "GL-1", initial_cost_price: 3, average_cost_price: 3) }
@@ -203,7 +203,7 @@ RSpec.describe "Stock count fractional and system-derived quantities", type: :mo
       expect(item_for(count, serum)).to have_attributes(quantity_source: "physical", counted_quantity: 3)
     end
 
-    it "records a typed quantity on a system-derived row as a physical count, and re-stamps a retyped physical one" do
+    it "records a typed quantity on a system-derived row as a physical count, then keeps it fixed when retyped" do
       count = legacy_count(lines: [ [ serum, 4, 3 ] ])
       complete(count)
       reopen_stock_count(count, approver, reason: nil)
@@ -212,7 +212,8 @@ RSpec.describe "Stock count fractional and system-derived quantities", type: :mo
       expect(item.reload).to have_attributes(quantity_source: "physical", counted_quantity: 3)
       first = item.counted_at
       travel_to(1.hour.from_now) { save(count, { id: item.id, counted_quantity: "3", original_counted_quantity: "3", entered: "1" }) }
-      expect(item.reload.counted_at).to be > first
+      expect(item.reload.counted_at).to eq(first)                        # a submitted count is fixed
+      expect(item.submissions.count).to eq(1)
     end
 
     it "an entered blank never discards an unverified or system-derived quantity" do
@@ -233,8 +234,9 @@ RSpec.describe "Stock count fractional and system-derived quantities", type: :mo
   describe "completion errors" do
     it "name the product whose row could not be saved" do
       count = legacy_count(lines: [ [ wax, 7, 5 ] ])
-      business.products.create!(name: "Wax mini", sku: "WX-1-M", parent_product_id: wax.id,
-                                initial_cost_price: 2, average_cost_price: 2)   # wax became a product family
+      # A negative ledger balance cannot be adopted as a counted quantity (>= 0).
+      InventoryMovement.create!(business: business, product: wax, warehouse: warehouse, direction: :out,
+                                quantity: 100, unit_cost: 2, reason: :adjustment, occurred_on: Date.current)
       result = complete(count)
       expect(result.ok?).to be(false)
       expect(result.error).to start_with("WX-1: ")

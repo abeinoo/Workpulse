@@ -6,8 +6,10 @@ require "rails_helper"
 # warehouse.
 RSpec.describe "Stock issue reservations", type: :model do
   let(:business)  { create(:business) }
-  let(:requester) { create(:user, business: business) }
-  let(:approver)  { create(:user, business: business) }
+  # Each service checks its own operation permission (and the creator's
+  # consuming branch).
+  let(:requester) { stock_issue_user(business, :create_stock_issues, :cancel_stock_issues) }
+  let(:approver)  { stock_issue_user(business, :approve_stock_issues, :confirm_stock_issues, :void_stock_issues) }
   let(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:branch)    { business.branches.create!(name: "Nasr City", active: true) }
   let(:sugar)     { business.products.create!(name: "Sugar", sku: "SUG-1", initial_cost_price: 10, average_cost_price: 10) }
@@ -19,7 +21,7 @@ RSpec.describe "Stock issue reservations", type: :model do
   end
 
   def build_issue(qty, product: sugar, from: warehouse, status: :pending_approval)
-    i = business.stock_issues.build(warehouse: from, branch: branch, issued_on: Date.current, created_by: requester)
+    i = business.stock_issues.build(warehouse: from, branch: branch, cost_attribution: "beneficiary", issued_on: Date.current, created_by: requester)
     i.items.build(product: product, quantity: qty)
     if status != :draft
       i.submitted_by = requester
@@ -99,7 +101,7 @@ RSpec.describe "Stock issue reservations", type: :model do
 
       result = approve(issue)
       expect(result).not_to be_ok
-      expect(result.error).to include("Not enough stock for Shampoo (SH-1): 0 available, 1 requested")
+      expect(result.error).to include("Not enough stock for Shampoo (SH-1) in Main: 0 available, 1 requested")
       expect(issue.reload).to be_pending_approval
       expect(reserved).to eq(0)
     end
@@ -319,9 +321,11 @@ RSpec.describe "Stock issue reservations", type: :model do
       GoodsReceipt.where(business: business).delete_all
       ProductBarcode.where(product_id: Product.where(business: business).select(:id)).delete_all
       Product.where(business: business).delete_all
+      PermissionRoleWarehouseScope.where(business: business).delete_all # the scope rows stock_issue_user created
       Warehouse.where(business: business).delete_all
       Branch.where(business: business).delete_all
       User.where(business: business).delete_all
+      PermissionRole.where(business: business).delete_all # the roles stock_issue_user created
       Business.where(id: business.id).delete_all
     end
 

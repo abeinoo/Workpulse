@@ -9,11 +9,11 @@ RSpec.describe "Warehouse-based access control", type: :request do
 
   # A manager assigned ONLY to Warehouse A.
   let(:manager_a) do
-    role = business.permission_roles.create!(name: "WH Manager",
-            permissions: %w[view_inventory manage_inventory post_stock_counts])
+    role = inventory_role!(business, name: "WH Manager",
+            permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_inventory post_stock_counts])
     u = create(:user, business: business)
     u.update_column(:permission_role_id, role.id)
-    u.assigned_warehouses << wh_a
+    assign_warehouse!(u, wh_a)
     u
   end
 
@@ -102,9 +102,9 @@ RSpec.describe "Warehouse-based access control", type: :request do
   end
 
   describe "dashboard scoping" do
-    it "values stock and lists low-stock only for the manager's warehouse" do
-      product.update!(low_stock_level: 8)   # A has 10 (ok), B has 7 (low) — manager must NOT see B's alert
-      sign_in manager_a
+    it "values stock and lists low-stock only for the reporter's warehouse" do
+      reporter = user_with_stock_permissions(business, *inventory_viewer_permissions, :view_inventory_reports, warehouses: [ wh_a ])
+      sign_in reporter
       get inventory_root_path
       expect(response).to have_http_status(:ok)
       # Stock value reflects only Warehouse A's 10 units (×10 = 100), not B's.
@@ -117,7 +117,7 @@ RSpec.describe "Warehouse-based access control", type: :request do
       # Owner moves stock from B into A.
       t = business.stock_transfers.build(source_warehouse: wh_b, destination_warehouse: wh_a, transferred_on: Date.current)
       t.items.build(product: product, quantity: 2)
-      Inventory::StockTransferPoster.new(t).call
+      post_stock_transfer(t)
 
       sign_in manager_a
       get inventory_stock_transfers_path

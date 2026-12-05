@@ -201,7 +201,7 @@ RSpec.describe "EmployeeRequests show — reviewer changes", type: :request do
     end
   end
 
-  describe "original attendance section: date + 12-hour time per punch" do
+  describe "current attendance in the comparison: 12-hour time, with its own date when not the work date" do
     let(:request) { correction("wrong_check_out_time", "02:30") }
     # Overnight: check-in 12 Sep 21:10 Riyadh; check-out stored as 12 Sep 23:05 UTC,
     # which is 13 Sep 02:05 in Riyadh — its date must follow the business timezone.
@@ -211,23 +211,22 @@ RSpec.describe "EmployeeRequests show — reviewer changes", type: :request do
     before { attendance_record.update_columns(check_in_at: check_in, check_out_at: check_out) }
 
     def original_rows(doc)
-      title = I18n.t("requests.show.original_attendance", locale: I18n.locale)
-      card  = doc.css(".info-card").find { |c| c.at_css(".info-card__section-title")&.text&.strip == title }
-      card.css(".info-card__row").map { |r| r.css("span").last.text.squish }
+      %w[check-in check-out].map { |punch| doc.at_css("[data-testid='compare-current-#{punch}']").text.squish }
     end
 
     it "shows each punch with its own date in English" do
       doc = I18n.with_locale(:en) { show_as(manager, request, locale: "en") }
       rows = I18n.with_locale(:en) { original_rows(doc) }
-      expect(rows[0]).to eq("Sep 12, 2026 — 09:10 PM")
-      expect(rows[1]).to eq("Sep 13, 2026 — 02:05 AM")
+      # The work date is 14 Sep: each punch carries its own (business-timezone) date.
+      expect(rows[0]).to eq("09:10 PM Sep 12, 2026")
+      expect(rows[1]).to eq("02:05 AM Sep 13, 2026")
     end
 
     it "shows each punch with its own date in Arabic with an LTR-isolated clock" do
       doc = show_as(manager, request, locale: "ar")
       rows = I18n.with_locale(:ar) { original_rows(doc) }
-      expect(rows[0]).to eq("12 سبتمبر 2026 — 09:10 PM")
-      expect(rows[1]).to eq("13 سبتمبر 2026 — 02:05 AM")
+      expect(rows[0]).to eq("09:10 PM 12 سبتمبر 2026")
+      expect(rows[1]).to eq("02:05 AM 13 سبتمبر 2026")
       expect(doc.at_css("html")["dir"]).to eq("rtl")
     end
 
@@ -242,8 +241,9 @@ RSpec.describe "EmployeeRequests show — reviewer changes", type: :request do
       attendance_record.update_columns(check_out_at: nil)
       doc  = I18n.with_locale(:en) { show_as(manager, request, locale: "en") }
       rows = I18n.with_locale(:en) { original_rows(doc) }
-      expect(rows[0]).to eq("Sep 12, 2026 — 09:10 PM")
-      expect(rows[1]).to eq("Missing")
+      expect(rows[0]).to eq("09:10 PM Sep 12, 2026")
+      expect(rows[1]).to eq("Not found")
+      expect(doc.at_css("[data-testid='compare-missing-check-out']")).to be_present
     end
   end
 

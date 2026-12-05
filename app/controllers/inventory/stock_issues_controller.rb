@@ -19,16 +19,17 @@ class Inventory::StockIssuesController < Inventory::BaseController
     @stock_issues = @stock_issues.active if params[:status] == "active"
     @stock_issues = @stock_issues.voided if params[:status] == "voided"
 
-    @filter_warehouses   = accessible_warehouses
-    @filter_branches     = current_user.business.branches.active.order(:name)
+    @filter_warehouses   = accessible_warehouses(Inventory::WarehousePermissions.issues_visible)
+    # Cost-attribution branches of the issues this user can see.
+    @filter_branches     = current_user.business.branches.where(id: base.select(:branch_id)).order(:name)
     @filter_creators     = User.where(
-                              id: StockIssue.for_business(current_user.business).select(:created_by_id)
+                              id: base.select(:created_by_id)
                             ).order(:first_name, :last_name)
     @filter_approvers    = User.where(
-                              id: StockIssue.for_business(current_user.business).select(:approved_by_id)
+                              id: base.select(:approved_by_id)
                             ).order(:first_name, :last_name)
     @filter_issuers      = User.where(
-                              id: StockIssue.for_business(current_user.business).select(:issued_by_id)
+                              id: base.select(:issued_by_id)
                             ).order(:first_name, :last_name)
     @active_filter_count = params.values_at(:q, :warehouse_id, :branch_id, :status, :workflow_status,
                                              :created_by_id, :approved_by_id, :issued_by_id, :from, :to)
@@ -57,8 +58,8 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def show
-    @stock_issue = find_issue(includes: [ :submitted_by, :approved_by, :rejected_by, :issued_by, :cancelled_by, :voided_by,
-                                          { items: :product } ])
+    @stock_issue = find_issue(:show, includes: [ :branch, :submitted_by, :approved_by, :rejected_by, :issued_by, :cancelled_by, :voided_by,
+                                          { items: { product: Product::IMAGE_PRELOAD } } ])
     authorize @stock_issue
     @items           = @stock_issue.items
     # Physical / reserved-by-others / available / requested per product while
@@ -68,7 +69,8 @@ class Inventory::StockIssuesController < Inventory::BaseController
       @availability_lines     = Inventory::StockAvailability.lines_for(@stock_issue)
       @availability_shortages = @availability_lines.select(&:shortfall?)
     end
-    @audit_logs      = AuditLog.for_auditable(@stock_issue).recent.includes(:actor)
+    @audit_logs      = AuditLog.for_auditable(@stock_issue).recent.includes(:actor).to_a
+    @attribution_branch_names = timeline_attribution_branch_names
     @timeline_events = build_timeline_events
     # A draft that was withdrawn from approval must be resubmitted — label the
     # primary action accordingly.
@@ -77,7 +79,10 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def new
-    @stock_issue = current_user.business.stock_issues.build(issued_on: Date.current)
+    # The only warehouse the user may use is preselected; with several the
+    # user chooses (Inventory::IssueWarehouseReach).
+    @stock_issue = current_user.business.stock_issues.build(issued_on: Date.current,
+                                                            warehouse_id: issue_warehouse_reach.default_warehouse_id)
     @stock_issue.items.build
     authorize @stock_issue
     load_options
@@ -87,9 +92,14 @@ class Inventory::StockIssuesController < Inventory::BaseController
     @stock_issue = current_user.business.stock_issues.build(issue_params)
     @stock_issue.created_by = current_user
     authorize @stock_issue
-    ensure_warehouses_accessible!(@stock_issue.warehouse_id)
+    # The submitted warehouse is re-checked by the service (active, own
+    # business, one the user may use) — never trusted.
 
-    result = Inventory::StockIssueDraftService.new(@stock_issue, actor: current_user).call
+    # The beneficiary is required for a central warehouse (no default) and
+    # never taken as a raw branch id — Inventory::IssueAttribution resolves it.
+    result = Inventory::StockIssueDraftService.new(@stock_issue, actor: current_user,
+                                                   attribution: attribution_params(params[:stock_issue]),
+                                                   require_choice: true).call
     if result.ok?
       redirect_to inventory_stock_issue_path(@stock_issue), notice: t("inventory.stock_issues.created")
     else
@@ -100,7 +110,7 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def edit
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:create)
     authorize @stock_issue
     load_options
   end
@@ -109,12 +119,13 @@ class Inventory::StockIssuesController < Inventory::BaseController
   # withdraws it to draft for resubmission, and saving an approved one also
   # revokes its approval and reservation — see Inventory::StockIssueEditor.
   def update
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:create)
     authorize @stock_issue
-    ensure_warehouses_accessible!(issue_params[:warehouse_id].presence || @stock_issue.warehouse_id)
+    ensure_warehouses_accessible!(@stock_issue.warehouse_id, permissions: Inventory::WarehousePermissions.issue(:create))
 
     result = Inventory::StockIssueEditor.new(stock_issue_id: @stock_issue.id, actor: current_user,
-                                             attributes: issue_params, lock_token: params[:lock_token]).call
+                                             attributes: issue_params.to_h.merge(attribution_params(params[:stock_issue])),
+                                             lock_token: params[:lock_token]).call
     if result.ok?
       notice = if result.approval_revoked? then t("inventory.stock_issues.approval_revoked_for_editing")
       elsif result.reopened? then t("inventory.stock_issues.reopened_for_editing")
@@ -132,21 +143,21 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def submit
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:create)
     authorize @stock_issue, :submit?
     result = Inventory::StockIssueSubmission.new(stock_issue_id: @stock_issue.id, actor: current_user).call
     redirect_with_result(result, ok_message: t("inventory.stock_issues.submitted"))
   end
 
   def approve
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:approve)
     authorize @stock_issue, :approve?
     result = Inventory::StockIssueApproval.new(stock_issue_id: @stock_issue.id, actor: current_user).approve!
     redirect_with_result(result, ok_message: t("inventory.stock_issues.approved"))
   end
 
   def reject
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:approve)
     authorize @stock_issue, :reject?
     result = Inventory::StockIssueApproval.new(stock_issue_id: @stock_issue.id, actor: current_user)
                                           .reject!(reason: params[:rejection_reason])
@@ -154,31 +165,35 @@ class Inventory::StockIssuesController < Inventory::BaseController
   end
 
   def confirm
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:confirm)
     authorize @stock_issue, :confirm?
     result = Inventory::StockIssueConfirmationService.new(stock_issue_id: @stock_issue.id, actor: current_user).call
     redirect_with_result(result, ok_message: t("inventory.stock_issues.confirmed"))
   end
 
   def cancel
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:cancel)
     authorize @stock_issue, :cancel?
     result = Inventory::StockIssueCancellation.new(stock_issue_id: @stock_issue.id, actor: current_user,
                                                    reason: params[:cancellation_reason]).call
     redirect_with_result(result, ok_message: t("inventory.stock_issues.cancelled"))
   end
 
+  # Draft deletion (create_stock_issues) through its service — no reason, no
+  # extra audit entry.
   def destroy
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:create)
     authorize @stock_issue
-    @stock_issue.destroy
-    redirect_to inventory_stock_issues_path, notice: t("inventory.stock_issues.deleted")
-  rescue ImmutableDocument::DeletionNotAllowedError
-    redirect_to inventory_stock_issue_path(@stock_issue), alert: t("inventory.stock_issues.errors.cannot_delete")
+    result = Inventory::StockIssueDraftDeletion.new(stock_issue_id: @stock_issue.id, actor: current_user).call
+    if result.ok?
+      redirect_to inventory_stock_issues_path, notice: t("inventory.stock_issues.deleted")
+    else
+      redirect_to inventory_stock_issue_path(@stock_issue), alert: result.error
+    end
   end
 
   def void
-    @stock_issue = find_issue
+    @stock_issue = find_issue(:void)
     authorize @stock_issue, :void?
     result = Inventory::DocumentVoider.new(@stock_issue, user: current_user, reason: params[:void_reason]).call
     if result.ok?
@@ -191,8 +206,10 @@ class Inventory::StockIssuesController < Inventory::BaseController
 
   def import
     authorize StockIssue, :create?
-    @warehouses = accessible_warehouses
-    @branches   = current_user.business.branches.active.order(:name)
+    @warehouses        = issue_warehouse_reach.warehouses
+    @default_warehouse = issue_warehouse_reach.default_warehouse_id
+    @warehouse_notice  = issue_warehouse_reach.message if @warehouses.empty?
+    @beneficiary_branches = beneficiary_branches
   end
 
   # ?kind=xlsx serves the Excel version; both carry the same SKU/Quantity
@@ -242,15 +259,19 @@ class Inventory::StockIssuesController < Inventory::BaseController
     end
 
     importer = Inventory::Imports::StockIssueImporter.new(
-      current_user.business, @mapper.rows(@mapping), warehouse: @warehouse, branch: @branch, user: current_user,
-      notes: params[:notes]
+      current_user.business, @mapper.rows(@mapping), warehouse: @warehouse, user: current_user,
+      notes: params[:notes], attribution: attribution_params(params), require_choice: true
     )
     if params[:allow_partial] != "1" && importer.preview.any? { |row| !row.valid? }
       @import_blocked = true
       render_import_preview(status: :unprocessable_entity) and return
     end
 
-    result = importer.call
+    result = begin
+      importer.call
+    rescue Inventory::StockIssueAuthorization::Denied, Inventory::WarehouseReach::Denied, Inventory::IssueAttribution::Refused => e
+      redirect_to import_inventory_stock_issues_path, alert: e.message and return
+    end
 
     if result.batch
       redirect_to inventory_stock_issue_import_batch_path(result.batch)
@@ -261,8 +282,14 @@ class Inventory::StockIssuesController < Inventory::BaseController
 
   private
 
-  def find_issue(includes: [])
-    policy_scope(StockIssue).includes(includes).find(params[:id])
+  def admitted_without_inventory_view? = current_user.can?(:view_stock_issues)
+
+  def issue_warehouse_reach = @issue_warehouse_reach ||= Inventory::IssueWarehouseReach.for(current_user)
+
+  # P2: looked up through the view permissions OR `operation`'s own
+  # (Inventory::WarehousePermissions.lookup) — each action names its own.
+  def find_issue(operation, includes: [])
+    find_inventory_document(StockIssue, :stock_issue, operation, includes: includes)
   end
 
   def redirect_with_result(result, ok_message:)
@@ -273,25 +300,25 @@ class Inventory::StockIssuesController < Inventory::BaseController
     end
   end
 
-  # Resolves warehouse/branch and the CSV (fresh upload or the payload carried
-  # through the mapping step). Redirects back to the upload form and returns
-  # false on anything unusable.
+  # The import's warehouse (chosen on the upload form among the warehouses
+  # the user may use — re-checked here, never trusted; the importer checks it
+  # again) and the CSV (fresh upload or the payload carried through the
+  # mapping step). Redirects back to the upload form and returns false on
+  # anything unusable.
   def load_import_context
-    @warehouse = accessible_warehouses.find_by(id: params[:warehouse_id])
-    @branch    = current_user.business.branches.find_by(id: params[:branch_id])
-    fields     = Inventory::Imports::StockIssueImporter::COLUMNS
-    source     = params[:file].presence || params[:csv_payload].presence
+    fields = Inventory::Imports::StockIssueImporter::COLUMNS
+    source = params[:file].presence || params[:csv_payload].presence
+    warehouse_id = params[:warehouse_id].presence || issue_warehouse_reach.default_warehouse_id
 
-    if source.nil? || @warehouse.nil? || @branch.nil?
-      redirect_to import_inventory_stock_issues_path, alert: t("inventory.imports.file_warehouse_and_branch_required")
+    if source.nil? || warehouse_id.blank?
+      redirect_to import_inventory_stock_issues_path, alert: t("inventory.imports.file_and_warehouse_required")
       return false
     end
-    # Refused before the file is even read — preview and import alike; the
-    # StockIssue validation refuses a direct importer call too (BUG-029).
-    unless @branch.active?
-      redirect_to import_inventory_stock_issues_path, alert: t("inventory.imports.branch_inactive")
+    unless issue_warehouse_reach.issuable?(warehouse_id)
+      redirect_to import_inventory_stock_issues_path, alert: issue_warehouse_reach.message
       return false
     end
+    @warehouse = current_user.business.warehouses.find(warehouse_id)
 
     @file_name     = params[:file].respond_to?(:original_filename) ? params[:file].original_filename : params[:file_name].to_s
     @just_uploaded = params[:file].present?
@@ -319,27 +346,94 @@ class Inventory::StockIssuesController < Inventory::BaseController
     @mapping_errors = @mapper.mapping_errors(@mapping)
     if @mapping_errors.empty?
       @preview_rows = Inventory::Imports::StockIssueImporter.new(
-        current_user.business, @mapper.rows(@mapping), warehouse: @warehouse, branch: @branch
+        current_user.business, @mapper.rows(@mapping), warehouse: @warehouse
       ).preview
       @invalid_rows = @preview_rows.reject(&:valid?)
     end
+    @preview_beneficiary = import_preview_beneficiary
     render :import_preview, status: status
   end
 
+  # The beneficiary as chosen, for the preview only — the import resolves and
+  # validates it again (Inventory::IssueAttribution).
+  def import_preview_beneficiary
+    chosen = params[:beneficiary].to_s
+    if (owner = @warehouse.owning_branch) then owner.name
+    elsif chosen == "unallocated" then t("inventory.stock_issues.beneficiary.unallocated")
+    elsif chosen.match?(/\A\d+\z/) then current_user.business.branches.active.find_by(id: chosen)&.name
+    end
+  end
+
+  # Warehouses: only the active ones the user may use
+  # (Inventory::IssueWarehouseReach) — plus, when editing, the issue's current
+  # warehouse (it may be inactive, or have been chosen under an earlier rule),
+  # so an unchanged issue still renders it; keeping it is allowed, moving to
+  # any other warehouse is re-checked by Inventory::StockIssueEditor.
   def load_options
-    @warehouses = accessible_warehouses
-    @branches   = current_user.business.branches.active.order(:name)
-    @products   = current_user.business.products.transactable.ordered.to_a
-    # One query for every option's barcode — the form renders the full product
-    # list once per line-item row.
-    @product_barcodes = Product.barcode_lookup(@products.map(&:id))
+    @warehouses = issue_warehouse_reach.warehouses.to_a
+    if @stock_issue&.persisted? && @stock_issue.warehouse && @warehouses.none? { |w| w.id == @stock_issue.warehouse_id }
+      @warehouses = [ *@warehouses, @stock_issue.warehouse ].sort_by(&:name)
+    end
+    @warehouse_notice = issue_warehouse_reach.message if issue_warehouse_reach.none?
+    @beneficiary_branches = beneficiary_branches
+    # Line pickers search the catalogue on demand; only each line's product is rendered.
+    preload_line_products(@stock_issue&.items)
+  end
+
+  # Active branches of the business — any one may be named as the beneficiary
+  # of a central issue (no separate permission; naming grants no access).
+  def beneficiary_branches = current_user.business.branches.active.order(:name).to_a
+
+  # The form's single beneficiary select ("unallocated" | a branch id | "")
+  # and the Unallocated reason, as Inventory::IssueAttribution inputs. Never
+  # a raw branch_id — the services resolve and validate it.
+  def attribution_params(source)
+    source = source.respond_to?(:permit) ? source.permit(:beneficiary, :unallocated_reason) : {}
+    choice = source[:beneficiary].to_s
+    if choice == "unallocated"
+      { unallocated: true, unallocated_reason: source[:unallocated_reason] }
+    else
+      { beneficiary_branch_id: choice.presence }
+    end
   end
 
   def issue_params
     params.require(:stock_issue).permit(
-      :warehouse_id, :branch_id, :issued_on, :notes,
+      :warehouse_id, :issued_on, :notes,
       items_attributes: [ :id, :product_id, :quantity, :_destroy ]
     )
+  end
+
+  # { branch_id => name } of every branch an audit entry names as the
+  # beneficiary — one query in #show, so the timeline builder runs none.
+  def timeline_attribution_branch_names
+    ids = @audit_logs.filter_map do |log|
+      next unless %w[create update].include?(log.action)
+
+      (log.metadata || {})["branch_id"] || Array(log.changes_json&.dig("branch_id")).last
+    end
+    current_user.business.branches.where(id: ids.uniq).pluck(:id, :name).to_h
+  end
+
+  # "Unallocated — <reason>" / the beneficiary branch's name, from a create /
+  # update audit entry that records an attribution; nil otherwise.
+  def timeline_attribution_detail(log, names)
+    return unless %w[create update].include?(log.action)
+
+    attribution, branch_id, reason =
+      if log.action == "create"
+        (log.metadata || {}).values_at("cost_attribution", "branch_id", "unallocated_reason")
+      else
+        changes = log.changes_json || {}
+        return unless changes.key?("cost_attribution") || changes.key?("branch_id") || changes.key?("unallocated_reason")
+
+        [ Array(changes["cost_attribution"]).last || @stock_issue.cost_attribution,
+          Array(changes["branch_id"]).last, Array(changes["unallocated_reason"]).last ]
+      end
+    case attribution
+    when "unallocated" then [ t("inventory.stock_issues.beneficiary.unallocated"), reason ].compact.join(" — ")
+    when "beneficiary", "warehouse_owner" then names[branch_id]
+    end
   end
 
   # Builds the show page's Activity Timeline: one entry per event that
@@ -356,6 +450,11 @@ class Inventory::StockIssuesController < Inventory::BaseController
     events = [ { type: :created, time: @stock_issue.created_at, actor: @stock_issue.created_by } ]
 
     @audit_logs.each do |log|
+      # The beneficiary as set (create) or changed (update) — who, when, and
+      # the Unallocated reason: the attribution's own history.
+      if (detail = timeline_attribution_detail(log, @attribution_branch_names))
+        events << { type: :attributed, time: log.created_at, actor: log.actor, data: detail, detail: :attribution }
+      end
       case log.action
       when "submit_for_approval"
         events << { type: :submitted, time: log.created_at, actor: log.actor }
@@ -363,7 +462,12 @@ class Inventory::StockIssuesController < Inventory::BaseController
         from = Array(log.changes_json["status"]).first
         events << { type: from == "approved" ? :approval_revoked : :reopened, time: log.created_at, actor: log.actor }
       when "approve"
-        events << { type: :approved, time: log.created_at, actor: log.actor }
+        # A Products-index quick issue approves its own submission
+        # (Inventory::StockIssueQuickIssue) — shown as such, never as a
+        # regular independent approval.
+        quick = log.metadata["quick_issue"]
+        events << { type: quick ? :quick_issue_approved : :approved, time: log.created_at, actor: log.actor,
+                    data: (helpers.stock_issue_reason_text(@stock_issue) if quick && @stock_issue.issue_reason) }
       when "reject"
         events << { type: :rejected, time: log.created_at, actor: log.actor, data: log.metadata["reason"] }
       when "confirm"

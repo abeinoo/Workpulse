@@ -144,6 +144,7 @@ module Payroll
 
     def detect_missing_checkouts
       missing_ids = AttendanceRecord
+        .active
         .for_business(@period.business)
         .for_period(@period.period_start, @period.period_end)
         .incomplete

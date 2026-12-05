@@ -1,0 +1,98 @@
+<%# P6.4 (2026-11-29): the bulk warehouse scope dialog (inventory-bulk-scope).
+    Step 1 chooses a scope for the included permissions; step 2 previews,
+    per permission, the scope now and after — explicit warehouse lists, what
+    is not available to it, inactive warehouses it keeps — and either allows
+    Apply or BLOCKS the whole change (non-grantable warehouse, nothing
+    grantable, Branch warehouse for a non-owner). Each permission is judged
+    on its own offered warehouses (options_for); nothing is trimmed to fit and
+    no scope is merged. Apply writes only the rows' existing fields; the
+    server validates everything again. Nothing here is submitted.
+    Locals: options (the contract's plain-data list). %>
+<% s = "admin.permission_roles.inventory_bulk" %>
+<% detached = "inventory-scope-picker-detached" %>
+<dialog class="scope-picker bulk-scope" aria-labelledby="bulk-scope-title" data-form-ignore
+        data-inventory-bulk-scope-target="dialog" data-action="cancel->inventory-bulk-scope#cancel close->inventory-bulk-scope#closed"
+        data-testid="bulk-dialog">
+  <div class="scope-picker__header">
+    <h2 class="scope-picker__title" id="bulk-scope-title"><%= t("#{s}.title") %></h2>
+    <p class="scope-picker__permission" data-inventory-bulk-scope-target="targetsLine" data-testid="bulk-targets-line"></p>
+  </div>
+
+  <div class="bulk-scope__step" data-inventory-bulk-scope-target="configureStep" data-testid="bulk-configure">
+    <fieldset class="scope-picker__kinds">
+      <legend class="sr-only"><%= t("admin.permission_roles.warehouse_scope.label") %></legend>
+      <% { "all_grantable" => "all_grantable_hint", "selected_warehouses" => "selected_hint", "branch_warehouse" => "branch_hint" }.each do |kind, hint| %>
+        <label class="scope-picker__kind">
+          <input type="radio" name="bulk_scope_kind" form="<%= detached %>" value="<%= kind %>"
+                 data-inventory-bulk-scope-target="kind" data-action="change->inventory-bulk-scope#chooseKind"
+                 data-testid="bulk-kind-<%= kind %>" <%= "disabled" if kind == "branch_warehouse" && !current_user.owner? %>>
+          <span>
+            <strong><%= kind == "all_grantable" ? t("#{s}.all_grantable") : t("admin.permission_roles.warehouse_scope.options.#{kind}") %></strong>
+            <span class="scope-picker__hint"><%= t("#{s}.#{hint}") %></span>
+          </span>
+        </label>
+      <% end %>
+      <% unless current_user.owner? %>
+        <p class="form-hint" data-testid="bulk-branch-owner-only"><%= t("admin.permission_roles.warehouse_scope.branch_owner_only") %></p>
+      <% end %>
+    </fieldset>
+    <p class="scope-picker__notice" role="note" data-testid="bulk-explicit-note"><%= t("#{s}.explicit_note") %></p>
+
+    <div class="scope-picker__warehouses" data-inventory-bulk-scope-target="listPanel" hidden>
+      <div class="scope-picker__toolbar">
+        <input type="search" class="form-control form-control--sm" autocomplete="off" form="<%= detached %>"
+               aria-label="<%= t("admin.permission_roles.warehouse_scope.search_label") %>"
+               placeholder="<%= t("admin.permission_roles.warehouse_scope.search_placeholder") %>"
+               data-inventory-bulk-scope-target="search" data-action="input->inventory-bulk-scope#filter"
+               data-testid="bulk-search">
+      </div>
+      <div class="scope-picker__list" role="group" aria-label="<%= t("admin.permission_roles.warehouse_scope.list_label") %>">
+        <% options.each do |option| %>
+          <label class="scope-picker__option<%= ' scope-picker__option--inactive' unless option[:active] %>"
+                 data-inventory-bulk-scope-target="option" data-id="<%= option[:id] %>"
+                 data-search="<%= "#{option[:name]} #{option[:context]}".downcase %>" data-testid="bulk-option-<%= option[:id] %>">
+            <input type="checkbox" value="<%= option[:id] %>" form="<%= detached %>" <%= "disabled" unless option[:active] %>>
+            <span><bdi><%= option[:name] %></bdi><% if option[:context].present? %> <span class="td-secondary">· <bdi><%= option[:context] %></bdi></span><% end %>
+              <% unless option[:active] %><span class="badge badge-neutral badge-xs"><%= t("admin.permission_roles.warehouse_scope.inactive") %></span><% end %></span>
+          </label>
+        <% end %>
+        <% if options.empty? %>
+          <p class="form-hint"><%= t("admin.permission_roles.warehouse_scope.no_options") %></p>
+        <% end %>
+      </div>
+    </div>
+
+    <p class="bulk-scope__problem" role="alert" data-inventory-bulk-scope-target="configureError" data-testid="bulk-configure-error" hidden></p>
+    <div class="scope-picker__footer">
+      <button type="button" class="btn btn-secondary" data-action="inventory-bulk-scope#cancel" data-testid="bulk-cancel"><%= t("#{s}.cancel") %></button>
+      <button type="button" class="btn btn-primary" data-action="inventory-bulk-scope#preview" data-testid="bulk-preview"><%= t("#{s}.preview") %></button>
+    </div>
+  </div>
+
+  <div class="bulk-scope__step" data-inventory-bulk-scope-target="previewStep" data-testid="bulk-preview-step" hidden>
+    <div class="bulk-scope__blocked" role="alert" data-inventory-bulk-scope-target="blocked" data-testid="bulk-blocked" hidden>
+      <p class="bulk-scope__blocked-title"><%= t("#{s}.blocked_title") %></p>
+      <ul data-inventory-bulk-scope-target="blockedList"></ul>
+      <p><%= t("#{s}.blocked_hint") %></p>
+    </div>
+    <p class="scope-picker__notice" data-inventory-bulk-scope-target="differs" data-testid="bulk-differs" hidden><%= t("#{s}.differs") %></p>
+    <div class="bulk-scope__table-wrap">
+      <table class="bulk-scope__table" data-testid="bulk-preview-table">
+        <thead>
+          <tr>
+            <th scope="col"><%= t("#{s}.col_permission") %></th>
+            <th scope="col"><%= t("#{s}.col_current") %></th>
+            <th scope="col"><%= t("#{s}.col_proposed") %></th>
+          </tr>
+        </thead>
+        <tbody data-inventory-bulk-scope-target="previewBody"></tbody>
+      </table>
+    </div>
+    <div class="scope-picker__footer">
+      <button type="button" class="btn btn-secondary" data-action="inventory-bulk-scope#back" data-testid="bulk-back"><%= t("#{s}.back") %></button>
+      <button type="button" class="btn btn-secondary" data-action="inventory-bulk-scope#cancel" data-testid="bulk-cancel-preview"><%= t("#{s}.cancel") %></button>
+      <button type="button" class="btn btn-primary" data-inventory-bulk-scope-target="applyButton"
+              data-action="inventory-bulk-scope#apply" data-testid="bulk-apply"><%= t("#{s}.apply") %></button>
+    </div>
+  </div>
+</dialog>

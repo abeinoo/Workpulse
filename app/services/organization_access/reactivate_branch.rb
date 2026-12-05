@@ -1,11 +1,14 @@
 module OrganizationAccess
   # Reactivates a deactivated branch of the actor's business (BUG-026). The
-  # branch row is locked so a concurrent deactivation / reactivation decides on
+  # business and then the branch row are locked (the order of every branch
+  # lifecycle service) so a concurrent deactivation / reactivation decides on
   # committed state; the audit entry is fail-closed (log_audit!).
+  # Reactivation never creates or associates a warehouse (Locations redesign,
+  # 2026-12-03).
   class ReactivateBranch
     include AuditLoggable
 
-    Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
+    Result = Struct.new(:ok, :record, :error, :message, keyword_init: true) { def ok? = ok }
 
     def initialize(branch_id, actor:, reason: nil)
       @branch_id = branch_id
@@ -15,7 +18,8 @@ module OrganizationAccess
 
     def call
       ActiveRecord::Base.transaction do
-        branch = Branch.where(business_id: @actor.business_id).lock.find(@branch_id)
+        Business.where(id: @actor.business_id).lock(CreateBranch::LOCK).pick(:id)
+        branch = Branch.where(business_id: @actor.business_id).lock(CreateBranch::LOCK).find(@branch_id)
         return Result.new(ok: false, record: branch, error: :not_authorized) unless BranchPolicy.new(@actor, branch).reactivate?
         return Result.new(ok: false, record: branch, error: :already_active) if branch.active?
 

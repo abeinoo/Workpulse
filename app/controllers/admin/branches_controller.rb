@@ -15,6 +15,8 @@ class Admin::BranchesController < Admin::BaseController
                      .includes(:permission_role, profile_photo_attachment: :blob)
                      .order(:first_name, :last_name)
     @branch_manager = @branch.branch_manager
+    # Name only (never stock) — through the Organization & Access contract.
+    @associated_warehouse = OrganizationAccess::LocationWarehouse.current_for(branch: @branch)
 
     @today_records = @branch.attendance_records
                              .for_date(today)
@@ -59,20 +61,24 @@ class Admin::BranchesController < Admin::BaseController
     @branch = current_user.business.branches.build
     authorize @branch
     load_managers
+    load_warehouse_options
   end
 
+  # The location and its optional associated warehouse are saved by
+  # OrganizationAccess::CreateBranch in one transaction.
   def create
     @branch = current_user.business.branches.build
     authorize @branch
-    unless assign_branch_params(@branch)
-      load_managers
-      return render :new, status: :unprocessable_entity
-    end
+    result = OrganizationAccess::CreateBranch.new(actor: current_user, attributes: branch_params.to_h,
+                                                  terminal_rows: pos_terminal_rows,
+                                                  warehouse_option_id: submitted_warehouse_option).call
+    @branch = result.record
 
-    if @branch.save
+    if result.ok?
       redirect_to admin_branch_path(@branch), notice: t("flash.branch_created")
     else
       load_managers
+      load_warehouse_options
       render :new, status: :unprocessable_entity
     end
   end
@@ -81,20 +87,24 @@ class Admin::BranchesController < Admin::BaseController
     @branch = find_branch
     authorize @branch
     load_managers
+    load_warehouse_options
   end
 
+  # The location and its optional associated warehouse (kept, replaced or
+  # removed) are saved by OrganizationAccess::UpdateBranch in one transaction.
   def update
     @branch = find_branch
     authorize @branch
-    unless assign_branch_params(@branch)
-      load_managers
-      return render :edit, status: :unprocessable_entity
-    end
+    result = OrganizationAccess::UpdateBranch.new(@branch.id, actor: current_user, attributes: branch_params.to_h,
+                                                  terminal_rows: pos_terminal_rows,
+                                                  warehouse_option_id: submitted_warehouse_option).call
+    @branch = result.record
 
-    if @branch.save
+    if result.ok?
       redirect_to admin_branch_path(@branch), notice: t("flash.branch_updated")
     else
       load_managers
+      load_warehouse_options
       render :edit, status: :unprocessable_entity
     end
   end
@@ -157,8 +167,31 @@ class Admin::BranchesController < Admin::BaseController
     current_user.business.branches.find(params[:id])
   end
 
+  # reason: what the branch warehouse step reported (a non-empty warehouse's
+  # contents, a provisioning refusal) — nil for every other lifecycle error.
   def redirect_with_lifecycle_error(result)
-    redirect_to admin_branch_path(@branch), alert: t("admin.branches.lifecycle.errors.#{result.error}"), status: :see_other
+    redirect_to admin_branch_path(@branch), alert: t("admin.branches.lifecycle.errors.#{result.error}", reason: result.try(:message)),
+                                            status: :see_other
+  end
+
+  # The Location form's optional associated warehouse: the current one plus
+  # every eligible unassociated one (OrganizationAccess::LocationWarehouse).
+  # After a refused save, the submitted choice is shown again.
+  def load_warehouse_options
+    @warehouse_options  = OrganizationAccess::LocationWarehouse.options_for(branch: @branch)
+    @warehouse_selected = if submitted_warehouse_option.equal?(OrganizationAccess::CreateBranch::KEEP)
+      OrganizationAccess::LocationWarehouse.current_for(branch: @branch)&.id
+    else
+      submitted_warehouse_option.presence&.to_i
+    end
+  end
+
+  # The submitted associated-warehouse choice: "" = none, an id, or KEEP when
+  # the form did not send the field (the association is left as it is).
+  def submitted_warehouse_option
+    return OrganizationAccess::CreateBranch::KEEP unless params[:branch].respond_to?(:key?) && params[:branch].key?(:associated_warehouse_id)
+
+    params[:branch][:associated_warehouse_id].to_s
   end
 
   def load_managers
@@ -178,26 +211,6 @@ class Admin::BranchesController < Admin::BaseController
   end
 
   POS_TERMINAL_FIELDS = %i[id terminal_id label active _destroy].freeze
-
-  # Branch#branch_type is a Rails enum — assigning an unsupported string
-  # raises ArgumentError immediately (before any validation runs), which
-  # would otherwise surface as an unhandled 500 for a tampered request
-  # rather than a normal form re-render. Guard against that here so an
-  # invalid value is always a clean validation-style failure.
-  #
-  # POS terminals are owned by Finance & Sales: the form's terminal rows are
-  # staged through the Organization & Access BranchTerminalSettings contract,
-  # after the branch's own attributes, and saved by the branch's own save in
-  # the same transaction (Pilot 12 — POS terminals write boundary, M3).
-  def assign_branch_params(branch)
-    branch.assign_attributes(branch_params)
-    rows = pos_terminal_rows
-    OrganizationAccess::BranchTerminalSettings.assign(branch: branch, rows: rows) unless rows.nil?
-    true
-  rescue ArgumentError
-    branch.errors.add(:branch_type, :inclusion)
-    false
-  end
 
   # The permitted rows as plain hashes, in submitted order. An index-keyed hash
   # becomes its rows; a single row (an "id" at the top level) stays one row —

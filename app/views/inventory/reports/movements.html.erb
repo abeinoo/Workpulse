@@ -7,8 +7,8 @@
 
   <div class="flex items-center justify-between" style="flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3);">
     <p class="td-secondary" style="margin: 0;"><%= t("inventory.reports.results_count", count: @total_count) %></p>
-    <% if @total_count.positive? %>
-      <div class="flex items-center" style="gap: var(--space-2);">
+    <% if @total_count.positive? && policy(:inventory_report).export? %>
+      <div class="flex items-center" style="gap: var(--space-2);" data-testid="report-exports">
         <%= link_to t("inventory.reports.export_xlsx"), inventory_movements_report_export_path(movement_filter_params.merge(file: "xlsx")),
               class: "btn btn-secondary btn-sm", data: { turbo: false } %>
         <%= link_to t("inventory.reports.export_csv"), inventory_movements_report_export_path(movement_filter_params.merge(file: "csv")),
@@ -42,21 +42,26 @@
                 <%= local_date(row.movement.occurred_on) %>
                 <div class="td-secondary" style="font-size: var(--text-xs);"><%= local_time_12h(row.movement.created_at) %></div>
               </td>
-              <td class="td-wrap"><%= link_to row.product.name, inventory_product_path(row.product), class: "link" %></td>
+              <td class="td-wrap"><%= product_identity(row.product, link: inventory_product_path(row.product)) %></td>
               <td class="td-secondary"><%= row.product.sku %></td>
-              <td class="td-secondary"><%= row.warehouse.name %></td>
+              <td class="td-secondary"><%= row.warehouse.display_name %></td>
               <td>
                 <span class="badge <%= row.direction == 'in' ? 'badge-success' : 'badge-neutral' %>">
                   <%= t("inventory.movements.directions.#{row.direction}") %>
                 </span>
                 <span class="td-secondary"><%= inventory_movement_reason_label(row.reason, source: row.source) %></span>
               </td>
-              <td style="text-align: end;"><%= row.in_quantity.positive? ? "+#{row.in_quantity.to_i}" : "—" %></td>
-              <td style="text-align: end;"><%= row.out_quantity.positive? ? "-#{row.out_quantity.to_i}" : "—" %></td>
+              <td style="text-align: end;" data-testid="movement-in"><%= row.in_quantity.positive? ? "+#{row.in_quantity.to_i}" : "—" %></td>
+              <td style="text-align: end;" data-testid="movement-out"><%= row.out_quantity.positive? ? "-#{row.out_quantity.to_i}" : "—" %></td>
               <td style="text-align: end; font-weight: 600;"><%= row.balance_after.to_i %></td>
               <td style="text-align: end;"><%= format_currency(row.unit_cost) %></td>
               <td style="text-align: end;"><%= format_currency(row.total_value) %></td>
-              <td><%= inventory_source_document_link(row.source, row.document_number) %></td>
+              <td>
+                <%= inventory_source_document_link(row.source, row.document_number) %>
+                <% if row.source.is_a?(StockIssue) && row.source.issue_reason.present? %>
+                  <div class="td-secondary" style="font-size: var(--text-xs);" data-testid="movement-issue-reason"><%= stock_issue_reason_text(row.source) %></div>
+                <% end %>
+              </td>
             </tr>
           <% end %>
         </tbody>

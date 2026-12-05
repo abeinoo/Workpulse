@@ -1,14 +1,14 @@
 module Inventory
-  # Computes low-stock alerts, evaluated PER WAREHOUSE.
+  # Computes low-stock alerts, evaluated PER WAREHOUSE only.
   #
-  # For each product:
-  #   - If it has per-warehouse threshold rows (ProductWarehouseSetting), each
-  #     configured warehouse is checked independently against its own
-  #     low_stock_level — so a branch warehouse at zero stock alerts even when
-  #     another warehouse is well stocked.
-  #   - Otherwise it falls back to a single business-wide (total) check against
-  #     the product-level default threshold, preserving prior behaviour for
-  #     products that have no per-warehouse configuration.
+  # Every Active per-warehouse row (ProductWarehouseSetting) not excluded from
+  # low-stock alerts is checked independently against its own low_stock_level
+  # (ProductWarehouseSetting#low_stock_at? — threshold 0 included: stock at 0
+  # alerts) and suggests its own reorder_quantity — so a branch warehouse at
+  # zero stock alerts even when another warehouse is well stocked. A row with
+  # exclude_from_low_stock_alerts never alerts. A product/warehouse pair
+  # without an Active row never alerts: there is no product-level threshold,
+  # reorder quantity or notification flag, and no fallback to one.
   #
   # Two aggregate queries only (movement levels grouped by product+warehouse,
   # plus the products with their settings) — no per-row N+1.
@@ -17,11 +17,13 @@ module Inventory
 
     Alert = Struct.new(
       :product, :warehouse_id, :warehouse_name,
-      :on_hand, :low_stock_level, :reorder_quantity,
+      :on_hand, :low_stock_level, :reorder_quantity, :notifiable,
       keyword_init: true
     ) do
-      # nil warehouse_id means the alert is on total (all-warehouse) stock.
-      def total? = warehouse_id.nil?
+      # Detected alerts feed reports, KPIs, pickers and pages; only notifiable
+      # ones belong on notification (dashboard) surfaces: the pair's own
+      # receive_low_stock_notification.
+      def notifiable? = notifiable != false
     end
 
     # warehouse_ids restricts evaluation to a subset (a warehouse-scoped user);
@@ -33,11 +35,7 @@ module Inventory
 
     def alerts
       levels      = movement_levels                       # { [product_id, wh_id] => qty }
-      totals      = levels.each_with_object(Hash.new(0)) { |((pid, _), qty), h| h[pid] += qty }
-      warehouses  = @business.warehouses.pluck(:id, :name).to_h
-      # Products that actually move through the (restricted) warehouses — used so a
-      # scoped user isn't shown catalog products that don't belong to their warehouses.
-      present_ids = levels.keys.map(&:first).to_set
+      warehouses  = @business.warehouses.operational.pluck(:id, :name).to_h
 
       results = []
 
@@ -46,37 +44,21 @@ module Inventory
         settings = product.product_warehouse_settings
         settings = settings.select { |s| @warehouse_ids.include?(s.warehouse_id) } if @warehouse_ids
 
-        if settings.any?
-          settings.each do |setting|
-            on_hand = levels[[ product.id, setting.warehouse_id ]] || 0
-            next unless on_hand <= setting.low_stock_level
+        warehouse_alerts = settings.filter_map do |setting|
+          on_hand = levels[[ product.id, setting.warehouse_id ]] || 0
+          next unless setting.low_stock_at?(on_hand)
 
-            results << Alert.new(
-              product:          product,
-              warehouse_id:     setting.warehouse_id,
-              warehouse_name:   warehouses[setting.warehouse_id],
-              on_hand:          on_hand,
-              low_stock_level:  setting.low_stock_level,
-              reorder_quantity: setting.reorder_quantity
-            )
-          end
-        else
-          # When restricted to specific warehouses, only the products actually
-          # stocked there are eligible for the total-based fallback alert.
-          next if @warehouse_ids && !present_ids.include?(product.id)
-
-          total = totals[product.id] || 0
-          next unless total <= product.reorder_level
-
-          results << Alert.new(
+          Alert.new(
             product:          product,
-            warehouse_id:     nil,
-            warehouse_name:   nil,
-            on_hand:          total,
-            low_stock_level:  product.reorder_level,
-            reorder_quantity: product.reorder_quantity
+            warehouse_id:     setting.warehouse_id,
+            warehouse_name:   warehouses[setting.warehouse_id],
+            on_hand:          on_hand,
+            low_stock_level:  setting.low_stock_level,
+            reorder_quantity: setting.reorder_quantity,
+            notifiable:       setting.receive_low_stock_notification
           )
         end
+        results.concat(warehouse_alerts)
       end
 
       results.sort_by { |a| [ a.product.name, a.warehouse_name.to_s ] }
@@ -85,11 +67,7 @@ module Inventory
     private
 
     def products
-      @business.products
-               .active
-               .inventory_tracked
-               .where(receive_low_stock_notification: true)
-               .includes(:product_warehouse_settings, :parent_product, :default_supplier)
+      @business.products.active.inventory_tracked.includes(:product_warehouse_settings, :default_supplier)
     end
 
     def movement_levels

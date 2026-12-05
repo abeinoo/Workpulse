@@ -103,11 +103,13 @@ class Finance::DashboardController < Finance::BaseController
 
   # payroll / net are nil when any branch in view withholds them. A
   # business-wide view also counts the unallocated costs (floating employees —
-  # Finance::Reports::BranchProfitability's own line, never a branch row) once.
+  # Finance::Reports::BranchProfitability's own line, never a branch row) and
+  # the consolidated non-Sales inventory line (Table#non_sales — never a
+  # branch row, so never in the chart, ranking or insights) once each.
   def profitability_for(month)
-    rows = profitability_rows_for(month)
-    unallocated = profitability_table_for(month).unallocated
-    rows += [ unallocated ] if unallocated && business_wide_view?
+    rows  = profitability_rows_for(month)
+    table = profitability_table_for(month)
+    rows += [ table.unallocated, table.non_sales ].compact if business_wide_view?
     %i[revenue payroll inventory expenses net].index_with do |k|
       rows.any? { |r| r[k].nil? } ? nil : rows.sum { |r| r[k] }
     end

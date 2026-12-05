@@ -67,18 +67,18 @@ module ArchitectureTools
       [ %r{\Aapp/(assets|javascript)/}, FRONTEND ],
 
       # Reporting (module-boundaries.md §9; reporting_read_only_boundary_spec.rb).
-      [ %r{\Aapp/controllers/(dashboard|operations_dashboard)_controller\.rb\z}, RP ],
+      [ %r{\Aapp/controllers/dashboard_controller\.rb\z}, RP ],
       [ %r{\Aapp/controllers/admin/dashboard_controller\.rb\z}, RP ],
       [ %r{\Aapp/controllers/finance/dashboard_controller\.rb\z}, RP ],
       [ %r{\Aapp/controllers/laundry/reports/cost_summary_controller\.rb\z}, RP ],
-      [ %r{\Aapp/services/dashboard/(owner_data|area_manager_data)\.rb\z}, RP ],
+      [ %r{\Aapp/services/dashboard/area_manager_data\.rb\z}, RP ],
       [ %r{\Aapp/services/finance/(dashboard/|dashboard_filters\.rb)}, RP ],
       [ %r{\Aapp/services/finance/reports/(branch_profitability|expense_sources|verified_revenue|laundry_cost_summary|expense_details|expense_details_csv_exporter)\.rb\z}, RP ],
-      [ %r{\Aapp/views/(dashboard|operations_dashboard)/}, RP ],
+      [ %r{\Aapp/views/dashboard/}, RP ],
       [ %r{\Aapp/views/admin/dashboard/}, RP ],
       [ %r{\Aapp/views/finance/dashboard/}, RP ],
       [ %r{\Aapp/views/laundry/reports/cost_summary/}, RP ],
-      [ %r{\Aapp/policies/(operations_dashboard_policy|finance/dashboard_policy)\.rb\z}, RP ],
+      [ %r{\Aapp/policies/finance/dashboard_policy\.rb\z}, RP ],
 
       # Domain files kept in shared folders (ownership by content, as already classified).
       [ %r{\Aapp/views/shared/_adjustment_already_paid_section\.html\.erb\z}, AP ], # module-boundaries.md §4.1 G (AP partial)
@@ -86,7 +86,7 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/api/v1/biometric_base_controller\.rb\z}, AP ],          # device-token base of the punch API (Pilot 1)
 
       # Shared Kernel (§15) and Infrastructure (§16).
-      [ %r{\Aapp/lib/business_day\.rb\z}, SHARED ],
+      [ %r{\Aapp/lib/(business_day|cost_format|overnight_shift)\.rb\z}, SHARED ],
       # Phone-number login-identifier primitive: every caller is Organization & Access (User, API sessions, registration).
       [ %r{\Aapp/lib/phone_number\.rb\z}, OA ],
       [ %r{\Aapp/models/concerns/(voidable|immutable_document)\.rb\z}, SHARED ],
@@ -120,6 +120,7 @@ module ArchitectureTools
       [ %r{\Aapp/views/(users|profile)/}, OA ],
       [ %r{\Aapp/views/admin/(branches|settings|permission_roles|user_passwords)/}, OA ],
       [ %r{\Aapp/policies/(branch|permission_role)_policy\.rb\z}, OA ],
+      [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
 
       # Attendance & Payroll (§6) — before Workforce, for services/employee/performance_scorer.rb (§10.1).
       [ %r{\Aapp/services/employee/performance_scorer\.rb\z}, AP ],
@@ -151,12 +152,15 @@ module ArchitectureTools
       [ %r{\Aapp/services/(inventory|laundry)/}, IP ],
       [ %r{\Aapp/controllers/(inventory|laundry)/}, IP ],
       [ %r{\Aapp/views/(inventory|laundry)/}, IP ],
-      [ %r{\Aapp/helpers/(inventory|laundry)_helper\.rb\z}, IP ],
+      [ %r{\Aapp/helpers/(inventory|laundry|product_thumbnail|product_gallery|products_index)_helper\.rb\z}, IP ],
 
       # Finance & Sales (§8).
       [ %r{\Aapp/models/finance_sales/}, FS ],
       [ %r{\Aapp/services/finance/}, FS ],
       [ %r{\Aapp/services/financial_settlement_service\.rb\z}, FS ],
+      # Recipient scope of the Daily Reconciliation bulk custody settlement
+      # (custody accounts a settler may credit) — Finance & Sales.
+      [ %r{\Aapp/policies/shortage_settlement_recipient_scope\.rb\z}, FS ],
       [ %r{\Aapp/jobs/finance/}, FS ],
       [ %r{\Aapp/controllers/finance/}, FS ],
       [ %r{\Aapp/controllers/(till_deposits|till_handovers|till_refunds|opening_floats|deposit_responsibility_transfers)_controller\.rb\z}, FS ],
@@ -177,10 +181,12 @@ module ArchitectureTools
                SalaryProfile PayrollPeriod PayrollEntry PayrollLineItem PayrollAdjustment PayrollAdjustmentEdit
                PayrollAuditLog PayrollSnapshot PayrollPeriodBranchReview Advance EmployeeObligation ObligationDeduction
                ObligationPostponement SalaryPaymentHold SalaryPaymentWithholding],
-      IP => %w[Warehouse WarehouseAssignment WarehouseBranchSupply Product ProductBarcode ProductCategory Brand
+      IP => %w[Warehouse PermissionRoleWarehouseScope WarehouseBranchSupply Product ProductBarcode ProductImage ProductCategory Brand
+               InventoryAverageCostChange
                ProductWarehouseSetting InventoryMovement StockIssue StockIssueItem StockIssueImportBatch
-               StockIssueImportRow StockTransfer StockTransferItem StockAdjustment StockAdjustmentItem StockCount
-               StockCountItem Supplier PurchaseRequest PurchaseRequestItem PurchaseRequestAdvance GoodsReceipt
+               StockIssueImportRow StockTransfer StockTransferItem StockTransferReceipt StockTransferReceiptLine
+               StockTransferResolution StockAdjustment StockAdjustmentItem StockCount
+               StockCountItem StockCountSubmission Supplier PurchaseRequest PurchaseRequestItem PurchaseRequestAdvance GoodsReceipt
                GoodsReceiptItem TowelType TowelLedgerEntry TowelTransfer TowelTransferItem TowelAdjustment LaundryBatch
                LaundryBatchConsumption LaundryStandardCostRate Service],
       FS => %w[Expense ExpenseAllocation ExpenseCategory ExpenseType ExpenseTag ExpenseTagging RecurringExpense
@@ -219,7 +225,7 @@ module ArchitectureTools
       "Finance::Reports::ExpenseDetails" => RP, "Finance::Reports::ExpenseDetailsCsvExporter" => RP,
       "OperationsDashboardPolicy" => RP, "Finance::DashboardPolicy" => RP,
       # Shared Kernel / Infrastructure
-      "BusinessDay" => SHARED, "PhoneNumber" => OA, "Voidable" => SHARED, "ImmutableDocument" => SHARED,
+      "BusinessDay" => SHARED, "OvernightShift" => SHARED, "PhoneNumber" => OA, "Voidable" => SHARED, "ImmutableDocument" => SHARED,
       "AuditLoggable" => INFRA, "Attachable" => INFRA, "ApplicationPolicy" => INFRA, "ApplicationController" => INFRA,
       "ApplicationHelper" => INFRA, "WorkspaceHelper" => INFRA, "AttachmentHelper" => INFRA, "ApplicationJob" => INFRA,
       "ApplicationMailer" => INFRA, "ApiResponder" => INFRA, "Api::" => INFRA, "Audit::" => INFRA,
@@ -229,7 +235,8 @@ module ArchitectureTools
     # Policies whose owner is not the owner of the model named in their prefix.
     POLICY_OWNERS = {
       "OperationsDashboardPolicy" => RP, "PayrollDashboardPolicy" => AP, "DepositVerificationPolicy" => FS,
-      "UserPolicy" => WF # employee management (module-boundaries.md §5 item 9)
+      "UserPolicy" => WF, # employee management (module-boundaries.md §5 item 9)
+      "InventoryReportPolicy" => IP # inventory reports + Overview gate (2026-11-28)
     }.freeze
 
     # ------------------------------------------------------- classification ---
@@ -512,7 +519,15 @@ module ArchitectureTools
     # model tables from MODEL_OWNERS (Rails' tableize), plus the documented
     # legacy and infrastructure tables (module-boundaries.md §11, §20.1).
     NON_MODEL_TABLES = {
-      "notifications" => INFRA, "product_variants" => IP, "schema_migrations" => INFRA, "ar_internal_metadata" => INFRA
+      "notifications" => INFRA, "product_variants" => IP, "schema_migrations" => INFRA, "ar_internal_metadata" => INFRA,
+      # Retired packaging / unit-conversion history (models removed; tables kept
+      # as history; still guarded by Inventory::WarehouseManager::REFERENCES).
+      "product_packaging_levels" => IP, "inventory_packaging_entries" => IP,
+      "inventory_unit_conversions" => IP, "inventory_unit_conversion_lines" => IP,
+      # Retired employee-level warehouse access (2026-11-27): no model, no reader
+      # or writer; the tables are dropped by the prepared migration
+      # db/migrate_pending_approval/20261127100000 once it is approved and applied.
+      "inventory_access_scopes" => IP, "inventory_access_scope_branches" => IP, "warehouse_assignments" => IP
     }.freeze
     INFRA_TABLE_PREFIXES = %w[solid_queue_ solid_cache_ solid_cable_ active_storage_ action_text_ action_mailbox_].freeze
 

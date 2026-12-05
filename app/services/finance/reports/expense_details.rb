@@ -49,6 +49,10 @@ module Finance
       # :other is deliberately excluded — see #other_section.
       RECONCILING_SECTION_KEYS = %i[payroll laundry inventory branch_expenses shared_expenses].freeze
 
+      # The ExpenseSources figures that decide whether an inactive Sales branch
+      # had costs in the range (#sales_branches).
+      COST_SOURCES = %i[payroll_costs inventory_costs direct_expenses allocated_expenses laundry_costs].freeze
+
       def call
         sections = [
           payroll_section, laundry_section, inventory_section,
@@ -113,9 +117,32 @@ module Finance
         end
       end
 
+      # The same branches Branch Profitability gives rows: every active Sales
+      # branch, plus an inactive Sales branch with any cost in the range (its
+      # cost never disappears; a closed branch with nothing is not listed).
       def sales_branches
-        @sales_branches ||= @business.branches.active.where(branch_type: "sales").order(:name).to_a
+        @sales_branches ||= @business.branches.where(branch_type: "sales").order(:name).to_a.select do |branch|
+          branch.active? || cost_in_range?(branch.id)
+        end
       end
+
+      def cost_in_range?(branch_id)
+        COST_SOURCES.any? { |source| (memoized_totals(source)[branch_id] || 0).nonzero? }
+      end
+
+      def memoized_totals(method_name)
+        (@memoized_totals ||= {})[method_name] ||= merged_totals(method_name)
+      end
+
+      # Every non-Sales branch of the business; those with inventory consumption
+      # in the range get a group under the consolidated "Non-Sales Operational
+      # Branches" heading, business-wide only (Branch Profitability's
+      # Table#non_sales line).
+      def non_sales_branches
+        @non_sales_branches ||= @business.branches.where(id: sources_by_month.first.non_sales_branch_ids).order(:name).to_a
+      end
+
+      def non_sales_inventory_shown? = @branch_id.nil?
 
       def branches_in_scope
         @branch_id ? sales_branches.select { |b| b.id == @branch_id } : sales_branches
@@ -221,9 +248,39 @@ module Finance
           Group.new(label: branch.name, branch_id: branch.id, subtotal: rows.sum { |r| r[:total] }, rows: rows)
         end
 
+        total = section_total(merged_totals(:inventory_costs))
+        # Central-warehouse consumption (no branch): its own Unallocated group,
+        # only in the business-wide report — the same line Branch Profitability
+        # carries, so the two still reconcile.
+        if unallocated_inventory_shown?
+          rows = collapse_inventory_rows(rows_by_branch[nil])
+          if rows.any?
+            groups << unallocated_group(rows.sum { |r| r[:total] }, rows)
+            total += sources_by_month.sum(&:unallocated_inventory_cost)
+          end
+        end
+
+        # Non-Sales branches' consumption: one group per source branch under the
+        # consolidated heading; together they equal Branch Profitability's
+        # non-Sales line (ExpenseSources#non_sales_inventory_cost).
+        if non_sales_inventory_shown?
+          non_sales_branches.each do |branch|
+            rows = collapse_inventory_rows(rows_by_branch[branch.id])
+            next if rows.blank?
+
+            groups << Group.new(label: I18n.t("finance.reports.non_sales_operational_branch",
+                                              label: I18n.t("finance.reports.non_sales_operational"), branch: branch.name),
+                                branch_id: branch.id, subtotal: rows.sum { |r| r[:total] }, rows: rows)
+          end
+          total += sources_by_month.sum(&:non_sales_inventory_cost)
+        end
+
         Section.new(key: :inventory, title: I18n.t("finance.reports.expense_details.sections.inventory"),
-                    total: section_total(merged_totals(:inventory_costs)), applies_type_filter: false, groups: groups)
+                    total: total, applies_type_filter: false, groups: groups)
       end
+
+      # Unallocated (central-warehouse) consumption: only without a branch filter.
+      def unallocated_inventory_shown? = @branch_id.nil?
 
       # Multi-month range: the same product can appear once per month
       # (concatenated by merged_records). Collapse those into one row per
@@ -355,6 +412,8 @@ module Finance
       # total include money no group/row on the page ever displays, and would
       # silently drift from Branch Profitability's total, which excludes them
       # by design (see Finance::Reports::BranchProfitability's class comment).
+      # The one exception is non-Sales INVENTORY, added once by
+      # #inventory_section under its consolidated heading.
       def section_total(hash, branches = branches_in_scope)
         branches.sum { |b| hash[b.id] || 0 }
       end
@@ -401,6 +460,7 @@ module Finance
         names = branches_in_scope.map(&:name)
         rows  = table.rows.select { |r| names.include?(r[:branch]) }
         rows << table.unallocated if table.unallocated? && @branch_id.nil? # the same line this report shows
+        rows << table.non_sales if table.non_sales? && @branch_id.nil?     # the consolidated non-Sales line
         rows.sum { |r| (r[:payroll] || 0) + r[:inventory] + r[:expenses] }
       end
     end

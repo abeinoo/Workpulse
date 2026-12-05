@@ -2,6 +2,15 @@
     changed the date and/or time — the final punch that will be applied.
     assessment: Requests::PunchCorrectionAssessment %>
 <% req = assessment.request %>
+<% if req.punch_edit? %>
+  <%# Punch edits: each changed punch and the moment it gets. %>
+  <% assessment.changes.each do |field, moment| %>
+    <div data-testid="facts-<%= field.to_s.dasherize %>">
+      <dt><%= t("requests.show.window.final_#{field}") %>:</dt>
+      <dd><%= local_datetime_12h(moment, separator: " — ") %></dd>
+    </div>
+  <% end %>
+<% else %>
 <div>
   <dt><%= t("requests.show.window.proposed_time") %>:</dt>
   <dd><%= local_date_clock_12h(req.proposed_punch_date, req.proposed_time) %></dd>
@@ -11,4 +20,5 @@
     <dt><%= t("requests.show.window.final_punch") %>:</dt>
     <dd><%= local_datetime_12h(assessment.effective_at, separator: " — ") %></dd>
   </div>
+<% end %>
 <% end %>

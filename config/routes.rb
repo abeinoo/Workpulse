@@ -10,15 +10,15 @@ Rails.application.routes.draw do
       post   "auth/login",  to: "sessions#create"
       delete "auth/logout", to: "sessions#destroy"
 
-      resources :businesses, only: [ :show, :update ]
-      resources :branches
-      resources :users do
+      # Only actions the API serves are routed (BUG-047; spec/routing/api_routes_resolve_spec.rb).
+      # There is no users, businesses or branches API — only the nested salary profiles.
+      resources :users, only: [] do
         resources :salary_profiles, only: [ :index, :show, :create, :update ]
       end
-      resources :shifts do
+      resources :shifts, except: [ :new, :edit ] do
         resources :penalty_rules, only: [ :index, :create, :update, :destroy ]
       end
-      resources :shift_assignments
+      resources :shift_assignments, except: [ :new, :edit ]
 
       post "attendance/check_in",  to: "attendance#check_in"
       post "attendance/check_out", to: "attendance#check_out"
@@ -31,7 +31,6 @@ Rails.application.routes.draw do
         member do
           patch :approve
           patch :reject
-          patch :pay
           patch :cancel
         end
       end
@@ -86,6 +85,9 @@ Rails.application.routes.draw do
       resources :salary_payment_holds, only: [ :create ]
       resource  :employee_insurance_profile, only: [ :edit, :update ]
       resource  :password, only: [ :edit, :update ], controller: "user_passwords"
+      collection do
+        post :export
+      end
       member do
         patch :transfer_ownership
         patch :toggle_active
@@ -216,6 +218,7 @@ Rails.application.routes.draw do
   resources :employee_requests, only: [ :index, :new, :create, :show ] do
     collection do
       patch :bulk_pay
+      get   :attendance_for_date
     end
     member do
       patch :approve
@@ -237,8 +240,7 @@ Rails.application.routes.draw do
     end
   end
 
-  get  "payroll_dashboard",    to: "payroll_dashboard#index",    as: :payroll_dashboard
-  get  "operations_dashboard", to: "operations_dashboard#index", as: :operations_dashboard
+  get "payroll_dashboard", to: "payroll_dashboard#index", as: :payroll_dashboard
 
   resources :payroll_periods, only: [ :index, :show, :new, :create, :destroy ] do
     member do
@@ -342,7 +344,23 @@ Rails.application.routes.draw do
   namespace :inventory do
     root to: "dashboard#index"
 
-    resources :warehouses
+    resources :warehouses do
+      # Classifying an unclassified warehouse (kind NULL) — Inventory::WarehouseManager#classify.
+      resource :classification, only: %i[new create], controller: "warehouse_classifications"
+      # Product availability in this warehouse (the warehouse's Products tab) —
+      # Inventory::ProductAvailabilityManager. Member ids are availability rows.
+      resources :product_availabilities, path: "products", only: %i[index new create edit update],
+                                         controller: "warehouse_product_availabilities" do
+        member do
+          get  :deactivation
+          post :deactivate
+          post :reactivate
+        end
+      end
+    end
+    # Read-only review of availability rows, per-warehouse settings and stock before
+    # any future reconciliation (applies nothing).
+    resource :availability_reconciliation, only: :show
     resources :suppliers
     resources :brands,             except: [ :show ]
     resources :product_categories, except: [ :show ]
@@ -354,13 +372,26 @@ Rails.application.routes.draw do
         get  :next_barcode_code
       end
       member do
-        post  :generate_barcode
-        get   :children
         patch :archive
         patch :restore
-        patch :archive_family
+        # Product availability per warehouse, managed from the product: the
+        # section of the Edit page, also standalone for users who manage
+        # availability but not product details. One branch card per request
+        # (params[:warehouse_id]) — Inventory::ProductAvailabilityManager.
+        get   :availability
+        patch :availability_settings,  to: "warehouse_product_availabilities#save_from_product"
+        get   :availability_exclusion, to: "warehouse_product_availabilities#exclusion_panel"
+        post  :availability_exclusion, to: "warehouse_product_availabilities#exclude_from_product"
+        post  :availability_inclusion, to: "warehouse_product_availabilities#include_from_product"
       end
     end
+    # Quick Issue (Inventory::StockIssueQuickIssue) — a single-product popup
+    # in the global modal from every entry point: ?product_id= opens it for
+    # that product; without one, a product-selection step opens it.
+    resource :quick_issue, only: %i[new create]
+    # Stock Issue workflow settings (owner-only; the audited
+    # OrganizationAccess::StockIssueWorkflowSettings).
+    resource :stock_issue_workflow_settings, only: %i[show update]
     resources :barcode_labels, only: [ :index, :show ]
     resources :purchase_requests, only: [ :index, :show, :new, :create, :edit, :update, :destroy ] do
       collection do
@@ -372,10 +403,12 @@ Rails.application.routes.draw do
         post :reject
         post :cancel
         post :close_remaining
+        post :assign_responsible_employee
       end
+      # The PR page's item editor (before approval) — Inventory::PurchaseRequestUpdater.
+      resources :items, only: [ :create, :update, :destroy ], controller: "purchase_request_items"
       resources :advances, only: [ :new, :create ], controller: "purchase_request_advances" do
         member do
-          post :confirm
           post :cancel
           post :reverse
         end
@@ -424,8 +457,31 @@ Rails.application.routes.draw do
         end
       end
     end
-    resources :stock_transfers, only: [ :index, :show, :new, :create ] do
-      member { patch :void }
+    # Read-only queue of the transfers waiting for the current user's approval
+    # (Inventory::PendingStockTransferApprovals — the same relation as the
+    # workspace badge).
+    resources :stock_transfer_approvals, only: :index
+    # Transfers in Transit / Receiving workspace (to dispatch, to receive,
+    # discrepancies, in transit) — Inventory::StockTransferQueues.
+    resources :transfers_in_transit, only: :index
+    # Draft -> Pending Approval -> Awaiting Dispatch -> In Transit -> Received,
+    # Discrepancy -> resolved (Inventory::StockTransfer* services). Direct
+    # (legacy) transfers: approval posts at once. No destroy: drafts are cancelled.
+    resources :stock_transfers, only: [ :index, :show, :new, :create, :edit, :update ] do
+      collection do
+        get :availability
+        get :replenishment
+      end
+      member do
+        patch :submit
+        patch :approve
+        patch :reject
+        patch :cancel
+        patch :dispatch_goods
+        patch :receive
+        patch :resolve
+        patch :void
+      end
     end
     resources :stock_adjustments, only: [ :index, :show, :new, :create ] do
       member { patch :void }
@@ -440,15 +496,20 @@ Rails.application.routes.draw do
         get   :import
         patch :run_import, path: "import"
       end
+      # Auto-save of one product's counted quantity (JSON).
+      resources :submissions, only: :create, controller: "stock_count_submissions"
     end
 
     # Workspace landing page for configuration screens (categories, brands).
     get "settings", to: "settings#show", as: :settings
-    # Warehouse → branch supply links (reporting relationship; stock stays with the warehouse).
-    resources :warehouse_supplies, only: [ :index, :update ]
 
     # Shared barcode → product lookup for scanner-enabled document forms.
     get "barcode_lookup", to: "barcode_lookups#show", as: :barcode_lookup
+    # Product image gallery: stage one photo (unattached blob, signed id) while
+    # the product is edited; the gallery itself is applied when it is saved.
+    post "product_image_uploads", to: "product_image_uploads#create", as: :product_image_uploads
+    # Searchable product pickers (product-combobox): name / SKU / barcode.
+    get "product_search", to: "product_searches#index", as: :product_search
 
     # ── Reports ──────────────────────────────────────────────────────────
     get "reports",                    to: "reports#index",              as: :reports

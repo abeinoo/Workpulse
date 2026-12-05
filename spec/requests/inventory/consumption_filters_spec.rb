@@ -168,8 +168,8 @@ RSpec.describe "Inventory consumption report filters", type: :request do
 
   describe "permissions" do
     it "a warehouse-scoped user only gets their branches and cannot widen the scope with a crafted branch_id" do
-      role = business.permission_roles.create!(name: "OutletOnly", permissions: %w[view_inventory view_inventory_reports])
-      scoped = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id); u.assigned_warehouses << outlet }
+      role = inventory_role!(business, name: "OutletOnly", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_inventory_reports])
+      scoped = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id); assign_warehouse!(u, outlet) }
       sign_in scoped
 
       get inventory_consumption_report_path, params: { period: "month" }
@@ -189,7 +189,7 @@ RSpec.describe "Inventory consumption report filters", type: :request do
     sign_in owner
     get inventory_consumption_report_path
     expect(response.body).to match(/<html[^>]*dir="rtl"/)
-    expect(response.body).to include("هذا الشهر", "الشهر الماضي", "آخر 3 شهور", "مدة مخصصة", "كل الفروع", "تاريخ البداية يجب ألا يكون بعد تاريخ النهاية.")
+    expect(response.body).to include("هذا الشهر", "الشهر الماضي", "آخر 3 شهور", "مدة مخصصة", "كل المقرات", "تاريخ البداية يجب ألا يكون بعد تاريخ النهاية.")
     expect(response.body).not_to include("translation missing")
   end
 end

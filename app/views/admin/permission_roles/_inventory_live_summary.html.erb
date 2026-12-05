@@ -1,0 +1,67 @@
+<%# P6.3 (2026-11-29): a compact, live summary of the inventory permissions AS
+    THE FORM HOLDS THEM NOW (unsaved changes included) — counts, scope kinds
+    and the permissions still missing a scope, each a link into the existing
+    section navigation. Informational only: it never merges scopes (each
+    permission is counted on its own), adds no rule, and the server stays
+    authoritative. inventory_summary_controller.js recomputes it from the
+    live fields after every form refresh; picker edits count only once
+    applied. Locals: permission_role. %>
+<% s   = "admin.permission_roles.inventory_sections.summary" %>
+<% sum = inventory_form_summary(permission_role, selections: @warehouse_scope_selections || {}, options: @warehouse_scope_options || []) %>
+<% label = ->(key, count) { t("#{s}.#{key}", count: count, total: sum[:total]) } %>
+<section class="permission-live-summary<%= ' permission-live-summary--warn' if sum[:warnings].any? %>"
+         aria-labelledby="inventory-live-summary-title"
+         data-controller="inventory-summary"
+         data-inventory-summary-labels-value="<%= inventory_summary_labels.to_json %>"
+         data-action="inventory-scope-picker:refreshed@window->inventory-summary#refresh"
+         data-testid="inventory-live-summary">
+  <div class="permission-live-summary__head">
+    <h3 class="permission-live-summary__title" id="inventory-live-summary-title"><%= t("#{s}.title") %></h3>
+    <p class="permission-live-summary__hint"><%= t("#{s}.hint") %></p>
+  </div>
+
+  <ul class="permission-live-summary__stats">
+    <li class="permission-live-summary__stat permission-live-summary__stat--main" data-inventory-summary-target="enabled"
+        data-testid="summary-enabled" data-count="<%= sum[:enabled] %>"><%= label.call(:enabled, sum[:enabled]) %></li>
+    <li class="permission-live-summary__stat" data-inventory-summary-target="scoped" data-testid="summary-scoped"
+        data-count="<%= sum[:scoped] %>"><%= label.call(:scoped, sum[:scoped]) %></li>
+    <li class="permission-live-summary__stat permission-live-summary__stat--sub" data-inventory-summary-target="branch"
+        data-testid="summary-branch" data-count="<%= sum[:branch] %>"><%= label.call(:branch, sum[:branch]) %></li>
+    <li class="permission-live-summary__stat permission-live-summary__stat--sub" data-inventory-summary-target="selected"
+        data-testid="summary-selected" data-count="<%= sum[:selected] %>"><%= label.call(:selected, sum[:selected]) %>
+      <span class="permission-live-summary__aside" data-inventory-summary-target="all" data-testid="summary-all"
+            data-count="<%= sum[:all] %>">(<%= label.call(:all, sum[:all]) %>)</span></li>
+    <li class="permission-live-summary__stat" data-inventory-summary-target="businessWide" data-testid="summary-business-wide"
+        data-count="<%= sum[:business_wide] %>"><%= label.call(:business_wide, sum[:business_wide]) %></li>
+    <li class="permission-live-summary__stat permission-live-summary__stat--warning" data-inventory-summary-target="warnings"
+        data-testid="summary-warnings" data-count="<%= sum[:warnings].size %>" aria-live="polite"
+        <%= "hidden" if sum[:warnings].empty? %>>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span data-role="text"><%= label.call(:warnings, sum[:warnings].size) %></span>
+    </li>
+  </ul>
+
+  <p class="permission-live-summary__line permission-live-summary__ok" data-inventory-summary-target="noWarnings"
+     data-testid="summary-no-warnings" <%= "hidden" if sum[:warnings].any? || sum[:scoped].zero? %>><%= t("#{s}.no_warnings") %></p>
+  <p class="permission-live-summary__line permission-live-summary__needs" data-testid="summary-needs-scope"
+     data-inventory-summary-target="needsLine" <%= "hidden" if sum[:warnings].empty? %>>
+    <span><%= t("#{s}.needs_scope") %></span>
+    <span class="permission-live-summary__list" data-inventory-summary-target="needsList">
+      <% sum[:warnings].each do |perm, section| %>
+        <a href="#<%= inventory_section_group(section) %>" class="permission-live-summary__link" data-section="<%= inventory_section_group(section) %>"
+           data-action="click->permission-role-form#jumpToSection" data-perm="<%= perm %>"><%= t("admin.permission_roles.permissions.#{perm}") %></a>
+      <% end %>
+    </span>
+  </p>
+  <p class="permission-live-summary__line" data-testid="summary-by-section" data-inventory-summary-target="sectionsLine"
+     <%= "hidden" if sum[:enabled].zero? %>>
+    <span><%= t("#{s}.by_section") %></span>
+    <span class="permission-live-summary__list" data-inventory-summary-target="sectionsList">
+      <% sum[:sections].each do |section, count| %>
+        <% next if count.zero? %>
+        <a href="#<%= inventory_section_group(section) %>" class="permission-live-summary__link" data-section="<%= inventory_section_group(section) %>"
+           data-action="click->permission-role-form#jumpToSection" data-testid="summary-section-<%= section %>"><bdi><%= t("admin.permission_roles.inventory_sections.titles.#{section}") %></bdi> <span dir="ltr"><%= count %></span></a>
+      <% end %>
+    </span>
+  </p>
+</section>

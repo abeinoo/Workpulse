@@ -5,7 +5,7 @@ RSpec.describe "Inventory workspace navigation", type: :request do
   let(:super_admin) { create(:user, :super_admin, business: business) }
 
   def user_with(*permissions)
-    role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
+    role = inventory_role!(business, name: "Role #{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -41,10 +41,16 @@ RSpec.describe "Inventory workspace navigation", type: :request do
 
       expect(tab_hrefs).to eq([ inventory_root_path, inventory_products_path, inventory_purchase_requests_path,
                                 inventory_goods_receipts_path, inventory_stock_issues_path, inventory_stock_counts_path ])
-      expect(more_hrefs).to eq([ inventory_warehouses_path, inventory_suppliers_path, inventory_stock_transfers_path,
+      expect(more_hrefs).to eq([ inventory_warehouses_path, inventory_suppliers_path,
+                                 inventory_stock_transfers_path,
                                  inventory_stock_adjustments_path, inventory_movements_report_path,
                                  inventory_reports_path, inventory_settings_path ])
       expect(tab_hrefs & more_hrefs).to be_empty
+    end
+
+    it "has no Quick Issue item (Quick Issue opens from the product page, Stock Issues and the dashboard)" do
+      get inventory_root_path
+      expect(rail_hrefs + tab_hrefs + more_hrefs).not_to include(new_inventory_quick_issue_path)
     end
 
     {
@@ -75,6 +81,27 @@ RSpec.describe "Inventory workspace navigation", type: :request do
       expect(button["class"]).to include("is-active")
       expect(button.text).to include(I18n.t("nav.inventory_stock_transfers"))
       expect(doc.at_css(".ws__more-menu a.is-active")["href"]).to eq(inventory_stock_transfers_path)
+    end
+
+    # Transfer Approvals and Transfers in Transit are not navigation entries:
+    # their pages open from the dashboard ("Needs action", Stock Transfers card)
+    # and the Stock Transfers page. Stock Transfers itself stays in the menu.
+    %w[en ar].each do |locale|
+      it "keeps Stock Transfers and lists neither Transfer Approvals nor Transfers in Transit (#{locale})" do
+        super_admin.update_column(:preferred_locale, locale)
+        [ inventory_root_path, inventory_stock_transfer_approvals_path, inventory_transfers_in_transit_index_path ].each do |path|
+          get path
+          expect(response).to have_http_status(:ok)
+          nav = rail_hrefs + tab_hrefs + more_hrefs
+          expect(nav).to include(inventory_stock_transfers_path)
+          expect(nav).not_to include(inventory_stock_transfer_approvals_path)
+          expect(nav).not_to include(inventory_transfers_in_transit_index_path)
+        end
+        labels = doc.css(".ws__rail a.ws__rail-item, .ws__tabs a.ws__tab, .ws__more-menu a.ws__more-item").map { |a| a.text.squish }.join(" ")
+        expect(labels).to include(I18n.t("nav.inventory_stock_transfers", locale: locale))
+        expect(labels).not_to include(I18n.t("inventory.stock_transfer_approvals.title", locale: locale))
+        expect(labels).not_to include(I18n.t("inventory.transfers_in_transit.title", locale: locale))
+      end
     end
 
     {

@@ -1,4 +1,3 @@
-<% product_options = inventory_product_options_html(@products, barcodes: @product_barcodes) %>
 <%= form_with model: [:inventory, stock_issue], class: "form-card", data: { controller: "line-items" } do |f| %>
   <%= render "shared/error_messages", object: stock_issue %>
   <% if stock_issue.persisted? %>
@@ -7,20 +6,17 @@
 
   <h2 class="section-title"><%= t("inventory.stock_issues.section_header") %></h2>
   <div class="form-grid">
-    <div class="form-group">
-      <%= f.label :warehouse_id, t("inventory.stock_issues.warehouse"), class: "form-label" %>
-      <%= f.select :warehouse_id,
-            options_from_collection_for_select(@warehouses, :id, :name, stock_issue.warehouse_id),
-            { include_blank: "— #{t('inventory.stock_issues.select_warehouse')}" },
-            class: "form-control #{'is-error' if stock_issue.errors[:warehouse].any?}" %>
-    </div>
-    <div class="form-group">
-      <%= f.label :branch_id, t("inventory.stock_issues.branch"), class: "form-label" %>
-      <%= f.select :branch_id,
-            options_from_collection_for_select(@branches, :id, :name, stock_issue.branch_id),
-            { include_blank: "— #{t('inventory.stock_issues.select_branch')}" },
-            class: "form-control #{'is-error' if stock_issue.errors[:branch].any? || stock_issue.errors[:branch_id].any?}" %>
-      <p class="form-hint"><%= t("inventory.stock_issues.branch_hint") %></p>
+    <%# Source warehouse and beneficiary branch: two separate facts (Inventory::IssueAttribution). %>
+    <div data-controller="issue-beneficiary" style="display: contents;">
+      <%= render "inventory/stock_issues/warehouse_field", field_name: "stock_issue[warehouse_id]",
+            warehouses: @warehouses, selected_id: stock_issue.warehouse_id, notice: @warehouse_notice, beneficiary: true,
+            error: stock_issue.errors[:warehouse].any? || stock_issue.errors[:warehouse_id].any? %>
+      <% source = @warehouses.find { |w| w.id == stock_issue.warehouse_id } || (@warehouses.first if @warehouses.one?) %>
+      <%= render "inventory/stock_issues/beneficiary_field", select_name: "stock_issue[beneficiary]",
+            reason_name: "stock_issue[unallocated_reason]", branches: @beneficiary_branches,
+            selected: beneficiary_selection(stock_issue, params[:stock_issue]),
+            reason: params.dig(:stock_issue, :unallocated_reason) || stock_issue.unallocated_reason,
+            owner_name: source&.owning_branch&.name.to_s %>
     </div>
     <div class="form-group">
       <%= f.label :issued_on, t("inventory.stock_issues.date"), class: "form-label" %>
@@ -47,7 +43,7 @@
       </tr></thead>
       <tbody data-line-items-target="rows">
         <%= f.fields_for :items do |item_f| %>
-          <%= render "item_fields", f: item_f, product_options: product_options %>
+          <%= render "item_fields", f: item_f %>
         <% end %>
       </tbody>
     </table>
@@ -63,7 +59,7 @@
 
   <template data-line-items-target="template">
     <%= f.fields_for :items, StockIssueItem.new, child_index: "NEW_INDEX" do |item_f| %>
-      <%= render "item_fields", f: item_f, product_options: product_options %>
+      <%= render "item_fields", f: item_f %>
     <% end %>
   </template>
 

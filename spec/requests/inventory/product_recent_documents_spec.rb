@@ -228,10 +228,10 @@ RSpec.describe "Product page — recent goods receipts and stock issues", type: 
     let(:other_warehouse) { business.warehouses.create!(name: "Remote Warehouse") }
 
     def viewer(*permissions, warehouses: [])
-      role = business.permission_roles.create!(name: "Viewer #{SecureRandom.hex(3)}", permissions: permissions)
+      role = inventory_role!(business, name: "Viewer #{SecureRandom.hex(3)}", permissions: permissions)
       create(:user, business: business).tap do |u|
         u.update_column(:permission_role_id, role.id)
-        warehouses.each { |wh| WarehouseAssignment.create!(user: u, warehouse: wh) }
+        warehouses.each { |wh| assign_warehouse!(u, wh) }
       end
     end
 
@@ -241,7 +241,8 @@ RSpec.describe "Product page — recent goods receipts and stock issues", type: 
       issue_mine   = issue(on: 2.days.ago.to_date)
       issue_theirs = issue(on: Date.current, wh: other_warehouse)
 
-      visit_product(viewer("view_inventory", warehouses: [ warehouse ]))
+      # view_stock_issues is its own permission (independent of view_inventory).
+      visit_product(viewer(*inventory_viewer_permissions, "view_stock_issues", warehouses: [ warehouse ]))
       expect(numbers("recent-goods-receipts")).to eq([ mine.receipt_number ])
       expect(numbers("recent-stock-issues")).to eq([ issue_mine.issue_number ])
       new_sections = section("recent-goods-receipts").to_html + section("recent-stock-issues").to_html

@@ -46,7 +46,9 @@
         <span><%= format_currency(@request.amount) %></span>
       </div>
     <% end %>
-    <% if @request.punch_correction? %>
+    <%# Legacy corrections (with a correction type): their one proposed punch.
+        Punch edits show their times in the comparison card below. %>
+    <% if @request.legacy_punch_correction? %>
       <div class="info-card__row">
         <span class="info-card__label"><%= t("requests.show.correction_type") %></span>
         <span><%= t("requests.correction_types.#{@request.correction_type}") %></span>
@@ -79,7 +81,7 @@
     <% end %>
     <% if @request.reason.present? %>
       <div class="info-card__row">
-        <span class="info-card__label"><%= t("requests.reason") %></span>
+        <span class="info-card__label"><%= @request.punch_correction? ? t("requests.notes") : t("requests.reason") %></span>
         <span><%= @request.reason %></span>
       </div>
     <% end %>
@@ -112,27 +114,35 @@
     <% end %>
   </div>
 
-  <%# Punch correction: original attendance data + audit trail ── %>
+  <%# Punch correction: requested vs existing attendance + audit trail ── %>
   <% if @request.punch_correction? %>
-    <div class="info-card" style="margin-top: 1rem;">
-      <p class="info-card__section-title"><%= t("requests.show.original_attendance") %></p>
-      <% if @attendance_day %>
-        <div class="info-card__row">
-          <span class="info-card__label"><%= t("requests.show.original_check_in") %></span>
-          <span><%= @attendance_day.check_in_at ? local_datetime_12h(@attendance_day.check_in_at, separator: " — ") : "—" %></span>
+    <%= render "punch_comparison", request: @request, existing: @existing_punches,
+               edit: (@assessment&.edit || (@request.punch_edit? && @request.punch_edit)) %>
+    <% if @request.punch_edit? && @request.pending? %>
+      <% if @request.submitted_record_found == false %>
+        <div class="alert alert-warning" role="status" style="margin-top: 0.5rem;" data-testid="creates-record-warning">
+          <%= @reviewer_view ? t("requests.show.compare.creates_record_reviewer") : t("requests.new.lookup.no_record") %>
         </div>
-        <div class="info-card__row">
-          <span class="info-card__label"><%= t("requests.show.original_check_out") %></span>
-          <span><%= @attendance_day.check_out_at ? local_datetime_12h(@attendance_day.check_out_at, separator: " — ") : t("requests.show.missing") %></span>
+      <% end %>
+      <% if @reviewer_view && @assessment.deleted_record_exists? %>
+        <div class="alert alert-warning" role="status" style="margin-top: 0.5rem;" data-testid="deleted-record-warning">
+          <%= t("requests.show.compare.deleted_record_exists") %>
         </div>
+      <% end %>
+      <% if @reviewer_view && @assessment.attendance_changed_since_submission? %>
+        <div class="alert alert-danger" role="alert" style="margin-top: 0.5rem;" data-testid="attendance-changed-warning">
+          <%= t("requests.errors.approval_attendance_changed") %>
+        </div>
+      <% end %>
+    <% end %>
+    <% if @attendance_day && !@existing_punches.from_snapshot && !@request.punch_edit? %>
+      <div class="info-card" style="margin-top: 0.5rem;">
         <div class="info-card__row">
           <span class="info-card__label"><%= t("attendance.status") %></span>
           <span><%= t("attendance.statuses.#{@attendance_day.status}", default: @attendance_day.status.humanize) %></span>
         </div>
-      <% else %>
-        <p class="info-card__empty"><%= t("requests.show.no_attendance_record") %></p>
-      <% end %>
-    </div>
+      </div>
+    <% end %>
 
     <% if @reviewer_view %>
       <%= render "attendance_window", assessment: @assessment %>
@@ -140,7 +150,8 @@
     <% end %>
 
     <%# Audit trail once approved ── %>
-    <% if @request.approved? && @request.original_check_in_at.present? %>
+    <%# (Punch edits show the before / applied values in the comparison card.) %>
+    <% if @request.approved? && @request.legacy_punch_correction? && @request.original_check_in_at.present? %>
       <div class="info-card" style="margin-top: 1rem;">
         <p class="info-card__section-title"><%= t("requests.show.audit_trail") %></p>
         <div class="info-card__row">
@@ -187,7 +198,11 @@
         <% else %>
           <div class="info-card__row" data-testid="reviewer-approved-as-proposed">
             <span class="info-card__label"><%= t("requests.show.approved_as_proposed") %></span>
-            <span><%= local_date_clock_12h(@request.proposed_date, @request.proposed_time) %></span>
+            <% if @request.punch_edit? %>
+              <span><%= @request.applied_punch_changes.keys.map { |field| t("requests.show.compare.#{field}") }.to_sentence %></span>
+            <% else %>
+              <span><%= local_date_clock_12h(@request.proposed_date, @request.proposed_time) %></span>
+            <% end %>
           </div>
         <% end %>
         <div class="info-card__row">
@@ -218,18 +233,38 @@
         <%# Punch correction: approval form with an editable final date AND time.
             Prefilled with the employee's proposal (or the reviewer's last attempt). %>
         <p class="form-card__title"><%= t("requests.show.review_correction") %></p>
-        <p class="review-correction-type" data-testid="review-correction-type">
-          <span class="info-card__label"><%= t("requests.show.correction_type") %>:</span>
-          <strong><%= t("requests.correction_types.#{@request.correction_type}") %></strong>
-        </p>
-        <%# Check-out corrections: live "must be after the check-in" hint;
+        <% if @request.legacy_punch_correction? %>
+          <p class="review-correction-type" data-testid="review-correction-type">
+            <span class="info-card__label"><%= t("requests.show.correction_type") %>:</span>
+            <strong><%= t("requests.correction_types.#{@request.correction_type}") %></strong>
+          </p>
+        <% end %>
+        <%# Legacy check-out corrections: live "must be after the check-in" hint;
             Requests::Approver enforces it server-side. %>
-        <% guard_check_in = @request.correction_field == :check_out && @assessment&.original_check_in_at %>
+        <% guard_check_in = @request.legacy_punch_correction? && @request.correction_field == :check_out && @assessment&.original_check_in_at %>
         <%= form_with url: approve_employee_request_path(@request), method: :patch, local: true,
                       data: (guard_check_in ? { controller: "punch-order-guard",
                                                 punch_order_guard_check_in_value: guard_check_in.in_time_zone(@request.user.business.timezone_object).strftime("%Y-%m-%dT%H:%M"),
                                                 action: "change->punch-order-guard#check input->punch-order-guard#check submit->punch-order-guard#validate" } : {}) do |f| %>
           <div class="form-grid">
+            <% if @request.punch_edit? %>
+              <%# Times only: the work date is fixed, the departure's date follows
+                  the overnight rule, and a time left at (or set back to) the
+                  record's value is not corrected — Requests::PunchEdit. %>
+              <% edit = @assessment.edit %>
+              <% %i[check_in check_out].each do |field| %>
+                <div class="form-group">
+                  <%= label_tag :"approved_#{field}_time", t("requests.show.approved_time_label_#{field}"), class: "form-label" %>
+                  <%= time_field_tag :"approved_#{field}_time",
+                        field == :check_in ? edit.check_in_time : edit.check_out_time,
+                        class: "form-control",
+                        data: { controller: "datepicker", datepicker_mode_value: "time" } %>
+                </div>
+              <% end %>
+              <p class="form-hint form-group--full" data-testid="review-times-hint">
+                <%= t("requests.show.review_times_hint", date: l(@request.requested_for_date, format: :long)) %>
+              </p>
+            <% else %>
             <%# ONE datetime input (date + time together). The value is the
                 datetime-local form "YYYY-MM-DDTHH:MM"; the picker shows
                 "DD/MM/YYYY, hh:mm AM/PM". %>
@@ -252,6 +287,7 @@
                 </div>
               <% end %>
             </div>
+            <% end %>
             <div class="form-group form-group--full">
               <%= label_tag :response_note, t("requests.show.response_note_label"), class: "form-label" %>
               <%= text_area_tag :response_note, nil, rows: 2, class: "form-control",

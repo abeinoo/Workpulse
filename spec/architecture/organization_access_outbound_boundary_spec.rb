@@ -26,31 +26,23 @@ module ArchitectureSpecs
   module OrganizationAccessOutboundBoundary
     module_function
 
+    # The retired employee-level warehouse access system (2026-11-27). No
+    # application code may name it again: inventory warehouse access comes only
+    # from the explicit warehouse scopes on role permissions.
     WAREHOUSE_ACCESS = /
       \bWarehouseAssignment\b
       | \bwarehouse_assignments\b
       | \bassigned_warehouses\b
       | \bUserWarehouseAssignments\b
-      | assigned_warehouse_ids\s*=(?!=)
+      | \bUserWarehouseAccess\b
+      | assigned_warehouse_ids
     /x
 
+    # The one remaining mention: the deletion guard reads the retired table by
+    # name until the prepared drop migration is applied.
     INVENTORY_FILES = {
-      "app/models/warehouse_assignment.rb"              => "IP: the model",
-      "app/models/warehouse.rb"                         => "IP: Warehouse has_many :warehouse_assignments / :assigned_users",
-      "app/services/inventory/user_warehouse_assignments.rb" => "IP implementation of OrganizationAccess::UserWarehouseAccess"
+      "app/services/inventory/warehouse_manager.rb" => "IP: warehouse deletion guard on the retired table until it is dropped"
     }.freeze
-
-    # The only lines app/models/user.rb may contain about warehouse access.
-    USER_FILE  = "app/models/user.rb".freeze
-    USER_LINES = [
-      /\Ahas_many :warehouse_assignments, dependent: :destroy\z/,                              # lifecycle: rows die with the user
-      /\Ahas_many :assigned_warehouses,\s+through: :warehouse_assignments, source: :warehouse\z/, # read traversal (form checkboxes)
-      /\Aids = warehouse_assignments\.pluck\(:warehouse_id\)\z/                                 # User#inventory_warehouse_ids: the fail-open IP rule, unchanged
-    ].freeze
-
-    CONTRACT_FILE    = "app/services/organization_access/user_warehouse_access.rb".freeze
-    CONTROLLER       = "app/controllers/admin/users_controller.rb".freeze
-    COMPOSITION_ROOT = "config/initializers/user_warehouse_access.rb".freeze
 
     # Owning domain of every model an Organization & Access model associates
     # with (module-boundaries.md §10).
@@ -60,7 +52,7 @@ module ArchitectureSpecs
                     PerformanceObservation EmployeeInsuranceProfile],
       attendance_payroll: %w[AttendanceRecord PayrollPeriod PayrollEntry SalaryProfile Advance EmployeeObligation
                              BiometricDevice BiometricPunchLog],
-      inventory_purchasing: %w[Warehouse WarehouseAssignment WarehouseBranchSupply Supplier Brand ProductCategory Product
+      inventory_purchasing: %w[Warehouse Supplier Brand ProductCategory Product
                                GoodsReceipt PurchaseRequest StockIssue StockIssueImportBatch StockTransfer StockAdjustment
                                StockCount InventoryMovement TowelType TowelLedgerEntry TowelTransfer TowelAdjustment
                                LaundryBatch LaundryStandardCostRate Service],
@@ -88,7 +80,7 @@ module ArchitectureSpecs
       "Branch" => {
         workforce: %i[shift_assignments],
         attendance_payroll: %i[attendance_records payroll_periods],
-        inventory_purchasing: %i[warehouse_supply towel_ledger_entries outgoing_towel_transfers incoming_towel_transfers
+        inventory_purchasing: %i[towel_ledger_entries outgoing_towel_transfers incoming_towel_transfers
                                  laundry_batches],
         finance_sales: %i[expenses expense_allocations recurring_expenses custody_accounts branch_revenues pos_transactions
                           pos_terminals]
@@ -96,7 +88,6 @@ module ArchitectureSpecs
       "User" => {
         workforce: %i[shift_assignments employee_requests employee_insurance_profile performance_reviews performance_observations],
         attendance_payroll: %i[salary_profiles active_salary_profile attendance_records advances payroll_entries employee_obligations],
-        inventory_purchasing: %i[warehouse_assignments assigned_warehouses],
         finance_sales: %i[custody_accounts]
       }
     }.freeze
@@ -143,48 +134,177 @@ end
 RSpec.describe "Architecture: Organization & Access does not write downstream data" do
   boundary = ArchitectureSpecs::OrganizationAccessOutboundBoundary
 
-  describe "warehouse access (Inventory & Purchasing)" do
-    it "is named only by Inventory & Purchasing code and the classified User lines" do
-      allowed = boundary::INVENTORY_FILES.keys + [ boundary::USER_FILE ]
-      outside = boundary.source_files.reject { |path| allowed.include?(path) }
-                        .flat_map { |path| boundary.matches_in(path, boundary::WAREHOUSE_ACCESS) }
-      expect(outside).to be_empty, <<~MSG
-        Warehouse access is Inventory & Purchasing data; go through OrganizationAccess::UserWarehouseAccess:
-        #{outside.join("\n")}
-      MSG
+  describe "retired employee warehouse access (2026-11-27)" do
+    it "is named by no application code (one classified deletion guard until the table is dropped)" do
+      offending = (boundary.source_files + boundary.source_files("config"))
+                  .reject { |path| boundary::INVENTORY_FILES.key?(path) }
+                  .flat_map { |path| boundary.matches_in(path, boundary::WAREHOUSE_ACCESS) }
+      expect(offending).to be_empty, "Employee warehouse assignments are retired:\n#{offending.join("\n")}"
     end
 
-    it "keeps User to its three classified lines (lifecycle, read traversal, the unchanged fail-open rule)" do
-      lines = boundary.matches_in(boundary::USER_FILE, boundary::WAREHOUSE_ACCESS).map { |line| line.split(": ", 2).last.strip }
-      expect(lines.size).to eq(boundary::USER_LINES.size), lines.inspect
-      boundary::USER_LINES.each { |shape| expect(lines.grep(shape)).not_to be_empty, "#{shape.source} is gone — update the exception" }
-    end
-
-    it "keeps the Inventory & Purchasing allow-list tight" do
-      stale = boundary::INVENTORY_FILES.keys.select do |path|
-        !File.exist?(Rails.root.join(path)) || boundary.matches_in(path, boundary::WAREHOUSE_ACCESS).empty?
-      end
+    it "keeps the classified exception tight" do
+      stale = boundary::INVENTORY_FILES.keys.reject { |path| boundary.matches_in(path, boundary::WAREHOUSE_ACCESS).any? }
       expect(stale).to be_empty, "Remove from the allow-list: #{stale.join(', ')}"
     end
+  end
 
-    it "the employee controller applies warehouse access only through the contract" do
-      code = boundary.code_lines(boundary::CONTROLLER).map(&:first).join
-      expect(code).to include("OrganizationAccess::UserWarehouseAccess.assign(user: user, warehouse_ids: warehouse_ids)")
-      expect(code.scan("assign_warehouse_access(@user, warehouse_ids)").size).to eq(2) # create and update
+  # Warehouse Architecture PR 3: a sales branch's warehouse is provisioned
+  # through the Organization & Access contract OrganizationAccess::BranchProvisioning,
+  # implemented by Inventory & Purchasing (Inventory::BranchWarehouseProvisioning)
+  # and wired in config/initializers/organization_access_branch_provisioning.rb.
+  # Locations redesign: a Location's optional associated warehouse is reached
+  # only through the Organization & Access contract
+  # OrganizationAccess::LocationWarehouse, implemented by Inventory &
+  # Purchasing (Inventory::LocationWarehouseAssociation) and wired in
+  # config/initializers/organization_access_location_warehouse.rb.
+  describe "location warehouse association (Inventory & Purchasing)" do
+    contract = "app/services/organization_access/location_warehouse.rb"
+    root     = "config/initializers/organization_access_location_warehouse.rb"
+    impl     = "app/services/inventory/location_warehouse_association.rb"
+    inventory_reference = /\bInventory::|\bWarehouse\w*\b|\bwarehouses?\b|\bassociated_branch_id\b/
+
+    it "the contract names nothing from Inventory & Purchasing; the implementation is the registered handler" do
+      expect(boundary.matches_in(contract, inventory_reference)).to be_empty
+      expect(boundary.matches_in(root, /OrganizationAccess::LocationWarehouse\.register\(Inventory::LocationWarehouseAssociation\)/)).to be_present
+      expect(OrganizationAccess::LocationWarehouse.handler).to equal(Inventory::LocationWarehouseAssociation)
     end
 
-    it "the contract names nothing from Inventory & Purchasing" do
-      expect(boundary.matches_in(boundary::CONTRACT_FILE, /\bInventory::|\bWarehouse\w*\b(?!_)|\bwarehouse_assignments\b/)).to be_empty
+    it "only Inventory & Purchasing writes the association column" do
+      writers = boundary.source_files.reject { |file| file == impl }
+                        .flat_map { |file| boundary.matches_in(file, /associated_branch_id\s*=(?!=)|\b(?:update\w*|assign_attributes|insert\w*|upsert\w*|create!?|new)\(.*associated_branch(?:_id)?:/) }
+      expect(writers).to be_empty, "Write the association only through Inventory::LocationWarehouseAssociation:\n#{writers.join("\n")}"
+    end
+
+    {
+      "associate!"  => %w[app/services/organization_access/create_branch.rb app/services/organization_access/update_branch.rb],
+      "blocker_for" => %w[app/services/organization_access/delete_branch.rb]
+    }.each do |operation, expected|
+      it "only #{expected.map { |f| File.basename(f, '.rb') }.join(', ')} invoke the contract's #{operation}" do
+        invocation = /\bLocationWarehouse\.#{Regexp.escape(operation)}/
+        callers = (boundary.source_files + boundary.source_files("config"))
+                  .flat_map { |file| boundary.matches_in(file, invocation) }
+                  .map { |line| line.split(":").first }.uniq.sort
+        expect(callers).to eq(expected)
+      end
+    end
+
+    it "Organization & Access code never names the implementation" do
+      outside = (boundary.source_files + boundary.source_files("config"))
+                .reject { |file| file == impl || file == root || file.start_with?("app/services/inventory/", "lib/tasks/inventory") }
+                .flat_map { |file| boundary.matches_in(file, /\bLocationWarehouseAssociation\b/) }
+      expect(outside).to be_empty, "Go through OrganizationAccess::LocationWarehouse:\n#{outside.join("\n")}"
+    end
+  end
+
+  describe "branch warehouse provisioning (Inventory & Purchasing)" do
+    provisioning_contract = "app/services/organization_access/branch_provisioning.rb"
+    provisioning_root     = "config/initializers/organization_access_branch_provisioning.rb"
+    provisioning_impl     = "app/services/inventory/branch_warehouse_provisioning.rb"
+    inventory_reference   = /\bInventory::|\bWarehouse\w*\b|\bwarehouses?\b|\bprovision_branch_warehouse\b/
+
+    it "Organization & Access code names nothing from Inventory & Purchasing for it" do
+      files = Dir.glob(Rails.root.join("app/services/organization_access/**/*.rb")).map { |f| f.delete_prefix("#{Rails.root}/") } +
+              %w[app/controllers/admin/branches_controller.rb app/policies/branch_policy.rb]
+      # The Organization & Access warehouse contracts are checked by their own
+      # rules ("warehouse access provider" below; role_warehouse_scopes_spec.rb).
+      offending = files.reject { |file| %w[app/services/organization_access/warehouse_access_provider.rb
+                                           app/services/organization_access/role_warehouse_scopes.rb].include?(file) }
+                       .flat_map { |file| boundary.matches_in(file, inventory_reference) }
+      expect(offending).to be_empty, "Go through OrganizationAccess::BranchProvisioning:\n#{offending.join("\n")}"
     end
 
     it "only the composition root and Inventory & Purchasing name the implementation; it is the registered handler" do
       outside = (boundary.source_files + boundary.source_files("config"))
-                .reject { |file| file == "app/services/inventory/user_warehouse_assignments.rb" || file == boundary::COMPOSITION_ROOT }
-                .flat_map { |file| boundary.matches_in(file, /\bUserWarehouseAssignments\b/) }
+                .reject { |file| file == provisioning_impl || file == provisioning_root }
+                .flat_map { |file| boundary.matches_in(file, /\bBranchWarehouseProvisioning\b/) }
       expect(outside).to be_empty, "Unexpected reference to the implementation:\n#{outside.join("\n")}"
-      expect(boundary.matches_in(boundary::COMPOSITION_ROOT,
-                                 /OrganizationAccess::UserWarehouseAccess\.register\(Inventory::UserWarehouseAssignments\)/)).to be_present
-      expect(OrganizationAccess::UserWarehouseAccess.handler).to equal(Inventory::UserWarehouseAssignments)
+      expect(boundary.matches_in(provisioning_root,
+                                 /OrganizationAccess::BranchProvisioning\.register\(Inventory::BranchWarehouseProvisioning\)/)).to be_present
+      expect(OrganizationAccess::BranchProvisioning.handler).to equal(Inventory::BranchWarehouseProvisioning)
+      expect(boundary.matches_in(provisioning_contract, inventory_reference)).to be_empty
+    end
+
+    it "the narrow branch-warehouse entry points are reached only through the contract implementation" do
+      %w[rename_branch_warehouse].each do |entry|
+        callers = boundary.source_files.reject { |file| file == "app/services/inventory/warehouse_manager.rb" }
+                          .flat_map { |file| boundary.matches_in(file, /\b#{entry}\b/) }
+        expect(callers.map { |line| line.split(":").first }.uniq).to eq([ provisioning_impl ]), entry
+      end
+    end
+
+    # Each operation has its fixed callers, all of which lock business -> branch first.
+    # Locations redesign (2026-12-03): provision! and release! are retired —
+    # no code may create or delete a warehouse for a location again.
+    it "the retired provision! / release! / provision_branch_warehouse / release_branch_warehouse are named nowhere" do
+      retired = /\bBranchProvisioning\.(?:provision|release)!|\b(?:provision_branch_warehouse|release_branch_warehouse|BranchWarehouseBackfill)\b/
+      offending = (boundary.source_files + boundary.source_files("config")).flat_map { |file| boundary.matches_in(file, retired) }
+      expect(offending).to be_empty, "Retired location warehouse provisioning:\n#{offending.join("\n")}"
+      # Self-test: the pattern sees planted invocations.
+      expect("BranchProvisioning.provision!(branch: b, actor: a)").to match(retired)
+      expect("OrganizationAccess::BranchProvisioning.release!(branch: b)").to match(retired)
+      expect("manager.provision_branch_warehouse(branch: b)").to match(retired)
+    end
+
+    {
+      "rename!" => %w[app/services/organization_access/update_branch.rb]
+    }.each do |operation, expected|
+      it "only #{expected.map { |f| File.basename(f, '.rb') }.join(', ')} invoke the contract's #{operation}" do
+        invocation = /\bBranchProvisioning\.#{Regexp.escape(operation)}/
+        callers = (boundary.source_files + boundary.source_files("config"))
+                  .flat_map { |file| boundary.matches_in(file, invocation) }
+                  .map { |line| line.split(":").first }.uniq.sort
+        expect(callers).to eq(expected)
+
+        # Self-test: the pattern sees a planted invocation (qualified or not).
+        expect("OrganizationAccess::BranchProvisioning.#{operation}(branch: b, actor: a)").to match(invocation)
+        expect("BranchProvisioning.#{operation}(branch: b, actor: a)").to match(invocation)
+      end
+    end
+
+    it "adds no Branch -> Warehouse association" do
+      expect(Branch.reflect_on_all_associations.map(&:class_name)).not_to include("Warehouse")
+    end
+  end
+
+  # Warehouse Architecture PR 5 (D1): which warehouses a user may reach is
+  # resolved through the Organization & Access contract
+  # OrganizationAccess::WarehouseAccessProvider, implemented by Inventory &
+  # Purchasing (Inventory::WarehouseAccess) and wired in
+  # config/initializers/organization_access_warehouse_access_provider.rb.
+  # The contract is in the live path only per business: User#inventory_warehouse_ids
+  # consults it once that business is switched to fail-closed (gradual
+  # activation); any other caller must change these pins deliberately.
+  # Inventory warehouse access (2026-11-27): the explicit warehouse scope of
+  # each role permission, resolved through the Organization & Access contract
+  # OrganizationAccess::WarehouseAccessProvider, implemented by Inventory &
+  # Purchasing (Inventory::WarehouseAccess) and wired in
+  # config/initializers/organization_access_warehouse_access_provider.rb.
+  describe "warehouse access provider (Inventory & Purchasing)" do
+    provider_contract = "app/services/organization_access/warehouse_access_provider.rb"
+    provider_root     = "config/initializers/organization_access_warehouse_access_provider.rb"
+    provider_impl     = "app/services/inventory/warehouse_access.rb"
+
+    it "the contract names nothing from Inventory & Purchasing" do
+      expect(boundary.matches_in(provider_contract,
+                                 /\bInventory::|\bWarehouse(?!AccessProvider\b)\w*\b|\bwarehouse_assignments\b/)).to be_empty
+    end
+
+    it "only the composition root and Inventory & Purchasing name the implementation; it is the registered provider" do
+      outside = (boundary.source_files + boundary.source_files("config"))
+                .reject { |file| file.start_with?("app/services/inventory/", "app/controllers/inventory/", "app/policies/") || file == provider_root }
+                .flat_map { |file| boundary.matches_in(file, /\bInventory::WarehouseAccess\b/) }
+      expect(outside).to be_empty, "Unexpected reference to the implementation:\n#{outside.join("\n")}"
+      expect(boundary.matches_in(provider_root,
+                                 /OrganizationAccess::WarehouseAccessProvider\.register\(Inventory::WarehouseAccess\)/)).to be_present
+      expect(OrganizationAccess::WarehouseAccessProvider.provider).to equal(Inventory::WarehouseAccess)
+      expect(boundary.matches_in(provider_impl, /\bWarehouseAssignment\b|warehouse_access_fail_closed|access_all_warehouses/)).to be_empty
+    end
+
+    it "is consulted only by User#inventory_warehouse_ids" do
+      callers = (boundary.source_files + boundary.source_files("config"))
+                .reject { |file| [ provider_contract, provider_impl ].include?(file) }
+                .flat_map { |file| boundary.matches_in(file, /\bscoped_warehouse_ids_for\b/) }
+      expect(callers.map { |line| line.split(":").first }.uniq).to eq([ "app/models/user.rb" ])
     end
   end
 
@@ -216,15 +336,14 @@ RSpec.describe "Architecture: Organization & Access does not write downstream da
   end
 
   describe "self-tests" do
-    it "matches warehouse-access internals and not the form parameter or the read rule" do
+    it "matches every name of the retired employee warehouse access system" do
       [
         "WarehouseAssignment.create!(user: u, warehouse: w)", "user.warehouse_assignments.destroy_all",
-        "user.assigned_warehouses << w", "user.assigned_warehouse_ids = ids", "Inventory::UserWarehouseAssignments.assign(**a)"
+        "user.assigned_warehouses << w", "user.assigned_warehouse_ids = ids", "Inventory::UserWarehouseAssignments.assign(**a)",
+        "OrganizationAccess::UserWarehouseAccess.assign(user: u, warehouse_ids: i)", "f.collection_check_boxes :assigned_warehouse_ids, w"
       ].each { |code| expect(code).to match(boundary::WAREHOUSE_ACCESS), code }
-      [
-        "ACCOUNT_ATTRIBUTES = [ :active, { assigned_warehouse_ids: [] } ]", "f.collection_check_boxes :assigned_warehouse_ids, w",
-        "user.inventory_warehouse_ids", "assigned_warehouse_ids == ids", "OrganizationAccess::UserWarehouseAccess.assign(user: u, warehouse_ids: i)"
-      ].each { |code| expect(code).not_to match(boundary::WAREHOUSE_ACCESS), code }
+      [ "user.inventory_warehouse_ids(:view_products)", "PermissionRoleWarehouseScope.where(permission: p)" ]
+        .each { |code| expect(code).not_to match(boundary::WAREHOUSE_ACCESS), code }
     end
 
     it "flags a warehouse write planted in Organization & Access code" do

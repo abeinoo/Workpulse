@@ -1,6 +1,11 @@
 require "rails_helper"
 
 RSpec.describe PermissionRole, type: :model do
+  # Every warehouse-scopable inventory permission must carry an explicit
+  # warehouse scope (2026-11-27); examples about other rules give it one.
+  def self.warehouse_scopes_for(permissions) = (permissions & PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS).index_with { "branch_warehouse" }
+  def warehouse_scopes_for(permissions) = self.class.warehouse_scopes_for(permissions)
+
   subject(:role) { build(:permission_role) }
 
   # ── Associations ────────────────────────────────────────────────────────────
@@ -44,7 +49,8 @@ RSpec.describe PermissionRole, type: :model do
       end
 
       it "accepts all known permissions" do
-        expect(build(:permission_role, permissions: PermissionRole::ALL_PERMISSIONS)).to be_valid
+        expect(build(:permission_role, permissions: PermissionRole::ALL_PERMISSIONS,
+                                       permission_scopes: warehouse_scopes_for(PermissionRole::ALL_PERMISSIONS))).to be_valid
       end
 
       it "rejects unknown permission strings" do
@@ -100,7 +106,7 @@ RSpec.describe PermissionRole, type: :model do
             # actually satisfiable (e.g. manage_adjustments also requires view_adjustments).
             transitive = PermissionRole::PERMISSION_DEPENDENCIES.fetch(dep, [])
             candidate_perms = ([ perm, dep ] + transitive).uniq
-            role_with_dep = build(:permission_role, permissions: candidate_perms)
+            role_with_dep = build(:permission_role, permissions: candidate_perms, permission_scopes: warehouse_scopes_for(candidate_perms))
             # Only valid once ALL of perm's direct deps are present in the candidate set.
             if PermissionRole::PERMISSION_DEPENDENCIES[perm].all? { |d| candidate_perms.include?(d) }
               expect(role_with_dep).to be_valid
@@ -113,12 +119,95 @@ RSpec.describe PermissionRole, type: :model do
 
   # ── Constants ───────────────────────────────────────────────────────────────
   describe "PERMISSION_GROUPS" do
-    it "covers exactly 24 groups" do
-      expect(PermissionRole::PERMISSION_GROUPS.keys.size).to eq(24)
+    it "covers exactly 26 groups (stock_transfers added)" do
+      expect(PermissionRole::PERMISSION_GROUPS.keys.size).to eq(26)
     end
 
-    it "has 138 total permissions" do
-      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(138)
+    it "has 158 total permissions (manage_branch_access retired; 9 stock transfer permissions added)" do
+      # Retired (never valid, dropped on save): access_all_warehouses,
+      # manage_warehouse_access, manage_stock_receipts, manage_stock_issues.
+      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(160) # +4 catalogue, +4 views, -2 pending retirement (2026-11-29)
+    end
+
+    # Stock Issue & Quick Issue authorization: one permission per operation.
+    let(:stock_issue_keys) do
+      %w[view_stock_issues create_stock_issues approve_stock_issues confirm_stock_issues
+         cancel_stock_issues void_stock_issues quick_issue_stock]
+    end
+
+    it "groups the Stock Issue permissions together, in no default role (manage_stock_issues is retired)" do
+      expect(PermissionRole::PERMISSION_GROUPS[:stock_issues]).to eq(stock_issue_keys)
+      expect(PermissionRole::RETIRED_PERMISSIONS).to include("manage_stock_issues")
+      expect(PermissionRole::PERMISSION_GROUPS[:inventory] & stock_issue_keys).to be_empty
+      expect(PermissionRole::DEFAULT_PERMISSIONS_BY_ROLE_TYPE.values.flatten & stock_issue_keys).to be_empty
+    end
+
+    it "requires only the Stock Issue view for the standard operations — never view_inventory — and nothing for Quick Issue" do
+      deps = PermissionRole::PERMISSION_DEPENDENCIES
+      %w[create_stock_issues approve_stock_issues confirm_stock_issues cancel_stock_issues void_stock_issues].each do |key|
+        expect(deps[key]).to eq(%w[view_stock_issues]), key
+      end
+      expect(deps["quick_issue_stock"]).to be_nil
+      expect(deps["view_stock_issues"]).to be_nil # independent of view_inventory
+    end
+
+    it "keeps a saved role that already held approve/confirm valid without the new view_stock_issues prerequisite" do
+      role = create(:permission_role, permissions: %w[view_products], permission_scopes: { "view_products" => "branch_warehouse" })
+      role.update_columns(permissions: %w[view_products approve_stock_issues confirm_stock_issues], # saved under the old rule
+                          permission_scopes: warehouse_scopes_for(%w[view_products approve_stock_issues confirm_stock_issues]))
+
+      role.reload.name = "Renamed"
+      expect(role).to be_valid
+      expect(role.save).to be true
+      expect(role.reload.permissions).to eq(%w[view_products approve_stock_issues confirm_stock_issues]) # not rewritten
+    end
+
+    it "applies the view_stock_issues prerequisite when approve/confirm is newly added" do
+      role = create(:permission_role, permissions: %w[view_products], permission_scopes: { "view_products" => "branch_warehouse" })
+      role.permissions += %w[approve_stock_issues]
+      expect(role).not_to be_valid
+      expect(role.errors[:permissions].join).to match(/requires.*view_stock_issues/)
+    end
+
+    it "no longer offers the retired manage_branch_access (Stock Issue branch assignment removed)" do
+      expect(PermissionRole::ALL_PERMISSIONS).not_to include("manage_branch_access")
+      expect(PermissionRole::PERMISSION_DEPENDENCIES).not_to have_key("manage_branch_access")
+      %i[en ar].each do |locale|
+        expect(I18n.exists?("admin.permission_roles.permissions.manage_branch_access", locale)).to be(false)
+        expect(I18n.exists?("admin.permission_roles.permission_descriptions.manage_branch_access", locale)).to be(false)
+      end
+    end
+
+    it "names and describes every permission and group in English and Arabic" do
+      %i[en ar].each do |locale|
+        PermissionRole::ALL_PERMISSIONS.each do |key|
+          expect(I18n.t("admin.permission_roles.permissions.#{key}", locale: locale, default: "")).to be_present, "#{locale} #{key}"
+        end
+        (stock_issue_keys + %w[manage_stock_issues]).each do |key|
+          expect(I18n.t("admin.permission_roles.permission_descriptions.#{key}", locale: locale, default: "")).to be_present, "#{locale} #{key}"
+        end
+        PermissionRole::PERMISSION_GROUPS.each_key do |group|
+          expect(I18n.t("admin.permission_roles.groups.#{group}", locale: locale, default: "")).to be_present, "#{locale} #{group}"
+        end
+      end
+    end
+
+    # Inventory warehouse access comes only from role warehouse scopes
+    # (2026-11-27): the company-wide and assignment-administration permissions
+    # are retired everywhere.
+    it "no longer offers access_all_warehouses or manage_warehouse_access" do
+      %w[access_all_warehouses manage_warehouse_access].each do |retired|
+        expect(PermissionRole::ALL_PERMISSIONS).not_to include(retired)
+        expect(PermissionRole::PERMISSION_DEPENDENCIES).not_to have_key(retired)
+        expect(PermissionRole::DEFAULT_PERMISSIONS_BY_ROLE_TYPE.values.flatten).not_to include(retired)
+        role = build(:permission_role, permissions: [ retired ])
+        role.validate
+        expect(role.permissions).not_to include(retired) # retired: dropped on save, never kept
+        %i[en ar].each do |locale|
+          expect(I18n.exists?("admin.permission_roles.permissions.#{retired}", locale)).to be(false)
+          expect(I18n.exists?("admin.permission_roles.permission_descriptions.#{retired}", locale)).to be(false)
+        end
+      end
     end
 
     it "includes view_payroll_analytics as a separate permission from view_payroll" do
@@ -249,6 +338,43 @@ RSpec.describe PermissionRole, type: :model do
       create(:user, business: business, permission_role: role)
       create(:user, business: business, permission_role: role)
       expect(role.user_count).to eq(2)
+    end
+  end
+
+  # 2026-12-01: manage_products has an OPTIONAL warehouse scope (only for
+  # excluding a product from a warehouse); every other scopable inventory
+  # permission still needs one.
+  describe "optional warehouse scope (manage_products)" do
+    let(:business) { create(:business) }
+
+    it "is scopable but not required" do
+      expect(described_class.warehouse_scopable?("manage_products")).to be(true)
+      expect(described_class.optional_warehouse_scope?("manage_products")).to be(true)
+      expect(described_class.optional_warehouse_scope?("view_products")).to be(false)
+      expect(described_class::REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS).to include("view_products")
+      expect(described_class::REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS).not_to include("manage_products")
+      expect(described_class.scope_options_for("manage_products")).to eq(%w[branch_warehouse selected_warehouses])
+    end
+
+    it "saves a role holding manage_products without a scope, and with one" do
+      role = described_class.new(business: business, name: "Catalogue", permissions: %w[view_products manage_products],
+                                 permission_scopes: { "view_products" => "branch_warehouse" })
+      expect(role).to be_valid
+      expect(role.warehouse_scope_for("manage_products")).to be_nil
+
+      role.permission_scopes = role.permission_scopes.merge("manage_products" => "branch_warehouse")
+      expect(role).to be_valid
+      expect(role.warehouse_scope_for("manage_products")).to eq("branch_warehouse")
+
+      role.permission_scopes = role.permission_scopes.merge("manage_products" => "business")
+      expect(role).not_to be_valid # only the warehouse options
+    end
+
+    it "still refuses a missing mandatory scope" do
+      role = described_class.new(business: business, name: "Catalogue", permissions: %w[view_products manage_products])
+      expect(role).not_to be_valid
+      expect(role.errors[:permission_scopes].join).to include(I18n.t("admin.permission_roles.permissions.view_products"))
+      expect(role.errors[:permission_scopes].join).not_to include(I18n.t("admin.permission_roles.permissions.manage_products"))
     end
   end
 end

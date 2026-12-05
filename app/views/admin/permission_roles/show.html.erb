@@ -23,6 +23,9 @@
     </div>
   </div>
 
+  <%= render "admin/permission_roles/inventory_summary", role: @permission_role,
+             selections: @warehouse_scope_selections, names: @warehouse_scope_names %>
+
   <%# Permissions matrix %>
   <div class="card mb-6">
     <div class="card__header">
@@ -51,7 +54,15 @@
               <div class="permission-badge permission-badge--granted">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
                 <%= t("admin.permission_roles.permissions.#{perm}") %>
-                <% if PermissionRole::SCOPABLE_PERMISSIONS.include?(perm) %>
+                <% if (warehouse_scope = @permission_role.warehouse_scope_for(perm)) %>
+                  <span class="permission-scope-chip permission-scope-chip--warehouse" data-testid="warehouse-scope-chip-<%= perm %>">
+                    <%= t("admin.permission_roles.warehouse_scope.options.#{warehouse_scope}") %><% if warehouse_scope == "selected_warehouses" %>:
+                      <% ids = Array(@warehouse_scope_selections[perm]) %>
+                      <% names = ids.filter_map { |id| @warehouse_scope_names[id] } %>
+                      <bdi><%= names.join(t("admin.permission_roles.warehouse_scope.separator")) %></bdi><% if ids.size > names.size %> <%= t("admin.permission_roles.warehouse_scope.hidden_count", count: ids.size - names.size) %><% end %>
+                    <% end %>
+                  </span>
+                <% elsif PermissionRole::SCOPABLE_PERMISSIONS.include?(perm) %>
                   <% scope_val = @permission_role.scope_for(perm) %>
                   <% if scope_val.present? %>
                     <span class="permission-scope-chip permission-scope-chip--<%= scope_val %>">

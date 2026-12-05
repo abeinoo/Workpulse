@@ -49,8 +49,8 @@ here only so its stable ID and history are kept.
 | BUG-025 | Inventory documents accept another business's warehouses and products (owner / unassigned users) | Inventory & Purchasing | **High — critical (cross-business stock writes and disclosure)** | Confirmed (request reproduction) | **In Progress** (fix committed on `fix/inventory-isolation-branch-lifecycle`, `45c3693`; tests and full suite run; not reviewed, not merged — **Escalated**) | Review and merge |
 | BUG-026 | Deleting a branch hard-deletes its attendance, device punches and legacy payroll periods | Organization & Access (branches) | **High — critical (irreversible data loss)** | Confirmed (characterization spec) | **In Progress** (adopted lifecycle committed on `fix/inventory-isolation-branch-lifecycle`, `bc47ad7` + `b82c6b8`; tests and full suite run; not reviewed, not merged — **Escalated**) | Review and merge |
 | BUG-027 | Remaining models take business-owned foreign keys without a same-business guard | Cross-domain (≈33 models) | Medium (tenant isolation, per path) | Suspected (static inventory; inventory paths fixed under BUG-025) | Open | Before multi-business use |
-| BUG-028 | `registrations_spec.rb` "invitation just inside the 7 days" fails locally when 7 calendar days cross a DST change | Test suite (sign-up) | Low (local runs in a DST time zone, a few days a year) | Confirmed (reproduced 2026-10-29; time-travel arithmetic shown) | Open | Next test-suite fix |
-| BUG-029 | Laundry and stock-issue entry points accept an inactive branch for new operations | Laundry (towels), Inventory & Purchasing (stock issues) | Low–Medium (crafted request only; pickers list active branches) | Confirmed by spec (2026-10-30: 21 refusal examples fail on the unchanged code) | **Resolved** (`ce40a61`, `ad5e9dc`, `4d5b442`, `1e6feb3`, PR #88) | — |
+| BUG-028 | `registrations_spec.rb` "invitation just inside the 7 days" fails locally when 7 calendar days cross a DST change | Test suite (sign-up) | Low (local runs in a DST time zone, a few days a year) | Confirmed (reproduced 2026-10-29; time-travel arithmetic shown) | **Resolved — obsolete** (2026-11-15: the invitation link and its 7-day example were removed) | — |
+| BUG-029 | Laundry and stock-issue entry points accept an inactive branch for new operations | Laundry (towels), Inventory & Purchasing (stock issues) | Low–Medium (crafted request only; pickers list active branches) | Confirmed by spec (2026-10-30: 21 refusal examples fail on the unchanged code) | **Resolved** (`ce40a61`, `ad5e9dc`, `4d5b442`, `1e6feb3`, PR #88); stock-issue part (D3) **revised 2026-11-24**: warehouse status decides (uncommitted) | — |
 | BUG-030 | Imported stock issues (and product-import opening balances) are dated with the UTC calendar date, not the business day | Inventory & Purchasing | Low (date-boundary window; period attribution in reports) | Confirmed (code; formula evaluated outside the app, no spec) | Open | Next Inventory & Purchasing fix |
 | BUG-031 | Shift templates and template-applied assignments accept another business's shift or rule profile | Workforce (shifts; feeds attendance penalties / payroll) | **High** (cross-business config drives payroll deductions; needs a second business) | Confirmed (reproduced 2026-10-30, rolled-back transaction; regression specs fail on the unchanged code) | **Resolved** (`857506e`, PR #90) | — |
 | BUG-032 | Remaining-deposit settlement writes a foreign, inactive or missing payment method into the append-only ledger | Finance & Sales (remaining deposit balances) | Medium (immutable ledger row; name disclosure; 500 on a missing id) | Confirmed (reproduced 2026-10-30) | **Resolved** (`c866b64`, PR #90) | — |
@@ -66,7 +66,30 @@ here only so its stable ID and history are kept.
 | BUG-043 | Till custody flows resolve the cashier's branch with the UTC calendar date (`Date.current`), not the business day | Finance & Sales (till custody / daily reconciliations) | Medium (only near the business-day rollover AND with a shift-assignment change at that boundary) | Suspected (code; same mechanism Confirmed for `OpeningFloatsController` by `opening_floats_spec.rb`) | Deferred | Next Finance & Sales till-custody fix |
 | BUG-044 | Biometric device create, edit, branch reassignment, token regeneration and delete write no audit entry | Attendance & Payroll (device administration) | Low–Medium (configuration, not money; every punch log records its own branch, so attribution stays traceable) | Confirmed (code reading, 2026-11-03) | Deferred | Before devices are managed by more than the owner, or the next device-administration change |
 | BUG-045 | Draft Regenerate drops entry notes, API-added cash incentives and adjustment line-item review state | Attendance & Payroll (payroll regeneration) | Medium (an API cash incentive silently leaves net pay; draft periods only; the pre-regenerate snapshot shows the change) | Confirmed (reproduction 2026-11-04, rolled-back test transaction) | Deferred | Next payroll-regeneration change, or before the API incentive endpoint is used on draft periods |
-| BUG-047 | JSON API declares routes whose actions or controller do not exist (`/api/v1/shifts/new`, `/api/v1/shift_assignments/new` and their `edit`; every `/api/v1/users` route except nested salary profiles) | Workforce / Organization & Access (API routing) | Low (no data effect; a client gets not-found) | Confirmed (code reading + route inventory, 2026-11-13) | Open | Next API change, or before the API is opened to new clients |
+| BUG-047 | JSON API declares routes whose actions or controller do not exist (`/api/v1/shifts/new`, `/api/v1/shift_assignments/new` and their `edit`; every `/api/v1/users` route except nested salary profiles) | Workforce / Organization & Access (API routing) | Low (no data effect; a client gets not-found) | Confirmed (code reading + route inventory, 2026-11-13) | **Resolved** by `1879cfda` (2026-11-13, on `main`) | — |
+| BUG-048 | Advances on a Purchase Request with several line suppliers are not attributed to a supplier | Inventory & Purchasing / Finance & Sales (purchase request advances) | Low (no money is lost or double-counted; attribution only) | Improvement (owner decision 2026-11-13) | Open | Product decision, before advances are used on multi-supplier requests at scale |
+| BUG-049 | Company cash / bank funding of a responsible employee's custody has no company-side ledger entry | Finance & Sales (custody ledger, purchase request advance funding) | Medium (accounting completeness; no money is double-counted) | Known limitation (owner decision 2026-11-13: defer a Cash / Bank Account ledger) | Open | Before company cash / bank balances are reported from WorkPulse |
+| BUG-050 | Goods Receipts list loads each receipt's lines to show its total | Inventory & Purchasing (goods receipts list) | Low (performance only; one query per listed receipt) | Performance (found in the 2026-11-14 engineering audit; owner decision: separate task) | Open | Before the receipts list is paginated beyond its current page size or slows |
+| BUG-051 | Devise self-service account routes (`/users/edit`, `PATCH`/`PUT /users`, `DELETE /users`) are live and bypass Organization & Access | Organization & Access (authentication) | Medium (a signed-in user can change their own email / password or delete their own account without the admin rules or an audit entry) | Confirmed (routes and code reading, 2026-11-15); impact not reproduced | Open | Before the next authentication change, or before self-service account settings are offered |
+| BUG-052 | A bulk shortage settlement into custody cannot be reversed | Finance & Sales (Remaining Deposit Balance, custody ledger) | Medium (an erroneous settlement — wrong recipient, wrong days — cannot be corrected inside WorkPulse; no money is lost or double-counted) | Known limitation (owner decision 2026-11-15: no reversal in the bulk-settlement change) | Open | Before bulk custody settlement is used routinely, or at the first erroneous settlement |
+| BUG-053 | Dispute reserve / release and shortage reassignment write a Remaining Deposit Balance without the shortage lock | Finance & Sales (Remaining Deposit Balance, Bank Disputes) | Medium (a race with a settlement, write-off or bulk custody settlement of the same balance could overwrite its remaining amount / status with a stale value) | Suspected (code reading 2026-11-15; not reproduced) | Open | Next Bank Dispute or Remaining Deposit Balance change |
+| BUG-054 | Bulk-settle index specs fail from 16 Nov 2026 (fixed DR dates fall out of the 14-business-day index window) | Test suite (Finance & Sales, Daily Reconciliation index) | Medium (CI `test` job red on `main` and every branch from 2026-11-16) | Confirmed (CI run 43827866157; reproduced with a fixed clock) | **Resolved** (fixed in the PR that adds this entry) | — |
+| BUG-055 | Product form's nested per-warehouse settings write warehouses outside the user's warehouse scope | Inventory & Purchasing (product form) | **High — critical (unauthorized access)** | Confirmed (request spec) | **In Progress** (fix on `security/product-warehouse-settings-scope`, not reviewed / merged; Escalated) | Phase 0 review |
+| BUG-056 | Low-stock alerts ignore the product's "Low Stock Level"; three thresholds with three different rules | Inventory & Purchasing (low stock) | Medium (wrong or missing purchasing alerts) | Confirmed (code) | **Resolved** (branch `chore/remove-product-level-stock-settings`, pending merge) | — |
+| BUG-057 | Configuring one warehouse's threshold silences every other warehouse of that product | Inventory & Purchasing (low stock) | Medium (stock-outs not alerted) | Confirmed (code) | Deferred | Warehouse availability Phases 2–5 |
+| BUG-058 | Total-stock low-stock fallback hides a warehouse's shortage; scoped users see it labelled "All warehouses" | Inventory & Purchasing (low stock) | Medium | Confirmed (code); scoped-user label Suspected | **Resolved** (branch `chore/remove-product-level-stock-settings`, pending merge) | — |
+| BUG-059 | Untracked products with ledger stock are left out of stock valuation reports | Inventory & Purchasing (reports) | Medium (understated stock value) | Confirmed (code; 8 such products in local development data) | Deferred | Warehouse availability Phase 4 (N8) |
+| BUG-060 | Low-stock purchase picker suggests quantity 1 when no reorder quantity is set | Inventory & Purchasing (purchase requests) | Low | Confirmed (code) | Deferred | Warehouse availability Phase 4 |
+| BUG-061 | Product create / update — including threshold and warehouse-setting changes — writes no audit entry | Inventory & Purchasing (products) | Medium (traceability) | Confirmed (code) | **Partially resolved** (warehouse settings: Phase 2, PR #153, not merged — the product form no longer writes them; product-level edits still unaudited, Deferred) | Warehouse availability Phase 4 (product-level edits) |
+| BUG-062 | Product import writes thresholds only to the product-level "Low Stock Level", which no alert reads | Inventory & Purchasing (product import) | Low | Confirmed (code) | Deferred | Warehouse availability Phase 4 (N9) |
+| BUG-063 | Destroying a product removes every warehouse's settings, including warehouses outside a scoped user's reach | Inventory & Purchasing (products) | Low (only products with no inventory history) | Confirmed (request spec) | **In Progress** (Phase 1 unit 5, on PR #153's branch, not merged) | Phase 1 review |
+| BUG-064 | Deleting a product referenced only by a purchase request line (or laundry consumption, stock issue import row, legacy variant) fails with a foreign-key error (500) | Inventory & Purchasing (products) | Low (no data lost; the delete rolls back) | Confirmed (spec) | **In Progress** (fixed with BUG-063, Phase 1 unit 5) | Phase 1 review |
+| BUG-065 | Laundry batch consumption takes stock from any warehouse of the business, ignoring the user's warehouse scope | Inventory & Purchasing (Laundry) | Medium (reachable only by a role saved before `record_batch_consumption` left the registry, and owners) | Confirmed (request spec) | **In Progress** (fixed in `6f910a83`, PR #153, not merged) | PR #153 review |
+| BUG-066 | Successful product deletion shows a missing-translation flash (`inventory.products.destroyed` absent in EN and AR) | Inventory & Purchasing (products, i18n) | Low | Confirmed (request spec) | **In Progress** (Phase 1 unit 5) | Phase 1 review |
+| BUG-067 | Product import crashes (500) when its opening-balance adjustment is refused (e.g. a row with stock but no unit cost) | Inventory & Purchasing (product import) | Low (nothing is imported; the reason is lost) | Confirmed (request spec) | **In Progress** (Phase 1 unit 6, on PR #153's branch, not merged) | Phase 1 review |
+| BUG-068 | A parent product's page (and its children list) crashes (500) whenever the parent has child products: the child stock totals nest SUM inside SUM | Inventory & Purchasing (products) | Medium (the page of every product family fails) | Confirmed (request spec; reproduced on `main`'s query) | **Resolved — obsolete** (Product Family removed; branch `chore/remove-product-level-stock-settings`, pending merge) | — |
+| BUG-069 | `common.yes` / `common.no` are missing in EN and AR: the unquoted YAML keys `yes:` / `no:` load as booleans, so every Yes/No badge shows a humanized missing-translation fallback (English "Yes" in the Arabic UI) | Shared (i18n) | Low | Confirmed (request spec) | **In Progress** (Phase 2, on PR #153's branch, not merged) | Phase 2 review |
+| BUG-075 | Payroll recommendations name employees and branches outside the viewer's scope (lateness, schedule-adjustment and missing-check-out signals are business-wide) and score every employee one query at a time | Attendance & Payroll (Payroll::RecommendationEngine; read by Reporting) | Medium (exposure limited to view_payroll + view_payroll_analytics holders) | Confirmed (code read) | **Open** — deferred (owner decision D4, 2026-12-02) | Separate task |
 
 ---
 
@@ -267,7 +290,12 @@ here only so its stable ID and history are kept.
 
 * **Source:** AP-D3 (`next-pilot-selection.md` §10, found in the Pilot 1 M1 characterization, §13); recorded here on
   2026-10-20 as new during the concurrent first-punch investigation. **Discovered:** 2026-10-06 (AP-D3). **Status:**
-  Open (triaged 2026-10-22, §47: needs a behaviour decision — restore / refuse / log — before API punching).
+  Fix in progress (branch `feature/fingerprint-correction-redesign`, not merged). **Decision (owner, 2026-12-01):** a
+  soft-deleted record is history — never restored or reused; the punch starts a new active record and nothing is
+  carried over. Every work-date lookup (punches, check-in/out, Manual Entry, CSV import, mobile API, corrections,
+  permission payroll effects) uses the active record; the full unique index becomes the partial index
+  `(user_id, work_date) WHERE deleted_at IS NULL` (migration pending approval — the code and the migration must ship
+  together). The AP-D3 example is updated to the decided outcome.
 * **Domain / files:** Attendance & Payroll — `app/services/attendance/punch_service.rb:93`
   (`AttendanceRecord.find_or_initialize_by(user:, work_date:)`, no `active` scope; no default scope on the model); the
   unique index `index_attendance_records_on_user_id_and_work_date` is not partial.
@@ -852,7 +880,8 @@ here only so its stable ID and history are kept.
   * `Branch` — `attendance_records`, `payroll_periods`, `shift_assignments` are `restrict_with_error` (were `destroy`,
     `destroy`, `nullify`). Pinned with the foreign-key assumptions by `spec/models/branch_deletion_constraints_spec.rb`:
     every branch reference has a foreign key without `ON DELETE`, and `Branch` destroys only configuration
-    (`warehouse_supply`).
+    (`warehouse_supply` — removed 2026-12-02 with the supply links; `Branch` now destroys nothing, and a retained
+    `warehouse_branch_supplies` row blocks deletion like any other reference).
   * `OrganizationAccess::DeactivateBranch` / `ReactivateBranch` / `DeleteBranch` — branch loaded by id inside the
     actor's business; reason required for deactivation and deletion (optional for reactivation); business row locked,
     then the branch, so two requests retiring the last two active branches serialize and the second is refused;
@@ -959,7 +988,10 @@ here only so its stable ID and history are kept.
 ## BUG-028 — `registrations_spec.rb` "invitation just inside the 7 days" fails locally when 7 calendar days cross a DST change
 
 * **Source:** new (full-suite run on `fix/inventory-isolation-branch-lifecycle`, 2026-10-29). **Discovered:**
-  2026-10-29. **Status:** Open.
+  2026-10-29. **Status:** Resolved — obsolete (2026-11-15). The OA-S6 invitation link was removed by product decision
+  (`docs/architecture/organization-access-migration-readiness.md` → "OA-S6 reversal"); `generates_token_for
+  :account_claim` and the "invitation just inside the 7 days" example no longer exist, and the rewritten
+  `registrations_spec.rb` has no time travel. The record below is kept as history.
 * **Domain / files:** test suite — `spec/requests/users/registrations_spec.rb:141`; `User`
   `generates_token_for :account_claim, expires_in: 7.days`.
 * **Observed (facts):** the example fails deterministically on 2026-10-29 (local run), with 422 instead of a redirect.
@@ -1070,6 +1102,24 @@ here only so its stable ID and history are kept.
     dashboard) still reports an inactive branch. Receipt shortfalls are not shown (they are in no balance).
   * The stock-issue importer's `issued_on: Date.current` (not the business day) is a separate defect, not part of this
     fix.
+* **D3 revised — stock issues follow the WAREHOUSE status (owner decision 2026-11-24; branch
+  `feature/multi-unit-packaging`, uncommitted, specs not run):** Stock Issues are now authorized by warehouse access
+  (`Inventory::IssueWarehouseReach`) and have no consuming branch; `stock_issues.branch_id` is only cost attribution
+  derived from the warehouse (a branch warehouse → its branch; a central warehouse → none, Unallocated). The
+  stock-issue half of D3 is therefore replaced; the laundry decisions (D1, D2, D4–D6) are unchanged.
+  * Removed: the `StockIssue` `branch_active` validation, the branch presence requirement, and the import's
+    inactive-branch refusal (`inventory.imports.branch_inactive`). A branch's status no longer gates any Stock Issue
+    or Quick Issue operation.
+  * The warehouse decides: an **inactive warehouse** takes no new issue (draft, import, Quick Issue) and no
+    confirmation — re-checked under the warehouse row lock (`IssueWarehouseReach#verify_under_lock`, FOR SHARE) and
+    by `RequiresActiveWarehouse`, which also keeps refusing submission and approval from an inactive warehouse.
+    Rejecting, cancelling and deleting a draft stay available.
+  * **Void** reverses into the exact original warehouse (`StockIssue#reversal_entries` → the issue's own warehouse,
+    never redirected); the ledger guard accepts reversal movements into an inactive warehouse, as before.
+  * Historical issues and their movements, branch attribution and audit history are kept exactly as recorded.
+  * Tests: `spec/services/inventory/stock_issue_inactive_branch_spec.rb` (rewritten: an inactive branch no longer
+    gates; inactive-warehouse refusals; void into the original warehouse), `spec/requests/inactive_branch_operations_spec.rb`
+    (stock-issue part rewritten), `spec/services/inventory/stock_issue_warehouse_authorization_spec.rb`.
 * **Review milestone:** — (resolved).
 
 ## BUG-030 — Imported stock issues (and product-import opening balances) are dated with the UTC calendar date, not the business day
@@ -1536,7 +1586,8 @@ here only so its stable ID and history are kept.
 ## BUG-047 — JSON API declares routes whose actions or controller do not exist
 
 * **Source:** UI/UX and workflow scenario inventory, route baseline (`script/quality/route_inventory.rb`),
-  2026-11-13. **Discovered:** 2026-11-13. **Status:** Open.
+  2026-11-13. **Discovered:** 2026-11-13. **Status:** **Resolved** by `1879cfda` "fix(api): route only the actions
+  the JSON API serves (BUG-047)" (2026-11-13, on `main`).
 * **Domain / files:** `config/routes.rb` (`namespace :api / :v1` — `resources :users`, `resources :shifts`,
   `resources :shift_assignments` without `only:`); `app/controllers/api/v1/shifts_controller.rb` and
   `shift_assignments_controller.rb` define no `new` / `edit`; there is no `Api::V1::UsersController` (only the nested
@@ -1547,3 +1598,505 @@ here only so its stable ID and history are kept.
 * **Impact:** none on data; misleading for API clients and for the route-based inventory.
 * **Recommended fix:** add `only:` to the three resources (keeping the nested salary-profile routes), with a
   routing spec that every API route resolves to a defined action.
+* **Resolution:** `config/routes.rb` declares only what exists — `/api/v1/businesses` and `/api/v1/branches`
+  removed; `resources :users, only: []` keeps only the nested salary profiles; no `new` / `edit` for shifts and
+  shift assignments; the unserved `PATCH /api/v1/employee_requests/:id/pay` removed. `spec/routing/api_routes_resolve_spec.rb`
+  fails on any `/api` route without a controller or a public action. No served endpoint changed.
+
+## BUG-048 — Advances on a Purchase Request with several line suppliers are not attributed to a supplier
+
+* **Source:** Purchase Request warehouse/supplier refactor (warehouse moved to the request, supplier moved to each
+  line), 2026-11-13. **Discovered:** 2026-11-13. **Status:** Open — the owner decided to keep advances unchanged in
+  that change (request-level, applied oldest-first) and to record the open question here.
+* **Domain / files:** Inventory & Purchasing / Finance & Sales — `PurchaseRequestAdvance`,
+  `Inventory::PurchaseRequestAdvanceRecorder` / `PurchaseRequestAdvanceWorkflow` (audit metadata
+  `supplier_id: purchase_request.supplier_id`), `Inventory::PurchaseRequestAdvanceAllocator` (applies unapplied
+  confirmed advances oldest-first at Goods Receipt approval), `Finance::PurchaseRequestAdvanceEffects` (custody
+  description uses `purchase_request.supplier&.name`, else "No supplier").
+* **Observed (code reading):** an advance belongs to the whole request. A request may now buy from several suppliers
+  (one Goods Receipt per supplier), so an advance paid to supplier A is applied to whichever receipt is approved first —
+  possibly supplier B's. For a new request the request-level supplier is nil, so the advance audit metadata has
+  `supplier_id: nil` and the custody transaction description says "No supplier", even when every line names one.
+  (Since the funding workflow, also 2026-11-13, a newly recorded advance funds the request's responsible employee's
+  custody and pays no supplier — it is never applied to a receipt — so this applies to historical (legacy)
+  supplier-payment advances only. See BUG-049.)
+* **Expected:** undecided — either advances stay request-level (current behaviour, same as requests without a supplier
+  before the refactor), or an advance names the supplier it was paid to and is applied only to that supplier's
+  receipts.
+* **Impact:** attribution only. Totals stay correct: an advance is never applied twice, never above the receipt value,
+  and the request-level capacity rule is unchanged. A per-supplier payable view of advances is not possible.
+* **Recommended fix (if supplier-level is chosen):** optional `supplier_id` on `purchase_request_advances` (validated
+  against the request's line suppliers), allocator filter by the receipt's supplier (nil-supplier advances keep the
+  oldest-first rule), audit metadata and custody description from the advance's supplier.
+* **Regression tests:** an advance for A is applied to A's receipt and not to B's; a supplier-less advance keeps
+  today's oldest-first behaviour; capacity and reversal rules unchanged.
+* **Review milestone:** product decision, before advances are used on multi-supplier requests at scale.
+
+## BUG-049 — Company cash / bank funding of a responsible employee's custody has no company-side ledger entry
+
+* **Source:** Purchase Request responsible employee & advance funding, 2026-11-13. **Discovered:** 2026-11-13.
+  **Status:** Open — known limitation; the owner decided to defer a separate Cash Account / Bank Account ledger.
+* **Domain / files:** Finance & Sales — `Finance::PurchaseRequestAdvanceEffects#advance_funded` /
+  `#advance_funding_reversed`, `CustodyTransaction` types `purchase_advance_funding` /
+  `purchase_advance_funding_reversal`; Inventory & Purchasing — `PurchaseRequestAdvance` (source_kind, reference).
+* **Observed (code reading):** recording a company cash or company bank transfer advance (which posts its funding
+  at once — no confirmation step since 2026-11-14) writes ONE custody row: a
+  `purchase_advance_funding` credit on the responsible employee's custody (reversal: a
+  `purchase_advance_funding_reversal` debit). No model represents the company's cash box or bank account
+  (`GoodsReceiptSettlementRecorder` and `GoodsReceiptApproval` already say so for receipt payments), so no matching
+  company-side debit exists anywhere in WorkPulse. The funding method and the bank transfer reference are kept on the
+  advance (`source_kind`, `reference`), its audit entries and the custody row's note — nothing claims a company cash /
+  bank debit was recorded.
+* **Expected:** when a company cash / bank ledger is introduced, each recorded funding (and reversal) posts the
+  equal-and-opposite company-side row, linked to the same advance.
+* **Impact:** the custody side is complete and auditable (who received how much, from which method and reference,
+  recorded by whom, reversed when); company cash / bank balances cannot be derived from WorkPulse. No expense is
+  created and no amount is counted twice.
+* **Recommended fix:** a Finance & Sales Cash / Bank Account ledger; `advance_funded` posts the company debit in the
+  same transaction; backfill from confirmed funding advances (their rows are identifiable by type and by the advance's
+  `funding_transaction_id`).
+* **Regression tests:** company funding credits the custody once and debits the chosen company account once;
+  reversal restores both; employee custody transfers touch no company account.
+* **Review milestone:** before company cash / bank balances are reported from WorkPulse.
+
+## BUG-050 — Goods Receipts list loads each receipt's lines to show its total
+
+* **Source:** final engineering audit of the Purchase Request / Goods Receipt work, 2026-11-14. **Discovered:** 2026-11-14.
+  **Status:** Open — the owner kept it out of that change set as a separate performance task.
+* **Domain / files:** Inventory & Purchasing — `GoodsReceipt#total_value` (`items.sum(&:total_cost)`), rendered per
+  row by `app/views/inventory/goods_receipts/index.html.erb`; `Inventory::GoodsReceiptsController#index` preloads
+  `:supplier, :warehouse` only. Unchanged by that work (identical on `main` 36cb6f7).
+* **Observed (query measurement):** one `SELECT goods_receipt_items … WHERE goods_receipt_id = ?` per listed receipt
+  (4 receipts → 4 queries; the page grew from 20 to 28 queries when 8 receipts were added).
+* **Expected:** a constant number of queries per page, whatever the number of receipts listed.
+* **Impact:** response time grows with the page size; no correctness impact.
+* **Recommended fix:** the receipt total from one grouped SQL sum for the listed page (or preload `:items` for it),
+  keeping `GoodsReceipt#total_value` as the single definition of the total.
+* **Regression tests:** a query-count spec — the list issues the same number of queries for 3 and for 30 receipts,
+  and every row still shows its total.
+* **Review milestone:** before the receipts list page size grows or its response time is reported as slow.
+
+## BUG-051 — Devise self-service account routes (`/users/edit`, `PATCH`/`PUT /users`, `DELETE /users`) are live and bypass Organization & Access
+
+* **Source:** Phase 1 audit of the self-service registration change (OA-S6 reversal), 2026-11-15. **Discovered:**
+  2026-11-15. **Status:** Open — out of scope for that change by owner decision; routes deliberately left untouched.
+* **Domain / files:** Organization & Access — `config/routes.rb` (`devise_for :users`, `registrations:
+  "users/registrations"`, only `:passwords` skipped); `Users::RegistrationsController` inherits Devise's `edit`,
+  `update`, `destroy` and `cancel`; `app/views/users/registrations/edit.html.erb` (the unstyled Devise generator view
+  from the initial commit, with a "Cancel my account" `button_to … method: :delete`).
+* **Observed (facts, `bin/rails routes -g registration`):** `GET /users/edit`, `PATCH /users`, `PUT /users`,
+  `DELETE /users` and `GET /users/cancel` route to `users/registrations`. Devise requires a signed-in user for
+  edit / update / destroy (`authenticate_scope!`) and the current password for `update`.
+* **Suspected impact (code reading, not reproduced):**
+  * `update` lets a signed-in user change their own **email** (a login identifier) and password with the current
+    password. This bypasses `OrganizationAccess::Accounts` (D1 account-field interface) and writes no audit entry.
+    Whether `email` passes the sanitizer as configured (`ApplicationController#configure_permitted_parameters` only
+    adds `:login` for sign-in; Devise's default `account_update` keys include `email`) needs a probe.
+  * `destroy` calls `resource.destroy` and signs the user out. It bypasses `OrganizationAccess::DeleteUser`, the
+    owner / scope rules (`UserPolicy#destroy?`) and the audit trail. A user with history is protected by the
+    `restrict_with_error` associations (the row survives, but Devise still signs out and reports success); a user
+    without history (e.g. just registered) is deleted. The business owner is protected only by the
+    `businesses.owner_id` foreign key (an unhandled error, not a rule).
+  * `cancel` expires the Devise session data for an in-progress sign-up (low impact).
+* **Expected:** account self-service either does not exist (routes skipped) or goes through Organization & Access
+  services with their rules and audit entries.
+* **Recommended fix:** `devise_for :users, …, skip: [ :passwords ]` plus `only: [ :new, :create ]` for registrations
+  (e.g. `skip: [ :registrations ]` + explicit `devise_scope` routes for `new` / `create`), delete the generator
+  `edit.html.erb`, and add request specs that the four routes are not routable. If self-service password change is
+  wanted later, build it as an Organization & Access service with an audit entry.
+* **Regression tests:** `GET /users/edit`, `PATCH /users`, `PUT /users`, `DELETE /users` → not routable (or 404) for a
+  signed-in user; sign-up (`GET /users/sign_up`, `POST /users`) and sign-in keep working.
+* **Review milestone:** before the next authentication change, or before self-service account settings are offered.
+
+## BUG-052 — A bulk shortage settlement into custody cannot be reversed
+
+* **Source:** bulk settlement of Daily Reconciliation shortages into a custody account
+  (branch `feat/bulk-settle-shortage-custody`), 2026-11-15. **Discovered:** 2026-11-15.
+  **Status:** Open — known limitation; the owner decided not to implement a reversal in that change.
+* **Domain / files:** Finance & Sales — `Finance::BulkShortageCustodySettler`, `CustodyTransaction`
+  (`shortage_settlement_deposit`, `#shortage_settlement?`), `RemainingDepositBalanceTransaction#custody_transaction`,
+  `Finance::TransactionVoider`.
+* **Observed (design):** each settled shortage gets a positive `shortage_settlement_deposit` custody credit
+  (source = the `RemainingDepositBalance`) and an append-only `settlement` ledger row naming that credit, and the
+  balance closes as `settled`. The credit can never be voided on its own (model validation
+  `shortage_settlement_void` + `TransactionVoider` refusal), because voiding it would take the cash back out of
+  custody while the shortage stays settled. No other path undoes the settlement.
+* **Expected:** an authorised user can correct an erroneous bulk settlement (wrong recipient, wrong days) with a
+  dedicated reversal that, per shortage and in ONE transaction under the shortage lock order (DR → balance →
+  custody account): posts the equal-and-opposite custody row linked to the original credit (never voids or edits it),
+  appends a compensating ledger row on the balance, reopens the balance with its remaining amount restored, and
+  audits both sides with a mandatory reason. The original credit and settlement row stay in the history.
+* **Impact:** until then a mistake can only be corrected outside the application (e.g. a manual custody
+  adjustment), which leaves the shortage marked settled and the two ledgers without a link — the audit trail
+  explains it only through notes.
+* **Recommended fix:** a `Finance::ShortageCustodySettlementReverser` (+ a reversal custody type mirroring
+  `purchase_advance_funding_reversal`, a ledger transaction type for the reopening, policy method, DR timeline event,
+  EN/AR keys); the partial unique index `idx_custody_txn_one_active_shortage_settlement` must then admit a new
+  credit after a reversal (scope it to non-reversed credits).
+* **Regression tests:** reversal restores the custody balance and reopens the balance with its full amount; both
+  original rows stay unchanged; a second reversal is refused; a reversed shortage can be settled again; concurrent
+  reversal and settlement serialise on the DR lock.
+* **Review milestone:** before bulk custody settlement is used routinely, or at the first erroneous settlement.
+
+## BUG-053 — Dispute reserve / release and shortage reassignment write a Remaining Deposit Balance without the shortage lock
+
+* **Source:** concurrency review of the bulk shortage settlement, 2026-11-15. **Discovered:** 2026-11-15.
+  **Status:** Open — outside the approved scope of that change (settlement, write-off, bulk settlement).
+* **Domain / files:** Finance & Sales — `Finance::BankDisputes::RemainingBalanceReserver` (called from
+  `BankDisputes::Creator`), `Finance::BankDisputes::RemainingBalanceReleaser` (from
+  `BankDisputes::StatusTransitioner`), `Finance::RemainingDepositBalanceReassigner`.
+* **Observed (code reading):** the shortage lock order is now DailyReconciliation row → balance row(s) by id
+  (→ custody account), taken by `RemainingDepositBalanceSettler`, `RemainingDepositBalanceWriteOff`,
+  `BulkShortageCustodySettler` and (DR row) `TillDepositRecorder`. The reserver / releaser read the balances
+  without any lock and then `update!` `remaining_amount` / `status` from those reads; the reassigner checks `open?`
+  without a lock.
+* **Expected:** every writer of a Remaining Deposit Balance takes the same lock order and re-checks under it.
+* **Impact (suspected, not reproduced):** a dispute reserved or released while the same balance is being settled /
+  written off can wait on the balance row and then write a stale remaining amount or status (e.g. reopen a balance
+  that was just settled); a reassignment can land on a balance closed a moment earlier.
+* **Recommended fix:** lock the DR row, then the balances by id, and re-read them before computing shares / the
+  release; re-check `open?` under the lock in the reassigner.
+* **Regression tests:** two-connection specs in the style of
+  `spec/services/finance/remaining_deposit_balance_concurrency_spec.rb` — dispute reserve vs settlement, release vs
+  write-off, reassignment vs settlement.
+* **Review milestone:** next Bank Dispute or Remaining Deposit Balance change.
+
+## BUG-054 — Bulk-settle index specs fail from 16 Nov 2026 (fixed DR dates fall out of the 14-business-day index window)
+
+* **Source:** new (CI on `main` and on the warehouse-access PRs #139–#149). **Discovered:** 2026-11-17. **Status:**
+  **Resolved** by the PR that adds this entry.
+* **Domain / files:** test suite — `spec/requests/finance/daily_reconciliations_bulk_settle_cash_spec.rb` (examples
+  at lines 115, 128, 146, 154, 160, 174 before the fix) and
+  `spec/requests/finance/daily_reconciliations_bulk_settle_custody_spec.rb` (138, 150, 159). Application code
+  involved, unchanged: `DailyReconciliation::INDEX_RECENT_BUSINESS_DAYS` / `.within_recent_business_days`,
+  `Finance::DailyReconciliationsController#restrict_to_index_history_window`, the bulk bar condition in
+  `app/views/finance/daily_reconciliations/index.html.erb` (`can_bulk_settle && has_outstanding`).
+* **Observed:** CI run 43827866157 on `main` `610bab48` (2026-11-16): 11,673 examples, 9 failures — every example that
+  loads the index and expects the bulk-settle bar or its custody recipient list. `main` `a14a16a9` passed the day
+  before (run 43747345558, 2026-11-15).
+* **Cause:** the specs create their DRs on fixed business dates 2026-11-01 / 11-02 while running on the real clock.
+  Users without full history access (`DailyReconciliationPolicy#view_full_reconciliation_history?`) see only the last
+  14 business days on the index, and the bulk bar renders only when the listed DRs have outstanding shortages. From
+  business day 2026-11-16 (midnight Asia/Riyadh, the test business's timezone) the window starts on 11-03, no DR is
+  listed, the outstanding total is 0 and the bar is not rendered. Not a timezone, business-day calendar or
+  application defect: the 14-day window is the intended behaviour (pinned by
+  `daily_reconciliations_index_history_window_spec.rb`).
+* **Not the cause:** the PostgreSQL errors in the CI job's "Stop containers" output are the database server log of
+  expected negative-path examples; their counts by type are identical in the green run 43747345558.
+* **Fix:** both specs pin the clock (`around` + `travel_to`, 2026-11-10 10:00 UTC = 13:00 in Riyadh, business day
+  2026-11-10, window 2026-10-28 .. 11-10) and gain one example each asserting that business day and that both DRs are
+  inside `DailyReconciliation.within_recent_business_days`. Every existing example and assertion is unchanged; no
+  application, permission or factory change.
+* **Regression tests:** the two specs. With an outer shifted clock (scratch harness that offsets the process clock,
+  not `travel_to`), the old specs pass 29 / 0 at 2026-11-15 12:00 Cairo and fail 29 / 9 at 2026-11-16 12:00 Cairo;
+  the fixed specs pass 31 / 0 at 2026-11-15 12:00, 11-16 00:30, 11-16 12:00, 12-01 12:00, 12-31 23:30,
+  2027-01-01 00:30, 2027-02-15 12:00 and 2027-06-30 12:00 (Cairo).
+* **Review milestone:** — (resolved).
+
+## BUG-055 — Product form's nested per-warehouse settings write warehouses outside the user's warehouse scope
+
+* **Source:** low-stock threshold audit (warehouse product availability plan). **Discovered:** 2026-11-17; the
+  id-only delete path 2026-11-19. **Status:** **In Progress** — fixed on branch
+  `security/product-warehouse-settings-scope` (Phase 0), not committed, reviewed or merged. **Escalated** — critical
+  under the policy (unauthorized writes outside the user's warehouse scope).
+* **Domain / files:** Inventory & Purchasing — `app/controllers/inventory/products_controller.rb` (`create`,
+  `update`, `product_params`), `app/views/inventory/products/_form.html.erb`, `Product`
+  (`accepts_nested_attributes_for :product_warehouse_settings, allow_destroy: true, reject_if: warehouse_id blank`).
+* **Observed (before the fix):** `product_warehouse_settings_attributes` were assigned without any warehouse-scope
+  check. A user with `manage_products` / `manage_inventory` assigned to Warehouse A could, by crafting the request:
+  create a product carrying a setting for another warehouse; add a setting for another warehouse (indexed, array and
+  mixed-with-allowed payloads); change or delete Warehouse B's setting; re-point A's setting to another warehouse;
+  move B's setting into A by naming A with B's row id. Because Rails skips `reject_if` for rows marked `_destroy`,
+  `{ id: <B's row>, _destroy: 1 }` with no `warehouse_id` deleted B's row (also in the single-row, non-indexed form).
+  The edit form also rendered other warehouses' rows, disclosing their values. Another business's warehouse was
+  already refused (model validation, 422) and another business's row id already raised `RecordNotFound` (404).
+* **Expected vs actual:** writes touching a warehouse outside the user's scope or business are refused with nothing
+  written; they succeeded (302 to the product page).
+* **Fix:** `ProductsController#ensure_warehouse_settings_in_scope!` runs before any attribute is assigned (create
+  and update). It reads the payload in every shape Rails accepts, collects each named warehouse and, for each row
+  given by id, the warehouse that row belongs to now; refuses a row id that is not one of this product's settings, a
+  warehouse not of the user's business, and (via `ensure_warehouses_accessible!`) any warehouse outside
+  `accessible_warehouse_ids` — as `Pundit::NotAuthorizedError`. The form renders only in-scope rows
+  (`@warehouse_setting_rows`).
+* **Scope limit:** "the user's scope" is the live `User#inventory_warehouse_ids` rule: owners and non-owners without
+  warehouse assignments may reach every warehouse of their business. The stricter `Inventory::WarehouseAccess`
+  resolver is not yet activated (separate decision); the guard follows whichever rule is live.
+* **Regression tests:** `spec/requests/security/product_warehouse_settings_scope_spec.rb` — 20 examples. On the
+  unchanged controller and form (base `d697e93f`): 20 / 16 — 10 unauthorized writes succeeded, 1 disclosure on the
+  edit form, and 5 cross-business cases were already refused but as 422 / 404 instead of not-authorized; with the
+  fix 20 / 0. Add / re-point cases target a warehouse with no existing row so the unique index cannot be what
+  refuses them. `product_references_spec.rb` characterization updated: a foreign warehouse is now refused as not
+  authorized instead of 422.
+* **Review milestone:** Phase 0 review.
+
+## BUG-056 — Low-stock alerts ignore the product's "Low Stock Level"; three thresholds with three different rules
+
+* **Source:** low-stock threshold audit. **Discovered:** 2026-11-17. **Status:** Resolved (pending merge).
+* **Domain / files:** `Inventory::LowStockQuery#alerts`, `Product#low_stock?` / `#low_stock_level_for` /
+  `scope :low_stock` (unused), `app/views/inventory/products/{index,_child_rows,show}.html.erb`,
+  `app/views/inventory/products/_form.html.erb`.
+* **Observed:** alerts, reports and purchasing read `products.reorder_level` (UI "Reorder Level", integer) for
+  products without warehouse rows; product badges compare total stock with `products.low_stock_level` (UI "Low Stock
+  Level" / "حد انخفاض المخزون"), which no alert reads; the show page falls back to `low_stock_level`. The two columns
+  were equal only at their 2026-06-17 back-fill. Specs always set both equal, so none notices. `reorder_level` is an
+  integer, so fractional thresholds (kg / l) are impossible. In local development data 34 products differ.
+* **Impact:** a product can show a "Low stock" badge yet be missing from alerts and purchase suggestions, or the
+  reverse.
+* **Recommended fix:** the approved warehouse availability plan (per-warehouse thresholds only; one shared rule;
+  reconciliation of the historical central-warehouse values before the switch).
+* **Resolution (2026-11-21):** after the legacy values were transferred to the Central warehouse in Production,
+  every product-level threshold was removed: `Product#low_stock?`, `#low_stock_level_for`, `#reorder_quantity_for`,
+  `#low_stock_in?`, `scope :low_stock` / `:low_stock_notifiable`, the product-level badges, and the read-only
+  legacy fields. Badges, alerts and suggestions use each warehouse's `ProductWarehouseSetting` only; `Product`
+  ignores the four retired columns (`ignored_columns`). Regression: `warehouse_settings_single_source_spec.rb`,
+  `product_tracking_and_retired_stock_fields_spec.rb`, `low_stock_query_spec.rb`.
+* **Review milestone:** Warehouse availability Phases 4–5.
+
+## BUG-057 — Configuring one warehouse's threshold silences every other warehouse of that product
+
+* **Source:** low-stock threshold audit. **Discovered:** 2026-11-17. **Status:** Deferred.
+* **Domain / files:** `Inventory::LowStockQuery#alerts`; `app/views/inventory/products/show.html.erb` (warehouse
+  table); locale `inventory.products.no_warehouse_thresholds`.
+* **Observed:** once a product has any `product_warehouse_settings` row, only the configured warehouses are
+  evaluated; every other warehouse is never alerted, even at zero. The product page still shows those warehouses
+  with a "(default)" threshold and a low badge, and the form hint says "the defaults above apply".
+* **Recommended fix:** warehouse availability plan (explicit Active / Inactive / Not Configured; "Needs
+  configuration" signal for stock without configuration).
+* **Review milestone:** Warehouse availability Phases 2–5.
+
+## BUG-058 — Total-stock low-stock fallback hides a warehouse's shortage; scoped users see it labelled "All warehouses"
+
+* **Source:** low-stock threshold audit. **Discovered:** 2026-11-17. **Status:** Resolved (pending merge).
+* **Domain / files:** `Inventory::LowStockQuery#alerts` (fallback branch),
+  `app/views/inventory/shared/_low_stock_purchasing.html.erb`, `low_stock_selection_controller.js`.
+* **Observed:** products without warehouse rows are checked once against the sum of all warehouses, so stock in one
+  warehouse hides a shortage in another. For a warehouse-scoped user the sum covers only their warehouses but the
+  alert is still shown as "All warehouses" (code reading; not reproduced).
+* **Recommended fix:** kept during the transition by owner decision N2; removed in Phase 5 after reconciliation.
+* **Resolution (2026-11-21):** the total-stock fallback (`products.reorder_level`) and the product-level
+  `receive_low_stock_notification` gate were removed from `Inventory::LowStockQuery`; every alert now belongs to one
+  warehouse, so the "All warehouses" label is gone too. A pair without an Active warehouse setting never alerts.
+* **Review milestone:** Warehouse availability Phase 5.
+
+## BUG-059 — Untracked products with ledger stock are left out of stock valuation reports
+
+* **Source:** warehouse availability plan investigation. **Discovered:** 2026-11-19. **Status:** Deferred.
+* **Domain / files:** `Inventory::Reports::CurrentStock`, `NoMovement`, `WarehouseSummary` (all filter
+  `inventory_tracked`); no movement poster reads `track_inventory`.
+* **Observed:** `track_inventory = false` never blocks a movement, but those products are excluded from current-stock
+  value and warehouse value. Local development data: 8 untracked, non-parent products have movements.
+* **Recommended fix:** owner decision N8 — include actual ledger stock in valuation regardless of the flag; keep
+  `track_inventory` product-wide.
+* **Review milestone:** Warehouse availability Phase 4.
+
+## BUG-060 — Low-stock purchase picker suggests quantity 1 when no reorder quantity is set
+
+* **Source:** low-stock threshold audit. **Discovered:** 2026-11-17. **Status:** Deferred.
+* **Domain / files:** `app/views/inventory/purchase_requests/_low_stock_picker.html.erb`.
+* **Observed:** a zero reorder quantity pre-fills `1`, a quantity nobody configured.
+* **Recommended fix:** owner decision D5 / plan §11 — leave blank and require input.
+* **Review milestone:** Warehouse availability Phase 4.
+
+## BUG-061 — Product create / update — including threshold and warehouse-setting changes — writes no audit entry
+
+* **Source:** low-stock threshold audit. **Discovered:** 2026-11-17. **Status:** Deferred.
+* **Domain / files:** `Inventory::ProductsController#create` / `#update` (`@product.save` / `@product.update`, no
+  service, no `log_audit`).
+* **Recommended fix:** audited availability service (`log_audit!`) per the plan; product-level edits per a later
+  decision.
+* **Review milestone:** Warehouse availability Phase 1.
+* **Update 2026-11-19 (Phase 2, PR #153, not merged):** the warehouse-setting part is resolved. The product form no longer
+  carries per-warehouse rows (`accepts_nested_attributes_for :product_warehouse_settings` removed; a request that still
+  sends `product_warehouse_settings_attributes` is refused before anything is assigned); every availability change goes
+  through `Inventory::ProductAvailabilityManager` (`log_audit!`) from the warehouse Products tab and the product page's
+  Warehouse Availability card. Product-level create / update (name, prices, legacy product-wide thresholds) still writes
+  no audit entry — still Deferred.
+
+## BUG-062 — Product import writes thresholds only to the product-level "Low Stock Level", which no alert reads
+
+* **Source:** low-stock threshold audit. **Discovered:** 2026-11-17. **Status:** Deferred.
+* **Domain / files:** `Inventory::Imports::ProductImporter` ("Low Stock Level", "Reorder Quantity" columns).
+* **Recommended fix:** owner decision N9 — apply to the selected target warehouse's settings; reject without one.
+* **Review milestone:** Warehouse availability Phase 4.
+
+## BUG-063 — Destroying a product removes every warehouse's settings, including warehouses outside a scoped user's reach
+
+* **Source:** Phase 0 review. **Discovered:** 2026-11-19. **Status:** **In Progress** — fixed on PR #153's branch (Phase 1, unit 5), not committed, reviewed or merged.
+* **Domain / files:** `Product has_many :product_warehouse_settings, dependent: :destroy`;
+  `Inventory::ProductsController#destroy` (allowed only when `has_inventory_history?` is false).
+* **Observed (code):** a user allowed to destroy products, assigned to one warehouse, deletes the product's settings
+  for every warehouse. Only products with no inventory history are affected; no movement or document is lost.
+* **Deferral reason:** product deletion is a catalogue-level action outside Phase 0; changing who may delete products
+  needs an owner decision.
+* **Recommended fix:** with availability rows (Phase 1) never delete configuration; refuse destroying a product that
+  has availability rows outside the actor's scope, or archive instead.
+* **Review milestone:** owner decision; Warehouse availability Phase 1.
+* **Fix (Phase 1, unit 5):** deletion goes through `Inventory::ProductDeletion` (ids, business scope,
+  `ProductPolicy#destroy?`, row lock): refused unless the product is archived, has no inventory history and is
+  referenced by nothing — no availability row in ANY warehouse (Active or Inactive), purchase request line, laundry
+  consumption, stock issue import row or legacy variant (BUG-064). A permitted deletion writes a fail-closed audit entry
+  (`log_audit!`) with a product snapshot. `Product has_many :product_warehouse_settings` is now
+  `dependent: :restrict_with_error` (backstop for any other destroy path).
+* **Regression tests:** `spec/services/inventory/product_deletion_spec.rb` (9), `spec/requests/inventory/product_deletion_spec.rb`
+  (3 — all 3 fail on the previous controller and model, pass with the fix).
+* **Still open (Phase 2):** the product form's nested `product_warehouse_settings_attributes` keep `allow_destroy`, so the
+  form can still delete one warehouse's row (unaudited, BUG-061); the Products tab and availability card replace that form.
+
+## BUG-064 — Deleting a product referenced only by a purchase request line fails with a foreign-key error
+
+* **Source:** fail-open / BUG-063 investigation. **Discovered:** 2026-11-19. **Status:** **In Progress** (with BUG-063).
+* **Observed:** `Product#has_inventory_history?` does not cover `purchase_request_items`, `laundry_batch_consumptions`,
+  `stock_issue_import_rows` or `product_variants`; `@product.destroy` then raised `ActiveRecord::InvalidForeignKey` (500).
+  The transaction rolled back, so nothing was lost.
+* **Fix:** `Inventory::ProductDeletion` checks those references first and refuses with a message.
+
+## BUG-065 — Laundry batch consumption ignores the user's warehouse scope
+
+* **Source:** fail-open investigation. **Discovered:** 2026-11-19. **Status:** **In Progress** — fixed in `6f910a83`
+  (PR #153), not merged.
+* **Observed:** `Laundry::LaundryBatchConsumptionsController#create` loaded `business.warehouses.find(params[:warehouse_id])`
+  and posted an OUT movement from any warehouse. `record_batch_consumption` left the permission registry, but
+  `PermissionRole#has_permission?` is an array check, so a role saved before still passes `can?`.
+* **Fix:** warehouse from `policy_scope(Warehouse)` in the controller; `LaundryBatchService#record_consumption` re-checks
+  business and scope before any movement. Tests: `spec/requests/laundry/batch_consumption_warehouse_scope_spec.rb`
+  (6 of 11 fail on the previous code).
+
+## BUG-066 — Successful product deletion shows a missing-translation flash
+
+* **Source:** Phase 1 unit 5. **Discovered:** 2026-11-19. **Status:** **In Progress**.
+* **Observed:** `ProductsController#destroy` used `t("inventory.products.destroyed")`, defined in neither locale.
+* **Fix:** EN and AR keys added with the deletion refusal messages; asserted by `spec/requests/inventory/product_deletion_spec.rb`.
+
+## BUG-067 — Product import crashes when its opening-balance adjustment is refused
+
+* **Source:** Phase 1 unit 6 importer trace. **Discovered:** 2026-11-19. **Status:** **In Progress** (PR #153, not merged).
+* **Observed:** `Inventory::Imports::ProductImporter#post_opening_balances` raised `ActiveRecord::Rollback` when
+  `AdjustmentPoster` refused the opening balance, so the transaction block returned `nil`, `#call` returned `nil` and
+  `ProductsController#run_import` raised `NoMethodError` (`ok?` for nil) — a 500, with the reason lost. Reachable today
+  with any row that has Current Stock but no Initial Cost (`opening_balance_needs_cost`), whenever a warehouse is chosen.
+  Nothing was imported (the rollback worked).
+* **Fix:** the importer still rolls the whole import back, and returns `Result#opening_errors` (the adjustment's
+  messages, which name the product and reason); the controller redirects to the import page with
+  `inventory.imports.opening_balance_refused` naming the warehouse. An Inactive product/warehouse pair cannot reach
+  this path (the importer only creates new products, which have no availability row), but would surface the same way.
+* **Regression tests:** `spec/services/inventory/imports/product_importer_opening_balance_spec.rb`,
+  `spec/requests/inventory/product_import_opening_balance_spec.rb` (3 of 5 fail on the previous importer).
+
+## BUG-068 — A parent product's page crashes when the parent has child products
+
+* **Source:** Phase 2 product page work. **Discovered:** 2026-11-19. **Status:** Resolved — obsolete (2026-11-21).
+  The Product Family feature was removed entirely (no parent page, no children list, no child stock totals);
+  pending merge of `chore/remove-product-level-stock-settings`.
+* **Observed:** `Inventory::ProductsController#show` (parent branch) and `#children` computed child stock totals with
+  `.group(:product_id).sum(Arel.sql(Inventory::StockLevels::SIGNED_SUM))`. `SIGNED_SUM` already contains `SUM(...)`,
+  so PostgreSQL refuses `SUM(COALESCE(SUM(...), 0))` (`PG::GroupingError: aggregate function calls cannot be
+  nested`) — a 500 for every parent product that has children. Reproduced against the test database with the same
+  query as on `main`.
+* **Fix:** both call sites sum `Inventory::StockLevels::SIGNED` (the per-movement signed quantity), as every other
+  grouped stock sum does.
+* **Regression test:** `spec/requests/inventory/product_warehouse_availability_card_spec.rb` (parent product page and
+  children list render with the children's stock).
+
+## BUG-069 — `common.yes` / `common.no` translations are missing (unquoted YAML keys)
+
+* **Source:** Phase 2 Arabic review of the product page. **Discovered:** 2026-11-19. **Status:** **In Progress**
+  (PR #153, not merged).
+* **Observed:** `config/locales/en.yml` and `ar.yml` define `common: yes: … no: …` unquoted. YAML 1.1 (Psych) loads
+  `yes` / `no` as the booleans `true` / `false`, so `t("common.yes")` / `t("common.no")` are missing in both locales
+  and render Rails' humanized fallback — "Yes" / "No" in English even in the Arabic UI (e.g. the product page's
+  Track Inventory and alert badges). Another `"yes"` key elsewhere in each file was already quoted.
+* **Fix:** quote the two keys in both files (`"yes":`, `"no":`).
+* **Regression test:** `spec/requests/inventory/product_warehouse_availability_card_spec.rb` ("renders in Arabic":
+  no missing translation on the product page).
+
+## BUG-075 — Payroll recommendations ignore the viewer's scope for non-payroll signals
+
+* **Source:** Home dashboard consolidation (PR #166) restoration review. **Discovered:** 2026-12-02.
+  **Status:** **Open** — deferred by owner decision D4 (2026-12-02); not fixed in PR #166.
+* **Observed:** `Payroll::RecommendationEngine` receives the viewer's payroll scope (`payroll_entries`,
+  `payroll_branch_ids`) and honours it for the payroll-cost signals, but `high_branch_lateness`,
+  `employees_needing_schedule_adjustment` and `missing_checkout_pattern` read the whole business
+  (`@business.users`, every active branch), and `pending_payroll_review_warning` counts every period. A viewer whose
+  `view_payroll` is branch-scoped therefore sees named employees and branches outside that scope.
+  `employees_needing_schedule_adjustment` also runs `Employee::PerformanceScorer` once per active employee (one query
+  each).
+* **Exposure:** the payroll dashboard (`PayrollDashboardPolicy#index?`: `view_payroll` + `view_payroll_analytics`) and,
+  since PR #166, Home's payroll recommendations, which use exactly the same gate and inputs and are cached 10 minutes
+  per viewer (`Dashboard::Insights`). The former Operations page showed them to `view_reports` holders; that exposure
+  was removed with the page.
+* **Fix direction:** pass the viewer's attendance/employee scope into the engine and restrict every non-payroll
+  signal to it; batch the per-employee scoring over preloaded records (as `Dashboard::Insights` does).
+
+## BUG-076 — Branch Comparison's warehouse reconciliation drops quantities returned from transit
+
+* **Source:** inventory architecture review (warehouse linking removal), 2026-12-02. **Discovered:** 2026-12-02.
+  **Status:** **Resolved** (fix branch `fix/branch-comparison-transfer-return`).
+* **Observed:** `Inventory::Reports::BranchComparison#period_flows` bucketed `transfer_in` / `transfer_out` but not
+  `transfer_return` — the IN movement that puts a dispatched quantity back into its SOURCE warehouse when a
+  via-transit transfer's shortfall is resolved "return to source". The source warehouse's period closing therefore
+  missed the returned quantity and no longer reconciled with Current Stock (`WarehouseRow#reconciles?` false): a
+  source with 100, a 30-unit dispatch, 26 received and 3 returned showed closing 70 against 73 on hand.
+* **Fix:** `transfer_return` is counted in the source warehouse's `transfers_in` bucket. `transit_in` / `transit_out` /
+  `transfer_loss` only ever touch the system transit warehouse, which is never an operational row.
+* **Regression test:** `spec/services/inventory/reports/branch_comparison_transfer_return_spec.rb`.
+
+## BUG-077 — Inventory dashboard movement summary does not add up for via-transit transfers
+
+* **Source:** found while fixing BUG-076. **Discovered:** 2026-12-02. **Status:** **Resolved** 2026-12-03 (fix branch
+  `fix/bug-077-dashboard-transit-reconciliation`).
+* **Observed:** `Inventory::Reports::MovementSummary.bucket_for` maps no via-transit reason (`transit_in`,
+  `transit_out`, `transfer_loss`, `transfer_return`). Its class comment promises the buckets add up to the ledger's
+  net movement; with via-transit transfers they do not. For an unscoped viewer (owner: every warehouse, the transit
+  warehouse included) a 30-unit dispatch / 26 received / 3 returned / 1 written off gives transfers_out 30 and
+  transfers_in 26 (net −4) while the ledger's net is −1 (the loss). A warehouse-scoped viewer sees the returned 3 at
+  the source missing from its flows.
+* **Exposure:** the Inventory dashboard's movement summary and net-movement figures (`Inventory::DashboardController`).
+  Stock levels, valuation and every other report are unaffected (they read the ledger directly).
+* **Reproduced:** on `main` (74b278f2) a plain 30-unit dispatch showed an owner net movement of −30 against a ledger
+  net of 0 — the dispatched stock vanished from the business-wide flow while it was in transit.
+* **Fix:** `transfer_return` counts as a transfer in (as in BUG-076). The transit legs form a new signed `in_transit`
+  bucket — the change in goods on the way: `transit_in` − `transit_out` − `transfer_loss` (dispatched − received −
+  returned − written off) — so `net = receipts − issues + transfers_in − transfers_out + adjustments + in_transit`
+  equals the ledger's signed sum for the same business, period and warehouse scope. A business-wide net therefore
+  changes only by what really left the business (a write-off); `transit_losses` shows the written-off part on its own
+  (already inside `in_transit`, never added twice). Warehouse balances, Current Stock and the dashboard's In Transit
+  row were already correct and are unchanged.
+* **Authorization:** transit is business-wide, so the In transit flow is shown only to a viewer of every warehouse
+  (owner) — the rule `WarehouseSummary#transit_row` already applies. A scoped viewer's warehouse ids never include the
+  transit warehouse (`Inventory::WarehouseAccess` uses `.operational`; the database refuses it in role scopes), so their
+  summary is their own warehouses' ledger only — the dispatch out of their source, the receipt into their destination,
+  a return into their source — even when both ends of a transfer are in scope.
+* **Regression tests:** `spec/services/inventory/reports/movement_summary_transit_spec.rb` (12 examples, all failing on
+  the previous code), `spec/requests/inventory/dashboard_transit_reconciliation_spec.rb`. Its scoped-viewer example
+  previously passed without rendering the dashboard (the user lacked `view_inventory_reports`); it now asserts a 200.
+
+## BUG-078 — Role Edit scope-picker browser specs fail intermittently in CI
+
+* **Source:** CI of the inventory architecture PRs. **Discovered:** 2026-12-02. **Status:** **Resolved** 2026-12-03 — a
+  real race in the picker, not a test-timing issue (fix branch `fix/browser-race-conditions`).
+* **Observed:** headless-Chrome system specs of the Role Edit scope picker intermittently fail to find the picker
+  (`Capybara::ElementNotFound` for `[data-testid='scope-picker']`, or no `[data-testid='scope-picker'][open]`), with
+  no related code change: `spec/system/inventory/permission_role_scope_picker_spec.rb:133` failed on `main` itself
+  (runs 46621913867, 46856850665) and on PR #168 (run 46888959935, twice), `permission_role_optional_scope_reset_spec.rb:33`
+  on PR #168, and `permission_role_inventory_sections_spec.rb:30` on `feature/unified-home-dashboard` (run
+  46808323314). The same examples pass locally and on re-runs.
+* **Root cause (confirmed):** `inventory_scope_picker_controller.js` closes the dialog on Apply / Cancel / Escape;
+  the browser delivers the dialog's `close` event as a separate task. When another chip opened the picker before that
+  task ran (every failing example reopens it right after closing it), `open()` set the new target and called
+  `showModal()`, and the stale `close` event then reached `closed()`, which saw an active row and closed the NEW
+  picker. A fast user could hit the same: the picker would vanish right after opening. Also explains
+  `permission_role_live_summary_spec.rb:74` (PR #168 run 46888959935) and `permission_role_inventory_sections_spec.rb:30`.
+* **Fix:** `closed()` ignores a close event once the dialog is open again. Pinned deterministically by two browser
+  examples that close (Cancel / Apply) and reopen on another chip in ONE script, so the stale event always arrives
+  after the reopen: both fail on the old code every run, pass with the fix.
+
+## BUG-079 — A product thumbnail that fails to load before the page's module script runs stays a broken image
+
+* **Source:** CI of PR #175 (`product_thumbnails_spec.rb:63`, run 46927431037). **Discovered:** 2026-12-03.
+  **Status:** **Resolved** 2026-12-03 (fix branch `fix/browser-race-conditions`).
+* **Root cause:** the capture-phase `error` listener that swaps a failed `.pthumb__img` for the placeholder was
+  registered in `application.js`, an ES module (deferred). An image whose request failed before the module ran fired
+  its `error` event with no listener, so it stayed broken; whether it did depended on network timing.
+* **Fix:** the listener moved to a classic inline script in the layout's `<head>`, before `<body>` is parsed and
+  before any module, so no thumbnail can fail before it exists; the document outlives Turbo visits. A browser
+  example pins that order.

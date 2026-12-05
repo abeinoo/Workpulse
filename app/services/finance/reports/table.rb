@@ -10,9 +10,16 @@ module Finance
     #             attributed to no branch (floating employees) — rendered on its
     #             own line after the rows, never as a branch, and included once
     #             in totals
-    Table = Struct.new(:title, :columns, :rows, :totals, :unallocated, keyword_init: true) do
+    #   non_sales : optional row hash (same keys as rows) — Branch Profitability's
+    #             consolidated "Non-Sales Operational Branches" line: costs that
+    #             ARE attributed, to non-Sales branches, rendered on its own line,
+    #             never as a branch (no ranking, insight or branch filter), and
+    #             included once in totals. Its :excluded key lists the columns
+    #             the line deliberately does not carry (shown as "—").
+    Table = Struct.new(:title, :columns, :rows, :totals, :unallocated, :non_sales, keyword_init: true) do
       def totals?      = totals.present?
       def unallocated? = unallocated.present?
+      def non_sales?   = non_sales.present?
     end
   end
 end

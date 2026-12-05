@@ -72,18 +72,31 @@ module Inventory
       # `notes` is the document-level note for the whole issue (the import
       # form's "Stock Issue Notes" field) — saved on StockIssue#notes, never
       # on individual lines. Optional.
-      def initialize(business, rows, warehouse:, branch:, user: nil, notes: nil)
+      # warehouse: the warehouse stock will be issued from — chosen by the
+      # importing user among the warehouses they are authorized to use. It is
+      # never inferred from a branch, and #call re-checks it (active, own
+      # business, reached by the user: Inventory::IssueWarehouseReach).
+      # attribution: the beneficiary choice (Inventory::IssueAttribution::PARAMS)
+      # for the whole issue — the warehouse's owner for a branch warehouse; for
+      # a central one the chosen branch or Unallocated with a reason.
+      # require_choice: whether a central import must name its beneficiary.
+      def initialize(business, rows, warehouse:, user: nil, notes: nil, attribution: {}, require_choice: false)
         @business  = business
         @rows      = rows
-        @warehouse = warehouse
-        @branch    = branch
+        @warehouse = warehouse if warehouse.nil? || warehouse.business_id == business.id
         @user      = user
         @notes     = notes.to_s.strip.presence
+        @attribution    = attribution.to_h.symbolize_keys.slice(*IssueAttribution::PARAMS)
+        @require_choice = require_choice
       end
+
+      attr_reader :warehouse
 
       # Side-effect-free dry run: exactly the rows #call would build, with the
       # same failure reasons — used by the preview step.
       def preview
+        return [] if @warehouse.nil?
+
         build_rows
       end
 
@@ -93,17 +106,29 @@ module Inventory
       # means the approval step's self-approval rule applies to them.
       def call
         raise ArgumentError, "an importing user is required" if @user.nil?
+        # Importing is part of create_stock_issues — refused like a misuse:
+        # the import screens are already gated by it.
+        raise StockIssueAuthorization::Denied, StockIssueAuthorization.message unless StockIssueAuthorization.permits?(@user, :create)
+        # The warehouse: active, own business, and one the user may use — the
+        # upload form offers only those; anything else is a misuse.
+        reach = IssueWarehouseReach.for(@user, operation: :create)
+        raise WarehouseReach::Denied, reach.message unless @warehouse && reach.issuable?(@warehouse)
+
+        attribution = IssueAttribution.resolve(actor: @user, warehouse: @warehouse, require_choice: @require_choice, **@attribution)
+        raise IssueAttribution::Refused, attribution.error unless attribution.ok?
 
         rows = build_rows
         clean_rows, failed_rows = rows.partition(&:valid?)
 
         ActiveRecord::Base.transaction do
-          issue = @business.stock_issues.create!(
-            warehouse: @warehouse, branch: @branch, issued_on: Date.current,
-            created_by: @user, status: :draft, notes: @notes
+          issue = @business.stock_issues.build(
+            warehouse: @warehouse, issued_on: Date.current,
+            created_by: @user, status: :draft, notes: @notes, warehouse_source: "selected",
+            **attribution.attributes
           )
+          issue.save!
           clean_rows.each { |r| issue.items.create!(product: r.product, quantity: r.quantity) }
-          log_audit(actor: @user, auditable: issue, action: "create", metadata: { source: "import" })
+          log_audit(actor: @user, auditable: issue, action: "create", metadata: { source: "import" }.merge(attribution.attributes.compact))
 
           if failed_rows.empty?
             submit_for_approval!(issue)
@@ -173,7 +198,7 @@ module Inventory
 
       def build_batch(issue, failed_rows)
         batch = StockIssueImportBatch.create!(
-          business: @business, warehouse: @warehouse, branch: @branch,
+          business: @business, warehouse: @warehouse, branch_id: issue.branch_id,
           created_by: @user, stock_issue: issue, status: :draft
         )
         failed_rows.each do |r|

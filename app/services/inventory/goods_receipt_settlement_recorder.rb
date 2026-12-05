@@ -39,6 +39,10 @@ module Inventory
 
     def call
       @receipt = GoodsReceipt.where(business_id: @actor.business_id).find(@goods_receipt_id)
+      # P1 (2026-11-28): the actor's own authorization, whoever calls — an
+      # approve permission AND the receipt's warehouse inside its own scope.
+      refusal = authorization_refusal
+      return err(refusal) if refusal
 
       source_kind = @params[:source_kind].to_s
       return err(t("errors.invalid_source_kind")) unless Inventory::GoodsReceiptPaymentEffects.payment_source_kind?(source_kind)
@@ -50,8 +54,14 @@ module Inventory
       return err(t("errors.invalid_payment_date")) unless payment_date
 
       # Resolved by Finance & Sales: always the actor's own active custody account.
+      # For a receipt from a Purchase Request, only its responsible employee may
+      # pay from custody, and none at all without one
+      # (PurchaseRequest#custody_payment_refusal).
       custody_account_id = nil
       if source_kind == "employee_custody"
+        refusal = @receipt.purchase_request&.custody_payment_refusal(@actor.id)
+        return err(t("errors.#{refusal}")) if refusal
+
         custody_account_id = Inventory::GoodsReceiptPaymentEffects.payer_custody_account_id(actor: @actor)
         return err(t("errors.no_custody_account")) unless custody_account_id
       end
@@ -61,6 +71,8 @@ module Inventory
         # Serializes concurrent payments on the same receipt so two requests
         # can't both pass the remaining-amount check and overpay together.
         @receipt.lock!
+        refusal = authorization_refusal # re-checked under the lock
+        return err(refusal) if refusal
         return err(t("errors.not_settleable")) if @receipt.voided? || !@receipt.approval_approved?
 
         remaining = @receipt.remaining_settlement_amount
@@ -88,6 +100,14 @@ module Inventory
     end
 
     private
+
+    def authorization_refusal
+      permissions = WarehousePermissions::RECEIPTS[:approve]
+      return I18n.t("flash.not_authorized") unless permissions.any? { |permission| @actor.can?(permission) }
+      return WarehouseReach.message unless WarehouseReach.permits?(@actor, @receipt.warehouse_id, permissions: permissions)
+
+      nil
+    end
 
     def parse_amount
       value = BigDecimal(@params[:amount].to_s)

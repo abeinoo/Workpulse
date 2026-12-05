@@ -23,7 +23,7 @@ RSpec.describe "Organization & Access — employee-management scope and privileg
   end
 
   def role_with(*permissions)
-    create(:permission_role, business: business, permissions: permissions.map(&:to_s))
+    inventory_role!(business, permissions: permissions.map(&:to_s))
   end
 
   let(:emp_a)  { employee_at(branch_a) }
@@ -92,19 +92,11 @@ RSpec.describe "Organization & Access — employee-management scope and privileg
         edit(emp_b, active: "0", assigned_warehouse_ids: [ warehouse.id ])
         emp_b.reload
         expect(emp_b.active).to be(true)
-        expect(emp_b.assigned_warehouses).to be_empty
       end
 
       it "cannot delete the employee" do
         delete admin_user_path(emp_b)
         expect(User.exists?(emp_b.id)).to be(true)
-      end
-
-      it "is not shown the employee's invitation link" do
-        pending_b = employee_at(branch_b)
-        pending_b.update_column(:encrypted_password, "")
-        get admin_user_path(pending_b)
-        expect(response.body).not_to include(I18n.t("admin.users.invitation_link"))
       end
     end
 
@@ -223,14 +215,10 @@ RSpec.describe "Organization & Access — employee-management scope and privileg
         expect(User.exists?(roles_admin_target.id)).to be(true)
       end
 
-      it "cannot take over the account through its login identifiers or remove its access" do
-        warehouse = Warehouse.create!(business: business, name: "WH #{SecureRandom.hex(3)}")
-        roles_admin_target.assigned_warehouses << warehouse
-        edit(roles_admin_target, email: "attacker@example.com", phone_number: "+966509990000",
-                                 assigned_warehouse_ids: [ "" ], first_name: "ProfileOnly")
+      it "cannot take over the account through its login identifiers" do
+        edit(roles_admin_target, email: "attacker@example.com", phone_number: "+966509990000", first_name: "ProfileOnly")
         roles_admin_target.reload
         expect(roles_admin_target.email).to eq("roles-admin@example.com")
-        expect(roles_admin_target.assigned_warehouses).to eq([ warehouse ])
         expect(roles_admin_target.first_name).to eq("ProfileOnly") # plain profile data stays editable
       end
 

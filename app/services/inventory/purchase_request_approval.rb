@@ -18,10 +18,12 @@ module Inventory
     def initialize(purchase_request_id:, actor:)
       @purchase_request_id = purchase_request_id
       @actor                = actor
+      @operation            = :approve # approve! / reject!
     end
 
     # draft -> pending_approval
     def submit!
+      @operation = :create # the requester's action: create_purchase_requests' own scope
       return invalid_transition_error unless request.draft?
 
       ActiveRecord::Base.transaction do
@@ -41,6 +43,7 @@ module Inventory
     # Inventory::PurchaseRequestBulkApproval marks its approvals as one batch).
     def approve!(metadata: {})
       return self_approval_error if self_approval?
+      return review_editor_error if self.class.review_editor?(request, @actor)
 
       transition(to: "approved", action: "approve", metadata: metadata) do
         request.approved_by = @actor
@@ -67,8 +70,10 @@ module Inventory
 
     private
 
+    # Within the actor's business AND warehouses (PurchaseRequestPolicy::Scope,
+    # D5): a request of a warehouse the actor cannot reach is not found.
     def request
-      @request ||= PurchaseRequest.where(business_id: @actor.business_id).find(@purchase_request_id)
+      @request ||= PurchaseRequestPolicy::Scope.new(@actor, PurchaseRequest).resolve_for(Inventory::WarehousePermissions::PURCHASE_REQUESTS[@operation]).find(@purchase_request_id)
     end
 
     # The business owner is exempt; anyone else may not approve a request
@@ -82,6 +87,31 @@ module Inventory
 
     def self_approval?
       self.class.self_approval?(request, @actor)
+    end
+
+    # Whoever last changed the items while the request was pending approval
+    # (PurchaseRequestUpdater's "review_edit" audit, since the latest
+    # submission) may not approve it — the same idea as self-approval, owner
+    # exempt likewise. Derived from the audit trail, never stored.
+    def self.review_editor?(request, actor)
+      review_editor_ids([ request ], actor).include?(request.id)
+    end
+
+    # Batch form for list pages: the ids among `requests` whose last
+    # review-time item edit is `actor`'s — one query.
+    def self.review_editor_ids(requests, actor)
+      return Set.new if actor.owner? || requests.empty?
+
+      since = requests.to_h { |r| [ r.id, r.submitted_at || r.created_at ] }
+      AuditLog.where(auditable_type: "PurchaseRequest", auditable_id: since.keys, action: "review_edit")
+              .order(:created_at, :id).pluck(:auditable_id, :actor_id, :created_at)
+              .select { |id, _, at| at >= since[id] }
+              .group_by(&:first).filter_map { |id, edits| id if edits.last[1] == actor.id }.to_set
+    end
+
+    def review_editor_error
+      Result.new(ok: false, purchase_request: request,
+                 error: I18n.t("inventory.purchase_requests.errors.review_editor_cannot_approve"))
     end
 
     def self_approval_error

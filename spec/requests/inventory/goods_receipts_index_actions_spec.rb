@@ -12,13 +12,13 @@ RSpec.describe "Goods receipts index — row actions", type: :request do
   let(:admin) { create(:user, :super_admin, business: business) }
 
   def user_with(*perms)
-    role = create(:permission_role, business: business, permissions: perms.map(&:to_s))
+    role = inventory_role!(business, permissions: perms.map(&:to_s))
     create(:user, business: business, permission_role: role, preferred_locale: "ar")
   end
 
-  let(:approver)  { user_with(:view_inventory, :approve_goods_receipts) }
-  let(:confirmer) { user_with(:view_inventory, :confirm_goods_receipts) }
-  let(:viewer)    { user_with(:view_inventory) }
+  let(:approver)  { user_with(*inventory_viewer_permissions, :approve_goods_receipts) }
+  let(:confirmer) { user_with(*inventory_viewer_permissions, :confirm_goods_receipts) }
+  let(:viewer)    { user_with(*inventory_viewer_permissions) }
 
   def build_receipt(approval_status: "pending_approval", funding_source_kind: "supplier_credit", funding_source: nil)
     r = business.goods_receipts.build(warehouse: warehouse, received_on: Date.current,

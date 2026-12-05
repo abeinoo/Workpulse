@@ -51,14 +51,13 @@ module Requests
     end
 
     def call
-      effective_at = self.class.effective_punch_at(request: @request)
-      approval     = nil
+      approval = nil
 
       ActiveRecord::Base.transaction do
         approval = PunchCorrectionEffects.correction_approved(
-          request: @request, field: @request.correction_field, effective_at: effective_at, actor: @actor
+          request: @request, changes: changes, expected: expected, actor: @actor
         )
-        persist_snapshot(approval.snapshot) if approval.applied?
+        persist_snapshot(approval) if approval.applied?
       end
 
       return failure(refusal_message(approval.status)) if approval.refused?
@@ -84,14 +83,40 @@ module Requests
 
     private
 
+    # What the approval writes: a punch edit's final values (set on the request
+    # by Requests::Approver before this runs); a legacy request's one punch.
+    def changes
+      return @request.applied_punch_changes if @request.punch_edit?
+
+      { @request.correction_field => self.class.effective_punch_at(request: @request) }
+    end
+
+    # The work date's record as read at submission — it must still be exactly
+    # that (punch edits). Legacy requests: no expectation.
+    def expected
+      return unless @request.punch_edit?
+
+      PunchCorrectionEffects::Expectation.new(
+        record_found: @request.submitted_record_found,
+        record_id:    @request.submitted_attendance_record_id,
+        check_in_at:  @request.submitted_check_in_at,
+        check_out_at: @request.submitted_check_out_at
+      )
+    end
+
     # The punches the correction replaced, persisted onto the request exactly as
     # before M4-2 (update_columns: no validations, callbacks or updated_at).
-    def persist_snapshot(snapshot)
+    # With them, the exact attendance record the approval changed or created —
+    # the one a cancellation restores or soft-deletes, never another record of
+    # the date (attendance_record_id).
+    def persist_snapshot(approval)
+      snapshot = approval.snapshot
       @request.update_columns(
         original_check_in_at:      snapshot.check_in_at,
         original_check_out_at:     snapshot.check_out_at,
         original_check_in_source:  snapshot.check_in_source,
-        original_check_out_source: snapshot.check_out_source
+        original_check_out_source: snapshot.check_out_source,
+        attendance_record_id:      approval.record_id
       )
     end
 
@@ -103,6 +128,8 @@ module Requests
       # A finalized / paid payroll period is frozen: correcting its attendance
       # would leave attendance and payroll permanently out of step.
       when :payroll_locked then I18n.t("requests.errors.cannot_approve_finalized")
+      when :attendance_changed, :attendance_record_deleted, :check_in_required
+        I18n.t("requests.errors.approval_#{status}")
       else I18n.t("requests.errors.#{status}")
       end
     end

@@ -1,0 +1,42 @@
+<%# The beneficiary of a Stock Issue (Inventory::IssueAttribution, 2026-12-02) —
+    rendered inside an element with data-controller="issue-beneficiary" that
+    also contains the warehouse field (rendered with beneficiary: true).
+      branch-owned warehouse → its owning branch, read-only (nothing is sent);
+      central warehouse      → a required choice with NO default: an active
+                               branch of the business, or Unallocated with a
+                               required reason.
+    The server resolves and enforces all of it; this only presents it.
+    locals: select_name, reason_name, branches, selected ("" | branch id | "unallocated"),
+            reason (nil), owner_name ("" when the selected warehouse is not branch-owned),
+            error (nil) %>
+<% scope   = "inventory.stock_issues.beneficiary" %>
+<% central = owner_name.blank? %>
+<% error ||= nil %>
+<div class="form-group" data-testid="issue-beneficiary-field">
+  <div data-issue-beneficiary-target="owner" data-testid="issue-beneficiary-owner" <%= "hidden" if central %>>
+    <span class="form-label"><%= t("#{scope}.label") %></span>
+    <p class="form-static" style="margin: 0; font-weight: 600;"><span data-issue-beneficiary-target="ownerName"><%= owner_name %></span></p>
+    <p class="form-hint"><%= t("#{scope}.owner_hint") %></p>
+  </div>
+
+  <div data-issue-beneficiary-target="choice" data-testid="issue-beneficiary-choice" <%= "hidden" unless central %>>
+    <%= label_tag select_name, t("#{scope}.label"), class: "form-label form-label--required" %>
+    <%= select_tag select_name,
+          options_for_select([ [ "— #{t("#{scope}.choose")}", "" ] ] + branches.map { |b| [ b.name, b.id.to_s ] } +
+                             [ [ t("#{scope}.unallocated"), "unallocated" ] ], selected.to_s),
+          class: "form-control #{'is-error' if error.present?}", required: central, disabled: !central,
+          data: { issue_beneficiary_target: "select", action: "change->issue-beneficiary#sync", testid: "issue-beneficiary-select" } %>
+    <p class="form-hint"><%= t("#{scope}.choice_hint") %></p>
+  </div>
+
+  <div data-issue-beneficiary-target="reason" data-testid="issue-beneficiary-reason" <%= "hidden" unless central && selected.to_s == "unallocated" %>>
+    <%= label_tag reason_name, t("#{scope}.reason"), class: "form-label form-label--required" %>
+    <%= text_area_tag reason_name, reason, rows: 2, class: "form-control",
+          required: central && selected.to_s == "unallocated", disabled: !(central && selected.to_s == "unallocated"),
+          data: { issue_beneficiary_target: "reasonInput" } %>
+  </div>
+
+  <% if error.present? %>
+    <p class="qi__field-error" role="alert" data-testid="issue-beneficiary-error"><%= error %></p>
+  <% end %>
+</div>

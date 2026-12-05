@@ -75,10 +75,14 @@ RSpec.describe "Characterization: Organization & Access branches and settings", 
       expect(flash[:notice]).to be_nil
     end
 
+    # Branch changes stay unaudited, and since the Locations redesign
+    # (2026-12-03) a new location creates no warehouse (so no warehouse audit).
     it "branch changes are NOT audited (existing behaviour)" do
       expect {
         post admin_branches_path, params: { branch: { name: "Unaudited", branch_type: "sales" } }
       }.not_to change(AuditLog, :count)
+      expect(Branch.where(business: business, name: "Unaudited")).to exist
+      expect(Warehouse.count).to eq(0)
     end
   end
 

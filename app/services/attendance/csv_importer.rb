@@ -168,7 +168,7 @@ module Attendance
           # Use the canonical assignment resolver (same as PunchService and CheckInService)
           assignment = Shifts::AssignmentResolver.for(user: user, date: work_date)
 
-          record = AttendanceRecord.find_or_initialize_by(user_id: user.id, work_date: work_date)
+          record = AttendanceRecord.active.find_or_initialize_by(user_id: user.id, work_date: work_date)
           is_new  = record.new_record?
 
           if is_new

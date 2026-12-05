@@ -28,6 +28,13 @@ module Inventory
   # (Inventory::GoodsReceiptConfirmationService), which is purely an inventory
   # event and moves no money, gated on approval_status == "approved".
   #
+  # A receipt with a line for a product whose availability in the receipt's
+  # warehouse is already Inactive is never approved (Phase 1 unit 6): it could
+  # never be received, and approval is the financial event. Checked under the
+  # receipt and request locks, before any write. A receipt approved BEFORE the
+  # deactivation keeps the narrow, audited N6 path at confirmation
+  # (Inventory::IncomingAvailabilityGuard).
+  #
   # Self-approval is blocked (the requester who created/submitted the receipt
   # may not approve or reject their own request), with the business-owner
   # exception, via the shared Approvals::SelfApproval rule.
@@ -45,6 +52,8 @@ module Inventory
 
     # draft/rejected → pending_approval
     def submit!
+      return reach_error unless reachable?(:create) # the requester's action
+
       transition(from: %w[draft rejected], to: "pending_approval", action: "submit_for_approval") do
         receipt.rejection_reason = nil
       end
@@ -54,6 +63,7 @@ module Inventory
     # + custody transaction inside the transition's transaction — the status
     # change, settlement and ledger row commit together or not at all.
     def approve!
+      return reach_error unless reachable?(:approve)
       return self_approval_error if self_approval?
 
       # Row lock (reloads the receipt): a concurrent second approval waits,
@@ -64,6 +74,15 @@ module Inventory
         # Same lock advance confirm/reverse take: no advance can change, and no
         # other receipt can consume one, while this receipt's share is decided.
         receipt.purchase_request&.lock!
+        # Paying for more than can still arrive is refused here, before any
+        # write: under the request lock (approvals of one request serialize),
+        # nothing is applied or paid on refusal.
+        refusal = over_approvable_quantity_error
+        return refusal if refusal
+
+        refusal = inactive_pair_error
+        return refusal if refusal
+
         allocator = Inventory::PurchaseRequestAdvanceAllocator.new(receipt)
         amount_due = allocator.amount_due
 
@@ -71,6 +90,11 @@ module Inventory
            !Inventory::GoodsReceiptPaymentEffects.custody_account_active?(receipt: receipt)
           return no_active_custody_error
         end
+        # Only the request's responsible employee pays from custody
+        # (PurchaseRequest#custody_payment_refusal) — re-checked here for a
+        # draft made before.
+        refusal = receipt.custody_payment_refusal
+        return custody_payment_refused_error(refusal) if refusal
 
         transition(from: "pending_approval", to: "approved", action: "approve",
                    metadata: advance_metadata(allocator, amount_due)) do
@@ -87,6 +111,7 @@ module Inventory
 
     # pending_approval → rejected
     def reject!(reason:)
+      return reach_error unless reachable?(:approve)
       return self_approval_error if self_approval?
 
       reason = reason.to_s.strip
@@ -103,6 +128,15 @@ module Inventory
     end
 
     private
+
+    # Service-level reach: the receipt's warehouse must be inside the warehouse
+    # scope of the operation's own permissions (submit: create; approve and
+    # reject: approve — 2026-11-27).
+    def reachable?(operation) = WarehouseReach.permits?(@actor, receipt.warehouse_id, permissions: WarehousePermissions::RECEIPTS.fetch(operation))
+
+    def reach_error
+      Result.new(ok: false, receipt: receipt, error: WarehouseReach.message)
+    end
 
     def receipt
       @receipt ||= GoodsReceipt.where(business_id: @actor.business_id).find(@goods_receipt_id)
@@ -123,6 +157,19 @@ module Inventory
                 error: I18n.t("inventory.goods_receipts.errors.already_processed"))
     end
 
+    # Locks the receipt's availability rows FOR SHARE (after the receipt and
+    # request locks — the posting order), so a concurrent deactivation either
+    # commits first and is seen here, or waits for this approval.
+    def inactive_pair_error
+      guard = Inventory::IncomingAvailabilityGuard.new(
+        warehouse_id: receipt.warehouse_id,
+        product_ids:  receipt.items.reload.map(&:product_id)
+      )
+      return nil unless guard.refuse!(receipt)
+
+      Result.new(ok: false, receipt: receipt, error: receipt.errors.full_messages.to_sentence)
+    end
+
     def invalid_transition_error
       Result.new(ok: false, receipt: receipt,
                 error: I18n.t("inventory.goods_receipts.errors.invalid_approval_transition"))
@@ -131,6 +178,35 @@ module Inventory
     def no_active_custody_error
       Result.new(ok: false, receipt: receipt,
                 error: I18n.t("inventory.goods_receipts.errors.no_active_custody_account"))
+    end
+
+    # The first request line this receipt would take more of than is still
+    # approvable (PurchaseRequestItem.approvable_quantities — other receipts'
+    # received and approved quantities excluded), as a failed Result; nil when
+    # every line fits or the receipt is not from a request.
+    def over_approvable_quantity_error
+      wanted = receipt.request_line_quantities
+      return nil if receipt.purchase_request.nil? || wanted.empty?
+
+      lines     = PurchaseRequestItem.where(id: wanted.keys).includes(:product).order(:id).to_a
+      available = PurchaseRequestItem.approvable_quantities(lines, except_receipt_id: receipt.id) # one query
+      lines.each do |line|
+        next if wanted[line.id] <= available[line.id]
+
+        return Result.new(ok: false, receipt: receipt,
+                          error: I18n.t("inventory.goods_receipts.errors.exceeds_approvable_quantity",
+                                        product: line.product.name, available: format_quantity(available[line.id])))
+      end
+      nil
+    end
+
+    def format_quantity(value)
+      ActiveSupport::NumberHelper.number_to_rounded(value, precision: 3, strip_insignificant_zeros: true)
+    end
+
+    def custody_payment_refused_error(key)
+      Result.new(ok: false, receipt: receipt,
+                 error: I18n.t("activerecord.errors.models.goods_receipt.attributes.base.#{key}"))
     end
 
     def advance_metadata(allocator, amount_due)

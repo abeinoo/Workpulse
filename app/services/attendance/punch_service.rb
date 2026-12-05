@@ -108,7 +108,9 @@ module Attendance
 
       # Locked: concurrent punches of the employee's work date are aggregated one
       # after the other, each seeing the other's committed log (BUG-002).
-      record = AttendanceRecord.lock.find_or_initialize_by(user: @employee, work_date: @work_date)
+      # The ACTIVE record only: a soft-deleted one stays as history, and a punch
+      # after it starts a new active record (its punches are never carried over).
+      record = AttendanceRecord.active.lock.find_or_initialize_by(user: @employee, work_date: @work_date)
       if record.new_record?
         record.assign_attributes(branch: @assignment.branch, shift_assignment: @assignment, date: @work_date)
       end

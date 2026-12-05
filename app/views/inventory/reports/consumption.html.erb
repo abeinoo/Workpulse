@@ -24,7 +24,7 @@
           <th><%= t("inventory.reports.fields.product") %></th>
           <th><%= t("inventory.reports.fields.sku") %></th>
           <th><%= t("inventory.reports.fields.branch") %></th>
-          <th><%= t("inventory.warehouse_supplies.supplying_warehouse") %></th>
+          <th><%= t("inventory.reports.fields.issued_from") %></th>
           <th style="text-align: end;"><%= t("inventory.reports.fields.issued_quantity") %></th>
           <th style="text-align: end;"><%= t("inventory.reports.fields.reversed_quantity") %></th>
           <th style="text-align: end;"><%= t("inventory.reports.fields.net_quantity") %></th>
@@ -33,10 +33,11 @@
         <tbody>
           <% @rows.each do |row| %>
             <tr>
-              <td class="td-wrap"><%= link_to row.product.name, inventory_product_path(row.product), class: "link" %></td>
+              <td class="td-wrap"><%= product_identity(row.product, link: inventory_product_path(row.product)) %></td>
               <td class="td-secondary"><%= row.product.sku %></td>
-              <td class="td-secondary"><%= row.branch&.name || "—" %></td>
-              <td class="td-secondary"><%= render "inventory/warehouse_supplies/link_label", warehouses: row.supply_warehouses, source: row.supply_source %></td>
+              <%# No branch = Unallocated: central-warehouse consumption, never attributed to a branch. %>
+              <td class="td-secondary"><%= row.branch&.name || content_tag(:em, t("inventory.reports.unallocated"), data: { testid: "consumption-unallocated" }) %></td>
+              <td class="td-secondary td-wrap"><%= row.source_warehouses.map(&:display_name).join("، ").presence || "—" %></td>
               <td style="text-align: end;"><%= row.issued_quantity.to_i %></td>
               <td style="text-align: end;"><%= row.reversed_quantity.positive? ? row.reversed_quantity.to_i : "—" %></td>
               <td style="text-align: end; font-weight: 600;"><%= row.net_quantity.to_i %></td>

@@ -4,7 +4,7 @@ RSpec.describe "Purchase Requests — single actions column, summary cards, need
   let(:business)  { create(:business) }
   let(:owner)     { create(:user, :super_admin, business: business) }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let!(:product)  { business.products.create!(name: "Widget", sku: "W-1", average_cost_price: 100) }
 
   def request_with(status:, quantity: 10)

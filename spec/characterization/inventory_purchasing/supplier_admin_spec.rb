@@ -14,9 +14,9 @@ RSpec.describe "Characterization: supplier administration", type: :request do
   let!(:supplier)         { business.suppliers.create!(name: "Beta Supplies", primary_mobile: "0500000001") }
   let!(:foreign_supplier) { other.suppliers.create!(name: "Foreign Supplies") }
 
-  let(:viewer)       { api_user_with(business, :view_inventory) }
-  let(:manager)      { api_user_with(business, :view_inventory, :manage_inventory) }
-  let(:supplier_mgr) { api_user_with(business, :view_inventory, :manage_suppliers) }
+  let(:viewer)       { api_user_with(business, *inventory_viewer_permissions) }
+  let(:manager)      { api_user_with(business, *inventory_viewer_permissions, :manage_inventory) }
+  let(:supplier_mgr) { api_user_with(business, *inventory_viewer_permissions, :view_suppliers, :manage_suppliers) }
   let(:reports_only) { api_user_with(business, :view_inventory_reports) }
   let(:employee)     { create(:user, business: business) }
 
@@ -144,7 +144,7 @@ RSpec.describe "Characterization: supplier administration", type: :request do
       expect(supplier.reload.name).to eq("Beta Supplies")
     end
 
-    it "manage_suppliers (with its view_inventory dependency): full administration" do
+    it "manage_suppliers (with its view permission): full administration" do
       sign_in supplier_mgr
       post inventory_suppliers_path, params: valid_params
       patch inventory_supplier_path(supplier), params: { supplier: { name: "Beta Renamed" } }

@@ -37,10 +37,12 @@ class ApplicationPolicy
     def branch_scope_includes_shift_assignments? = false
 
     # Restricts an inventory relation to the warehouses the user may see.
-    # nil from inventory_warehouse_ids means "all warehouses" — the relation
-    # passes through unchanged. Pass the relevant column (e.g. :warehouse_id, :id).
-    def for_accessible_warehouses(relation, column: :warehouse_id)
-      ids = user.inventory_warehouse_ids
+    # nil from inventory_warehouse_ids (the owner only) means every warehouse — the relation
+    # passes through unchanged. Pass the relevant column (e.g. :warehouse_id, :id)
+    # and the permissions the screen is about (an Inventory::WarehousePermissions
+    # visibility list), whose configured warehouse scopes decide (2026-11-26).
+    def for_accessible_warehouses(relation, permissions:, column: :warehouse_id)
+      ids = user.inventory_warehouse_ids(*permissions)
       return relation if ids.nil?
 
       relation.where(column => ids)

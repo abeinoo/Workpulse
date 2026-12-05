@@ -8,7 +8,9 @@ module Attendance
   # of another work date are never read):
   #   - every BiometricPunchLog of the employee, business and work date whose
   #     action is in EVIDENCE_ACTIONS — device punches and, since this change,
-  #     mobile punches (source "mobile"; direction and coordinates in raw_payload);
+  #     mobile punches (source "mobile"; direction and coordinates in raw_payload)
+  #     — except logs linked to a soft-deleted record of the date (its history,
+  #     never carried over to a new active record; 2026-12-01, BUG-006);
   #   - rejected_spam logs only when linked to the record: duplicates are linked
   #     since this change, so they count; the unlinked ones logged before it
   #     (3,318 in production on 2026-11-02 — mostly repeat scans seconds after a
@@ -138,6 +140,11 @@ module Attendance
     def logged_punches
       @logged_punches ||= begin
         logs = BiometricPunchLog.where(business: @business, employee: @record.user, work_date: @record.work_date)
+        # A soft-deleted record's punches are its history: a new active record
+        # for the date never inherits them (logs linked to a deleted record are
+        # left out; unlinked ones and the active record's own still count).
+        deleted_ids = AttendanceRecord.deleted.where(user: @record.user, work_date: @record.work_date).select(:id)
+        logs = logs.where(attendance_record_id: nil).or(logs.where.not(attendance_record_id: deleted_ids))
         logs = logs.where(action: EVIDENCE_ACTIONS)
                    .or(logs.where(action: "rejected_spam", attendance_record_id: @record.id || 0))
         logs.pluck(:punched_at, :source, :raw_payload)

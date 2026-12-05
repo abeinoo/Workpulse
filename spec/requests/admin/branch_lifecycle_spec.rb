@@ -229,6 +229,17 @@ RSpec.describe "Admin branch lifecycle (BUG-026)", type: :request do
       expect(flash[:alert]).to eq(I18n.t("admin.branches.lifecycle.errors.reason_required"))
       expect(Branch.exists?(branch.id)).to be(true)
     end
+
+    it "refuses a location that owns a warehouse — never deleting the warehouse — explaining why" do
+      warehouse = branch_warehouse_for(branch, name: "#{branch.name} – المخزن")
+
+      delete admin_branch_path(branch), params: { reason: "Closing" }
+
+      expect(response).to redirect_to(admin_branch_path(branch))
+      expect(flash[:alert]).to include(I18n.t("inventory.location_warehouses.errors.location_owns_warehouse", warehouse: warehouse.name))
+      expect(Branch.exists?(branch.id)).to be(true)
+      expect(Warehouse.exists?(warehouse.id)).to be(true)
+    end
   end
 
   describe "the edit form" do

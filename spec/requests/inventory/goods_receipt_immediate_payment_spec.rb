@@ -7,15 +7,15 @@ require "rails_helper"
 # that leaves a payable to be settled later.
 RSpec.describe "Goods receipt — immediate payment by funding source", type: :request do
   let(:business)  { create(:business, currency: "EGP") }
-  let(:warehouse) { business.warehouses.create!(name: "Main") }
+  let!(:warehouse) { business.warehouses.create!(name: "Main") }
   let(:supplier)  { business.suppliers.create!(name: "Acme") }
   let(:product)   { business.products.create!(name: "Shampoo", sku: "SH-1", initial_cost_price: 0, average_cost_price: 0) }
 
   let(:creator_role) do
-    business.permission_roles.create!(name: "Receiver", permissions: %w[view_inventory create_goods_receipts])
+    inventory_role!(business, name: "Receiver", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation create_goods_receipts])
   end
   let(:manager_role) do
-    business.permission_roles.create!(name: "Manager", permissions: %w[view_inventory approve_goods_receipts
+    inventory_role!(business, name: "Manager", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation approve_goods_receipts
                                                                        confirm_goods_receipts void_goods_receipts])
   end
   let(:creator) { create(:user, business: business).tap { |u| u.update_column(:permission_role_id, creator_role.id) } }
