@@ -36,7 +36,7 @@ Related documents:
 - **Mechanism:** every reader that resolves a warehouse's Location through the association is gated by one per-environment switch, `INVENTORY_LOCATION_ASSOCIATION_READS=1` (`Rails.configuration.x.inventory.location_association_reads`).
   - The switch is **off by default**; while it's off, the existing ownership-based readers stay in force.
   - Turning it on in an environment is a deploy-time change that needs its own approval, after P0 has run and P1 has validated there.
-  - First user: the Warehouses index Location column (#189). Later: P2–P4.
+  - First user: the Warehouses index Location column (#189, contained in #188; open, not merged). Later: P2–P4.
 
 ### D2 — `branch_warehouse` access scope
 - It is kept.
@@ -71,7 +71,7 @@ Related documents:
 
 ### D5 — Warehouse names on a Location rename (option c)
 - On a Location rename, an associated **in-service** warehouse is renamed **only if** its current name is **exactly** the generated default for the **old** Location name: `"#{old_name} – المخزن"` (`WarehouseManager.branch_warehouse_name`).
-- A custom name is never overwritten. Neither is a de-duplicated `… (2)` name (open question O3).
+- A custom name is never overwritten. Neither is a de-duplicated `… (2)` name (O3, approved).
 - **If the new default name is already used** by any warehouse of the business (case-insensitive, retired included):
   - the warehouse rename is **skipped**;
   - a `warehouse_rename_skipped` audit entry records the reason;
@@ -106,7 +106,7 @@ The retirement series (R1–R6, `warehouse-retirement.md`) needs #187 merged and
 | **Change** (PR #191) | `inventory:location_warehouses:apply` takes `PAIRS=<location>:<warehouse>,…`.<br>• Rules per pair: same business; the Location has no warehouse; the warehouse is unlinked, in service, not transit; an owned warehouse only with its owner.<br>• A pair that differs from the read-only plan is refused unless listed in `MANUAL_PAIRS`.<br>• Writes only with `EXECUTE=1` and `APPROVED_BUSINESS_IDS`; names are never used.<br>• **The whole batch is one transaction:** business → Locations → warehouses locked; the actor re-authorized; every pair re-checked under the locks. Any refusal, failed link, failed audit, lost permission or error rolls back every pair.<br>• Idempotent (already-linked pairs report `ALREADY_ASSOCIATED`).<br>• Each link is audited `associate_location` (source `rollout_pairs`). |
 | **Read-only verification first (each environment)** | Runbook R1–R4, the `plan` task output, and Q-P0 below. Ahmed approves the exact pair list for that environment. Development's verified plan is `3:2, 4:3, 5:4`. **Production must be read separately** (no access from here). |
 | **Approval boundaries** | ① merging the task code; ② running it on Development with the approved pairs (dry run, then `EXECUTE=1`); ③ deploying #180–#185 + this task to Production; ④ running it on Production with Production's approved pairs |
-| **Rollback / forward recovery** | It only fills `associated_branch_id`. **No application path can undo a link** (R-e: #187 removes unlinking; R1 adds the database guard). A wrong pair can only be corrected by a separately approved, audited data fix. That's why each environment's exact pair list is approved before `EXECUTE=1`. |
+| **Rollback / forward recovery** | It only fills `associated_branch_id`. **No application path can undo a link** once #187 is merged (R-e: #187 removes unlinking; R1 will add the database guard). Until #187 merges, `main` still has the unlink path on the Location form. A wrong pair can only be corrected by a separately approved, audited data fix. That's why each environment's exact pair list is approved before `EXECUTE=1`. |
 | **Tests** | pairs parsing; each refusal; plan mismatch without `MANUAL_PAIRS`; dry run writes nothing; `EXECUTE=1` writes exactly the pairs; ownership columns unchanged; audit per pair |
 
 **Q-P0 parity read (read-only, `BEGIN READ ONLY … ROLLBACK`), each environment:**
@@ -201,12 +201,12 @@ Plus a list of any non-transit warehouse with no Location (M2 cleanup input, not
 
 `spec/architecture` (dependency gate, boundary specs, new allowlists) · `spec/services/inventory` (attribution, access, reports, association, manager, retirement) · `spec/services/organization_access` (UpdateBranch / lifecycle, contract) · `spec/requests/inventory` (stock issues, quick issue, imports, reports, warehouses) · `spec/requests/admin` (Location form) · `spec/requests/security` · `spec/policies` · `spec/models` (stock_issue, warehouse, constraint and trigger specs) · `spec/services/finance` (profitability unchanged) · `spec/services/laundry` · `spec/i18n` · system specs for the stock issue forms and the Location page (EN + AR RTL) · two-connection concurrency specs for P0, P3 and P5.
 
-## 6. Open questions (not blocking the decisions)
+## 6. Resolved questions O1–O3 (approved by Ahmed with D1–D5) and the open O4
 
-- **O1 — Availability default inclusion.** `Warehouse#availability_included_by_default?` includes **every active `kind = 'central'`** warehouse.
-  - Warehouses created from a Location (#187) are `central`, so today Laundry #6 is included by default. That contradicts the 2026-12-02 rule that non-Sales Locations add their products explicitly.
-  - **Proposal:** included by default = associated with an active Sales Location, **or** a central store (`kind = 'central'` and its Location is of type `warehouse`, like #1, or no Location yet).
-  - Needs approval in P2.
-- **O2 — Report filter lists.** Should Location 7 appear in report Location filters? Proposal: only if consumption is attributed to it (as today), never just because #1 is associated with it.
-- **O3 — De-duplicated default names** (`… – المخزن (2)`) are **not** renamed under D5's "exactly matches" rule. Confirm.
-- **O4 — Production.** Every read-only check (runbook R1–R4, Q-P0) must be run by someone with Production access. No step on Production is planned without that output.
+O1–O3 were approved as proposed. Each is implemented in the phase named, which still needs its own approval; none is implemented yet.
+
+- **O1 — Availability default inclusion (P2).** Today `Warehouse#availability_included_by_default?` includes **every active `kind = 'central'`** warehouse, so a warehouse created from a Laundry Location (#187 creates `central` warehouses) is included by default.
+  - **Approved:** included by default = warehouses associated with an **active Sales Location**, and central warehouses. Warehouses of **non-Sales Locations** (for example Laundry) are **excluded** by default.
+- **O2 — Report filter lists (P2).** **Approved:** Location 7 does **not** appear in report Location filters merely because central warehouse #1 is associated with it. It appears only when consumption is actually attributed to it.
+- **O3 — De-duplicated default names (P5).** **Approved:** auto-rename applies only when the current name **exactly** matches the old default name. Names with a suffix such as `(2)` are never auto-renamed.
+- **O4 — Production (open).** Every read-only check (runbook R1–R4, Q-P0) must be run by someone with Production access. No step on Production is planned without that output.

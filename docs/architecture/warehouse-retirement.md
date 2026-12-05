@@ -1,6 +1,6 @@
 # Warehouse lifecycle: creation within a Location, retirement (design, rev 3)
 
-Status: **design for review. Nothing here is implemented.**
+Status: **design approved; retirement is not implemented.** Nothing in R1–R6 exists yet. The creation and immutability rules of §10 are implemented in the open PRs #187 (creation within a Location, R-e) and #191 (P0 explicit pairs), **neither merged yet**; until they are, `main` still behaves as before them.
 Decisions R-a … R-e and Q1 … Q4 were approved on 2026-12-03 (rev 3).
 Builds on `docs/architecture/location-warehouse-association.md`.
 
@@ -85,7 +85,7 @@ Notes:
 |---|---|---|
 | Retire a warehouse | **`manage_branches`** (owners implicitly; Q1) | `BranchPolicy#update?` on the warehouse's **associated Location**, loaded inside the actor's business, active or inactive (Q2). A new `BranchPolicy#retire_warehouse?` delegates to it, so a narrower rule can be added later. `manage_inventory`, `manage_warehouses` and any warehouse-management permission are **not** accepted. The warehouse must be found within the business; transit and other businesses' warehouses are "not found". |
 | See the Retire action | the same | Shown on the Location page (and on the Warehouse page to users who also pass the check). |
-| Create a replacement | `manage_branches` **and** warehouse creation (`WarehousePolicy#create?`) | Unchanged from #187. Allowed only when the Location has no in-service warehouse. |
+| Create a replacement | `manage_branches` **and** warehouse creation (`WarehousePolicy#create?`) | As in #187. Allowed only when the Location has no in-service warehouse. **Not yet true:** #187 refuses a Location with *any* associated warehouse (no `retired` status exists yet); R4/R5 must narrow `LocationWarehouseAssociation#create_for` to in-service warehouses. |
 | Edit name, description, status (`active` ⇄ `inactive`) | unchanged (`WarehousePolicy#update?`) | Refused for a retired warehouse: the policy plus the database trigger. |
 | Delete a warehouse | unchanged (`WarehousePolicy#destroy?`, never-used only) | Unaffected. A retired warehouse always has history, so it is never deletable. |
 | Change or clear a Location link | **nobody** (R-e) | Removed from the form and the service; the database trigger refuses it. |
@@ -166,8 +166,8 @@ Every movement writer was reviewed:
   - It is refused while the Location still **owns an unlinked legacy warehouse** (`kind = 'branch'`, `branch_id` = the Location). That warehouse must first be linked through P0, otherwise it would be left without a Location for good.
   - The warehouse is inserted with `associated_branch_id` already set (one statement), under the business → Location locks.
   - The unique index (one warehouse per Location; one *in-service* warehouse once R1 lands) is the final guard, and a two-connection spec proves it.
-- **Default name:** `«<Location> – المخزن»`, or `… (2)`, `(3)`… when that name is already used. Names are unique per business, retired warehouses included. A retired warehouse's name never changes.
-- **The Location form** never offers clearing, replacing, or selecting an existing warehouse (R-e), and implements this in #187:
+- **Default name:** `«<Location> – المخزن»`, or `… (2)`, `(3)`… when that name is already used (the suffix is R5; #187 refuses a taken name with `name_taken`). Names are unique per business, retired warehouses included. A retired warehouse's name never changes.
+- **The Location form** never offers clearing, replacing, or selecting an existing warehouse (R-e). #187 (open, not merged) implements this:
   - with a warehouse: it's shown read-only (later, with **Retire warehouse** and **Previous warehouses**);
   - without one: "No warehouse" (leave it so) or "Create a new warehouse".
 
@@ -176,7 +176,7 @@ Every movement writer was reviewed:
   - creating a new warehouse for a Location that has none (the form);
   - linking a legacy, unlinked warehouse to a Location that has none, **only** for the P0 rollout task.
 
-  There is no unlink, move or replace path. R1's set-once trigger adds the database-level guarantee.
+  There is no unlink, move or replace path (in #187). R1's set-once trigger will add the database-level guarantee; it is not implemented.
 - **Legacy links (Q3) go only through the rollout task** (PR #191), which takes explicit pairs only. The earlier `LOCATION_IDS` form, which took the warehouse from the plan, has been removed:
 
   ```
@@ -193,7 +193,7 @@ Every movement writer was reviewed:
   - **Never inferred from names.** Supply-link hints stay hints.
   - **Audited** `associate_location`.
   - **Ownership fields and history are untouched.**
-- **Insert trigger** `warehouses_new_need_location` (BEFORE INSERT): a new row with `kind <> 'transit'` must have `associated_branch_id`. It is safe at any time because existing rows are not checked. It lands with the creation PR, once `WarehousesController#create` is gone (#187).
+- **Insert trigger** `warehouses_new_need_location` (BEFORE INSERT): a new row with `kind <> 'transit'` must have `associated_branch_id`. It is safe at any time because existing rows are not checked. It lands in **R5** (a migration, separately approved), after #187 has removed `WarehousesController#create`. #187 itself adds no migration; until R5, the application-level path (`create_for` only) is the guard, pinned by `spec/architecture/warehouse_creation_paths_spec.rb`.
 
 ## 11. Reports and audit
 
@@ -272,7 +272,7 @@ Every movement writer was reviewed:
 | R2 | selector / history classification; Location contract in-service + `history_for` | none |
 | R3 | reversal guards in the voiders + the model change (R-d) | none |
 | R4 | `WarehouseRetirementCheck` + `WarehouseRetirement` + `BranchPolicy#retire_warehouse?` + Location and Warehouse UI | none |
-| R5 | Replacement naming after retirement; `warehouses_new_need_location` insert trigger. (The form and service restrictions of R-e are already implemented by #187; explicit `PAIRS` by #191.) | small |
+| R5 | Replacement naming after retirement; `warehouses_new_need_location` insert trigger. Also narrow `create_for` to in-service warehouses (§5 "Create a replacement"). (The form and service restrictions of R-e are implemented in #187, and explicit `PAIRS` in #191; both open, not merged.) | small |
 | R6 | M2: every non-transit warehouse has a Location (after cleanup, zero violations on Development and Production) | yes, separately approved |
 
 ## 14. Open questions
