@@ -1,0 +1,62 @@
+<% content_for :title, t("mobile_menu.title") %>
+<%#
+  Menu — opened by the bottom bar's grid icon (<1024px). One card per module
+  the user can open (MainNavHelper#nav_menu_modules — the same permission
+  checks as the desktop rail); a module with several pages opens its own
+  Menu screen (menu/section). Then the account actions that the desktop top
+  bar's user menu holds.
+%>
+<div class="app-menu" data-testid="app-menu">
+  <%= render "layouts/mobile_appbar" %>
+
+  <h1 class="app-menu__title"><%= t("mobile_menu.title") %></h1>
+
+  <% if @modules.any? %>
+    <nav aria-label="<%= t("mobile_menu.modules_label") %>">
+      <ul class="app-menu__grid" data-testid="menu-grid">
+        <% @modules.each do |mod| %>
+          <li class="app-menu__cell">
+            <%= link_to nav_menu_module_path(mod), class: "app-menu__card", data: { testid: "menu-module-#{mod.key}" } do %>
+              <span class="app-menu__card-icon"><%= nav_icon(mod.card_icon, size: 26) %></span>
+              <span class="app-menu__card-label"><%= mod.card_label %></span>
+              <% if mod.card_badge.to_i.positive? %>
+                <span class="app-menu__badge" data-testid="menu-escalation-badge"><span aria-hidden="true"><%= mod.card_badge %></span><span class="sr-only"><%= mod.card_badge_label %></span></span>
+              <% end %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    </nav>
+  <% end %>
+
+  <section class="app-menu__account" id="account" aria-labelledby="menu-account-title" data-testid="menu-account">
+    <h2 class="app-menu__group-title" id="menu-account-title"><%= t("mobile_menu.account") %></h2>
+    <div class="app-menu__panel">
+      <div class="app-menu__profile">
+        <%= sidebar_user_avatar_tag(current_user) %>
+        <div class="app-menu__profile-text">
+          <p class="app-menu__profile-name"><%= current_user.full_name %></p>
+          <p class="app-menu__profile-role"><%= nav_user_role_label %></p>
+        </div>
+      </div>
+
+      <%= render "shared/language_switcher", variant: :menu, url: user_locale_path %>
+
+      <div class="app-menu__account-actions">
+        <%= render "shared/theme_toggle", variant: :sidebar %>
+
+        <%= link_to edit_profile_password_path, class: "sidebar__nav-item app-menu__account-item" do %>
+          <%= nav_icon(:user_menu_password) %>
+          <%= t("nav.change_password") %>
+        <% end %>
+
+        <%= link_to destroy_user_session_path,
+              class: "sidebar__nav-item sidebar__nav-item--sign-out app-menu__account-item",
+              data: { turbo_method: :delete } do %>
+          <%= nav_icon(:user_menu_sign_out) %>
+          <%= t("nav.sign_out") %>
+        <% end %>
+      </div>
+    </div>
+  </section>
+</div>

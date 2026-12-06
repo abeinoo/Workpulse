@@ -1,7 +1,7 @@
 <%#
-  Application top bar — fixed at every width; the page content is the only
-  thing that scrolls beneath it.
-    • menu button (<1024px: opens the labelled drawer)
+  Application top bar — desktop only (≥1024px; hidden below, where the bottom
+  bar and the Menu screen are the navigation). Fixed; the page content is the
+  only thing that scrolls beneath it.
     • brand + breadcrumb (the brand is the trail's first crumb)
     • user menu (language, theme, change password, sign out)
 
@@ -17,13 +17,6 @@
 <% overview = sections.first if sections.first&.key == :overview %>
 
 <header class="app-topbar" data-testid="app-topbar">
-  <button class="sidebar-toggle app-topbar__menu"
-          type="button"
-          data-action="click->sidebar#toggle"
-          aria-label="Toggle menu">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-  </button>
-
   <nav class="ws__crumbs app-topbar__crumbs" aria-label="<%= t("workspace.breadcrumb") %>">
     <ol>
       <li class="app-topbar__brand-crumb">

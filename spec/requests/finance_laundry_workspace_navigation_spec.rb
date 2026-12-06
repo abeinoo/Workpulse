@@ -17,7 +17,10 @@ RSpec.describe "Finance & Laundry workspace navigation", type: :request do
   def tab_hrefs        = doc.css(".ws__tabs a.ws__tab").map { |a| a["href"] }
   def more_hrefs       = doc.css(".ws__more-menu a.ws__more-item").map { |a| a["href"] }
   def active_rail_href = doc.css(".ws__rail a.is-active").map { |a| a["href"] }
-  def sidebar_hrefs    = doc.css(".sidebar a.sidebar__nav-item").map { |a| a["href"] }
+  # The mobile Menu (the former drawer's replacement below 1024px).
+  def menu_card_hrefs  = doc.css('[data-testid="menu-grid"] a').map { |a| a["href"] }
+  def menu_row_hrefs   = doc.css("a.app-menu__row").map { |a| a["href"] }
+  def bottom_active    = doc.css('[data-testid="bottom-nav"] a.is-active').map { |a| a["data-testid"] }
 
   FINANCE_PRIMARY = %i[
     finance_root_path finance_expenses_path finance_custody_accounts_path
@@ -37,14 +40,15 @@ RSpec.describe "Finance & Laundry workspace navigation", type: :request do
   describe "for a user with full access" do
     before { sign_in super_admin }
 
-    it "shows one entry per workspace in the main sidebar, in order, instead of every module page" do
-      get root_path
-      expect(sidebar_hrefs).to include(finance_root_path, inventory_root_path, laundry_root_path)
-      expect(sidebar_hrefs.index(finance_root_path)).to be < sidebar_hrefs.index(inventory_root_path)
-      expect(sidebar_hrefs.index(inventory_root_path)).to be < sidebar_hrefs.index(laundry_root_path)
-      expect(sidebar_hrefs).not_to include(finance_expenses_path, laundry_towel_transfers_path)
-      expect(response.body).not_to include(%(data-sidebar-group-key-value="finance"))
-      expect(response.body).not_to include(%(data-sidebar-group-key-value="laundry"))
+    it "shows one card per workspace on the Menu, in order, instead of every module page" do
+      get menu_path
+      cards = menu_card_hrefs
+      finance, inventory, laundry = %i[finance inventory laundry].map { |k| menu_section_path(k) }
+      expect(cards).to include(finance, inventory, laundry)
+      expect(cards.index(finance)).to be < cards.index(inventory)
+      expect(cards.index(inventory)).to be < cards.index(laundry)
+      expect(cards).not_to include(finance_expenses_path, laundry_towel_transfers_path)
+      expect(menu_row_hrefs).to be_empty
     end
 
     {
@@ -63,13 +67,16 @@ RSpec.describe "Finance & Laundry workspace navigation", type: :request do
         end
 
         it "opens every section by direct URL inside the workspace, with that section active" do
+          get menu_section_path(key)
+          menu_screen = menu_row_hrefs
           (primary + more).each do |path_helper|
             get send(path_helper)
             expect(response).to have_http_status(:ok), "#{path_helper} returned #{response.status}"
             expect(doc.at_css(".ws--#{key} .ws__content")).to be_present, "#{path_helper} is not in the workspace"
             expect(active_rail_href).to eq([ send(path_helper) ]), "#{path_helper} is not the active section"
-            expect(sidebar_hrefs & [ send(primary.first) ]).to be_present
-            expect(doc.at_css(".sidebar a.sidebar__nav-item.is-active")["href"]).to eq(send(primary.first))
+            expect(menu_screen).to include(send(path_helper))
+            expect(bottom_active).to eq([ "bottom-nav-menu" ]), "#{path_helper}: the Menu is the way in"
+            expect(doc.at_css('[data-testid="ws-back"]')["href"]).to eq(menu_section_path(key))
           end
         end
 
@@ -124,8 +131,10 @@ RSpec.describe "Finance & Laundry workspace navigation", type: :request do
 
       expect(rail_hrefs).to eq([ finance_expenses_path, finance_recurring_expenses_path, finance_custody_accounts_path ])
       expect(rail_hrefs).not_to include(finance_root_path, finance_reports_path, finance_expense_categories_path)
-      # Main sidebar entry opens the first section they can open, not the dashboard they'd be refused.
-      expect(doc.at_css(".sidebar a.sidebar__nav-item.is-active")["href"]).to eq(finance_expenses_path)
+      # The Finance Menu screen starts at the first section they can open, not the dashboard they'd be refused.
+      get menu_section_path(:finance)
+      expect(menu_row_hrefs.first).to eq(finance_expenses_path)
+      expect(menu_row_hrefs).not_to include(finance_root_path)
       get finance_root_path
       expect(response).not_to have_http_status(:ok)
     end
@@ -159,9 +168,11 @@ RSpec.describe "Finance & Laundry workspace navigation", type: :request do
 
     it "hides a workspace entirely from users who cannot enter it" do
       sign_in user_with(:view_dashboard)
-      get root_path
-      expect(sidebar_hrefs).not_to include(finance_root_path, finance_expenses_path, laundry_root_path, inventory_root_path)
-      expect(response.body).not_to include(I18n.t("nav.section_workspaces"))
+      hrefs = main_nav_hrefs
+      expect(hrefs).not_to include(finance_root_path, finance_expenses_path, laundry_root_path, inventory_root_path)
+      get menu_path
+      expect(menu_card_hrefs).not_to include(*%i[finance inventory laundry].map { |k| menu_section_path(k) })
+      expect(response.body).not_to include(I18n.t("nav.section_finance"), I18n.t("nav.section_laundry"))
     end
   end
 end

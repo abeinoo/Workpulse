@@ -293,6 +293,12 @@ Rails.application.routes.draw do
   # Marks today's birthday celebration as seen (shown once per business day).
   resource :birthday_celebration, only: :create
 
+  # ── Mobile app menu (<1024px; navigation only) ────────────────────────────
+  # The bottom bar's grid icon opens /menu; a module with several pages opens
+  # /menu/:section. Every destination keeps its own authorization.
+  get "menu",          to: "menu#show",    as: :menu
+  get "menu/:section", to: "menu#section", as: :menu_section
+
   # ── Profile (employee self-service) ───────────────────────────────────────
   namespace :profile do
     resource :password, only: [ :edit, :update ]

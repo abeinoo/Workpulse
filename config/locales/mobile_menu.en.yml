@@ -1,0 +1,7 @@
+en:
+  mobile_menu:
+    title: "Menu"
+    modules_label: "Modules"
+    account: "Account"
+    account_label: "Account — %{name}"
+    back_to_menu: "Back to Menu"

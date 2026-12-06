@@ -82,21 +82,14 @@
 
     <% if user_signed_in? %>
       <% secondary_nav = current_secondary_nav %>
-      <div class="app-shell<%= " has-secondary-nav" if secondary_nav %>" data-controller="sidebar">
+      <div class="app-shell<%= " has-secondary-nav" if secondary_nav %>">
 
-        <%# Top bar (fixed, every width): menu button, brand + breadcrumb, user menu. %>
+        <%# Desktop (≥1024px): fixed top bar (brand + breadcrumb, user menu) and
+            the icon rail. Below 1024px neither is shown — there is no drawer
+            or global top bar; the bottom bar and its Menu screen are the
+            navigation (layouts/_bottom_nav, MenuController). %>
         <%= render "layouts/topbar", ws: secondary_nav %>
-
-        <%# Main navigation, icon rail (≥1024px). %>
         <%= render "layouts/app_rail" %>
-
-        <%# Labelled drawer (<1024px) — same navigation as the rail. %>
-        <%= render "layouts/sidebar" %>
-
-        <%# Overlay (mobile drawer backdrop) %>
-        <div class="sidebar-overlay"
-             data-sidebar-target="overlay"
-             data-action="click->sidebar#close"></div>
 
         <%# Main content %>
         <main class="app-main">
@@ -129,7 +122,7 @@
           <% end %>
         </main>
 
-        <%# Bottom navigation (mobile) %>
+        <%# Bottom navigation (<1024px) %>
         <%= render "layouts/bottom_nav" %>
 
       </div>

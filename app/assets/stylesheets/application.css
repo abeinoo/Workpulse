@@ -17902,3 +17902,376 @@ html[aria-busy="true"] .stt-index__results { opacity: 0.5; pointer-events: none;
 .inventory-summary__answers dd { margin: 0; font-weight: 600; color: var(--text-1); }
 .inventory-summary__table { width: 100%; }
 .inventory-summary__restrictions { margin: var(--space-3) 0 0; padding-inline-start: var(--space-4); color: var(--text-2); font-size: var(--text-sm); }
+
+/* ============================================================
+   MOBILE APP NAVIGATION (<1024px)
+   Below 1024px there is no drawer and no global top bar: the bottom bar
+   (layouts/_bottom_nav) is the main navigation and its grid icon opens the
+   Menu screen (menu/show, menu/section). Home and Menu carry a compact
+   identity row (layouts/_mobile_appbar) that scrolls with the page; section
+   pages get a compact contextual header (back + title) in .ws__header.
+   ≥1024px nothing here applies: desktop keeps its top bar and icon rail.
+   Logical properties only, so the same rules hold in RTL.
+   ============================================================ */
+.mobile-appbar,
+.ws__back,
+.ws__mobile-title { display: none; }
+
+@media (max-width: 1023px) {
+  /* No fixed top bar: nothing to offset. Anchors, sticky offsets and
+     scroll-padding read this variable. */
+  :root { --mobile-header-h: 0px; }
+
+  .app-topbar { display: none; }
+
+  .app-main {
+    padding-top: env(safe-area-inset-top, 0px);
+    /* Bottom bar + home indicator + room for the floating PWA banner. */
+    padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 100px);
+  }
+
+  /* Bottom bar: clears the home indicator at every display mode. */
+  .bottom-nav {
+    height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+    background: var(--surface-1);
+    box-shadow: 0 -4px 16px rgba(var(--shadow-rgb), 0.06);
+  }
+
+  /* Section pages: the header becomes the compact contextual title bar. */
+  .ws__header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 52px;
+    padding: var(--space-1) var(--space-3);
+  }
+  .ws__header .ws__identity { display: none; }
+  .ws__back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    color: var(--text-1);
+    text-decoration: none;
+  }
+  .ws__back:hover { background: var(--surface-2); color: var(--text-1); }
+  .ws__back:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  .ws__mobile-title {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--text-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Pages without a section header: a modest top gap instead of the desktop
+     spacing, and compact page titles. */
+  .app-main > .page,
+  .app-main > .admin-page,
+  .app-main > .form-page,
+  .app-main > .dashboard-page { padding-top: var(--space-4); }
+  .page-header { margin-bottom: var(--space-4); }
+  .page-title { font-size: var(--text-xl); }
+
+  /* Identity row (Home, Menu). */
+  .mobile-appbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 56px;
+  }
+}
+
+/* Directional glyphs follow the reading direction. */
+[dir="rtl"] .ws__back svg,
+[dir="rtl"] .app-menu__back svg,
+[dir="rtl"] .app-menu__row-chevron svg { transform: scaleX(-1); }
+
+/* ── Bottom bar: active item ─────────────────────────────── */
+/* A rounded pill behind the active icon (a pseudo-element, so the bar's
+   markup stays icon-only). */
+.bottom-nav__item { position: relative; }
+.bottom-nav__item::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 40px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  transition: background var(--transition), border-color var(--transition);
+  pointer-events: none;
+}
+.bottom-nav__item.is-active::before {
+  background: var(--accent-muted);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.bottom-nav__icon { position: relative; }
+/* Audit-failure escalations on the Menu icon (same count as the rail). */
+.bottom-nav__badge {
+  position: absolute;
+  top: calc(50% - 22px);
+  left: calc(50% + 6px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ── Identity row ────────────────────────────────────────── */
+.mobile-appbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-base);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+  text-decoration: none;
+}
+[dir="rtl"] .mobile-appbar__brand { letter-spacing: 0; }
+.mobile-appbar__brand:hover { color: var(--text-1); }
+.mobile-appbar__brand img {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+}
+.mobile-appbar__work  { color: var(--text-1); }
+.mobile-appbar__pulse { color: var(--text-2); }
+.mobile-appbar__account {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.mobile-appbar__account:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Home: the identity row sits above the greeting, inside the dashboard. */
+.dashboard-compose > .mobile-appbar { margin-bottom: calc(-1 * var(--space-2)); }
+
+/* ── Menu screen ─────────────────────────────────────────── */
+.app-menu {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4) var(--space-6);
+}
+.app-menu__title {
+  margin: var(--space-3) 0 var(--space-4);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+}
+[dir="rtl"] .app-menu__title { letter-spacing: 0; }
+
+.app-menu__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* An odd last card takes the full row rather than leaving a hole. */
+.app-menu__cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+.app-menu__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 96px;
+  padding: var(--space-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.04);
+  color: var(--text-1);
+  text-decoration: none;
+  transition: border-color var(--transition), box-shadow var(--transition), transform 120ms ease;
+}
+.app-menu__card:hover {
+  color: var(--text-1);
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 14px rgba(var(--shadow-rgb), 0.08);
+}
+.app-menu__card:active { transform: scale(0.98); }
+.app-menu__card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app-menu__card-icon { display: inline-flex; color: var(--text-1); }
+.app-menu__card-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.app-menu__badge {
+  position: absolute;
+  top: var(--space-3);
+  inset-inline-end: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.app-menu__badge--inline { position: static; }
+
+/* Account (the desktop user menu's actions). */
+.app-menu__account { margin-top: var(--space-6); }
+.app-menu__group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding-inline: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+[dir="rtl"] .app-menu__group-title { letter-spacing: 0; text-transform: none; font-size: var(--text-sm); }
+.app-menu__panel {
+  padding: var(--space-3);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.app-menu__profile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-3);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.app-menu__profile-text { min-width: 0; }
+.app-menu__profile-name {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-menu__profile-role { margin: 2px 0 0; font-size: var(--text-xs); color: var(--text-3); }
+.app-menu .lang-switcher--menu { margin: 0 0 var(--space-2); }
+.app-menu__account-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.app-menu__account-actions .sidebar__nav-item { min-height: 44px; font-size: var(--text-sm); }
+
+/* Module screen. */
+.app-menu__section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+}
+.app-menu__back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--text-1);
+  text-decoration: none;
+}
+.app-menu__back:hover { background: var(--surface-2); color: var(--text-1); }
+.app-menu__back:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.app-menu__section-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--accent-muted);
+  color: var(--accent);
+}
+.app-menu__section-title {
+  min-width: 0;
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-menu__group { margin-top: var(--space-5); }
+.app-menu__group--nested .app-menu__group-title svg { color: var(--accent); }
+.app-menu__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.app-menu__list > li + li { border-top: 1px solid var(--border); }
+.app-menu__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-1);
+  text-decoration: none;
+}
+.app-menu__row:hover { background: var(--surface-2); color: var(--text-1); }
+.app-menu__row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app-menu__row-icon { display: inline-flex; flex-shrink: 0; color: var(--text-2); }
+.app-menu__row-label { flex: 1 1 auto; min-width: 0; }
+.app-menu__row-chevron { display: inline-flex; flex-shrink: 0; color: var(--text-3); }

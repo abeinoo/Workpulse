@@ -1,0 +1,44 @@
+<% content_for :title, @module.label %>
+<%#
+  A module's Menu screen (<1024px): its pages as rows, under the module's own
+  group headings — Employees lists its links, then Attendance & Shifts and
+  Performance as nested groups. Links and permission checks come from
+  MainNavHelper (@module); the back control returns to the Menu.
+%>
+<div class="app-menu app-menu--section" data-testid="menu-section-<%= @module.key %>">
+  <header class="app-menu__section-head">
+    <%= link_to menu_path, class: "app-menu__back", data: { testid: "menu-back" } do %>
+      <%= nav_icon(:chevron_back, size: 22) %>
+      <span class="visually-hidden"><%= t("mobile_menu.back_to_menu") %></span>
+    <% end %>
+    <span class="app-menu__section-icon"><%= nav_icon(@module.icon, size: 20) %></span>
+    <h1 class="app-menu__section-title"><%= @module.label %></h1>
+  </header>
+
+  <% @module.groups.each do |group| %>
+    <section class="app-menu__group<%= ' app-menu__group--nested' if group.nested %>"
+             data-testid="menu-group-<%= group.key %>"
+             <% if group.title %>aria-labelledby="menu-group-title-<%= group.key %>"<% end %>>
+      <% if group.title %>
+        <h2 class="app-menu__group-title" id="menu-group-title-<%= group.key %>">
+          <% if group.icon %><%= nav_icon(group.icon) %><% end %>
+          <span><%= group.title %></span>
+        </h2>
+      <% end %>
+      <ul class="app-menu__list">
+        <% group.links.each do |link| %>
+          <li>
+            <%= link_to link.path, class: "app-menu__row", data: { testid: "menu-link-#{group.key}-#{link.key}" } do %>
+              <span class="app-menu__row-icon"><%= nav_icon(link.key, size: 18) %></span>
+              <span class="app-menu__row-label"><%= link.label %></span>
+              <% if link.badge.to_i.positive? %>
+                <span class="app-menu__badge app-menu__badge--inline"><span aria-hidden="true"><%= link.badge %></span><span class="sr-only"><%= link.badge_label %></span></span>
+              <% end %>
+              <span class="app-menu__row-chevron"><%= nav_icon(:chevron_forward, size: 16) %></span>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    </section>
+  <% end %>
+</div>

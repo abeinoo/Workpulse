@@ -2,9 +2,9 @@ require "rails_helper"
 
 # Attendance & Shifts and Performance keep their workspace definitions
 # (WorkspaceHelper: sections, permission checks, active section), but they are
-# not top-level sections: they are expandable groups nested inside Employees —
-# in the drawer's Employees group and in the Employees secondary navigation
-# (no icon of their own in the rail). Attendance pages span the root and admin
+# not top-level sections: they are groups nested inside Employees — in the
+# Employees Menu screen (mobile; it replaced the drawer on 2026-12-06) and in
+# the Employees secondary navigation (no icon of their own in the rail). Attendance pages span the root and admin
 # namespaces; Evaluation Templates keep their /admin URL.
 RSpec.describe "Attendance & Performance workspace navigation", type: :request do
   let(:business)    { create(:business) }
@@ -21,14 +21,11 @@ RSpec.describe "Attendance & Performance workspace navigation", type: :request d
   def tab_hrefs        = doc.css(".ws__tabs a.ws__tab").map { |a| a["href"] }
   def more_hrefs       = doc.css(".ws__more-menu a.ws__more-item").map { |a| a["href"] }
   def active_rail_href = doc.css(".ws__rail a.is-active").map { |a| a["href"] }
-  def sidebar_hrefs    = doc.css(".sidebar a.sidebar__nav-item").map { |a| a["href"] }
-  def sidebar_active   = doc.css(".sidebar a.sidebar__nav-item.is-active").map { |a| a["href"] }
-  # Inside Employees, whether it renders as a collapsible group or (one item) a plain section.
-  def subgroup(key)
-    sub = %(details.sidebar__subgroup[data-sidebar-group-key-value="employees-#{key}"])
-    doc.at_css(%(.sidebar [data-sidebar-group-key-value="employees"] #{sub}, .sidebar [data-sidebar-section-key="employees"] #{sub}))
-  end
-  def subgroup_hrefs(key) = subgroup(key).css("a.sidebar__nav-item").map { |a| a["href"] }
+  # The Employees Menu screen (mobile): the nested group for +key+ on it.
+  def subgroup(key) = doc.at_css(%([data-testid="menu-section-employees"] [data-testid="menu-group-#{key}"]))
+  def subgroup_hrefs(key) = subgroup(key).css("a.app-menu__row").map { |a| a["href"] }
+  def bottom_active    = doc.css('[data-testid="bottom-nav"] a.is-active').map { |a| a["data-testid"] }
+  def mobile_title     = doc.at_css('[data-testid="ws-mobile-title"]').text.strip
   def rail_group(key)  = doc.at_css(%(.ws__rail details.ws__rail-sub[data-testid="secondary-nav-group-#{key}"]))
   def crumbs           = doc.css(".app-topbar .ws__crumbs li").map { |li| li.text.strip }
 
@@ -40,27 +37,28 @@ RSpec.describe "Attendance & Performance workspace navigation", type: :request d
   describe "for a user with full access" do
     before { sign_in super_admin }
 
-    it "nests both as expandable groups under Employees, each listing every section" do
-      get root_path
+    it "nests both as headed groups on the Employees Menu screen, each listing every section" do
+      get menu_section_path(:employees)
       expect(subgroup_hrefs(:attendance)).to eq((ATTENDANCE_PRIMARY + ATTENDANCE_MORE).map { |p| send(p) })
       expect(subgroup_hrefs(:performance)).to eq((PERFORMANCE_PRIMARY + PERFORMANCE_MORE).map { |p| send(p) })
-      # Expandable: a disclosure with its own controls, collapsed off their pages.
+      # Each group is a labelled region with its own heading.
       %i[attendance performance].each do |key|
-        summary = subgroup(key).at_css("summary")
-        expect(summary["aria-expanded"]).to eq("false")
-        expect(summary["aria-controls"]).to eq(subgroup(key).at_css(".sidebar__subgroup-items")["id"])
-        expect(subgroup(key)["data-controller"]).to eq("sidebar-group")
-        expect(subgroup(key)["open"]).to be_nil
+        heading = subgroup(key).at_css(".app-menu__group-title")
+        expect(subgroup(key)["aria-labelledby"]).to eq(heading["id"])
+        expect(subgroup(key)["class"]).to include("app-menu__group--nested")
       end
-      expect(subgroup(:attendance).at_css("summary").text).to include(I18n.t("nav.section_attendance_shifts"))
-      expect(subgroup(:performance).at_css("summary").text).to include(I18n.t("nav.section_performance"))
-      # Not top-level anywhere: no section of their own in the drawer, no rail icon.
-      expect(response.body).not_to include(%(data-sidebar-group-key-value="attendance"))
-      expect(response.body).not_to include(%(data-sidebar-group-key-value="performance"))
+      expect(subgroup(:attendance).at_css(".app-menu__group-title").text).to include(I18n.t("nav.section_attendance_shifts"))
+      expect(subgroup(:performance).at_css(".app-menu__group-title").text).to include(I18n.t("nav.section_performance"))
+      # Not top-level anywhere: no Menu card or screen of their own, no rail icon.
+      get root_path
       expect(doc.css('.app-rail [data-testid="rail-attendance"], .app-rail [data-testid="rail-performance"]')).to be_empty
-      # The general Workspaces group is unchanged.
-      expect(doc.css('.sidebar [data-sidebar-group-key-value="workspaces"] a').map { |a| a["href"] })
-        .to eq([ finance_root_path, inventory_root_path, laundry_root_path ])
+      get menu_path
+      expect(doc.css('[data-testid="menu-module-attendance"], [data-testid="menu-module-performance"]')).to be_empty
+      # The general workspaces are unchanged: one card each, in order.
+      expect(doc.css('[data-testid="menu-grid"] a').map { |a| a["href"] })
+        .to include(menu_section_path(:finance), menu_section_path(:inventory), menu_section_path(:laundry))
+      get menu_section_path(:attendance)
+      expect(response).to have_http_status(:not_found)
     end
 
     EMPLOYEE_LINKS = %i[admin_users_path employee_data_requests_path admin_employee_obligations_path
@@ -94,14 +92,17 @@ RSpec.describe "Attendance & Performance workspace navigation", type: :request d
           expect(crumbs[1, 2]).to eq([ I18n.t("nav.section_employees"), I18n.t(title_key) ])
         end
 
-        it "open every section by its existing URL, with that section active in the rail and the drawer" do
+        it "open every section by its existing URL, with that section active in the rail and titled on mobile" do
           (primary + more).each do |path_helper|
             get send(path_helper)
             expect(response).to have_http_status(:ok), "#{path_helper} returned #{response.status}"
             expect(doc.at_css(".ws--employees .ws__content")).to be_present, "#{path_helper} is not in the Employees navigation"
             expect(active_rail_href).to eq([ send(path_helper) ]), "#{path_helper} is not the active section"
-            expect(sidebar_active).to eq([ send(path_helper) ])
-            expect(subgroup(key)["open"]).not_to be_nil
+            # Mobile: the compact header names the nested group and leads back to the Employees screen;
+            # the bottom bar highlights its own Attendance item, else Menu (the way in).
+            expect(mobile_title).to eq(I18n.t(title_key))
+            expect(doc.at_css('[data-testid="ws-back"]')["href"]).to eq(menu_section_path(:employees))
+            expect(bottom_active).to eq([ path_helper == :attendance_records_path ? "bottom-nav-attendance" : "bottom-nav-menu" ])
             expect(rail_group(key)["open"]).not_to be_nil
             expect(doc.css(".app-rail a.is-active").map { |a| a["data-testid"] }).to eq([ "rail-employees" ])
           end
@@ -149,10 +150,12 @@ RSpec.describe "Attendance & Performance workspace navigation", type: :request d
       expect(response.body).to include('dir="rtl"')
       expect(doc.at_css(".ws__title").text).to eq(I18n.t("nav.section_employees", locale: :ar))
       expect(rail_group(:performance).at_css(".ws__rail-sub-title").text).to eq(I18n.t("nav.section_performance", locale: :ar))
-      expect(subgroup(:performance).at_css("summary").text).to include(I18n.t("nav.section_performance", locale: :ar))
+      expect(mobile_title).to eq(I18n.t("nav.section_performance", locale: :ar))
       expect(doc.at_css(".ws__more-label").text.strip).to eq(I18n.t("nav.performance_reports", locale: :ar))
       expect(crumbs[1, 3]).to eq([ I18n.t("nav.section_employees", locale: :ar), I18n.t("nav.section_performance", locale: :ar),
                                    I18n.t("nav.performance_reports", locale: :ar) ])
+      get menu_section_path(:employees, locale: :ar)
+      expect(subgroup(:performance).at_css(".app-menu__group-title").text).to include(I18n.t("nav.section_performance", locale: :ar))
       get admin_shifts_path(locale: :ar)
       expect(rail_group(:attendance)["open"]).not_to be_nil
       expect(rail_group(:attendance).at_css(".ws__rail-sub-title").text).to eq(I18n.t("nav.section_attendance_shifts", locale: :ar))
@@ -162,21 +165,25 @@ RSpec.describe "Attendance & Performance workspace navigation", type: :request d
   describe "permission filtering" do
     it "shows a shift assigner only Shift Assignments, nested under Employees" do
       sign_in user_with(:view_shifts, :assign_shifts)
-      get root_path
-      expect(subgroup_hrefs(:attendance)).to eq([ shift_assignments_path ])
-      expect(subgroup(:performance)).to be_nil
+      # Their only Employees page: the Employees card leads straight to it.
+      expect(main_nav_hrefs).to eq([ shift_assignments_path ])
+      get menu_path
+      card = doc.at_css('[data-testid="menu-module-employees"]')
+      expect(card["href"]).to eq(shift_assignments_path)
+      expect(card.text.strip).to eq(I18n.t("nav.shift_assignments"))
+      expect(response.body).not_to include(performance_root_path, performance_reviews_path)
 
       get shift_assignments_path
       expect(rail_hrefs).to eq([ shift_assignments_path ])
-      expect(sidebar_active).to eq([ shift_assignments_path ])
+      expect(mobile_title).to eq(I18n.t("nav.section_attendance_shifts"))
     end
 
     it "shows a monthly-review viewer only Monthly Reviews in Performance" do
       sign_in user_with(:view_monthly_reviews)
       get performance_reviews_path
       expect(rail_hrefs).to eq([ performance_reviews_path ])
-      expect(subgroup_hrefs(:performance)).to eq([ performance_reviews_path ])
-      expect(sidebar_active).to eq([ performance_reviews_path ])
+      expect(mobile_title).to eq(I18n.t("nav.section_performance"))
+      expect(main_nav_hrefs).to eq([ performance_reviews_path ])
     end
 
     it "shows Evaluation Templates only to users who manage them" do
@@ -188,11 +195,11 @@ RSpec.describe "Attendance & Performance workspace navigation", type: :request d
 
     it "hides both groups from users who can open no page inside them" do
       sign_in user_with(:view_payroll)
-      get root_path
-      expect(doc.css(".sidebar details.sidebar__subgroup")).to be_empty
+      hrefs = main_nav_hrefs
+      expect(hrefs).not_to include(attendance_records_path, performance_root_path)
+      expect(doc.css(".app-menu__group--nested")).to be_empty
       get payroll_periods_path
       expect(doc.css(".ws__rail details.ws__rail-sub, .ws__more-heading")).to be_empty
-      expect(sidebar_hrefs).not_to include(attendance_records_path, performance_root_path)
     end
 
     it "keeps staff views unwrapped (My attendance / My reviews stay plain pages)" do
