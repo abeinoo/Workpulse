@@ -5,11 +5,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 
+    <%# Browser chrome color (mobile status bar / tab strip). Light keeps the
+        brand navy; dark uses the sidebar black. The bootstrap script below
+        swaps `content` to match the active theme. %>
+    <meta name="theme-color" content="#0A192F" data-light="#0A192F" data-dark="#111111">
+
     <%# Theme bootstrap — runs before first paint to prevent a flash of the
         wrong theme. Reads the saved preference, falling back to the OS setting
-        on first visit. Class strategy: `dark` on <html> = dark, absence = light. %>
+        on first visit. Class strategy: `dark` on <html> = dark, absence = light.
+        It also keeps the theme-color meta in sync: on load, after every Turbo
+        visit (Turbo restores the server's head meta), and on toggle
+        (theme_controller.js dispatches `theme:changed`). %>
     <script>
       (function () {
+        function syncThemeColor() {
+          var meta = document.querySelector('meta[name="theme-color"][data-dark]');
+          if (!meta) return;
+          var dark = document.documentElement.classList.contains("dark");
+          meta.setAttribute("content", dark ? meta.dataset.dark : meta.dataset.light);
+        }
         try {
           var saved = localStorage.getItem("theme");
           var dark = saved ? saved === "dark"
@@ -18,6 +32,10 @@
         } catch (e) {
           /* default (light) applies with no class */
         }
+        syncThemeColor();
+        document.addEventListener("turbo:render", syncThemeColor);
+        document.addEventListener("turbo:load", syncThemeColor);
+        window.addEventListener("theme:changed", syncThemeColor);
       })();
     </script>
 
@@ -52,7 +70,6 @@
     </script>
 
     <%# PWA / mobile meta %>
-    <meta name="theme-color" content="#0A192F">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="<%= t("app_name") %>">

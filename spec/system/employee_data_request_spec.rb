@@ -127,8 +127,8 @@ RSpec.describe "Employee data requests", type: :system do
           expect(page.evaluate_script("document.documentElement.classList.contains('dark')")).to eq(theme == "dark")
           expect(page).to have_text(locale == "ar" ? "طلب إضافة موظف" : "New Employee Request")
           expect(page).to have_button(locale == "ar" ? "اعتماد البيانات" : "Approve Data")
-          expect(css(".edr-card", "backgroundColor")).to eq(theme == "dark" ? "rgb(17, 34, 64)" : "rgb(255, 255, 255)")
-          expect(css(".edr-show__name", "color")).to eq(theme == "dark" ? "rgb(232, 237, 244)" : "rgb(15, 37, 64)")
+          expect(css(".edr-card", "backgroundColor")).to eq(theme == "dark" ? "rgb(28, 28, 28)" : "rgb(255, 255, 255)")
+          expect(css(".edr-show__name", "color")).to eq(theme == "dark" ? "rgb(255, 255, 255)" : "rgb(15, 37, 64)")
           images_loaded!(".edr-show__docs .edr-photo__img")
           no_horizontal_scroll!
           if ENV["SCREENSHOT_DIR"]

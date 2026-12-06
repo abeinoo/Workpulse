@@ -93,11 +93,11 @@ RSpec.describe "Dashboard birthday celebration", type: :system do
           visit root_path
           expect(page).to have_css("dialog.birthday-dialog[open]")
           expect(page).to have_text(locale == "ar" ? "كل سنة وإنت طيب يا Sara!" : "Happy Birthday, Sara!")
-          # Card follows the theme's surface + ink tokens (light #FFFFFF/#0F2540, dark #112240/#E8EDF4).
+          # Card follows the theme's surface + ink tokens (light #FFFFFF/#0F2540, dark #1C1C1C/#FFFFFF).
           expect(css(".birthday-dialog__body", "backgroundColor"))
-            .to eq(theme == "dark" ? "rgb(17, 34, 64)" : "rgb(255, 255, 255)")
+            .to eq(theme == "dark" ? "rgb(28, 28, 28)" : "rgb(255, 255, 255)")
           expect(css(".birthday-dialog__title", "color"))
-            .to eq(theme == "dark" ? "rgb(232, 237, 244)" : "rgb(15, 37, 64)")
+            .to eq(theme == "dark" ? "rgb(255, 255, 255)" : "rgb(15, 37, 64)")
           dialog_width = page.evaluate_script("document.querySelector('.birthday-dialog').getBoundingClientRect().width")
           expect(dialog_width).to be <= width
           # Centred (the global margin reset would otherwise pin it to a corner).
