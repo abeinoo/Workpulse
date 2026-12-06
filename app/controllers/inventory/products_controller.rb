@@ -23,7 +23,9 @@ class Inventory::ProductsController < Inventory::BaseController
 
     # ── Status tab (active / archived / all) — default: active ─────────────
     @status_filter = params[:status].presence&.inquiry || "active"
-    base = policy_scope(Product)
+    # Products excluded from the context's warehouse(s) are not part of this
+    # list on any tab, in any count, search or filter (Product.not_excluded_from).
+    base = policy_scope(Product).not_excluded_from(wh_ids)
     base = case @status_filter.to_s
     when "archived" then base.archived
     when "all"      then base
@@ -66,6 +68,29 @@ class Inventory::ProductsController < Inventory::BaseController
 
     @brands     = current_user.business.brands.ordered
     @categories = current_user.business.product_categories.active.ordered
+
+    # "Excluded here (n)": one warehouse in context, for whoever may include
+    # products there again — one COUNT, only then.
+    @excluded_count = excluded_settings_for(@warehouse).count if @warehouse && excluded_list_available?(@warehouse)
+  end
+
+  # Products excluded from ONE warehouse of the viewer's Products reach (the
+  # index's warehouse context), each with Include again — the product card's
+  # own action (ProductAvailabilityManager#include_pair: audited, this
+  # warehouse only). Gate: the warehouse must be reachable (selected_warehouse
+  # refuses any other id) and the viewer must pass
+  # ProductWarehouseSettingPolicy#exclude? there — the gate of Include itself.
+  def excluded
+    authorize Product, :index?
+    @warehouse_options = accessible_warehouses(Inventory::WarehousePermissions::PRODUCT_STOCK).to_a
+    @warehouse = selected_warehouse || branch_restricted_warehouse
+    raise Pundit::NotAuthorizedError if @warehouse.nil?
+
+    authorize @warehouse, :exclude?, policy_class: ProductWarehouseSettingPolicy
+    raise Pundit::NotAuthorizedError unless @warehouse.availability_included_by_default?
+
+    @excluded_settings = excluded_settings_for(@warehouse).includes(:status_changed_by, :product)
+                                                          .order("products.name", :id).to_a
   end
 
   def show
@@ -374,6 +399,21 @@ class Inventory::ProductsController < Inventory::BaseController
 
   def find_product
     policy_scope(Product).find(params[:id])
+  end
+
+  # The Excluded (Inactive) availability rows of ONE warehouse, for the
+  # viewer's business's products only.
+  def excluded_settings_for(warehouse)
+    ProductWarehouseSetting.where(business_id: current_user.business_id, warehouse_id: warehouse.id, status: "inactive")
+                           .joins(:product).merge(policy_scope(Product))
+  end
+
+  # The excluded list is offered where Include again works: a warehouse that
+  # includes products by default (ProductAvailabilityManager#include_pair),
+  # for a viewer who may include there (the same policy question).
+  def excluded_list_available?(warehouse)
+    warehouse.availability_included_by_default? &&
+      ProductWarehouseSettingPolicy.new(current_user, warehouse).exclude?
   end
 
   # Everything the Edit page shows besides the product form: the options and

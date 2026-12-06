@@ -23,6 +23,7 @@ en:
           all: "All warehouses"
           showing_one: "Stock, value and statuses for %{warehouse} only."
           showing_all: "Stock, value and statuses across all your warehouses."
+          excluded_link: "Excluded here (%{count})"
         summary:
           total: "Products"
           low_stock: "Low stock"
@@ -49,3 +50,19 @@ en:
           view: "View product"
           movements: "View stock movements"
           delete: "Delete product"
+      excluded:
+        title: "Excluded from %{warehouse}"
+        hint: "These products are excluded from %{warehouse}: they are not listed, searched or scanned there. Include one again to make it available in this warehouse only."
+        back: "Back to products"
+        count:
+          one: "1 product"
+          other: "%{count} products"
+        columns:
+          product: "Product"
+          excluded_since: "Excluded since"
+          actions: "Actions"
+        excluded_since_by: "%{date} by %{user}"
+        archived: "Archived"
+        include_confirm: "Include %{product} in %{warehouse} again? Its previous low-stock settings are restored, in this warehouse only."
+        empty_title: "No excluded products"
+        empty_text: "Every product is available in %{warehouse}."

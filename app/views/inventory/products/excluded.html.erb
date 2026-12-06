@@ -1,0 +1,64 @@
+<% scope = "inventory.products.excluded" %>
+<% content_for :title, t("#{scope}.title", warehouse: @warehouse.name) %>
+<%# Products excluded from ONE warehouse (Inventory::ProductsController#excluded).
+    Include again posts to the product card's own action
+    (warehouse_product_availabilities#include_from_product), which authorizes,
+    audits and redirects back here (return_to: excluded_products). %>
+
+<div class="admin-page" data-testid="excluded-products">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title" dir="auto"><%= t("#{scope}.title", warehouse: @warehouse.name) %></h1>
+      <p class="form-hint" dir="auto"><%= t("#{scope}.hint", warehouse: @warehouse.name) %></p>
+    </div>
+    <div class="products-index__actions">
+      <span class="badge badge-neutral" data-testid="excluded-count"><%= t("#{scope}.count", count: @excluded_settings.size) %></span>
+      <%= link_to t("#{scope}.back"), inventory_products_path(warehouse_id: @warehouse.id),
+            class: "btn btn-secondary btn-sm", data: { testid: "excluded-back" } %>
+    </div>
+  </div>
+
+  <% if @excluded_settings.empty? %>
+    <div class="empty-state" data-testid="excluded-empty">
+      <p class="empty-state__title"><%= t("#{scope}.empty_title") %></p>
+      <p class="empty-state__text" dir="auto"><%= t("#{scope}.empty_text", warehouse: @warehouse.name) %></p>
+    </div>
+  <% else %>
+    <div class="table-wrap table-wrap--cards">
+      <table class="availability-table">
+        <thead>
+          <tr>
+            <th><%= t("#{scope}.columns.product") %></th>
+            <th><%= t("#{scope}.columns.excluded_since") %></th>
+            <th aria-label="<%= t("#{scope}.columns.actions") %>"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @excluded_settings.each do |setting| %>
+            <% product = setting.product %>
+            <tr data-testid="excluded-row-<%= product.id %>">
+              <td data-label="<%= t("#{scope}.columns.product") %>" style="min-width: 14rem;">
+                <%= link_to product.name, inventory_product_path(product), class: "link", dir: "auto" %>
+                <div class="td-secondary"><%= product.sku %></div>
+                <% unless product.active? %>
+                  <span class="badge badge-neutral badge-xs"><%= t("#{scope}.archived") %></span>
+                <% end %>
+              </td>
+              <td data-label="<%= t("#{scope}.columns.excluded_since") %>">
+                <%= t("#{scope}.excluded_since_by", date: local_date(setting.status_changed_at),
+                      user: setting.status_changed_by&.full_name.presence || "—") %>
+              </td>
+              <td class="td-actions">
+                <%= button_to t("product_availability.section.include"), availability_inclusion_inventory_product_path(product),
+                      params: { warehouse_id: @warehouse.id, return_to: "excluded_products" },
+                      class: "btn btn-secondary btn-sm", form: { style: "display: inline;" },
+                      data: { testid: "include-#{product.id}",
+                              turbo_confirm: t("#{scope}.include_confirm", product: product.name, warehouse: @warehouse.name) } %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</div>

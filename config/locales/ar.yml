@@ -5000,6 +5000,7 @@ ar:
       no_camera: "لا توجد كاميرا على هذا الجهاز."
       start_error: "تعذّر تشغيل الكاميرا."
       not_found: 'لم يُعثر على منتج للباركود "%{code}". هل تريد إنشاء منتج جديد؟'
+      not_available_in_warehouse: 'المنتج ذو الباركود "%{code}" مستبعد من %{warehouse} وغير متاح فيه.'
       create_product: "إنشاء منتج جديد"
       dismiss: "تجاهل"
     products:

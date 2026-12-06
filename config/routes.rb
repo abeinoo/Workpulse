@@ -372,6 +372,9 @@ Rails.application.routes.draw do
         post :run_import, path: "import"
         get  :import_template
         get  :next_barcode_code
+        # Products excluded from ONE warehouse (?warehouse_id=), with Include
+        # again (warehouse_product_availabilities#include_from_product).
+        get  :excluded
       end
       member do
         patch :archive

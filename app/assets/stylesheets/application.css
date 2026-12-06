@@ -16958,6 +16958,7 @@ td .pcombo { min-width: 220px; }
 .products-context__label { font-size: var(--text-xs); font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; margin: 0; }
 .products-context__select { flex: 0 1 280px; min-width: 0; font-weight: 600; }
 .products-context__hint { font-size: var(--text-sm); color: var(--text-2); }
+.products-context__excluded { font-size: var(--text-sm); font-weight: 600; margin-inline-start: auto; white-space: nowrap; }
 
 .products-summary {
   display: grid;
