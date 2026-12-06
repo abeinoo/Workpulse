@@ -64,7 +64,6 @@ en:
         broad_scope: "It works only in the warehouses of its own scope, which you choose for it before saving."
         select_group_named: "Select all permissions in %{group}"
         search_label: "Search permissions"
-        back_to_sections: "Sections"
         errors_title: "Permissions to fix"
         review: "Review changes"
         review_title: "Review changes before saving"
@@ -90,6 +89,13 @@ en:
         discard_title: "Discard unsaved changes?"
         discard_body: "This reloads the role as saved. The changes made in this form are lost; nothing is deleted from the role."
         discard_confirm: "Discard changes"
+        # 2026-12-06: before an area's switch (or Deselect all) clears permissions.
+        disable_title: "Turn off %{group}?"
+        disable_body: "This clears every permission selected in this area. Nothing is saved until you press Save, and you can review or discard the change before saving."
+        disable_count: "Permissions to remove from this area: %{count}"
+        disable_others: "These permissions in other areas depend on them and will also be removed: %{count}"
+        disable_accept: "Turn off"
+        deselect_accept: "Deselect all"
       inventory_module:
         title: "Inventory & Warehouses"
         lead: "Every inventory permission below works only in the warehouses its own scope selects. Choose a scope for each one you grant."

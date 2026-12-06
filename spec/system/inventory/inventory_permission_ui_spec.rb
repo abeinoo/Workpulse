@@ -30,7 +30,7 @@ RSpec.describe "Inventory permission UI (browser)", type: :system do
       inventory_role!(business, name: "Clerks", permissions: %w[view_goods_receipts], warehouses: [ source ])
     end
 
-    def open_all = page.execute_script("document.querySelectorAll('details').forEach((d) => { d.open = true })")
+    def open_all = show_all_permission_panels # 2026-12-06: every area at once (one is shown at a time)
 
     it "disables Branch warehouse for a non-owner editor and explains why" do
       admin_role = inventory_role!(business, name: "Admins", permissions: %w[manage_roles view_goods_receipts], warehouses: [ source ])
@@ -99,6 +99,8 @@ RSpec.describe "Inventory permission UI (browser)", type: :system do
       sign_in owner
       visit edit_admin_permission_role_path(role)
       expect(page).to have_css("html[dir='rtl']")
+      open_inventory_tools # 2026-12-06: folded under the inventory tools line, then "About inventory permissions"
+      find("[data-testid='inventory-module-about']").click
       expect(page).to have_css("[data-testid='inventory-module-intro']", visible: :visible)
       overflow = page.evaluate_script("document.documentElement.scrollWidth > window.innerWidth + 1")
       expect(overflow).to be(false)

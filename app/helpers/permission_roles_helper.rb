@@ -226,6 +226,98 @@ module PermissionRolesHelper
 
   def inventory_permission_group?(group) = INVENTORY_GROUPS.include?(group.to_sym)
 
+  # ── Role Edit layout (2026-12-06) ─────────────────────────────────────────
+  # Two panels: a sidebar of permission areas and the selected area's
+  # permissions. Display only — the permissions, their catalogue groups,
+  # dependencies and scopes are PermissionRole's, unchanged. Every catalogue
+  # group appears exactly once: one not listed here falls into :other, and
+  # the inventory groups appear as INVENTORY_DISPLAY_SECTIONS
+  # (spec/helpers/permission_roles_helper_role_editor_spec.rb).
+  ROLE_EDITOR_AREAS = {
+    people: %i[employees employee_onboarding insurance obligations performance],
+    time_attendance: %i[attendance shifts requests],
+    payroll: %i[payroll adjustments],
+    finance: %i[daily_reconciliation deposit_verification pos_import finance_overview expenses expense_administration
+                expense_reports employee_balances],
+    inventory: [], # the seven INVENTORY_DISPLAY_SECTIONS
+    laundry: %i[laundry_operations laundry_cost_reports],
+    system: %i[reports settings administration]
+  }.freeze
+
+  # Sidebar / panel icon per item: a MainNavHelper / WorkspaceHelper icon key,
+  # or one of ROLE_EDITOR_EXTRA_ICONS.
+  ROLE_EDITOR_ICONS = {
+    details: :details, employees: :employees, employee_onboarding: :employee_data_requests, insurance: :insurance,
+    obligations: :obligations, performance: :performance, attendance: :attendance, shifts: :shift_types,
+    requests: :requests, payroll: :payroll, adjustments: :pay_adjustments, daily_reconciliation: :reconciliation,
+    deposit_verification: :deposit_verification, pos_import: :pos_imports, finance_overview: :finance,
+    expenses: :expenses, expense_administration: :categories, expense_reports: :reports, employee_balances: :custody,
+    laundry_operations: :laundry, laundry_cost_reports: :cost_summary, reports: :reports, settings: :admin_settings,
+    administration: :administration, inventory_access_catalogue: :warehouses, inventory_reports: :reports,
+    inventory_goods_receiving: :receipts, inventory_purchasing: :purchasing, inventory_stock_issues: :issues,
+    inventory_stock_transfers: :transfers, inventory_counts_adjustments: :stocktake
+  }.freeze
+
+  ROLE_EDITOR_EXTRA_ICONS = {
+    details: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+    insurance: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    # A clipboard list, drawn here (not borrowed from the navigation's
+    # obligations icon) so this helper stays outside the Attendance & Payroll
+    # obligation boundary (spec/architecture/attendance_payroll_obligation_boundary_spec.rb).
+    obligations: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>' \
+                 '<rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>'
+  }.freeze
+
+  # One sidebar entry: a catalogue group (group) or an inventory display
+  # section (section). key is its panel's data-group.
+  RoleEditorItem = Struct.new(:key, :group, :section, :permissions, keyword_init: true) do
+    def inventory? = !section.nil?
+    def panel_id = inventory? ? key : "permission-group-#{key}"
+  end
+
+  # [[area, [RoleEditorItem]]] in sidebar order.
+  def role_editor_areas
+    @role_editor_areas ||= begin
+      areas = ROLE_EDITOR_AREAS.map { |area, groups| [ area, area == :inventory ? role_editor_inventory_items : role_editor_group_items(groups) ] }
+      other = PermissionRole::PERMISSION_GROUPS.keys - ROLE_EDITOR_AREAS.values.flatten - INVENTORY_GROUPS
+      areas << [ :other, role_editor_group_items(other) ] if other.any?
+      areas.reject { |_, items| items.empty? }
+    end
+  end
+
+  def role_editor_group_items(groups)
+    groups.select { PermissionRole::PERMISSION_GROUPS.key?(_1) }.map do |group|
+      RoleEditorItem.new(key: group.to_s, group: group, permissions: PermissionRole::PERMISSION_GROUPS[group])
+    end
+  end
+
+  def role_editor_inventory_items
+    INVENTORY_DISPLAY_SECTIONS.map do |section, perms|
+      RoleEditorItem.new(key: inventory_section_group(section), section: section, permissions: perms)
+    end
+  end
+
+  # The panel shown first: the first one holding a refused permission; Role
+  # details for a new role or another refused field; otherwise the first area
+  # the role uses (else the first area).
+  def role_editor_initial_panel(role, errors_by_perm)
+    items  = role_editor_areas.flat_map(&:last)
+    failed = items.find { |entry| entry.permissions.any? { errors_by_perm.key?(_1) } }
+    return failed.key if failed
+    return "details" if role.new_record? || role.errors.any?
+
+    (items.find { |entry| entry.permissions.any? { role.has_permission?(_1) } } || items.first).key
+  end
+
+  def role_editor_icon(key, size: 16)
+    icon = ROLE_EDITOR_ICONS.fetch(key.to_sym, :administration)
+    body = ROLE_EDITOR_EXTRA_ICONS[icon]
+    return nav_icon(icon, size: size) unless body
+
+    # Static, developer-authored SVG markup (no user input).
+    %(<svg width="#{size}" height="#{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">#{body}</svg>).html_safe # rubocop:disable Rails/OutputSafety
+  end
+
   # Permissions that require `permission` (the reverse of PERMISSION_DEPENDENCIES).
   def permission_required_by(permission) = PermissionRole::PERMISSION_DEPENDENTS.fetch(permission.to_s, [])
 

@@ -30,7 +30,7 @@ RSpec.describe "Role Edit — live inventory summary (browser)", type: :system d
     select_warehouses!(role, [], permissions: %w[approve_stock_issues]) # one warning to start with
     sign_in owner
     visit edit_admin_permission_role_path(role)
-    page.execute_script("document.querySelectorAll('details.permission-group').forEach((d) => { d.open = true })")
+    show_all_permission_panels # 2026-12-06: every area at once (one is shown at a time)
   end
 
   it "starts from the form, then follows ticks and unticks" do
@@ -62,7 +62,7 @@ RSpec.describe "Role Edit — live inventory summary (browser)", type: :system d
 
   # A real click on the section's "All" checkbox (fixed 2026-11-29: its label
   # no longer cancels the click).
-  def click_section_all(group) = find("details##{group} .permission-group__toggle").click
+  def click_section_all(group) = find("##{group} .permission-group__toggle").click
 
   it "follows a section's All toggle" do
     click_section_all("inventory_purchasing")
@@ -107,13 +107,14 @@ RSpec.describe "Role Edit — live inventory summary (browser)", type: :system d
   end
 
   it "links a warning and a section into the existing navigation" do
-    page.execute_script("document.querySelectorAll('details.permission-group').forEach((d) => { d.open = false })")
     find("[data-testid='summary-needs-scope'] a[data-perm='approve_stock_issues']").click
-    expect(page).to have_css("details#inventory_stock_issues[open]")
+    expect(page).to have_css("#inventory_stock_issues", visible: :visible)
+    expect(page).to have_no_css("#inventory_goods_receiving", visible: :visible) # one area at a time (2026-12-06)
     expect(find("[data-testid='section-nav-stock_issues']")["aria-current"]).to eq("true")
 
     find("[data-testid='summary-section-goods_receiving']").click
-    expect(page).to have_css("details#inventory_goods_receiving[open]")
+    expect(page).to have_css("#inventory_goods_receiving", visible: :visible)
+    expect(page).to have_no_css("#inventory_stock_issues", visible: :visible)
   end
 
   it "works in Arabic (RTL) on a phone-sized screen" do

@@ -1,6 +1,15 @@
+<%# Role Edit / New (2026-12-06): a two-panel editor — a header with the
+    role's name, search and the save actions; a sidebar of permission areas;
+    the selected area's permissions beside it. The fields, ids, names and
+    Stimulus hooks are the ones the form always had: the permission catalogue,
+    dependencies, scopes, validations and saving are unchanged, and the
+    server stays authoritative. %>
 <% errors_by_perm = role_error_permissions(permission_role) %>
+<% active_panel   = role_editor_initial_panel(permission_role, errors_by_perm) %>
+<% e = "admin.permission_roles.editor" %>
 <%= form_with model: [ :admin, permission_role ],
              id: "permission-role-form",
+             class: "role-editor",
              data: {
                controller: "permission-role-form inventory-scope-picker inventory-bulk-scope permission-role-review",
                action: "input->permission-role-form#markDirty change->permission-role-form#markDirty change->permission-role-form#refreshDisplay submit->permission-role-form#markSaved permission-role-form:refreshed->inventory-scope-picker#refreshChips inventory-scope-picker:refreshed->inventory-bulk-scope#sync",
@@ -18,217 +27,98 @@
                "permission-role-form-initially-dirty-value": permission_role.errors.any?,
                "permission-role-form-deps-value": PermissionRole::PERMISSION_DEPENDENCIES.to_json,
                "permission-role-form-defaults-value": PermissionRole::DEFAULT_PERMISSIONS_BY_ROLE_TYPE.to_json,
-               "permission-role-form-count-label-value": t("admin.permission_roles.form.group_count", selected: "__SELECTED__", total: "__TOTAL__")
+               "permission-role-form-count-label-value": t("admin.permission_roles.form.group_count", selected: "__SELECTED__", total: "__TOTAL__"),
+               "permission-role-form-overall-label-value": t("#{e}.overall_count", selected: "__SELECTED__", total: "__TOTAL__"),
+               "permission-role-form-active-value": active_panel,
+               "permission-role-form-new-title-value": t("admin.permission_roles.new.title")
              } do |f| %>
-  <%= render "shared/error_messages", resource: permission_role %>
-  <%= render "admin/permission_roles/form_errors", errors_by_perm: errors_by_perm if errors_by_perm.any? %>
-
-  <%# ── §1 Role identity ─────────────────────────────────────────────── %>
-  <div class="form-section">
-    <div class="form-group">
-      <%= f.label :name, t("admin.permission_roles.form.name"), class: "form-label" %>
-      <%= f.text_field :name,
-            class: "form-control",
-            placeholder: t("admin.permission_roles.form.name_placeholder"),
-            autocomplete: "off" %>
-    </div>
-
-    <div class="form-group">
-      <%= f.label :description, t("admin.permission_roles.form.description"), class: "form-label" %>
-      <%= f.text_area :description,
-            class: "form-control",
-            rows: 2,
-            placeholder: t("admin.permission_roles.form.description_placeholder") %>
-    </div>
-  </div>
-
-  <%# ── §2 Application interface ────────────────────────────────────── %>
-  <div class="form-section">
-    <div class="form-section__header">
-      <h2 class="form-section-title"><%= t("admin.permission_roles.form.interface_section_title") %></h2>
-      <p class="form-section-desc"><%= t("admin.permission_roles.form.interface_section_hint") %></p>
-    </div>
-
-    <div class="form-group">
-      <%= f.label :workspace, t("admin.permission_roles.form.workspace_label"), class: "form-label" %>
-      <%= f.select :workspace,
-            options_for_select(
-              PermissionRole.workspaces.keys.map { |w| [t("admin.permission_roles.workspaces.#{w}"), w] },
-              permission_role.workspace
-            ),
-            {},
-            class: "form-control" %>
-      <p class="form-hint"><%= t("admin.permission_roles.form.workspace_hint") %></p>
-    </div>
-  </div>
-
-  <% if permission_role.new_record? %>
-    <%# ── §3 Permission preset (new roles only) ────────────────────── %>
-    <div class="form-section">
-      <div class="form-section__header">
-        <h2 class="form-section-title"><%= t("admin.permission_roles.form.preset_section_title") %></h2>
-        <p class="form-section-desc"><%= t("admin.permission_roles.form.preset_section_hint") %></p>
-      </div>
-
-      <div class="form-group">
-        <%= f.label :role_type, t("admin.permission_roles.form.role_type_label"), class: "form-label" %>
-        <%= f.select :role_type,
-              options_for_select(
-                [[t("admin.permission_roles.form.role_type_blank"), ""]] +
-                PermissionRole::ROLE_TYPES.map { |rt| [t("admin.permission_roles.role_types.#{rt}"), rt] },
-                permission_role.role_type
-              ),
-              {},
-              class: "form-control",
-              data: {
-                "permission-role-form-target": "roleTypeSelect",
-                action: "change->permission-role-form#onRoleTypeChange"
-              } %>
-        <p class="form-hint"><%= t("admin.permission_roles.form.role_type_hint") %></p>
-      </div>
-    </div>
-  <% end %>
-
-  <%# ── §4 Permissions grid ─────────────────────────────────────────── %>
-  <div class="form-section">
-    <div class="permission-groups-header">
-      <h2 class="form-section-title"><%= t("admin.permission_roles.form.permissions_title") %></h2>
-      <div class="permission-groups-header__actions">
-        <% if permission_role.new_record? %>
-          <%# On new: "apply defaults" button appears when a preset is selected %>
-          <button type="button" class="btn btn-ghost btn-sm"
-                  data-action="permission-role-form#applyDefaults"
-                  data-permission-role-form-target="applyDefaultsBtn"
-                  data-confirm="<%= t("admin.permission_roles.form.apply_defaults_confirm") %>"
-                  style="display:none">
-            <%= t("admin.permission_roles.form.apply_defaults_btn") %>
-          </button>
+  <%# ── Header: name, search, actions (stays in view while scrolling) ──── %>
+  <header class="role-editor__header" data-permission-role-form-target="header">
+    <div class="role-editor__heading">
+      <% if permission_role.persisted? %>
+        <%= link_to admin_permission_role_path(permission_role), class: "back-link role-editor__back" do %>
+          <%= nav_icon(:chevron_back, size: 14, css_class: "role-editor__back-icon") %>
+          <%= t("admin.permission_roles.edit.title") %>
         <% end %>
-        <button type="button" class="btn btn-ghost btn-sm"
-                data-action="permission-role-form#selectAll">
-          <%= t("admin.permission_roles.form.select_all") %>
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm"
-                data-action="permission-role-form#clearAll">
-          <%= t("admin.permission_roles.form.clear_all") %>
-        </button>
-      </div>
+        <h1 class="page-title role-editor__title" data-permission-role-form-target="title" data-testid="role-editor-title"><%= permission_role.name.presence || permission_role.name_was %></h1>
+      <% else %>
+        <%= link_to admin_permission_roles_path, class: "back-link role-editor__back" do %>
+          <%= nav_icon(:chevron_back, size: 14, css_class: "role-editor__back-icon") %>
+          <%= t("admin.permission_roles.back") %>
+        <% end %>
+        <h1 class="page-title role-editor__title" data-permission-role-form-target="title" data-testid="role-editor-title"><%= permission_role.name.presence || t("admin.permission_roles.new.title") %></h1>
+      <% end %>
     </div>
 
-    <% if permission_role.persisted? %>
-      <%# ── Reset from preset (edit only) ─────────────────────────── %>
-      <details class="preset-reset-panel">
-        <summary class="preset-reset-panel__trigger">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.31"/></svg>
-          <%= t("admin.permission_roles.form.reset_preset_trigger") %>
-        </summary>
-        <div class="preset-reset-panel__body">
-          <p class="preset-reset-panel__desc"><%= t("admin.permission_roles.form.reset_preset_desc") %></p>
-          <div class="preset-reset-panel__controls">
-            <select class="form-control form-control--sm"
-                    data-permission-role-form-target="roleTypeSelect"
-                    data-action="change->permission-role-form#onRoleTypeChange">
-              <option value=""><%= t("admin.permission_roles.form.role_type_blank") %></option>
-              <% PermissionRole::ROLE_TYPES.each do |rt| %>
-                <option value="<%= rt %>"><%= t("admin.permission_roles.role_types.#{rt}") %></option>
-              <% end %>
-            </select>
-            <button type="button"
-                    class="btn btn-ghost btn-sm"
-                    data-action="permission-role-form#applyDefaults"
-                    data-permission-role-form-target="applyDefaultsBtn"
-                    data-confirm="<%= t("admin.permission_roles.form.reset_preset_confirm") %>"
-                    style="display:none">
-              <%= t("admin.permission_roles.form.reset_preset_btn") %>
-            </button>
-          </div>
-        </div>
-      </details>
-    <% end %>
-
-    <%# Search box %>
-    <div class="permission-search">
-      <input type="text"
+    <div class="role-editor__search permission-search">
+      <input type="search"
              class="form-control form-control--sm permission-search__input"
              placeholder="<%= t("admin.permission_roles.form.search_placeholder") %>"
              aria-label="<%= t("admin.permission_roles.form_safety.search_label") %>"
-             data-action="input->permission-role-form#filterPermissions"
+             data-action="input->permission-role-form#filterPermissions keydown.esc->permission-role-form#clearSearch"
              data-permission-role-form-target="searchInput"
+             data-form-ignore
              autocomplete="off">
       <svg class="permission-search__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     </div>
 
-    <%# Hidden field ensures an empty array is sent when all checkboxes are unchecked %>
-    <%= f.hidden_field :permissions, value: "", name: "permission_role[permissions][]" %>
+    <div class="role-editor__actions permission-form-actions">
+      <span class="permission-unsaved" hidden data-permission-role-form-target="unsaved" data-testid="unsaved-changes" role="status"
+            data-leave-confirm="<%= t("admin.permission_roles.form.unsaved_leave_confirm") %>">
+        <%= t("admin.permission_roles.form.unsaved_changes") %>
+      </span>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="permission-role-review#open" data-testid="review-changes"
+              aria-haspopup="dialog"><%= t("admin.permission_roles.form_safety.review") %></button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="permission-role-form#discard" data-testid="discard-changes"
+              data-permission-role-form-target="discardButton" aria-haspopup="dialog" disabled><%= t("admin.permission_roles.form_safety.discard") %></button>
+      <%= link_to t("forms.cancel"), admin_permission_roles_path, class: "btn btn-secondary btn-sm" %>
+      <%= f.submit t("forms.save"), class: "btn btn-primary btn-sm role-editor__save" %>
+    </div>
+  </header>
 
-    <p class="alert alert-warning" role="status" hidden data-permission-role-form-target="scopeNotice" data-testid="scope-notice">
-      <%= t("admin.permission_roles.form.scope_notice") %>
-    </p>
+  <%= render "shared/error_messages", resource: permission_role %>
+  <%= render "admin/permission_roles/form_errors", errors_by_perm: errors_by_perm if errors_by_perm.any? %>
 
-    <div class="permission-groups" data-permission-role-form-target="groupsContainer">
-      <% inventory_shown = false %>
-      <% PermissionRole::PERMISSION_GROUPS.each do |group, perms| %>
-        <%# The catalogue's inventory groups are shown once, as the Inventory &
-            Warehouses module's seven display sections (P6.1). %>
-        <% if inventory_permission_group?(group) %>
-          <% next if inventory_shown %>
-          <% inventory_shown = true %>
-          <%= render "admin/permission_roles/inventory_sections", permission_role: permission_role %>
-          <% next %>
-        <% end %>
-        <% granted_in_group = perms.count { |p| permission_role.has_permission?(p) } %>
-        <%# Collapsed unless the role uses the group (or a search opens it). %>
-        <% group_errors = perms.any? { errors_by_perm.key?(_1) } %>
-        <details class="permission-group<%= ' permission-group--error' if group_errors %>"
-                 <%= "open" if granted_in_group.positive? || group_errors %>
-                 data-permission-role-form-target="group" data-group="<%= group %>">
-          <summary class="permission-group__header">
-            <div class="permission-group__header-left">
-              <svg class="permission-group__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-              <h3 class="permission-group__title">
-                <%= t("admin.permission_roles.groups.#{group}") %>
-              </h3>
-              <span class="permission-group__count" data-permission-role-form-target="groupCount"
-                    data-total="<%= perms.size %>" data-testid="group-count-<%= group %>">
-                <%= t("admin.permission_roles.form.group_count", selected: granted_in_group, total: perms.size) %>
-              </span>
-            </div>
-            <label class="permission-group__select-all" onclick="event.stopPropagation();">
-              <input type="checkbox"
-                     class="permission-group__toggle"
-                     aria-label="<%= t("admin.permission_roles.form_safety.select_group_named", group: t("admin.permission_roles.groups.#{group}")) %>"
-                     data-action="change->permission-role-form#toggleGroup"
-                     data-permission-role-form-target="groupToggle">
-              <span aria-hidden="true"><%= t("admin.permission_roles.form.select_group") %></span>
-            </label>
-          </summary>
+  <%# Hidden field ensures an empty array is sent when all checkboxes are unchecked %>
+  <%= f.hidden_field :permissions, value: "", name: "permission_role[permissions][]" %>
 
-          <div class="permission-group__perms">
-            <% perms.each do |perm| %>
-              <%= render "admin/permission_roles/permission_card", perm: perm, permission_role: permission_role, inventory: false %>
+  <p class="alert alert-warning role-editor__notice" role="status" hidden data-permission-role-form-target="scopeNotice" data-testid="scope-notice">
+    <%= t("admin.permission_roles.form.scope_notice") %>
+  </p>
+
+  <div class="role-editor__body">
+    <%= render "admin/permission_roles/editor_nav", permission_role: permission_role, active_panel: active_panel, errors_by_perm: errors_by_perm %>
+
+    <div class="role-editor__main">
+      <%= render "admin/permission_roles/role_details_panel", f: f, permission_role: permission_role, active: active_panel == "details" %>
+
+      <div class="permission-groups permission-groups--editor" data-permission-role-form-target="groupsContainer">
+        <% role_editor_areas.each do |area, items| %>
+          <% if area == :inventory %>
+            <%= render "admin/permission_roles/inventory_sections", permission_role: permission_role, active_panel: active_panel,
+                       errors_by_perm: errors_by_perm %>
+            <% next %>
+          <% end %>
+          <% items.each do |item| %>
+            <%= render layout: "admin/permission_roles/permission_group_panel",
+                       locals: { item: item, permission_role: permission_role, active: active_panel == item.key, errors_by_perm: errors_by_perm } do %>
+              <div class="permission-group__perms">
+                <% item.permissions.each do |perm| %>
+                  <%= render "admin/permission_roles/permission_card", perm: perm, permission_role: permission_role, inventory: false %>
+                <% end %>
+              </div>
             <% end %>
-          </div>
-        </details>
-      <% end %>
-    </div>
+          <% end %>
+        <% end %>
+      </div>
 
-    <div class="permission-no-results" data-permission-role-form-target="noResults" style="display:none">
-      <%= t("admin.permission_roles.form.no_results") %>
+      <div class="permission-no-results" data-permission-role-form-target="noResults" style="display:none">
+        <%= t("admin.permission_roles.form.no_results") %>
+      </div>
     </div>
   </div>
 
-  <div class="form-actions form-actions--sticky permission-form-actions">
-    <span class="permission-unsaved" hidden data-permission-role-form-target="unsaved" data-testid="unsaved-changes" role="status"
-          data-leave-confirm="<%= t("admin.permission_roles.form.unsaved_leave_confirm") %>">
-      <%= t("admin.permission_roles.form.unsaved_changes") %>
-    </span>
-    <button type="button" class="btn btn-ghost" data-action="permission-role-review#open" data-testid="review-changes"
-            aria-haspopup="dialog"><%= t("admin.permission_roles.form_safety.review") %></button>
-    <button type="button" class="btn btn-ghost" data-action="permission-role-form#discard" data-testid="discard-changes"
-            data-permission-role-form-target="discardButton" aria-haspopup="dialog" disabled><%= t("admin.permission_roles.form_safety.discard") %></button>
-    <%= f.submit t("forms.save"), class: "btn btn-primary" %>
-    <%= link_to t("forms.cancel"), admin_permission_roles_path, class: "btn btn-secondary" %>
-  </div>
-
+  <%= render "admin/permission_roles/warehouse_scope_picker", options: @warehouse_scope_options || [] %>
+  <%= render "admin/permission_roles/inventory_bulk_dialog", options: @warehouse_scope_options || [] %>
   <%= render "admin/permission_roles/form_dialogs" %>
 <% end %>

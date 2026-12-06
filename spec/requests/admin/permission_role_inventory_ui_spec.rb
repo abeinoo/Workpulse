@@ -28,15 +28,19 @@ RSpec.describe "Role screens — inventory permission UI", type: :request do
                                            I18n.t("admin.permission_roles.inventory_module.reports"))
       expect(intros.first.at_css("[data-testid='inventory-module-owner-only']")).to be_nil # the owner may choose Branch warehouse
       # P6.1: the intro opens the module, ahead of its first display section.
-      first_section = intros.first.parent.at_css("details[data-permission-role-form-target='group']")
-      expect(first_section["data-group"]).to eq("inventory_access_catalogue")
+      mod = doc.at_css("[data-testid='inventory-module']")
+      expect(mod.at_css("[data-permission-role-form-target='group']")["data-group"]).to eq("inventory_access_catalogue")
+      expect(intros.first.ancestors("[data-testid='inventory-module']").size).to eq(1)
+      expect(mod.css("[data-testid='inventory-module-intro'], [data-permission-role-form-target='group']").first["data-testid"])
+        .to eq("inventory-module-intro")
     end
 
-    it "opens only the groups the role uses, each with its selected / total count" do
-      receiving = doc.at_css("details[data-group='inventory_goods_receiving']")
-      expect(receiving["open"]).not_to be_nil
-      expect(doc.at_css("details[data-group='inventory_purchasing']")["open"]).to be_nil
-      expect(doc.at_css("details[data-group='payroll']")["open"]).to be_nil
+    it "shows one area — the first the role uses — with each area's selected / total count" do
+      # 2026-12-06: the two-panel editor; the others are a sidebar click away.
+      shown = doc.css("[data-role-editor-panel]:not([hidden])")
+      expect(shown.map { _1["data-group"] }).to eq(%w[inventory_reports])
+      expect(doc.at_css("[data-group='inventory_goods_receiving']")["hidden"]).not_to be_nil
+      expect(doc.at_css("[data-group='payroll']")["hidden"]).not_to be_nil
       expect(doc.at_css("[data-testid='group-count-inventory_goods_receiving']").text.squish)
         .to eq(I18n.t("admin.permission_roles.form.group_count", selected: 3, total: 5))
     end

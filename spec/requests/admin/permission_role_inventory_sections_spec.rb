@@ -31,7 +31,7 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
   end
 
   def doc = Nokogiri::HTML(response.body)
-  def section_of(perm) = doc.at_css("[data-testid='permission-card-#{perm}']").ancestors("details").first
+  def section_of(perm) = doc.at_css("[data-testid='permission-card-#{perm}']").ancestors("[data-permission-role-form-target='group']").first
 
   before { sign_in owner }
 
@@ -75,8 +75,8 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
           expect(section_of(perm)["data-group"]).to eq("inventory_#{section}"), perm
         end
       end
-      %w[inventory stock_issues stock_transfers].each { expect(doc.at_css("details[data-group='#{_1}']")).to be_nil }
-      expect(doc.at_css("details[data-group='payroll']")).to be_present # other groups as before
+      %w[inventory stock_issues stock_transfers].each { expect(doc.at_css("[data-group='#{_1}']")).to be_nil }
+      expect(doc.at_css("[data-permission-role-form-target='group'][data-group='payroll']")).to be_present # other groups as before
     end
 
     it "submits the same fields as before: permission checkboxes and per-permission scope fields" do
@@ -90,7 +90,7 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
       expect(links.map { _1["data-section"] }).to eq(expected_sections.keys.map { "inventory_#{_1}" })
       links.zip(expected_sections.keys).each do |link, section|
         expect(link["href"]).to eq("#inventory_#{section}")
-        expect(doc.at_css("details#inventory_#{section}")).to be_present
+        expect(doc.at_css("section#inventory_#{section}[data-permission-role-form-target='group']")).to be_present
         expect(link.text).to include(I18n.t("admin.permission_roles.inventory_sections.titles.#{section}"))
       end
       counts = expected_sections.keys.to_h { [ _1, doc.at_css("[data-testid='section-nav-count-#{_1}']").text.squish ] }
@@ -98,8 +98,11 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
                            stock_issues: "0/7", stock_transfers: "1/10", counts_adjustments: "0/4")
       expect(doc.at_css("[data-testid='group-count-inventory_goods_receiving']").text.squish)
         .to eq(I18n.t("admin.permission_roles.form.group_count", selected: 3, total: 5))
-      expect(doc.at_css("details#inventory_goods_receiving")["open"]).not_to be_nil
-      expect(doc.at_css("details#inventory_purchasing")["open"]).to be_nil
+      # 2026-12-06: one area at a time — the first one the role uses (sidebar order).
+      expect(doc.at_css("#inventory_access_catalogue")["hidden"]).to be_nil
+      expect(doc.at_css("#inventory_goods_receiving")["hidden"]).not_to be_nil
+      expect(doc.at_css("#inventory_purchasing")["hidden"]).not_to be_nil
+      expect(doc.at_css("[data-testid='section-nav-access_catalogue']")["aria-current"]).to eq("true")
     end
 
     it "shows no missing-scope warning when every selected scoped permission has a valid scope" do
@@ -108,7 +111,7 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
 
     it "marks Manage Inventory as Broad and Transitional, apart from the rest of Access & Catalogue" do
       broad = doc.at_css("[data-testid='inventory-broad-permissions']")
-      expect(broad.ancestors("details").first["data-group"]).to eq("inventory_access_catalogue")
+      expect(broad.ancestors("[data-permission-role-form-target='group']").first["data-group"]).to eq("inventory_access_catalogue")
       expect(broad.at_css("[data-testid='permission-card-manage_inventory']")).to be_present
       expect(broad.css(".permission-card").size).to eq(1)
       expect(doc.at_css("[data-testid='permission-badge-manage_inventory-broad']").text.squish).to eq("Broad")
@@ -117,7 +120,7 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
     end
 
     it "marks manage_stock_transfers as Older and shows it last in Stock Transfers" do
-      cards = doc.css("details#inventory_stock_transfers .permission-card")
+      cards = doc.css("#inventory_stock_transfers .permission-card")
       expect(cards.last["data-testid"]).to eq("permission-card-manage_stock_transfers")
       expect(doc.at_css("[data-testid='permission-badge-manage_stock_transfers-legacy']").text.squish).to eq("Older")
     end

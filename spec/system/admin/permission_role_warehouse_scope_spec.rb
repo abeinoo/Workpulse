@@ -23,7 +23,7 @@ RSpec.describe "Role Edit warehouse scope picker", type: :system do
       owner = create(:user, :owner, business: business, preferred_locale: locale)
       sign_in owner
       visit edit_admin_permission_role_path(role)
-      page.execute_script("document.querySelectorAll('details').forEach((d) => { d.open = true })")
+      show_all_permission_panels # 2026-12-06: every area at once (one is shown at a time)
       t = ->(key, **opts) { I18n.t("admin.permission_roles.warehouse_scope.#{key}", locale: locale, **opts) }
 
       expect(scope_chip(:approve_goods_receipts)).to have_text(t.call("chip.branch"))

@@ -1,0 +1,38 @@
+<%# One sidebar entry of Role Edit (2026-12-06): a permission area (a catalogue
+    group or an inventory display section). Selecting it shows its panel
+    (permission-role-form#jumpToSection). Counts, the "has enabled
+    permissions" dot and the missing-scope warning are recomputed live by
+    permission-role-form#_syncSectionLinks; the server decides on save.
+    Locals: item (PermissionRolesHelper::RoleEditorItem), permission_role,
+    active (Boolean), errors_by_perm, selections. %>
+<% label    = item.inventory? ? t("admin.permission_roles.inventory_sections.titles.#{item.section}") : t("admin.permission_roles.groups.#{item.group}") %>
+<% testid   = item.inventory? ? "section-nav-#{item.section}" : "group-nav-#{item.key}" %>
+<% selected = item.permissions.count { permission_role.has_permission?(_1) } %>
+<% missing  = item.inventory? ? inventory_section_missing_scopes(permission_role, item.permissions, selections) : [] %>
+<% failed   = item.permissions.any? { errors_by_perm.key?(_1) } %>
+<li>
+  <a href="#<%= item.panel_id %>"
+     class="role-nav__item permission-section-nav__link<%= ' role-nav__item--on' if selected.positive? %><%= ' permission-section-nav__link--missing' if missing.any? %><%= ' permission-section-nav__link--error' if failed %>"
+     data-permission-role-form-target="sectionLink"
+     data-section="<%= item.key %>"
+     data-action="click->permission-role-form#jumpToSection"
+     data-testid="<%= testid %>"
+     <%= tag.attributes("aria-current": ("true" if active)) %>>
+    <span class="role-nav__icon"><%= role_editor_icon(item.key) %></span>
+    <span class="role-nav__name permission-section-nav__name"><%= label %></span>
+    <span class="permission-section-nav__warning" data-role="warning"
+          data-testid="<%= item.inventory? ? "section-nav-warning-#{item.section}" : "group-nav-warning-#{item.key}" %>"
+          title="<%= t("admin.permission_roles.inventory_sections.missing_scope") %>" <%= "hidden" if missing.empty? %>>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span class="sr-only"><%= t("admin.permission_roles.inventory_sections.missing_scope") %></span>
+    </span>
+    <% if failed %>
+      <span class="permission-section-nav__error" data-testid="<%= item.inventory? ? "section-nav-error-#{item.section}" : "group-nav-error-#{item.key}" %>">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span class="sr-only"><%= t("admin.permission_roles.form_safety.errors_title") %></span>
+      </span>
+    <% end %>
+    <span class="role-nav__count permission-section-nav__count" dir="ltr" data-role="count" data-total="<%= item.permissions.size %>"
+          data-testid="<%= item.inventory? ? "section-nav-count-#{item.section}" : "group-nav-count-#{item.key}" %>"><%= selected %>/<%= item.permissions.size %></span>
+  </a>
+</li>

@@ -19,7 +19,7 @@ RSpec.describe "Role Edit — catalogue View / Manage (browser)", type: :system 
     owner.update!(preferred_locale: locale)
     sign_in owner
     visit edit_admin_permission_role_path(role)
-    page.execute_script("document.querySelectorAll('details.permission-group').forEach((d) => { d.open = true })")
+    show_all_permission_panels # 2026-12-06: every area at once (one is shown at a time)
   end
 
   it "groups View and Manage per resource, with the dependency applied both ways, and saves the keys" do

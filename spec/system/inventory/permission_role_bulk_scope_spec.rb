@@ -24,7 +24,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
   def visit_role(user = owner)
     sign_in user
     visit edit_admin_permission_role_path(role)
-    page.execute_script("document.querySelectorAll('details.permission-group').forEach((d) => { d.open = true })")
+    show_all_permission_panels # 2026-12-06: every area at once (one is shown at a time)
   end
 
   def preview(kind, warehouses: [])
@@ -41,7 +41,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
 
     it "offers Include only on granted warehouse-scoped rows; including grants nothing and is not a form change" do
       expect(page).to have_no_css("[data-testid='bulk-target-create_goods_receipts']", visible: :visible)
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       expect(page).to have_css("[data-testid='bulk-target-create_goods_receipts']", visible: :visible)
       expect(bulk_target(:confirm_goods_receipts)).to be_disabled           # not granted
       expect(page).to have_no_css("[data-testid='bulk-target-manage_suppliers']", visible: :all) # business-wide
@@ -55,13 +55,15 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
       find("[data-permission-role-form-target='searchInput']").fill_in(with: "")
       expect(bulk_target(:create_goods_receipts)).to be_checked             # search does not clear targets
 
+      open_permission_area("inventory_goods_receiving") # a cleared search returns to the area shown before (2026-12-06)
+
       uncheck "perm_view_goods_receipts", allow_label_click: true                  # ungranting removes it (and dependents)
       expect(bulk_target(:view_goods_receipts)).not_to be_checked
       expect(bulk_target(:view_goods_receipts)).to be_disabled
     end
 
     it "previews All grantable as each permission's own explicit list, and applies it to the form only" do
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       include!(:view_goods_receipts, :create_goods_receipts)
       dialog = preview("all_grantable")
       expect(dialog).to have_css("[data-testid='bulk-explicit-note']", visible: :all)
@@ -85,7 +87,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
     end
 
     it "cancels without changing the form, and Back returns to the scope choice" do
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       include!(:create_goods_receipts)
       dialog = preview("selected_warehouses", warehouses: [ beta ])
       dialog.find("[data-testid='bulk-back']").click
@@ -99,7 +101,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
     end
 
     it "asks for a scope and for a warehouse before previewing" do
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       include!(:create_goods_receipts)
       find("[data-testid='bulk-choose']").click
       bulk_dialog.find("[data-testid='bulk-preview']").click
@@ -112,7 +114,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
     end
 
     it "sets Branch warehouse for the owner and lists the change in Review" do
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       include!(:view_goods_receipts, :create_goods_receipts)
       preview("branch_warehouse").find("[data-testid='bulk-apply']").click
       expect(scope_value(:view_goods_receipts)).to eq("branch_warehouse")
@@ -127,7 +129,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
     it "keeps an inactive warehouse a permission already has, and shows it as kept" do
       select_warehouses!(role, [ alpha, closed ], permissions: %w[create_goods_receipts])
       visit_role
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       include!(:create_goods_receipts)
       dialog = preview("all_grantable")
       expect(dialog.find("[data-testid='bulk-preview-row-create_goods_receipts']"))
@@ -150,7 +152,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
     before { visit_role(editor) }
 
     it "blocks the WHOLE change when one permission cannot take a warehouse, naming it — nothing is trimmed or applied" do
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       include!(:view_goods_receipts, :create_goods_receipts)
       dialog = preview("selected_warehouses", warehouses: [ beta ])
       blocked = dialog.find("[data-testid='bulk-blocked']")
@@ -164,7 +166,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
     end
 
     it "resolves All grantable per permission and shows where the lists differ — never a common subset" do
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       include!(:view_goods_receipts, :create_goods_receipts)
       dialog = preview("all_grantable")
       expect(dialog).to have_css("[data-testid='bulk-differs']", visible: :visible)
@@ -176,7 +178,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
     end
 
     it "never offers Branch warehouse to a non-owner" do
-      find("[data-testid='bulk-start']").click
+      open_inventory_tools; find("[data-testid='bulk-start']").click
       include!(:view_goods_receipts)
       find("[data-testid='bulk-choose']").click
       expect(bulk_dialog.find("[data-testid='bulk-kind-branch_warehouse']")).to be_disabled
@@ -188,7 +190,7 @@ RSpec.describe "Role Edit — bulk warehouse scope (browser)", type: :system do
     owner.update!(preferred_locale: "ar")
     page.current_window.resize_to(390, 844)
     visit_role
-    find("[data-testid='bulk-start']").click
+    open_inventory_tools; find("[data-testid='bulk-start']").click
     include!(:create_goods_receipts)
     dialog = preview("all_grantable")
     expect(dialog).to have_text(I18n.t("admin.permission_roles.inventory_bulk.col_proposed", locale: :ar))

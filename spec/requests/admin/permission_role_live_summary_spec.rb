@@ -99,7 +99,7 @@ RSpec.describe "Role Edit — live summary and transfer endpoint tags (P6.3)", t
     end
 
     it "explains the rules at the top of Stock Transfers with the very tags the rows carry" do
-      rules = doc.at_css("details#inventory_stock_transfers [data-testid='inventory-section-note-stock_transfers']")
+      rules = doc.at_css("#inventory_stock_transfers [data-testid='inventory-section-note-stock_transfers']")
       expect(rules.next_element["class"]).to include("permission-group__perms")
       %i[both source destination].each do |endpoint|
         rule = rules.at_css("[data-testid='transfer-rule-#{endpoint}']")
