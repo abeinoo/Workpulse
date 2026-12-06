@@ -117,9 +117,18 @@ RSpec.describe "Native dialog centring", type: :system do
             d.innerHTML = "<div class='edr-viewer__bar'>probe</div>";
             document.body.appendChild(d); d.showModal();
           JS
-          g = geometry("#viewer-probe")
-          expect([ g["left"], g["top"], g["right"], g["bottom"] ]).to all(be_within(1).of(0))
-          expect(g["width"]).to be_within(1).of(g["vw"])
+          # The viewer is sized in viewport units (100vw x 100dvh), which include
+          # a classic scrollbar (e.g. Linux Chrome in CI), so measure it against
+          # the window, not documentElement.clientWidth.
+          r = page.evaluate_script(<<~JS)
+            (() => {
+              const b = document.getElementById("viewer-probe").getBoundingClientRect();
+              return { left: b.left, top: b.top, width: b.width, height: b.height, iw: window.innerWidth, ih: window.innerHeight };
+            })()
+          JS
+          expect([ r["left"], r["top"] ]).to all(be_within(1).of(0))
+          expect(r["width"]).to be_within(1).of(r["iw"])
+          expect(r["height"]).to be_within(1).of(r["ih"])
         end
       end
     end
