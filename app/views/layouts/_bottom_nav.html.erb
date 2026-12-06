@@ -1,44 +1,35 @@
-<nav class="bottom-nav" aria-label="<%= t('nav.dashboard') %>">
+<%# Mobile bottom navigation: icons only, spread evenly. Each link keeps its
+    label as its accessible name (aria-label). Payroll and Administration are
+    reached from the menu drawer, not from here. %>
+<nav class="bottom-nav" aria-label="<%= t('nav.dashboard') %>" data-testid="bottom-nav">
 
+  <% home_active = current_page?(root_path) %>
   <%= link_to root_path,
-        class: "bottom-nav__item #{current_page?(root_path) ? 'is-active' : ''}" do %>
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-    <span><%= t("nav.home") %></span>
+        class: "bottom-nav__item #{home_active ? 'is-active' : ''}",
+        aria: { label: t("nav.home"), current: (home_active ? "page" : nil) } do %>
+    <svg class="bottom-nav__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
   <% end %>
 
+  <% attendance_active = controller_name == "attendance_records" && !request.path.start_with?("/admin") %>
   <%= link_to attendance_records_path,
-        class: "bottom-nav__item #{controller_name == 'attendance_records' && !request.path.start_with?('/admin') ? 'is-active' : ''}" do %>
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-    <span><%= t("nav.attendance") %></span>
+        class: "bottom-nav__item #{attendance_active ? 'is-active' : ''}",
+        aria: { label: t("nav.attendance"), current: (attendance_active ? "page" : nil) } do %>
+    <svg class="bottom-nav__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
   <% end %>
 
+  <% requests_active = controller_name == "employee_requests" && !request.path.start_with?("/admin") %>
   <%= link_to employee_requests_path,
-        class: "bottom-nav__item #{controller_name == 'employee_requests' && !request.path.start_with?('/admin') ? 'is-active' : ''}" do %>
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-    <span><%= t("nav.requests") %></span>
-  <% end %>
-
-  <% if current_user.can?(:view_payroll) %>
-    <%= link_to payroll_periods_path,
-          class: "bottom-nav__item #{(controller_name == 'payroll_periods' || controller_name == 'payroll_entries') && !request.path.start_with?('/admin') ? 'is-active' : ''}" do %>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-      <span><%= t("nav.payroll") %></span>
-    <% end %>
+        class: "bottom-nav__item #{requests_active ? 'is-active' : ''}",
+        aria: { label: t("nav.requests"), current: (requests_active ? "page" : nil) } do %>
+    <svg class="bottom-nav__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
   <% end %>
 
   <% if current_user.can?(:view_adjustments) || current_user.can?(:manage_adjustments) || current_user.can?(:approve_adjustments) %>
+    <% adjustments_active = controller_name == "adjustments" && !request.path.start_with?("/admin") %>
     <%= link_to adjustments_path,
-          class: "bottom-nav__item #{controller_name == 'adjustments' && !request.path.start_with?('/admin') ? 'is-active' : ''}" do %>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-      <span><%= t("nav.adjustments") %></span>
-    <% end %>
-  <% end %>
-
-  <% if current_user.can?(:manage_settings) || current_user.can?(:manage_roles) || current_user.can?(:manage_devices) || current_user.can?(:manage_obligations) %>
-    <%= link_to admin_root_path,
-          class: "bottom-nav__item #{request.path.start_with?('/admin') ? 'is-active' : ''}" do %>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
-      <span><%= t("nav.admin") %></span>
+          class: "bottom-nav__item #{adjustments_active ? 'is-active' : ''}",
+          aria: { label: t("nav.adjustments"), current: (adjustments_active ? "page" : nil) } do %>
+      <svg class="bottom-nav__icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
     <% end %>
   <% end %>
 
