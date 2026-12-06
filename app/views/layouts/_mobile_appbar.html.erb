@@ -1,0 +1,19 @@
+<%#
+  Compact identity row of the mobile Home and Menu screens (<1024px) — not a
+  global top bar: it scrolls away with the page and only these two screens
+  render it. Brand on the start side; on the end side the signed-in user's
+  avatar, which opens the account actions (language, theme, password, sign
+  out) that the desktop top bar's user menu holds.
+  Hidden ≥1024px, where the desktop top bar and rail apply.
+%>
+<div class="mobile-appbar" data-testid="mobile-appbar">
+  <%= link_to root_path, class: "mobile-appbar__brand" do %>
+    <img src="<%= brand_icon_path %>" alt="" width="34" height="34">
+    <span class="mobile-appbar__wordmark"><%= brand_wordmark(work_class: "mobile-appbar__work", pulse_class: "mobile-appbar__pulse") %></span>
+  <% end %>
+  <%= link_to menu_path(anchor: "account"), class: "mobile-appbar__account",
+        aria: { label: t("mobile_menu.account_label", name: current_user.full_name) },
+        data: { testid: "mobile-appbar-account" } do %>
+    <%= sidebar_user_avatar_tag(current_user) %>
+  <% end %>
+</div>

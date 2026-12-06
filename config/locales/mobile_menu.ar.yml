@@ -1,0 +1,7 @@
+ar:
+  mobile_menu:
+    title: "القائمة"
+    modules_label: "الأقسام"
+    account: "الحساب"
+    account_label: "الحساب — %{name}"
+    back_to_menu: "العودة إلى القائمة"

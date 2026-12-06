@@ -34,26 +34,26 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
     sign_out user
   end
 
+  # The main navigation (the Menu screen and its module screens — the former
+  # drawer's replacement, same MainNavHelper definition) as +user+ sees it.
   def sidebar_html(user)
     sign_in user
-    get root_path
-    body = response.body
+    body = main_nav_html
     sign_out user
     body
   end
 
-  # The sidebar group-heading markup uniquely identifies a sidebar section
-  # (the link text appears in multiple places — quick actions, bottom nav, etc).
-  # Every management-sidebar section is a collapsible group (_sidebar_group).
+  # The Menu card label uniquely identifies a top-level section (the link text
+  # appears in multiple places — quick actions, bottom nav, etc).
   def section_header(key)
-    %(sidebar__group-label">#{ERB::Util.html_escape(I18n.t(key))}<)
+    %(app-menu__card-label">#{ERB::Util.html_escape(I18n.t(key))}<)
   end
 
-  # Whether the main sidebar links to +path+. Payroll, Adjustments and Requests
-  # live inside the "Employees" section, so check the link itself rather than
-  # a section heading or the (now shared) word "Employees".
+  # Whether the main navigation links to +path+. Payroll, Adjustments and
+  # Requests live inside the "Employees" section, so check the link itself
+  # rather than a section heading or the (now shared) word "Employees".
   def sidebar_link?(body, path)
-    Nokogiri::HTML(body).css(".sidebar a[href]").any? { |a| a["href"] == path }
+    main_nav_link?(body, path)
   end
 
   # ────────────────────────────────────────────────────────────────────────────
@@ -332,8 +332,7 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
       sign_in user
 
       # ── Step 2: First request — Payroll is visible.
-      get root_path
-      first_body = response.body
+      first_body = main_nav_html
       expect(sidebar_link?(first_body, payroll_periods_path)).to be(true),
         "Step 2 failed — expected Payroll section to be visible while role has view_payroll"
 
@@ -354,8 +353,7 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
       # in any prior request's User instance.
 
       # ── Step 4: User refreshes the page (SAME session cookie, no re-sign-in).
-      get root_path
-      refreshed_body = response.body
+      refreshed_body = main_nav_html
 
       # ── Step 5: Payroll has vanished from the sidebar.
       expect(sidebar_link?(refreshed_body, payroll_periods_path)).to be(false),
@@ -374,12 +372,10 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
       sign_in user
       role.update!(permissions: [])      # start with no perms
 
-      get root_path
-      expect(sidebar_link?(response.body, payroll_periods_path)).to be(false)
+      expect(sidebar_link?(main_nav_html, payroll_periods_path)).to be(false)
 
       role.update!(permissions: %w[view_payroll])
-      get root_path
-      expect(sidebar_link?(response.body, payroll_periods_path)).to be(true),
+      expect(sidebar_link?(main_nav_html, payroll_periods_path)).to be(true),
         "Granting view_payroll did not surface the Payroll section on the next request"
     end
 

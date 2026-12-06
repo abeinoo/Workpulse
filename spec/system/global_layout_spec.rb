@@ -4,7 +4,9 @@ require "rails_helper"
 # scroller and every piece of chrome is fixed; the secondary rail collapses,
 # gives its width back to the content and remembers that across Turbo visits
 # and reloads; rail tooltips show on hover and keyboard focus; RTL mirrors it
-# all; phones keep the top bar + tab strip and never scroll sideways.
+# all. Below 1024px (since 2026-12-06) there is no top bar and no drawer: the
+# bottom bar and its Menu screen navigate, section pages keep a compact header
+# + tab strip, and nothing scrolls sideways.
 # Widths via Chrome device emulation (as the other responsive system specs).
 RSpec.describe "Global layout", type: :system do
   let(:business)    { create(:business) }
@@ -237,33 +239,42 @@ RSpec.describe "Global layout", type: :system do
 
   [ 375, 390, 768 ].each do |width|
     context "at #{width}px" do
-      it "uses the top bar, drawer and tab strip — no rails, no sideways scroll" do
+      it "has no top bar or drawer: a compact section header, the tab strip and the bottom bar — no rails, no sideways scroll" do
         emulate(width)
         visit inventory_products_path
         expect(visible?(".app-rail")).to be(false)
         expect(visible?(".ws__rail")).to be(false)
         expect(visible?("[data-testid='secondary-nav-toggle']")).to be(false)
         expect(visible?(".ws__tabbar")).to be(true)
-        expect(rect(".app-topbar")).to include(top: 0, left: 0)
+        expect(visible?(".app-topbar")).to be(false)
+        expect(page).to have_no_css(".sidebar, .app-topbar__menu, .sidebar-overlay")
+        expect(visible?("[data-testid='bottom-nav']")).to be(true)
+        # The section header opens the page right under the status bar.
+        expect(rect(".ws__header")[:top]).to eq(0)
+        expect(find("[data-testid='ws-mobile-title']").text).to eq(I18n.t("nav.inventory_workspace"))
         expect(no_horizontal_overflow?).to be(true)
 
+        # The header scrolls away with the page; the bottom bar stays fixed.
         make_page_tall
+        bar = rect("[data-testid='bottom-nav']")
         js("window.scrollTo(0, 900)")
-        expect(rect(".app-topbar")[:top]).to eq(0)
+        expect(rect(".ws__header")[:top]).to be < 0
+        expect(rect("[data-testid='bottom-nav']")).to eq(bar)
 
-        find(".app-topbar__menu").click
-        expect(page).to have_css(".sidebar.is-open")
-        expect(page).to have_css(".sidebar a.sidebar__nav-item", text: I18n.t("nav.inventory_workspace"))
+        find("[data-testid='bottom-nav-menu']").click
+        expect(page).to have_css("[data-testid='app-menu']")
+        expect(page).to have_css("[data-testid='menu-module-inventory']", text: I18n.t("nav.inventory_workspace"))
       end
     end
   end
 
-  # Attendance & Shifts and Performance are expandable groups nested inside
-  # Employees (no rail icon of their own): open on their own pages, collapsed
-  # elsewhere unless the user opened them, in the secondary rail and the drawer.
+  # Attendance & Shifts and Performance are groups nested inside Employees (no
+  # rail icon of their own): expandable in the secondary rail (open on their
+  # own pages, collapsed elsewhere unless the user opened them), headed groups
+  # on the Employees Menu screen (mobile).
   describe "Employees nested groups" do
     def rail_group(key) = %(.ws__rail details[data-testid="secondary-nav-group-#{key}"])
-    def drawer_group(key) = %(.sidebar details[data-testid="sidebar-subgroup-#{key}"])
+    def menu_group(key) = %([data-testid="menu-section-employees"] [data-testid="menu-group-#{key}"])
 
     [ [ 1440, "en" ], [ 1440, "ar" ] ].each do |width, locale|
       it "expands, navigates and remembers the nested group in the secondary rail at #{width}px (#{locale})" do
@@ -309,21 +320,20 @@ RSpec.describe "Global layout", type: :system do
       end
     end
 
-    it "opens the page's nested group in the drawer and lists the nested sections in More at 390px" do
+    it "reaches the nested groups through the Menu and lists the nested sections in More at 390px" do
       emulate(390)
       visit admin_shifts_path
-      js("sessionStorage.clear()")
-      visit admin_shifts_path
 
-      find(".app-topbar__menu").click
-      expect(page).to have_css(".sidebar.is-open")
-      expect(page).to have_css("#{drawer_group(:attendance)}[open] a.is-active[href='#{admin_shifts_path}']", visible: true)
-      expect(page).to have_css("#{drawer_group(:performance)}:not([open])")
-      find("#{drawer_group(:performance)} > summary").click
-      expect(page).to have_css("#{drawer_group(:performance)}[open] a[href='#{performance_reviews_path}']", visible: true)
+      # Compact header: the nested group's title and a way back to the Employees screen.
+      expect(find("[data-testid='ws-mobile-title']").text).to eq(I18n.t("nav.section_attendance_shifts"))
+      find("[data-testid='ws-back']").click
+      expect(page).to have_css("[data-testid='menu-section-employees']")
+      expect(page).to have_css("#{menu_group(:attendance)} a[href='#{admin_shifts_path}']", visible: true)
+      expect(page).to have_css("#{menu_group(:performance)} a[href='#{performance_reviews_path}']", visible: true)
       expect(no_horizontal_overflow?).to be(true)
-      js(%(document.querySelector(".app-topbar__menu").click()))
-      expect(page).to have_no_css(".sidebar.is-open")
+      find("#{menu_group(:attendance)} a[href='#{admin_shifts_path}']").click
+      expect(page).to have_current_path(admin_shifts_path)
+      expect(page).to have_css(".ws__more-btn.is-active") # the new page has rendered
 
       find(".ws__more-btn").click
       expect(page).to have_css(".ws__more-menu .ws__more-heading", text: I18n.t("nav.section_attendance_shifts"))

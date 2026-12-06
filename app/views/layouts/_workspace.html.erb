@@ -28,8 +28,20 @@
 <% rail_id     = "secondary-nav" %>
 
 <div class="ws ws--<%= ws.key %>" data-controller="secondary-nav">
-  <%# Identity — shown with the tab strip (<1280px); the rail carries it on wide desktop. %>
+  <%# Identity — shown with the tab strip (<1280px); the rail carries it on wide desktop.
+      Below 1024px (no top bar) it is the page's compact contextual header: a
+      back control — to the current section from a deep page (show/new/edit…),
+      otherwise to this module's Menu screen — and the module's title (the
+      nested group's on Attendance & Shifts / Performance pages). %>
+  <% nested_ws    = nested.find { |sub| sub.sections.any?(&:active) } %>
+  <% here         = (nested_ws || ws).sections.find(&:active) %>
+  <% deep         = here && !current_page?(here.path) %>
   <header class="ws__header">
+    <%= link_to (deep ? here.path : nav_menu_back_path(ws)), class: "ws__back", data: { testid: "ws-back" } do %>
+      <%= nav_icon(:chevron_back, size: 22) %>
+      <span class="visually-hidden"><%= deep ? here.label : t("mobile_menu.back_to_menu") %></span>
+    <% end %>
+    <p class="ws__mobile-title" data-testid="ws-mobile-title"><%= (nested_ws || ws).title %></p>
     <div class="ws__identity">
       <span class="ws__icon"><%= nav_icon(ws.icon, size: 20) %></span>
       <div class="ws__identity-text">

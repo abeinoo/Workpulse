@@ -6,7 +6,7 @@ require "rails_helper"
 #   viewer may act on it (each workflow's own policy and scope);
 # * numbers, alerts and rosters stay inside the viewer's scope (the Operations
 #   page's business-wide leaks are not carried over);
-# * the Operations page and its sidebar entry are gone;
+# * the Operations page and its navigation entry are gone;
 # * Arabic renders right-to-left with the new headings.
 RSpec.describe "Home dashboard consolidation", type: :request do
   let(:business)  { create(:business, timezone: "Asia/Riyadh") }
@@ -431,13 +431,17 @@ RSpec.describe "Home dashboard consolidation", type: :request do
 
   describe "the Operations page" do
     it "no longer exists and has no navigation entry" do
-      sign_in create(:user, :owner, business: business)
+      owner = create(:user, :owner, business: business)
+      sign_in owner
       get "/operations_dashboard"
       expect(response).to have_http_status(:not_found)
 
-      get root_path
-      sidebar_text = html.css(".sidebar a").map { |a| a.text.squish }
-      expect(sidebar_text).not_to include("Operations", I18n.t("nav.dashboard"))
+      # A routing 404 never reaches Warden, so the test sign-in is applied again.
+      sign_in owner
+      # The main navigation (the mobile Menu and its module screens) has no entry for it.
+      nav_text = Nokogiri::HTML(main_nav_html).css(".app-menu a").map { |a| a.text.squish }
+      expect(nav_text).not_to be_empty
+      expect(nav_text).not_to include("Operations", I18n.t("nav.dashboard"))
     end
   end
 
@@ -454,7 +458,9 @@ RSpec.describe "Home dashboard consolidation", type: :request do
                                        I18n.t("dashboard.home.rest_of_team", locale: :ar),
                                        I18n.t("dashboard.home.business_workforce", locale: :ar),
                                        I18n.t("dashboard.owner.section_who_here", locale: :ar))
-      expect(html.css(".sidebar a").map { |a| a.text.squish }).to include(I18n.t("nav.home", locale: :ar))
+      expect(html.at_css('[data-testid="bottom-nav-home"]')["aria-label"]).to eq(I18n.t("nav.home", locale: :ar))
+      # The compact mobile identity row (no global top bar below 1024px).
+      expect(html.at_css('[data-testid="mobile-appbar"]')).to be_present
     end
   end
 end

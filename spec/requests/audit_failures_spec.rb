@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# R3.1 business audit-failure dashboard and sidebar badge (§6.8, G2, D30, D32).
+# R3.1 business audit-failure dashboard and navigation badge (§6.8, G2, D30, D32).
 RSpec.describe "Audit failures dashboard", type: :request do
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
@@ -28,7 +28,8 @@ RSpec.describe "Audit failures dashboard", type: :request do
   end
   let!(:foreign_escalated) { event_for(other, attempts: 3, consecutive_failures: 3, escalated_at: 1.hour.ago) }
 
-  def badges = Nokogiri::HTML(response.body).css(".sidebar__nav-count")
+  # Menu (mobile main navigation) badges; the bottom bar's Menu icon carries its own.
+  def badges = Nokogiri::HTML(response.body).css(".app-menu .app-menu__badge")
   def badge  = (badges.sole if badges.any?)
 
   # The visible number is hidden from screen readers; they read the one
@@ -132,14 +133,17 @@ RSpec.describe "Audit failures dashboard", type: :request do
     end
   end
 
-  describe "sidebar badge" do
+  # Since 2026-12-06 the main navigation below 1024px is the Menu (the drawer
+  # is gone): the count shows on the Administration card, on the Audit
+  # Failures row of its screen, and on the bottom bar's Menu icon.
+  describe "navigation badge" do
     def owner = @owner ||= create(:user, business: business).tap { |u| business.update!(owner: u) }
     def page  = Nokogiri::HTML(response.body)
-    def admin_group = page.at_css('details[data-sidebar-group-key-value="administration"]')
+    def admin_card = page.at_css('[data-testid="menu-module-administration"]')
 
     it "counts this business's unresolved escalated events, once, on the link of a single-link section" do
       sign_in monitor
-      get audit_failures_path
+      get menu_path
 
       expect(badges.size).to eq(1)
       expect(visible_count(badge)).to eq("1")
@@ -149,34 +153,40 @@ RSpec.describe "Audit failures dashboard", type: :request do
 
     it "gives screen readers exactly one label and no aria-label on the plain span" do
       sign_in owner
-      get audit_failures_path
+      get menu_path
 
       label = I18n.t("nav.audit_failures_escalated", count: 1)
       expect(badge["aria-label"]).to be_nil
       expect(page.css("[aria-label='#{label}']")).to be_empty
-      expect(page.css(".sidebar .sr-only").count { |node| node.text == label }).to eq(1)
+      expect(page.css(".app-menu .sr-only").count { |node| node.text == label }).to eq(1)
       expect(badge.css("[aria-hidden='true']").sole.text).to eq("1")
     end
 
-    it "is shown once, on the heading, while the Administration group is collapsed" do
+    it "is shown once, on the Administration card, on the Menu" do
       sign_in owner
-      get root_path
-      follow_redirect! while response.redirect?
+      get menu_path
 
-      expect(admin_group["open"]).to be_nil
       expect(badges.size).to eq(1)
-      expect(visible_count(admin_group.at_css("summary .sidebar__nav-count"))).to eq("1")
+      expect(visible_count(admin_card.at_css(".app-menu__badge"))).to eq("1")
     end
 
-    it "is shown once, on the heading, while the Administration group is expanded" do
+    it "is shown once, on the Audit Failures row, on the Administration screen" do
+      sign_in owner
+      get menu_section_path(:administration)
+
+      expect(badges.size).to eq(1)
+      expect(badge.ancestors("a").first["href"]).to eq(audit_failures_path)
+      expect(visible_count(badge)).to eq("1")
+      expect(spoken_label(badge)).to eq(I18n.t("nav.audit_failures_escalated", count: 1))
+    end
+
+    it "rides on the bottom bar's Menu icon on every page" do
       sign_in owner
       get audit_failures_path
 
-      expect(admin_group["open"]).not_to be_nil
-      expect(badges.size).to eq(1)
-      expect(visible_count(admin_group.at_css("summary .sidebar__nav-count"))).to eq("1")
-      expect(spoken_label(admin_group.at_css("summary .sidebar__nav-count")))
-        .to eq(I18n.t("nav.audit_failures_escalated", count: 1))
+      menu_badge = page.css('[data-testid="bottom-nav-menu"] [data-testid="bottom-nav-escalation-badge"]').sole
+      expect(visible_count(menu_badge)).to eq("1")
+      expect(spoken_label(menu_badge)).to eq(I18n.t("nav.audit_failures_escalated", count: 1))
     end
 
     it "says the count in words, singular and plural (L9)" do
@@ -191,16 +201,23 @@ RSpec.describe "Audit failures dashboard", type: :request do
                              auditable_id: escalated.auditable_id, action: escalated.action)
       escalated.mark_delivered!(log, at: Time.current)
       sign_in monitor
-      get audit_failures_path
+      get menu_path
 
+      # Their only Administration page: the card leads straight to it.
+      expect(page.at_css('[data-testid="menu-module-administration"]')["href"]).to eq(audit_failures_path)
       expect(badge).to be_nil
+      expect(page.css('[data-testid="bottom-nav-escalation-badge"]')).to be_empty
     end
 
     it "is not shown, nor the link, to a user without the permission" do
       sign_in outsider
       get root_path
       follow_redirect! while response.redirect?
+      expect(response.body).not_to include(audit_failures_path)
+      expect(page.css('[data-testid="bottom-nav-escalation-badge"]')).to be_empty
 
+      get menu_path
+      expect(page.at_css('[data-testid="app-menu"]')).to be_present
       expect(badge).to be_nil
       expect(response.body).not_to include(audit_failures_path)
     end

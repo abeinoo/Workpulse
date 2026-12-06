@@ -382,9 +382,9 @@ RSpec.describe "Adjustments workflow", type: :request do
         expect(response.body).not_to include("bulk-check-all")
       end
 
-      it "shows an Adjustments link in the employee sidebar navigation" do
+      it "shows an Adjustments link in the employee navigation" do
         sign_in employee
-        get root_path # dashboard — renders the application layout + sidebar
+        get root_path # dashboard — renders the application layout + bottom bar
 
         expect(response).to have_http_status(:ok)
         expect(response.body).to include("href=\"#{adjustments_path}\"")
@@ -706,9 +706,9 @@ RSpec.describe "Adjustments workflow", type: :request do
 
       it "sidebar shows the Adjustments link and not the Payroll link" do
         get adjustments_path
-        # Both live in the "Payroll & Employee Affairs" sidebar group; each link
+        # Both live in the Employees section of the main navigation; each link
         # keeps its own permission, so only Adjustments renders here.
-        sidebar_hrefs = Nokogiri::HTML(response.body).css(".sidebar a.sidebar__nav-item").map { |a| a["href"] }
+        sidebar_hrefs = main_nav_hrefs # the main navigation (mobile Menu screens)
         expect(sidebar_hrefs).to     include(adjustments_path)
         expect(sidebar_hrefs).not_to include(payroll_periods_path)
       end
@@ -769,7 +769,7 @@ RSpec.describe "Adjustments workflow", type: :request do
 
       it "sidebar shows the Payroll link and not the Adjustments link" do
         get payroll_periods_path
-        sidebar_hrefs = Nokogiri::HTML(response.body).css(".sidebar a.sidebar__nav-item").map { |a| a["href"] }
+        sidebar_hrefs = main_nav_hrefs # the main navigation (mobile Menu screens)
         expect(sidebar_hrefs).to     include(payroll_periods_path)
         expect(sidebar_hrefs).not_to include(adjustments_path)
       end
@@ -799,9 +799,9 @@ RSpec.describe "Adjustments workflow", type: :request do
         expect(response).to have_http_status(:ok)
       end
 
-      # Payroll and Adjustments share the "Payroll & Employee Affairs" sidebar
-      # group; each link keeps its own permission, so assert on the links.
-      def sidebar_hrefs = Nokogiri::HTML(response.body).css(".sidebar a.sidebar__nav-item").map { |a| a["href"] }
+      # Payroll and Adjustments share the Employees section of the main
+      # navigation; each link keeps its own permission, so assert on the links.
+      def sidebar_hrefs = main_nav_hrefs # the main navigation (mobile Menu screens)
 
       it "sidebar shows both the Payroll link and the Adjustments link" do
         get adjustments_path

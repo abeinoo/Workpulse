@@ -3,7 +3,7 @@ require "rails_helper"
 # Two separate workflows, two separate permission sets:
 #   A) direct employee creation ("إضافة موظف")   — manage_employees (UserPolicy#create?)
 #   B) Employee Add Requests (طلبات إضافة الموظفين) — the employee_onboarding group
-# Neither grants the other; the sidebar nests B under "Employees".
+# Neither grants the other; the main navigation (the mobile Menu) nests B under "Employees".
 RSpec.describe "Employees sidebar and direct employee creation", type: :request do
   let(:business) { create(:business).tap { |b| seed_job_titles(b) } }
   let(:onboarding_permissions) { PermissionRole::PERMISSION_GROUPS[:employee_onboarding] }
@@ -23,12 +23,19 @@ RSpec.describe "Employees sidebar and direct employee creation", type: :request 
   end
 
   def add_employee_button(html) = html.at_css("[data-testid='add-employee']")
-  def sidebar_link(html)        = html.css(".sidebar [data-testid='nav-employee-data-requests']")
+  # The main navigation (Menu + module screens — the former drawer's
+  # replacement below 1024px) as the signed-in user sees it.
+  def nav_html = Nokogiri::HTML(main_nav_html)
+  def nav_links_to(html, path) = html.css(".app-menu a[href='#{path}']")
+  def sidebar_link(html)        = nav_links_to(html, employee_data_requests_path)
 
-  # The sidebar group (collapsible <details> or plain section) containing `node`.
+  # The Menu module holding `node`: the module whose screen lists it, or — for
+  # a module with a single page — the card itself.
   def sidebar_group_key(node)
-    node.ancestors.find { |a| a["data-sidebar-group-key-value"] || a["data-sidebar-section-key"] }
-        &.then { |g| g["data-sidebar-group-key-value"] || g["data-sidebar-section-key"] }
+    return node["data-testid"].delete_prefix("menu-module-") if node["data-testid"].to_s.start_with?("menu-module-")
+
+    node.ancestors.find { |a| a["data-testid"].to_s.start_with?("menu-section-") }
+        &.then { |g| g["data-testid"].delete_prefix("menu-section-") }
   end
 
   let(:new_employee_params) do
@@ -89,25 +96,26 @@ RSpec.describe "Employees sidebar and direct employee creation", type: :request 
   describe "sidebar" do
     it "nests Employee Add Requests under Employees, never as a top-level item" do # 6, 7
       sign_in user_with(:create_employee_requests, :view_employees)
-      links = sidebar_link(html_of(root_path))
+      html = nav_html
+      links = sidebar_link(html)
       expect(links.size).to eq(1)
       expect(sidebar_group_key(links.first)).to eq("employees")
       expect(links.first.text.strip).to eq("طلبات إضافة الموظفين")
       # Plain employees link sits in the same group.
-      employees_link = html_of(root_path).at_css(".sidebar a[href='#{admin_users_path}']")
+      employees_link = nav_links_to(html, admin_users_path).first
       expect(sidebar_group_key(employees_link)).to eq("employees")
     end
 
     it "still nests it under Employees for a requester who can't view employees" do # 4
       sign_in user_with(:create_employee_requests)
-      html = html_of(root_path)
+      html = nav_html
       expect(sidebar_group_key(sidebar_link(html).first)).to eq("employees")
-      expect(html.at_css(".sidebar a[href='#{admin_users_path}']")).to be_nil
+      expect(nav_links_to(html, admin_users_path)).to be_empty
     end
 
     it "hides the entry from users with no Employee Add Request permission" do # 8
       sign_in user_with(:view_employees, :manage_employees)
-      expect(sidebar_link(html_of(root_path))).to be_empty
+      expect(sidebar_link(nav_html)).to be_empty
       get employee_data_requests_path
       expect(response).to redirect_to(root_path)
     end
@@ -115,7 +123,7 @@ RSpec.describe "Employees sidebar and direct employee creation", type: :request 
     it "shows the entry for each Employee Add Request permission" do # 9
       onboarding_permissions.each do |perm|
         sign_in user_with(perm)
-        expect(sidebar_link(html_of(root_path)).size).to eq(1), "#{perm} did not show the entry"
+        expect(sidebar_link(nav_html).size).to eq(1), "#{perm} did not show the entry"
         get employee_data_requests_path
         expect(response).to have_http_status(:ok), "#{perm} could not open the list"
       end
@@ -124,9 +132,9 @@ RSpec.describe "Employees sidebar and direct employee creation", type: :request 
     it "shows everything to the super admin" do
       owner = create(:user, business: business).tap { |u| business.update!(owner: u) }
       sign_in owner
-      html = html_of(root_path)
+      html = nav_html
       expect(sidebar_group_key(sidebar_link(html).first)).to eq("employees")
-      expect(html.at_css(".sidebar a[href='#{admin_users_path}']")).to be_present
+      expect(nav_links_to(html, admin_users_path)).to be_present
     end
   end
 end

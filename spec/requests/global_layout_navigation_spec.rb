@@ -1,7 +1,9 @@
 require "rails_helper"
 
-# Global layout (PR 1, 2026-12-05): icon rail + labelled drawer + secondary
-# navigation + fixed top bar, all rendered from MainNavHelper / WorkspaceHelper.
+# Global layout (PR 1, 2026-12-05): icon rail + secondary navigation + fixed
+# top bar (desktop), and — since 2026-12-06, replacing the labelled drawer
+# below 1024px — the bottom bar's Menu screens, all rendered from
+# MainNavHelper / WorkspaceHelper.
 # These pin the contract the CSS and Stimulus controllers build on; the
 # permission checks themselves are covered by the sidebar / workspace specs.
 RSpec.describe "Global layout navigation", type: :request do
@@ -18,7 +20,6 @@ RSpec.describe "Global layout navigation", type: :request do
   def rail_items   = doc.css(".app-rail a.app-rail__item")
   def rail_keys    = rail_items.map { |a| a["data-testid"].delete_prefix("rail-") }
   def rail_active  = doc.css(".app-rail a.app-rail__item.is-active")
-  def drawer_hrefs = doc.css(".sidebar a.sidebar__nav-item").map { |a| a["href"] }
   def ws_rail_hrefs = doc.css(".ws__rail a.ws__rail-item").map { |a| a["href"] }
   # The section's own links, without those of its nested groups.
   def ws_rail_own_hrefs = doc.css(".ws__rail > .ws__rail-group a.ws__rail-item").map { |a| a["href"] }
@@ -44,9 +45,10 @@ RSpec.describe "Global layout navigation", type: :request do
       expect(doc.at_css(".app-rail__tooltip")["aria-hidden"]).to eq("true")
     end
 
-    it "links only to destinations the drawer offers (same permission source)" do
+    it "links only to destinations the mobile Menu (or the bottom bar's Home) offers (same permission source)" do
       get root_path
-      expect(rail_items.map { |a| a["href"] } - drawer_hrefs).to be_empty
+      rail_hrefs = rail_items.map { |a| a["href"] }
+      expect(rail_hrefs - main_nav_hrefs - [ root_path ]).to be_empty
     end
 
     it "marks the current section active, with aria-current" do
@@ -90,7 +92,9 @@ RSpec.describe "Global layout navigation", type: :request do
       sign_in staff
       get root_path
       expect(rail_keys).to eq(%w[home my_attendance my_shifts requests pay_adjustments my_reviews])
-      expect(rail_items.map { |a| a["href"] }).to match_array(drawer_hrefs - [ edit_profile_password_path, destroy_user_session_path ])
+      rail_hrefs = rail_items.map { |a| a["href"] }
+      # Home is the bottom bar's own destination, never a Menu card.
+      expect(rail_hrefs).to match_array(main_nav_hrefs + [ root_path ])
     end
   end
 
@@ -118,11 +122,12 @@ RSpec.describe "Global layout navigation", type: :request do
       expect(doc.css(".ws__rail a.is-active").map { |a| a["href"] }).to eq([ admin_settings_path ])
     end
 
-    it "keeps the Employees links and nested groups in step with the drawer's Employees group" do
+    it "keeps the Employees links and nested groups in step with the Employees Menu screen" do
       [ payroll_periods_path, admin_shifts_path, performance_reviews_path ].each do |path|
         get path
-        group = doc.css('.sidebar details[data-sidebar-group-key-value="employees"] a.sidebar__nav-item')
-        expect(ws_rail_hrefs).to eq(group.map { |a| a["href"] }), path
+        rail = ws_rail_hrefs
+        get menu_section_path(:employees)
+        expect(rail).to eq(doc.css("a.app-menu__row").map { |a| a["href"] }), path
       end
     end
 
@@ -207,10 +212,13 @@ RSpec.describe "Global layout navigation", type: :request do
       expect(trigger["aria-controls"]).to eq(menu.at_css(".user-menu__panel")["id"])
     end
 
-    it "keeps the drawer's menu button in the top bar" do
+    it "has no drawer or menu button: the bottom bar's grid icon opens the Menu instead" do
       get root_path
-      expect(doc.at_css(".app-topbar button[data-action='click->sidebar#toggle']")).to be_present
+      expect(doc.at_css(".app-topbar button[data-action='click->sidebar#toggle']")).to be_nil
+      expect(doc.at_css(".sidebar")).to be_nil
+      expect(doc.at_css(".sidebar-overlay")).to be_nil
       expect(doc.at_css(".mobile-header")).to be_nil
+      expect(doc.at_css('[data-testid="bottom-nav-menu"]')["href"]).to eq(menu_path)
     end
   end
 

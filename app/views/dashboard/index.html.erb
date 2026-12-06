@@ -16,6 +16,9 @@
 
 <div class="dashboard-compose">
 
+  <%# Mobile (<1024px): compact identity row — brand + account (no global top bar there). %>
+  <%= render "layouts/mobile_appbar" %>
+
   <header class="dashboard-header">
     <%= render "dashboard/greeting" %>
     <%= render "dashboard/quick_actions" %>

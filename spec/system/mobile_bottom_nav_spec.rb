@@ -1,7 +1,8 @@
 require "rails_helper"
 
 # Mobile bottom navigation in a real browser (2026-12-05): icons only, no
-# Payroll or Administration, items sharing the width evenly with centred icons,
+# Payroll or Administration (since 2026-12-06 the grid icon at the end opens
+# the Menu, which holds them), items sharing the width evenly with centred icons,
 # the active item in the accent colour, mirrored in Arabic, fixed to the
 # bottom, never clipped and never scrolling sideways.
 RSpec.describe "Mobile bottom navigation", type: :system do
@@ -52,9 +53,10 @@ RSpec.describe "Mobile bottom navigation", type: :system do
         expect(m[:visible]).to be(true)
         expect(m[:text]).to eq("")
 
-        # Payroll and Administration are gone; the four remaining items stay in order.
+        # Payroll and Administration are gone; the four remaining items stay in
+        # order, then the grid icon that opens the Menu.
         expect(m[:items].map { |i| i[:href] })
-          .to eq([ root_path, attendance_records_path, employee_requests_path, adjustments_path ])
+          .to eq([ root_path, attendance_records_path, employee_requests_path, adjustments_path, menu_path ])
 
         # Fixed to the bottom, full width, no sideways scroll.
         expect(m[:nav][:bottom]).to be_within(1).of(m[:innerHeight])
