@@ -37,10 +37,15 @@ export default class extends Controller {
     const active = this.element.querySelector(".sidebar__nav-item.is-active")
     if (!active) return
 
-    // Force the parent <details> group open even if a cached snapshot left it
-    // collapsed; the server already sets `open`, this guards the preview flash.
-    const group = active.closest("details.sidebar__group")
-    if (group && !group.open) group.open = true
+    // Force every enclosing <details> group open (a nested group such as
+    // Attendance & Shifts inside Employees, and the section itself) even if a
+    // cached snapshot left it collapsed; the server already sets `open`, this
+    // guards the preview flash.
+    let group = active.closest("details")
+    while (group) {
+      if (!group.open) group.open = true
+      group = group.parentElement?.closest("details")
+    }
 
     const scroller = active.closest(".sidebar__nav")
     if (!scroller) return

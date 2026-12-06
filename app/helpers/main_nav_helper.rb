@@ -6,6 +6,11 @@
 #   • the secondary navigation of the Employees and Administration sections
 #     (layouts/_workspace, via #current_secondary_nav).
 #
+# Attendance & Shifts and Performance are not top-level sections: they are
+# expandable groups nested inside Employees in every presentation (drawer
+# group, Employees rail icon, Employees secondary navigation). Their sections,
+# permission checks and active states stay in WorkspaceHelper.
+#
 # Each link keeps exactly the permission check and is-active condition the
 # sidebar used before the rail existed; workspaces (Finance, Inventory, …)
 # keep theirs in WorkspaceHelper.
@@ -56,7 +61,8 @@ module MainNavHelper
   end
 
   # Employees: people + payroll + requests (the Employees group's own links;
-  # Attendance & Shifts and Performance are workspaces with their own entry).
+  # Attendance & Shifts and Performance follow as nested groups — see
+  # #nav_employee_workspaces).
   def nav_employee_links
     @nav_employee_links ||= begin
       show_adjustments = current_user.can?(:view_adjustments) || current_user.can?(:manage_adjustments) || current_user.can?(:approve_adjustments)
@@ -78,8 +84,8 @@ module MainNavHelper
     end
   end
 
-  # Attendance & Shifts and Performance — one entry each, linking to the first
-  # section the user can open; hidden when there is none (WorkspaceHelper).
+  # Attendance & Shifts and Performance — nested groups of Employees, each with
+  # the sections the user can open; hidden when there is none (WorkspaceHelper).
   def nav_employee_workspaces
     @nav_employee_workspaces ||= WorkspaceHelper::EMPLOYEE_WORKSPACE_KEYS.filter_map { |key| workspace(key) }
   end
@@ -159,11 +165,11 @@ module MainNavHelper
     return nav_staff_links.map { |link| rail_item_from(link) } unless current_user.management_sidebar?
 
     items = [ RailItem.new(key: :home, label: t("nav.home"), path: root_path, icon: :home, active: nav_home_active?) ]
-    if nav_employee_links.any?
-      items << RailItem.new(key: :employees, label: t("nav.section_employees"), path: nav_employee_links.first.path,
-                            icon: :employees, active: nav_employee_links.any?(&:active))
+    if nav_employee_links.any? || nav_employee_workspaces.any?
+      items << RailItem.new(key: :employees, label: t("nav.section_employees"), path: nav_employees_root_path,
+                            icon: :employees, active: nav_employees_group_active?)
     end
-    (nav_employee_workspaces + nav_general_workspaces).each do |ws|
+    nav_general_workspaces.each do |ws|
       items << RailItem.new(key: ws.key, label: ws.title, path: ws.root_path, icon: ws.icon,
                             active: ws.key == current_workspace&.key)
     end
@@ -180,11 +186,21 @@ module MainNavHelper
 
   # The section navigation shown beside the content: the current workspace's,
   # or — on an Employees / Administration page — that group's links, in the
-  # same Workspace shape so layouts/_workspace renders both. nil elsewhere.
+  # same Workspace shape so layouts/_workspace renders both. Attendance &
+  # Shifts and Performance pages show the Employees navigation, with their own
+  # sections in its nested group. nil elsewhere.
   def current_secondary_nav
     return @current_secondary_nav if defined?(@current_secondary_nav)
 
-    @current_secondary_nav = current_workspace || current_nav_group_workspace
+    ws = current_workspace
+    @current_secondary_nav =
+      if ws.nil?
+        current_nav_group_workspace
+      elsif WorkspaceHelper::EMPLOYEE_WORKSPACE_KEYS.include?(ws.key)
+        nav_employees_workspace
+      else
+        ws
+      end
   end
 
   private
@@ -197,20 +213,35 @@ module MainNavHelper
     RailItem.new(key: link.key, label: link.label, path: link.path, icon: link.key, active: link.active)
   end
 
+  # The Employees entry's destination: its first link, else the first nested
+  # group's first section.
+  def nav_employees_root_path
+    nav_employee_links.first&.path || nav_employee_workspaces.first&.root_path
+  end
+
   def current_nav_group_workspace
     return nil unless current_user.management_sidebar?
+    return nav_employees_workspace if nav_employee_links.any?(&:active)
+    return nil unless nav_admin_links.any?(&:active)
 
-    { employees: [ nav_employee_links, "nav.section_employees" ],
-      administration: [ nav_admin_links, "nav.section_administration" ] }.each do |key, (links, title_key)|
-      next unless links.any?(&:active)
+    nav_group_workspace(:administration, "nav.section_administration", nav_admin_links, nav_admin_links.first.path)
+  end
 
-      sections = links.map do |link|
-        WorkspaceHelper::Section.new(key: link.key, label: link.label, path: link.path, group: nil,
-                                     primary: true, active: link.active)
-      end
-      return WorkspaceHelper::Workspace.new(key: key, title: t(title_key), subtitle: nil, icon: key,
-                                            root_path: links.first.path, groups: {}, sections: sections)
+  # The Employees secondary navigation: its own links, then Attendance & Shifts
+  # and Performance as nested groups.
+  def nav_employees_workspace
+    return nil if nav_employee_links.empty? && nav_employee_workspaces.empty?
+
+    nav_group_workspace(:employees, "nav.section_employees", nav_employee_links, nav_employees_root_path,
+                        nested: nav_employee_workspaces)
+  end
+
+  def nav_group_workspace(key, title_key, links, root_path, nested: [])
+    sections = links.map do |link|
+      WorkspaceHelper::Section.new(key: link.key, label: link.label, path: link.path, group: nil,
+                                   primary: true, active: link.active)
     end
-    nil
+    WorkspaceHelper::Workspace.new(key: key, title: t(title_key), subtitle: nil, icon: key, root_path: root_path,
+                                   groups: {}, sections: sections, nested: nested)
   end
 end

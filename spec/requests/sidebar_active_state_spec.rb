@@ -19,11 +19,11 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
   GROUPS = {
     "administration" => { path: :admin_settings_path, label_key: "nav.section_administration" }
   }.freeze
-  # Finance, Inventory, Laundry, Attendance & Shifts and Performance are not
-  # collapsible groups: each is a single entry point into a workspace whose
-  # sections live in the workspace's own nav (see
-  # spec/requests/inventory/workspace_navigation_spec.rb,
-  # spec/requests/finance_laundry_workspace_navigation_spec.rb and
+  # Finance, Inventory and Laundry are not collapsible groups: each is a single
+  # entry point into a workspace whose sections live in the workspace's own nav
+  # (see spec/requests/inventory/workspace_navigation_spec.rb and
+  # spec/requests/finance_laundry_workspace_navigation_spec.rb). Attendance &
+  # Shifts and Performance are expandable groups nested inside Employees (see
   # spec/requests/attendance_performance_workspace_navigation_spec.rb).
 
   def group_details_regex(key, open:)
@@ -145,12 +145,17 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
     expect(active.text).to include(I18n.t("nav.inventory_workspace"))
   end
 
-  it "shows Performance as a single highlighted entry (not a group) on a performance page" do
+  it "opens Performance as a nested group of Employees on a performance page, highlighting only that page" do
     get performance_reviews_path
     html = Nokogiri::HTML(response.body)
     expect(response.body).not_to include(%(data-sidebar-group-key-value="performance"))
+    sub = html.at_css('.sidebar details.sidebar__group[data-sidebar-group-key-value="employees"][open] ' \
+                      'details.sidebar__subgroup[data-sidebar-group-key-value="employees-performance"]')
+    expect(sub["open"]).not_to be_nil
+    expect(sub["data-sidebar-group-active-value"]).to eq("true")
     active = html.css(".sidebar a.sidebar__nav-item.is-active")
-    expect(active.map { |a| a["href"] }).to eq([ performance_root_path ])
+    expect(active.map { |a| a["href"] }).to eq([ performance_reviews_path ])
+    expect(active.first["aria-current"]).to eq("page")
   end
 
   it "works the same under the Arabic locale (RTL)" do
@@ -160,9 +165,12 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
 
     expect(body).to include('dir="rtl"')
     html = Nokogiri::HTML(body)
-    active = html.css(%(.sidebar [data-sidebar-group-key-value="employees"] a.sidebar__nav-item--workspace.is-active))
-    expect(active.size).to eq(1)
-    expect(active.text).to include(I18n.t("nav.section_performance", locale: :ar))
+    sub = html.css(%(.sidebar [data-sidebar-group-key-value="employees"] details.sidebar__subgroup[open][data-sidebar-group-active-value="true"]))
+    expect(sub.size).to eq(1)
+    expect(sub.at_css("summary").text).to include(I18n.t("nav.section_performance", locale: :ar))
+    active = sub.css("a.sidebar__nav-item.is-active")
+    expect(active.map { |a| a["href"] }).to eq([ performance_root_path ])
+    expect(active.text).to include(I18n.t("nav.performance_dashboard", locale: :ar))
   end
 
   it "renders correctly under English (LTR) with the same component, no duplicated markup" do
@@ -179,7 +187,7 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
   describe "main sidebar structure" do
     def html = Nokogiri::HTML(response.body)
     # Every section in order: collapsible groups (<details>) and plain single-item sections (<div>).
-    def section_keys = html.css(".sidebar [data-sidebar-group-key-value], .sidebar [data-sidebar-section-key]")
+    def section_keys = html.css(".sidebar__nav > [data-sidebar-group-key-value], .sidebar__nav > [data-sidebar-section-key]")
                            .map { |n| n["data-sidebar-group-key-value"] || n["data-sidebar-section-key"] }
     def collapsible_keys = html.css(".sidebar details.sidebar__group").map { |d| d["data-sidebar-group-key-value"] }
     def plain_keys = html.css(".sidebar div.sidebar__section").map { |d| d["data-sidebar-section-key"] }
@@ -215,20 +223,28 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
       expect(employees["data-controller"]).to be_nil # no remembered expand/collapse state
     end
 
-    it "puts each page in its section, in order, with workspaces as single entries" do
+    it "puts each page in its section, in order, with Attendance & Performance nested in Employees" do
       get root_path
       # Home is one link: no separate Dashboard / Operations entries.
       expect(section_hrefs("home")).to eq([ root_path ])
       expect(html.css(".sidebar a").map { |a| a.text.strip }).not_to include(I18n.t("nav.dashboard"))
-      # Employee pages, then the two employee workspaces (Attendance & Shifts
-      # opens on its first section, attendance logs; Performance on its dashboard).
+      # Employee pages, then the two nested groups with every section, in
+      # their workspace order.
       expect(section_hrefs("employees")).to eq([ admin_users_path, employee_data_requests_path,
                                                  admin_employee_obligations_path, payroll_periods_path,
                                                  adjustments_path, employee_requests_path,
-                                                 attendance_records_path, performance_root_path ])
-      workspace_entries = html.css('.sidebar [data-sidebar-group-key-value="employees"] a.sidebar__nav-item--workspace')
-      expect(workspace_entries.map { |a| a["href"] }).to eq([ attendance_records_path, performance_root_path ])
-      expect(workspace_entries.map { |a| a.text.strip }).to eq([ I18n.t("nav.section_attendance_shifts"), I18n.t("nav.section_performance") ])
+                                                 attendance_records_path, shift_assignments_path, admin_shifts_path,
+                                                 admin_shift_rule_profiles_path, holidays_path,
+                                                 admin_biometric_punch_logs_path,
+                                                 performance_root_path, performance_observations_path,
+                                                 performance_reviews_path, performance_reports_path,
+                                                 admin_evaluation_templates_path ])
+      subgroups = html.css('.sidebar details[data-sidebar-group-key-value="employees"] details.sidebar__subgroup')
+      expect(subgroups.map { |d| d["data-sidebar-group-key-value"] }).to eq(%w[employees-attendance employees-performance])
+      expect(subgroups.map { |d| d.at_css("summary .sidebar__nav-item-label").text.strip })
+        .to eq([ I18n.t("nav.section_attendance_shifts"), I18n.t("nav.section_performance") ])
+      # Collapsed while the page is outside them.
+      expect(subgroups.map { |d| d["open"] }).to all(be_nil)
       expect(section_hrefs("workspaces")).to eq([ finance_root_path, inventory_root_path, laundry_root_path ])
       # Administration holds system configuration only — no employee workflows,
       # and evaluation templates moved into the Performance workspace. Audit
@@ -237,11 +253,14 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
                                                       admin_permission_roles_path, admin_settings_path,
                                                       admin_departments_path, admin_job_titles_path,
                                                       audit_failures_path ])
-      # No attendance/shift or performance child page is linked from the main sidebar.
-      sidebar = html.css(".sidebar a").map { |a| a["href"] }
-      expect(sidebar).not_to include(admin_shifts_path, shift_assignments_path, admin_shift_rule_profiles_path,
-                                     admin_biometric_punch_logs_path, performance_observations_path,
-                                     performance_reviews_path, performance_reports_path, admin_evaluation_templates_path)
+      # Attendance & Shifts and Performance are no longer top-level sections, and
+      # their pages are linked only from inside their nested group.
+      expect(section_keys).not_to include("attendance", "performance")
+      outside = html.css(".sidebar a").reject { |a| a.ancestors("details.sidebar__subgroup").any? }.map { |a| a["href"] }
+      expect(outside).not_to include(attendance_records_path, admin_shifts_path, shift_assignments_path,
+                                     admin_shift_rule_profiles_path, holidays_path, admin_biometric_punch_logs_path,
+                                     performance_root_path, performance_observations_path, performance_reviews_path,
+                                     performance_reports_path, admin_evaluation_templates_path)
     end
 
     it "starts the everyday groups open and Administration closed" do
@@ -263,16 +282,20 @@ RSpec.describe "Sidebar collapsible groups", type: :request do
     end
 
     {
-      admin_shifts_path:                :attendance_records_path,
-      admin_biometric_punch_logs_path:  :attendance_records_path,
-      performance_observations_path:    :performance_root_path,
-      admin_evaluation_templates_path:  :performance_root_path
-    }.each do |page, entry|
-      it "on #{page} highlights only the employee workspace entry, inside the open Employees group" do
+      admin_shifts_path:                "attendance",
+      new_admin_shift_path:             "attendance",
+      admin_biometric_punch_logs_path:  "attendance",
+      performance_observations_path:    "performance",
+      admin_evaluation_templates_path:  "performance"
+    }.each do |page, group|
+      it "on #{page} opens the nested #{group} group inside the open Employees group, highlighting only that section" do
         get send(page)
-        active = html.css(".sidebar a.sidebar__nav-item.is-active").map { |a| a["href"] }
-        expect(active).to eq([ send(entry) ])
         expect(open_keys).to include("employees")
+        open_subgroups = html.css(".sidebar details.sidebar__subgroup[open]").map { |d| d["data-sidebar-group-key-value"] }
+        expect(open_subgroups).to eq([ "employees-#{group}" ])
+        active = html.css(".sidebar a.sidebar__nav-item.is-active")
+        expect(active.size).to eq(1)
+        expect(active.first.ancestors("details.sidebar__subgroup").first["data-sidebar-group-key-value"]).to eq("employees-#{group}")
       end
     end
 

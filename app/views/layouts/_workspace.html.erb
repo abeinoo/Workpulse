@@ -3,7 +3,10 @@
   navigation, rendered as a layout from layouts/application:
     • workspace modules (Inventory, Finance, Laundry, Attendance & Shifts,
       Performance — WorkspaceHelper),
-    • the Employees and Administration sections (MainNavHelper).
+    • the Employees and Administration sections (MainNavHelper). The
+      Employees navigation also carries Attendance & Shifts and Performance
+      as nested groups (ws.nested): expandable groups in the rail, headed
+      sections in the "More" menu of the tab strip.
   The breadcrumb lives in the fixed top bar (layouts/_topbar).
 
   One section list, two presentations:
@@ -18,9 +21,10 @@
     ws - a WorkspaceHelper::Workspace (sections already permission-filtered).
 %>
 <% sections    = ws.sections %>
+<% nested      = Array(ws.nested) %>
 <% primary     = sections.select(&:primary) %>
 <% more        = sections.reject(&:primary) %>
-<% active_more = more.find(&:active) %>
+<% active_more = (more + nested.flat_map(&:sections)).find(&:active) %>
 <% rail_id     = "secondary-nav" %>
 
 <div class="ws ws--<%= ws.key %>" data-controller="secondary-nav">
@@ -49,7 +53,7 @@
       <% end %>
     </nav>
 
-    <% if more.any? %>
+    <% if more.any? || nested.any? %>
       <div class="ws__more" data-controller="dropdown">
         <button type="button"
                 class="ws__tab ws__more-btn <%= 'is-active' if active_more %>"
@@ -69,6 +73,17 @@
               <span><%= section.label %></span>
             <% end %>
           <% end %>
+          <% nested.each do |sub| %>
+            <p class="ws__more-heading"><%= sub.title %></p>
+            <% sub.sections.each do |section| %>
+              <%= link_to section.path,
+                    class: "ws__more-item #{'is-active' if section.active}",
+                    aria: { current: (section.active ? "page" : nil) } do %>
+                <%= nav_icon(section.key) %>
+                <span><%= section.label %></span>
+              <% end %>
+            <% end %>
+          <% end %>
         </div>
       </div>
     <% end %>
@@ -83,21 +98,31 @@
         <span class="ws__rail-icon"><%= nav_icon(ws.icon, size: 18) %></span>
         <span class="ws__rail-title"><%= ws.title %></span>
       </div>
-      <% sections.group_by(&:group).each do |group, group_sections| %>
-        <% label_key = ws.groups[group] if group %>
-        <div class="ws__rail-group <%= 'ws__rail-group--footer' if group == :settings %>">
-          <% if label_key %>
-            <span class="ws__rail-label"><%= t(label_key) %></span>
-          <% end %>
-          <% group_sections.each do |section| %>
-            <%= link_to section.path,
-                  class: "ws__rail-item #{'is-active' if section.active}",
-                  aria: { current: (section.active ? "page" : nil) } do %>
-              <%= nav_icon(section.key) %>
-              <span><%= section.label %></span>
-            <% end %>
-          <% end %>
-        </div>
+      <%= render "layouts/workspace_rail_groups", ws: ws %>
+      <% nested.each_with_index do |sub, i| %>
+        <%# Expandable nested group: open when it holds the current page,
+            otherwise the user's remembered choice (shared with the drawer's
+            nested group), collapsed by default. %>
+        <% sub_active = sub.sections.any?(&:active) %>
+        <% sub_id     = "secondary-nav-#{sub.key}" %>
+        <details class="ws__rail-sub <%= 'ws__rail-sub--first' if i.zero? && sections.any? %>" <%= "open" if sub_active %>
+                 data-controller="sidebar-group"
+                 data-sidebar-group-key-value="<%= ws.key %>-<%= sub.key %>"
+                 data-sidebar-group-active-value="<%= sub_active ? "true" : "false" %>"
+                 data-action="toggle->sidebar-group#onToggle"
+                 data-testid="secondary-nav-group-<%= sub.key %>">
+          <summary class="ws__rail-sub-toggle"
+                   aria-expanded="<%= sub_active ? "true" : "false" %>"
+                   aria-controls="<%= sub_id %>"
+                   data-sidebar-group-target="summary">
+            <%= nav_icon(sub.icon) %>
+            <span class="ws__rail-sub-title"><%= sub.title %></span>
+            <svg class="ws__rail-sub-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <div class="ws__rail-sub-body" id="<%= sub_id %>">
+            <%= render "layouts/workspace_rail_groups", ws: sub %>
+          </div>
+        </details>
       <% end %>
     </nav>
 

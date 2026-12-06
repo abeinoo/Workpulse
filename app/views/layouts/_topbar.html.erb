@@ -7,9 +7,12 @@
 
   Locals:
     ws - the current secondary navigation (MainNavHelper#current_secondary_nav)
-         or nil: its title and active section complete the breadcrumb.
+         or nil: its title and active section complete the breadcrumb. When the
+         page belongs to a nested group (Attendance & Shifts / Performance in
+         Employees), that group's title sits between the two.
 %>
-<% sections = ws&.sections || [] %>
+<% nested_ws = Array(ws&.nested).find { |sub| sub.sections.any?(&:active) } %>
+<% sections = (nested_ws || ws)&.sections || [] %>
 <% current  = sections.find(&:active) %>
 <% overview = sections.first if sections.first&.key == :overview %>
 
@@ -30,13 +33,15 @@
         <% end %>
       </li>
       <% if ws %>
-        <li>
-          <% if overview && current == overview && current_page?(overview.path) %>
-            <span aria-current="page"><%= ws.title %></span>
-          <% else %>
-            <%= link_to ws.title, ws.root_path %>
-          <% end %>
-        </li>
+        <% [ ws, nested_ws ].compact.each do |crumb_ws| %>
+          <li class="<%= 'app-topbar__crumb--parent' if nested_ws && crumb_ws == ws %>">
+            <% if crumb_ws == (nested_ws || ws) && overview && current == overview && current_page?(overview.path) %>
+              <span aria-current="page"><%= crumb_ws.title %></span>
+            <% else %>
+              <%= link_to crumb_ws.title, crumb_ws.root_path %>
+            <% end %>
+          </li>
+        <% end %>
         <% if current && current != overview %>
           <li>
             <% if current_page?(current.path) %>
