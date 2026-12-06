@@ -18,10 +18,11 @@ RSpec.describe "Role Edit — inventory section navigation (browser)", type: :sy
     visit edit_admin_permission_role_path(role)
   end
 
-  it "opens a collapsed section from the navigation and marks it current" do
+  it "shows a section from the sidebar, one at a time, and marks it current" do
     expect(page).to have_no_css("[data-testid='permission-card-approve_purchase_requests']", visible: :visible)
     nav_link(:purchasing).click
-    expect(page).to have_css("details#inventory_purchasing[open]")
+    expect(page).to have_css("#inventory_purchasing", visible: :visible)
+    expect(page).to have_no_css("#inventory_goods_receiving", visible: :visible)
     expect(page).to have_css("[data-testid='permission-card-approve_purchase_requests']", visible: :visible)
     expect(nav_link(:purchasing)["aria-current"]).to eq("true")
     expect(nav_link(:access_catalogue)["aria-current"]).to be_nil
@@ -55,8 +56,11 @@ RSpec.describe "Role Edit — inventory section navigation (browser)", type: :sy
     expect(nav_link(:stock_issues)[:class]).to include("permission-section-nav__link--match")
     expect(nav_link(:purchasing)["aria-disabled"]).to eq("true")
 
-    nav_link(:stock_issues).click
-    expect(page).to have_css("details#inventory_stock_issues[open]")
+    nav_link(:stock_issues).click # leaves the search for that section (2026-12-06)
+    expect(page).to have_css("#inventory_stock_issues", visible: :visible)
+    expect(search.value).to eq("")
+    expect(page).to have_no_css("#inventory_goods_receiving", visible: :visible)
+    search.fill_in(with: "void_")
 
     search.fill_in(with: "")
     expect(nav_link(:purchasing)["aria-disabled"]).to be_nil
@@ -69,9 +73,11 @@ RSpec.describe "Role Edit — inventory section navigation (browser)", type: :sy
     page.current_window.resize_to(390, 844)
     visit edit_admin_permission_role_path(role)
     expect(page).to have_css("html[dir='rtl']")
+    find("[data-testid='role-nav-toggle']").click # 2026-12-06: the sidebar folds behind a button on a phone
     expect(page).to have_css("[data-testid='inventory-section-nav']", visible: :visible)
     nav_link(:stock_transfers).click
-    expect(page).to have_css("details#inventory_stock_transfers[open]")
+    expect(page).to have_css("#inventory_stock_transfers", visible: :visible)
+    expect(page).to have_no_css("[data-testid='inventory-section-nav']", visible: :visible) # folded again
     expect(page).to have_content(I18n.t("admin.permission_roles.inventory_sections.transfer_rules.both", locale: :ar))
     overflow = page.evaluate_script("document.documentElement.scrollWidth > window.innerWidth + 1")
     expect(overflow).to be(false)

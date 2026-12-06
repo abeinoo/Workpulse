@@ -20,7 +20,7 @@ RSpec.describe "Role Edit — confirmations, review, discard and errors (browser
     owner.update!(preferred_locale: locale)
     sign_in owner
     visit edit_admin_permission_role_path(role)
-    page.execute_script("document.querySelectorAll('details.permission-group').forEach((d) => { d.open = true })")
+    show_all_permission_panels # 2026-12-06: every area at once (one is shown at a time)
   end
 
   describe "confirmations" do
@@ -46,7 +46,7 @@ RSpec.describe "Role Edit — confirmations, review, discard and errors (browser
     end
 
     it "uses one dialog for a section All that would enable Manage Inventory, listing it first" do
-      find("details#inventory_access_catalogue .permission-group__toggle").click
+      find("#inventory_access_catalogue .permission-group__toggle").click
       list = role_confirm_dialog.find("[data-testid='role-confirm-list']")
       expect(list.all("li").first["data-perm"]).to eq("manage_inventory")
       expect(role_confirm_dialog).to have_css("[data-testid='role-confirm-broad']", visible: :visible)
@@ -56,16 +56,16 @@ RSpec.describe "Role Edit — confirmations, review, discard and errors (browser
     end
 
     it "does not ask for small changes, nor when deselecting" do
-      find("details#inventory_purchasing .permission-group__toggle").click # 4 permissions
+      find("#inventory_purchasing .permission-group__toggle").click # 5 permissions
       expect(page).to have_no_css("[data-testid='role-confirm-dialog'][open]")
       expect(box(:create_purchase_requests)).to be_checked
-      find("details#inventory_purchasing .permission-group__toggle").click
+      find("#inventory_purchasing .permission-group__toggle").click
       expect(page).to have_no_css("[data-testid='role-confirm-dialog'][open]")
       expect(box(:create_purchase_requests)).not_to be_checked
     end
 
     it "confirms Select all permissions" do
-      click_button I18n.t("admin.permission_roles.form.select_all")
+      find("[data-testid='role-select-every']").click # every permission of the role
       expect(role_confirm_dialog.find("[data-testid='role-confirm-count']")).to have_text(
         I18n.t("admin.permission_roles.form_safety.enable_count", count: PermissionRole::PERMISSION_GROUPS.values.flatten.uniq.size - 3))
       cancel_role_confirm
@@ -119,7 +119,7 @@ RSpec.describe "Role Edit — confirmations, review, discard and errors (browser
 
       find("[data-testid='discard-changes']").click
       accept_role_confirm
-      expect(page).to have_css("[data-testid='inventory-module']")
+      expect(page).to have_css("[data-testid='inventory-module']", visible: :all)
       expect(box(:confirm_goods_receipts)).not_to be_checked
       expect(scope_value(:create_goods_receipts)).to eq("selected_warehouses")
       expect(carried_scope_ids(:create_goods_receipts)).to eq([ alpha.id ])

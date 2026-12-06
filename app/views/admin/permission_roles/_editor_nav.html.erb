@@ -1,0 +1,60 @@
+<%# Role Edit's sidebar (2026-12-06): Role details, then every permission area
+    under its heading (PermissionRolesHelper#role_editor_areas). On a narrow
+    screen it folds behind a button showing the current area. Display only.
+    Locals: permission_role, active_panel, errors_by_perm. %>
+<% e = "admin.permission_roles.editor" %>
+<% selections = @warehouse_scope_selections || {} %>
+<% total    = PermissionRole::PERMISSION_GROUPS.values.flatten.uniq.size %>
+<% selected = PermissionRole::PERMISSION_GROUPS.values.flatten.uniq.count { permission_role.has_permission?(_1) } %>
+<nav class="role-nav" aria-label="<%= t("#{e}.nav_label") %>" data-permission-role-form-target="nav" data-testid="role-editor-nav">
+  <button type="button" class="role-nav__toggle" aria-expanded="false" aria-controls="role-nav-menu"
+          data-action="permission-role-form#toggleNav" data-testid="role-nav-toggle">
+    <span class="role-nav__toggle-label"><%= t("#{e}.choose_area") %></span>
+    <span class="role-nav__toggle-current" data-permission-role-form-target="navCurrent"></span>
+    <svg class="role-nav__toggle-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+
+  <div class="role-nav__menu" id="role-nav-menu">
+    <ul class="role-nav__list">
+      <li>
+        <a href="#role-details" class="role-nav__item permission-section-nav__link" data-permission-role-form-target="sectionLink"
+           data-section="details" data-action="click->permission-role-form#jumpToSection" data-testid="role-nav-details"
+           <%= tag.attributes("aria-current": ("true" if active_panel == "details")) %>>
+          <span class="role-nav__icon"><%= role_editor_icon(:details) %></span>
+          <span class="role-nav__name permission-section-nav__name"><%= t("#{e}.details") %></span>
+          <% if permission_role.errors.any? && errors_by_perm.empty? %>
+            <span class="permission-section-nav__error" data-testid="role-nav-details-error">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </span>
+          <% end %>
+        </a>
+      </li>
+    </ul>
+
+    <div class="role-nav__overall">
+      <p class="role-nav__overall-title"><%= t("#{e}.permissions_heading") %>
+        <span class="role-nav__overall-count" data-permission-role-form-target="overallCount" data-testid="role-overall-count"><%= t("#{e}.overall_count", selected: selected, total: total) %></span>
+      </p>
+      <div class="role-nav__overall-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-action="permission-role-form#selectAll" data-testid="role-select-every"><%= t("#{e}.select_every") %></button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="permission-role-form#clearAll" data-testid="role-clear-every"><%= t("#{e}.clear_every") %></button>
+      </div>
+    </div>
+
+    <% role_editor_areas.each do |area, items| %>
+      <p class="role-nav__area" id="role-nav-area-<%= area %>"><%= t("#{e}.areas.#{area}") %></p>
+      <% list = if area == :inventory
+                  { tag: :ol, class: "role-nav__list permission-section-nav__list", id: "inventory-section-nav", tabindex: "-1",
+                    aria: { label: t("admin.permission_roles.inventory_sections.nav_label") }, data: { testid: "inventory-section-nav" } }
+                else
+                  { tag: :ul, class: "role-nav__list", aria: { labelledby: "role-nav-area-#{area}" } }
+                end %>
+      <%= content_tag list.delete(:tag), **list do %>
+        <% items.each do |item| %>
+          <%= render "admin/permission_roles/editor_nav_item", item: item, permission_role: permission_role,
+                     active: active_panel == item.key, errors_by_perm: errors_by_perm, selections: selections %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+</nav>

@@ -76,13 +76,18 @@ export default class extends Controller {
     this._links(this.sectionsListTarget, nonEmpty.map(([group, key, count]) => ({
       group, text: this.labelsValue.section_titles?.[key] || key, count, testid: `summary-section-${key}`
     })))
+
+    // The folded tools line (2026-12-06) shows the same two facts.
+    this.dispatch("updated", { detail: {
+      enabledText: this.enabledTarget.textContent, warnings: warnings.length, warningText: warningText.textContent
+    } })
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   _sections() {
     const form = this.element.closest("form") || document
-    return [...form.querySelectorAll("details[data-permission-role-form-target~='group'][data-group^='inventory_']")]
+    return [...form.querySelectorAll("[data-permission-role-form-target~='group'][data-group^='inventory_']")]
   }
 
   _label(key, count, total) {

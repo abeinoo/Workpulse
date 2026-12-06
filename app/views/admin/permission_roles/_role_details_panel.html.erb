@@ -1,0 +1,112 @@
+<%# Role Edit's "Role details" panel (2026-12-06): name, description,
+    application interface, and the preset (new role) or reset-from-preset
+    (existing role). The same fields and Stimulus hooks as before, moved into
+    one panel of the two-panel layout. Locals: f, permission_role, active. %>
+<% e = "admin.permission_roles.editor" %>
+<section class="permission-group role-details" id="role-details" tabindex="-1" aria-labelledby="role-details-title"
+         data-permission-role-form-target="detailsPanel" data-role-editor-panel data-testid="role-details-panel"
+         <%= "hidden" unless active %>>
+  <header class="permission-group__header">
+    <span class="permission-group__icon"><%= role_editor_icon(:details, size: 20) %></span>
+    <div class="permission-group__heading">
+      <h2 class="permission-group__title" id="role-details-title"><%= t("#{e}.details") %></h2>
+      <p class="permission-group__desc"><%= t("#{e}.details_hint") %></p>
+    </div>
+  </header>
+
+  <div class="role-details__body">
+    <div class="form-group">
+      <%= f.label :name, t("admin.permission_roles.form.name"), class: "form-label" %>
+      <%= f.text_field :name,
+            class: "form-control",
+            placeholder: t("admin.permission_roles.form.name_placeholder"),
+            autocomplete: "off",
+            data: { action: "input->permission-role-form#syncTitle" } %>
+    </div>
+
+    <div class="form-group">
+      <%= f.label :description, t("admin.permission_roles.form.description"), class: "form-label" %>
+      <%= f.text_area :description,
+            class: "form-control",
+            rows: 2,
+            placeholder: t("admin.permission_roles.form.description_placeholder") %>
+    </div>
+
+    <div class="role-details__section">
+      <h3 class="form-section-title"><%= t("admin.permission_roles.form.interface_section_title") %></h3>
+      <p class="form-section-desc"><%= t("admin.permission_roles.form.interface_section_hint") %></p>
+      <div class="form-group">
+        <%= f.label :workspace, t("admin.permission_roles.form.workspace_label"), class: "form-label" %>
+        <%= f.select :workspace,
+              options_for_select(
+                PermissionRole.workspaces.keys.map { |w| [t("admin.permission_roles.workspaces.#{w}"), w] },
+                permission_role.workspace
+              ),
+              {},
+              class: "form-control" %>
+        <p class="form-hint"><%= t("admin.permission_roles.form.workspace_hint") %></p>
+      </div>
+    </div>
+
+    <% if permission_role.new_record? %>
+      <div class="role-details__section">
+        <h3 class="form-section-title"><%= t("admin.permission_roles.form.preset_section_title") %></h3>
+        <p class="form-section-desc"><%= t("admin.permission_roles.form.preset_section_hint") %></p>
+        <div class="form-group">
+          <%= f.label :role_type, t("admin.permission_roles.form.role_type_label"), class: "form-label" %>
+          <div class="role-details__preset">
+            <%= f.select :role_type,
+                  options_for_select(
+                    [[t("admin.permission_roles.form.role_type_blank"), ""]] +
+                    PermissionRole::ROLE_TYPES.map { |rt| [t("admin.permission_roles.role_types.#{rt}"), rt] },
+                    permission_role.role_type
+                  ),
+                  {},
+                  class: "form-control",
+                  data: {
+                    "permission-role-form-target": "roleTypeSelect",
+                    action: "change->permission-role-form#onRoleTypeChange"
+                  } %>
+            <button type="button" class="btn btn-secondary btn-sm"
+                    data-action="permission-role-form#applyDefaults"
+                    data-permission-role-form-target="applyDefaultsBtn"
+                    data-confirm="<%= t("admin.permission_roles.form.apply_defaults_confirm") %>"
+                    style="display:none">
+              <%= t("admin.permission_roles.form.apply_defaults_btn") %>
+            </button>
+          </div>
+          <p class="form-hint"><%= t("admin.permission_roles.form.role_type_hint") %></p>
+        </div>
+      </div>
+    <% else %>
+      <details class="preset-reset-panel">
+        <summary class="preset-reset-panel__trigger">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.31"/></svg>
+          <%= t("admin.permission_roles.form.reset_preset_trigger") %>
+        </summary>
+        <div class="preset-reset-panel__body">
+          <p class="preset-reset-panel__desc"><%= t("admin.permission_roles.form.reset_preset_desc") %></p>
+          <div class="preset-reset-panel__controls">
+            <select class="form-control form-control--sm"
+                    aria-label="<%= t("admin.permission_roles.form.role_type_label") %>"
+                    data-permission-role-form-target="roleTypeSelect"
+                    data-action="change->permission-role-form#onRoleTypeChange">
+              <option value=""><%= t("admin.permission_roles.form.role_type_blank") %></option>
+              <% PermissionRole::ROLE_TYPES.each do |rt| %>
+                <option value="<%= rt %>"><%= t("admin.permission_roles.role_types.#{rt}") %></option>
+              <% end %>
+            </select>
+            <button type="button"
+                    class="btn btn-ghost btn-sm"
+                    data-action="permission-role-form#applyDefaults"
+                    data-permission-role-form-target="applyDefaultsBtn"
+                    data-confirm="<%= t("admin.permission_roles.form.reset_preset_confirm") %>"
+                    style="display:none">
+              <%= t("admin.permission_roles.form.reset_preset_btn") %>
+            </button>
+          </div>
+        </div>
+      </details>
+    <% end %>
+  </div>
+</section>

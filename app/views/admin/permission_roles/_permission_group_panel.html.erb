@@ -1,0 +1,60 @@
+<%# One permission area's panel on Role Edit (2026-12-06), used as a layout:
+    the header (icon, title, description, on/off switch, count, Select all /
+    Deselect all) and the block's body (the permission rows). Only the
+    selected panel is shown; a search shows every panel with a match.
+    The switch is the group's existing "All" control
+    (permission-role-form#toggleGroup): on selects all of the area's
+    permissions, off clears them — with the same dependency handling and
+    confirmations. Locals: item (PermissionRolesHelper::RoleEditorItem),
+    permission_role, active (Boolean), errors_by_perm. %>
+<% e       = "admin.permission_roles.editor" %>
+<% label   = item.inventory? ? t("admin.permission_roles.inventory_sections.titles.#{item.section}") : t("admin.permission_roles.groups.#{item.group}") %>
+<% granted = item.permissions.count { permission_role.has_permission?(_1) } %>
+<% failed  = item.permissions.any? { errors_by_perm.key?(_1) } %>
+<section class="permission-group<%= ' permission-group--inventory' if item.inventory? %><%= ' permission-group--error' if failed %><%= ' permission-group--on' if granted.positive? %>"
+         id="<%= item.panel_id %>" tabindex="-1" aria-labelledby="<%= item.panel_id %>-title"
+         data-permission-role-form-target="group" data-group="<%= item.key %>" data-role-editor-panel
+         data-testid="<%= item.inventory? ? "inventory-section-#{item.section}" : "permission-group-#{item.key}" %>"
+         <%= "hidden" unless active %>>
+  <header class="permission-group__header">
+    <span class="permission-group__icon"><%= role_editor_icon(item.key, size: 20) %></span>
+    <div class="permission-group__heading">
+      <h2 class="permission-group__title" id="<%= item.panel_id %>-title"><%= label %></h2>
+      <% description = t("#{e}.descriptions.#{item.key}", default: "") %>
+      <% if description.present? %>
+        <p class="permission-group__desc"><%= description %></p>
+      <% end %>
+    </div>
+    <label class="permission-group__select-all role-switch" title="<%= t("#{e}.group_switch_hint") %>">
+      <input type="checkbox"
+             class="permission-group__toggle role-switch__input"
+             role="switch"
+             <%= "checked" if granted.positive? %>
+             aria-label="<%= t("admin.permission_roles.form_safety.select_group_named", group: label) %>"
+             data-action="change->permission-role-form#toggleGroup"
+             data-permission-role-form-target="groupToggle"
+             data-testid="group-switch-<%= item.key %>">
+      <span class="permission-group__status" data-role="status" data-on="<%= t("#{e}.group_on") %>" data-off="<%= t("#{e}.group_off") %>"
+            data-testid="group-status-<%= item.key %>"><%= t("#{e}.#{granted.positive? ? "group_on" : "group_off"}") %></span>
+    </label>
+  </header>
+
+  <div class="permission-group__toolbar">
+    <span class="permission-group__count" data-permission-role-form-target="groupCount"
+          data-total="<%= item.permissions.size %>" data-testid="group-count-<%= item.key %>">
+      <%= t("admin.permission_roles.form.group_count", selected: granted, total: item.permissions.size) %>
+    </span>
+    <span class="permission-group__toolbar-actions">
+      <button type="button" class="btn btn-ghost btn-sm permission-group__show" hidden data-role="show-in-group"
+              data-action="permission-role-form#showFromSearch" data-testid="group-show-<%= item.key %>">
+        <%= t("#{e}.show_in_group") %>
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="permission-role-form#selectGroup"
+              data-testid="group-select-all-<%= item.key %>"><%= t("admin.permission_roles.form.select_all") %></button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="permission-role-form#deselectGroup"
+              data-testid="group-deselect-all-<%= item.key %>"><%= t("#{e}.deselect_all") %></button>
+    </span>
+  </div>
+
+  <%= yield %>
+</section>

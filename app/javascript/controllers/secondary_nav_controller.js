@@ -16,7 +16,20 @@ export default class extends Controller {
   static targets = ["rail", "toggle"]
 
   connect() {
+    this._applyPageState()
     this.sync()
+  }
+
+  // A page may ask for the rail folded while it is shown
+  // (data-secondary-nav-page="collapsed", e.g. Role Edit's two-panel editor,
+  // 2026-12-06) without changing the remembered preference: every other
+  // page shows the rail as the person left it, so the state is recomputed
+  // from storage on each visit. A toggle on such a page still works as usual.
+  _applyPageState() {
+    let remembered = false
+    try { remembered = localStorage.getItem(STORAGE_KEY) === "collapsed" } catch (e) { /* storage unavailable */ }
+    const pageWantsCollapsed = document.querySelector("[data-secondary-nav-page='collapsed']") !== null
+    document.documentElement.classList.toggle(COLLAPSED, remembered || pageWantsCollapsed)
   }
 
   disconnect() {

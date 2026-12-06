@@ -123,7 +123,7 @@ export default class extends Controller {
   }
 
   _permissionLine(box) {
-    const group = box.closest("details")?.querySelector(".permission-group__title")?.textContent?.trim()
+    const group = box.closest("[data-permission-role-form-target~='group']")?.querySelector(".permission-group__title")?.textContent?.trim()
     return group ? `${box.dataset.label} — ${group}` : box.dataset.label
   }
 

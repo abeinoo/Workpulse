@@ -56,7 +56,9 @@ RSpec.describe "Role Edit â€” bulk scope, safety and accessibility markup (P6.4â
       link = doc.at_css("[data-testid='permission-form-error-link-confirm_goods_receipts']")
       expect(link["data-section"]).to eq("inventory_goods_receiving")
       expect(doc.at_css("[data-testid='section-nav-error-goods_receiving']")).to be_present
-      expect(doc.at_css("details#inventory_goods_receiving")["open"]).not_to be_nil
+      # 2026-12-06: the editor opens on the area holding the refused permission.
+      expect(doc.at_css("#inventory_goods_receiving")["hidden"]).to be_nil
+      expect(doc.css("[data-role-editor-panel]:not([hidden])").map { _1["id"] }).to eq(%w[inventory_goods_receiving])
       expect(doc.at_css("[data-testid='permission-error-create_goods_receipts']")).to be_nil
     end
 
@@ -135,9 +137,10 @@ RSpec.describe "Role Edit â€” bulk scope, safety and accessibility markup (P6.4â
     it "gives the search box and every group / section toggle an accessible name" do
       expect(doc.at_css("[data-permission-role-form-target='searchInput']")["aria-label"]).to eq(t("admin.permission_roles.form_safety.search_label"))
       toggles = doc.css(".permission-group__toggle")
-      expect(toggles.size).to eq(doc.css("details[data-permission-role-form-target='group']").size)
+      expect(toggles.size).to eq(doc.css("[data-permission-role-form-target='group']").size)
       expect(toggles.map { _1["aria-label"] }).to all(start_with("Select all permissions in "))
-      expect(doc.at_css("details[data-group='inventory_purchasing'] .permission-group__toggle")["aria-label"])
+      expect(toggles.map { _1["role"] }).to all(eq("switch")) # 2026-12-06: each area's on / off switch
+      expect(doc.at_css("[data-group='inventory_purchasing'] .permission-group__toggle")["aria-label"])
         .to eq(t("admin.permission_roles.form_safety.select_group_named", group: t("admin.permission_roles.inventory_sections.titles.purchasing")))
     end
 
@@ -148,7 +151,8 @@ RSpec.describe "Role Edit â€” bulk scope, safety and accessibility markup (P6.4â
         expect(nodes.first.name).to eq("dialog")
         expect(nodes.first["aria-labelledby"]).to be_present
       end
-      expect(doc.at_css("[data-testid='back-to-sections']")["href"]).to eq("#inventory-section-nav")
+      # 2026-12-06: the sidebar replaces the "Sections" jump button.
+      expect(doc.at_css("[data-testid='back-to-sections']")).to be_nil
     end
 
     it "offers the owner the bulk Branch warehouse choice" do

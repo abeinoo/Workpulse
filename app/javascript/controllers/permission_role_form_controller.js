@@ -17,19 +17,28 @@ import { Controller } from "@hotwired/stimulus"
 //     linked to their rows, and the affected sections open.
 //   * Events from dialogs and bulk "Include" controls (data-form-ignore) and
 //     the search box are never form changes.
-// P6.6: a "Sections" button brings the section bar back (sticky positioning
-// is inert inside .app-shell).
+//
+// 2026-12-06 — two-panel layout: a sidebar of permission areas (sectionLink)
+// and one panel shown at a time (group targets + Role details). Switching
+// areas only shows and hides panels: every field stays in the form, so
+// nothing unsaved is lost. A search shows every panel with a match (its
+// header names the area); "Show in area" or a sidebar link leaves the
+// search and opens that area, highlighting the matches. Each area's switch
+// is its "All" toggle: on when any of its permissions is selected.
 const CONFIRM_THRESHOLD = 10
 
 export default class extends Controller {
   static targets = ["group", "groupToggle", "checkbox", "scopeRow", "scopeSelect",
                     "searchInput", "groupsContainer", "noResults",
                     "roleTypeSelect", "applyDefaultsBtn", "scopeNotice", "groupCount", "unsaved",
-                    "sectionLink", "sectionNav", "backToSections", "discardButton", "errorSummary",
+                    "sectionLink", "discardButton", "errorSummary",
                     "confirmDialog", "confirmTitle", "confirmLead", "confirmBroad", "confirmCount", "confirmList",
-                    "confirmButton"]
+                    "confirmButton", "confirmOther", "confirmOtherCount", "confirmOtherList",
+                    "detailsPanel", "inventoryModule", "nav", "navCurrent", "overallCount",
+                    "header", "title"]
   static values  = { deps: Object, defaults: Object, countLabel: String, labels: Object, broad: Array,
-                     discardUrl: String, initiallyDirty: Boolean }
+                     discardUrl: String, initiallyDirty: Boolean, overallLabel: String,
+                     active: String, newTitle: String }
 
   connect() {
     this.dirty = false
@@ -40,17 +49,18 @@ export default class extends Controller {
     this._beforeVisit  = (event) => {
       if (this.dirty && !window.confirm(this.unsavedTarget?.dataset.leaveConfirm || "")) event.preventDefault()
     }
-    this._onScroll = () => { if (!this._scrollQueued) { this._scrollQueued = true; requestAnimationFrame(() => this._syncJumpButton()) } }
     window.addEventListener("beforeunload", this._beforeUnload)
     document.addEventListener("turbo:before-visit", this._beforeVisit)
-    window.addEventListener("scroll", this._onScroll, { passive: true })
+    this._savedTitle = this.hasTitleTarget ? this.titleTarget.textContent.trim() : ""
+    this._observeHeader()
+    this._renderPanels()
     this._focusErrors()
   }
 
   disconnect() {
     window.removeEventListener("beforeunload", this._beforeUnload)
     document.removeEventListener("turbo:before-visit", this._beforeVisit)
-    window.removeEventListener("scroll", this._onScroll)
+    this._headerObserver?.disconnect()
   }
 
   // ── Unsaved changes ───────────────────────────────────────────────────────
@@ -117,19 +127,93 @@ export default class extends Controller {
         })
         return
       }
+    } else {
+      // Turning an area off clears every permission selected in it. Asked
+      // first when only some are selected (one might expect "select all"),
+      // or when permissions in other areas depend on them and go too.
+      const removing = this._disabling(group)
+      if (removing.partial || removing.others.length > 0) {
+        event.stopPropagation()   // not applied (yet): no form change
+        this._syncGroupToggle(group) // the switch shows the real state again
+        this._confirmDisable(group, removing, this._t("disable_accept"), () => {
+          this._applyGroup(group, false)
+          this._afterProgrammaticChange()
+        })
+        return
+      }
     }
     this._applyGroup(group, toggle.checked)
   }
 
+  // What clearing an area removes: its selected permissions and — exactly as
+  // _enforceDependencies does on each of them — the selected permissions of
+  // other areas that directly require one of them.
+  _disabling(group) {
+    const boxes   = [...group.querySelectorAll("[data-permission-role-form-target~='checkbox']")]
+    const own     = new Set(boxes.map(cb => cb.dataset.perm))
+    const inGroup = boxes.filter(cb => cb.checked).map(cb => cb.dataset.perm)
+    const others  = []
+    inGroup.forEach(perm => this._dependentsOf(perm).forEach(dependent => {
+      if (own.has(dependent) || others.includes(dependent)) return
+      if (this._checkboxFor(dependent)?.checked) others.push(dependent)
+    }))
+    return { inGroup, others, partial: inGroup.length > 0 && inGroup.length < boxes.length }
+  }
+
+  _confirmDisable(group, { inGroup, others }, accept, onAccept) {
+    const area = group.querySelector(".permission-group__title")?.textContent.trim() || ""
+    this._confirm({
+      mode: "disable", title: this._t("disable_title", { group: area }), lead: this._t("disable_body"), accept,
+      perms: inGroup, countText: this._t("disable_count", { count: inGroup.length }), others
+    }, onAccept)
+  }
+
   _applyGroup(group, checked) {
+    let changed = 0
     group.querySelectorAll("[data-permission-role-form-target~='checkbox']")
          .forEach(cb => {
            if (cb.checked !== checked) {
              cb.checked = checked
              this._enforceDependencies(cb)
              this._syncScopeRow(cb)
+             changed += 1
            }
          })
+    return changed
+  }
+
+  // The panel's Select all / Deselect all buttons: the same as its switch
+  // (dependencies, confirmation before 10+ or a broad permission).
+  selectGroup(event) {
+    const group    = event.currentTarget.closest("[data-permission-role-form-target~='group']")
+    const boxes    = [...group.querySelectorAll("[data-permission-role-form-target~='checkbox']")]
+    const enabling = this._enabling(boxes.filter(cb => !cb.checked).map(cb => cb.dataset.perm))
+    const apply    = () => { if (this._applyGroup(group, true)) this._afterProgrammaticChange() }
+    if (this._needsConfirm(enabling)) this._confirm({ perms: enabling }, apply)
+    else apply()
+  }
+
+  deselectGroup(event) {
+    const group    = event.currentTarget.closest("[data-permission-role-form-target~='group']")
+    const apply    = () => { if (this._applyGroup(group, false)) this._afterProgrammaticChange() }
+    // An explicit "Deselect all" asks only when other areas lose permissions.
+    const removing = this._disabling(group)
+    if (removing.others.length > 0) this._confirmDisable(group, removing, this._t("deselect_accept"), apply)
+    else apply()
+  }
+
+  // The folded inventory tools line copies the live summary's two facts.
+  syncInventoryTools(event) {
+    const tools = event.currentTarget
+    const { enabledText, warnings, warningText } = event.detail || {}
+    const status = tools.querySelector("[data-role='tools-status']")
+    const warn   = tools.querySelector("[data-role='tools-warn']")
+    if (status && enabledText) status.textContent = enabledText
+    if (warn) {
+      warn.hidden = !warnings
+      const text = warn.querySelector("[data-role='text']")
+      if (text && warningText) text.textContent = warningText
+    }
   }
 
   updateGroupToggle(event) {
@@ -145,43 +229,104 @@ export default class extends Controller {
     this.dispatch("refreshed") // inventory-scope-picker refreshes its chips
   }
 
-  // ── Inventory section navigation (P6.1) ──────────────────────────────────
-  // Display only: each link shows its section's selected / total count and
-  // warns while a selected warehouse-scoped permission there still lacks a
-  // scope the server would accept (none chosen, or Selected warehouses with
-  // none ticked). The server refuses those regardless.
+  // ── Area navigation (sidebar) ─────────────────────────────────────────────
+  // Display only: each link shows its area's selected / total count, a dot
+  // while any of them is selected, and (inventory) warns while a selected
+  // warehouse-scoped permission still lacks a scope the server would accept
+  // (none chosen, or Selected warehouses with none ticked). The server
+  // refuses those regardless.
 
+  // A sidebar link (or a live-summary link): show that area. Leaves a search.
   jumpToSection(event) {
-    const link  = event.currentTarget
-    const group = this.groupTargets.find(g => g.dataset.group === link.dataset.section)
     event.preventDefault()
-    if (!group || group.style.display === "none") return // no match while searching
-    group.open = true
-    group.scrollIntoView({ block: "start" })
-    group.querySelector("summary")?.focus({ preventScroll: true })
-    // Mark the section's nav link — also when the jump came from the summary (P6.3).
-    this.sectionLinkTargets.forEach(l => {
-      if (l.dataset.section === link.dataset.section) l.setAttribute("aria-current", "true")
-      else l.removeAttribute("aria-current")
+    const key = event.currentTarget.dataset.section
+    if (!this._panel(key)) return
+    if (this._searching()) this.clearSearch()
+    this._activate(key, { focus: true })
+    this._closeNav()
+  }
+
+  // On a narrow screen the sidebar folds behind a button.
+  toggleNav(event) {
+    const open = !this.navTarget.classList.contains("role-nav--open")
+    this.navTarget.classList.toggle("role-nav--open", open)
+    event?.currentTarget?.setAttribute("aria-expanded", String(open))
+  }
+
+  _closeNav() {
+    if (!this.hasNavTarget) return
+    this.navTarget.classList.remove("role-nav--open")
+    this.navTarget.querySelector(".role-nav__toggle")?.setAttribute("aria-expanded", "false")
+  }
+
+  // The header's title follows the Name field as it is typed.
+  syncTitle(event) {
+    if (!this.hasTitleTarget) return
+    this.titleTarget.textContent = event.currentTarget.value.trim() || this._savedTitle || this.newTitleValue
+  }
+
+  _panels() {
+    return [...(this.hasDetailsPanelTarget ? [this.detailsPanelTarget] : []), ...this.groupTargets]
+  }
+
+  _panel(key) {
+    if (key === "details") return this.hasDetailsPanelTarget ? this.detailsPanelTarget : null
+    return this.groupTargets.find(g => g.dataset.group === key) || null
+  }
+
+  _activate(key, { focus = false } = {}) {
+    const panel = this._panel(key)
+    if (!panel) return
+    this.activeValue = key
+    this._renderPanels()
+    this._bringIntoView(panel)
+    if (focus) panel.focus({ preventScroll: true })
+  }
+
+  // Which panels show: the active one, or — while searching — every one with
+  // a match. The inventory module (its introduction, summary and bulk bar)
+  // shows with any of its sections.
+  _renderPanels() {
+    const searching = this._searching()
+    const active    = this._panel(this.activeValue) || this._panels()[0]
+    this._panels().forEach(panel => {
+      panel.hidden = searching ? !(Number(panel.dataset.matches) > 0) : panel !== active
     })
+    if (this.hasInventoryModuleTarget) {
+      this.inventoryModuleTarget.hidden =
+        !this.groupTargets.some(g => !g.hidden && this.inventoryModuleTarget.contains(g))
+    }
+    this.element.classList.toggle("role-editor--searching", searching)
+    this.sectionLinkTargets.forEach(link => {
+      if (!searching && active && link.dataset.section === (active.dataset.group || "details")) link.setAttribute("aria-current", "true")
+      else link.removeAttribute("aria-current")
+    })
+    if (this.hasNavCurrentTarget) {
+      const link = this.sectionLinkTargets.find(l => l.dataset.section === (active?.dataset.group || "details"))
+      this.navCurrentTarget.textContent = link?.querySelector(".role-nav__name")?.textContent?.trim() || ""
+    }
   }
 
-  // P6.6: back to the section bar from deep in the inventory sections.
-  backToSections(event) {
-    event.preventDefault()
-    if (!this.hasSectionNavTarget) return
-    this.sectionNavTarget.scrollIntoView({ block: "start" })
-    const current = this.sectionLinkTargets.find(l => l.hasAttribute("aria-current")) || this.sectionLinkTargets[0]
-    ;(current || this.sectionNavTarget).focus({ preventScroll: true })
-    this._syncJumpButton()
+  // Scrolls back up to the panel's top when it starts above the header.
+  _bringIntoView(element, block = "start") {
+    const header = this.hasHeaderTarget ? this.headerTarget.getBoundingClientRect().bottom : 0
+    const rect   = element.getBoundingClientRect()
+    if (block === "center") {
+      if (rect.top < header || rect.bottom > window.innerHeight) {
+        window.scrollBy(0, rect.top - header - Math.max(0, (window.innerHeight - header - rect.height) / 2))
+      }
+    } else if (rect.top < header || rect.top > window.innerHeight) {
+      window.scrollBy(0, rect.top - header - 12)
+    }
   }
 
-  _syncJumpButton() {
-    this._scrollQueued = false
-    if (!this.hasBackToSectionsTarget || !this.hasSectionNavTarget) return
-    const nav    = this.sectionNavTarget.getBoundingClientRect()
-    const module = this.sectionNavTarget.closest("[data-testid='inventory-module']")?.getBoundingClientRect()
-    this.backToSectionsTarget.hidden = !(nav.bottom < 0 && module && module.bottom > window.innerHeight / 3)
+  // The sticky header's height, for the sticky sidebar beneath it.
+  _observeHeader() {
+    if (!this.hasHeaderTarget || !("ResizeObserver" in window)) return
+    this._headerObserver = new ResizeObserver(() => {
+      this.element.style.setProperty("--role-editor-header-h", `${this.headerTarget.offsetHeight}px`)
+    })
+    this._headerObserver.observe(this.headerTarget)
   }
 
   // Any change in the form (a dependency, a group toggle, a scope or a
@@ -292,27 +437,49 @@ export default class extends Controller {
     return perms.length >= CONFIRM_THRESHOLD || perms.some(perm => this.broadValue.includes(perm))
   }
 
-  _confirm({ title, lead, perms = [], accept }, onAccept) {
+  // mode "disable" (2026-12-06): perms are the permissions being cleared,
+  // others those of other areas cleared with them (shown with their area).
+  _confirm({ title, lead, perms = [], accept, mode = "enable", countText, others = [] }, onAccept) {
     if (!this.hasConfirmDialogTarget) return onAccept()
-    const broad = perms.some(perm => this.broadValue.includes(perm))
+    const disabling = mode === "disable"
+    const broad = !disabling && perms.some(perm => this.broadValue.includes(perm))
     this._onConfirm = onAccept
     this._confirmOpener = document.activeElement
     this.confirmTitleTarget.textContent = title || (broad ? this._t("broad_title") : this._t("enable_title"))
     this.confirmLeadTarget.textContent = lead || ""
     this.confirmLeadTarget.hidden = !lead
     this.confirmBroadTarget.hidden = !broad
-    this.confirmCountTarget.textContent = this._t("enable_count", { count: perms.length })
+    this.confirmCountTarget.textContent = countText || this._t("enable_count", { count: perms.length })
     this.confirmCountTarget.hidden = perms.length === 0
     const ordered = [...perms.filter(p => this.broadValue.includes(p)), ...perms.filter(p => !this.broadValue.includes(p))]
-    this.confirmListTarget.replaceChildren(...ordered.map(perm => {
-      const li = document.createElement("li")
-      li.textContent = this._checkboxFor(perm)?.dataset.label || perm
-      li.dataset.perm = perm
-      return li
-    }))
+    this.confirmListTarget.replaceChildren(...ordered.map(perm => this._confirmItem(perm)))
     this.confirmListTarget.hidden = perms.length === 0
+    if (this.hasConfirmOtherTarget) {
+      this.confirmOtherTarget.hidden = others.length === 0
+      this.confirmOtherCountTarget.textContent = this._t("disable_others", { count: others.length })
+      this.confirmOtherListTarget.replaceChildren(...others.map(perm => this._confirmItem(perm, { withArea: true })))
+    }
     this.confirmButtonTarget.textContent = accept || this._t("enable")
+    this.confirmButtonTarget.classList.toggle("btn-danger", disabling)
+    this.confirmButtonTarget.classList.toggle("btn-primary", !disabling)
     this.confirmDialogTarget.showModal()
+  }
+
+  _confirmItem(perm, { withArea = false } = {}) {
+    const box = this._checkboxFor(perm)
+    const li  = document.createElement("li")
+    li.textContent = box?.dataset.label || perm
+    li.dataset.perm = perm
+    if (withArea) {
+      const area = box?.closest("[data-permission-role-form-target~='group']")?.querySelector(".permission-group__title")
+      if (area) {
+        const span = document.createElement("span")
+        span.className = "role-dialog__area"
+        span.textContent = area.textContent.trim()
+        li.append(" ", span)
+      }
+    }
+    return li
   }
 
   confirmAccept() {
@@ -358,39 +525,69 @@ export default class extends Controller {
     const box   = this._checkboxFor(link.dataset.perm)
     if (!group || !box) return
     event.preventDefault()
-    group.open = true
-    if (group.style.display === "none") { // hidden by a search: clear it
-      this.searchInputTarget.value = ""
-      this.filterPermissions()
-    }
-    box.closest(".permission-card")?.scrollIntoView({ block: "center" })
+    if (this._searching()) this.clearSearch()
+    this._activate(group.dataset.group)
+    const card = box.closest(".permission-card")
+    if (card) this._bringIntoView(card, "center")
     box.focus({ preventScroll: true })
   }
 
   // ── Search / filter ───────────────────────────────────────────────────────
 
+  // Searches every area at once: each panel with a match shows, its header
+  // naming the area, with only its matching rows. Not a form change.
   filterPermissions() {
-    const query = this.searchInputTarget.value.trim().toLowerCase()
+    const query = this._query()
     let anyVisible = false
 
     this.groupTargets.forEach(group => {
-      const cards = group.querySelectorAll(".permission-card")
-      let groupHasMatch = false
-
-      cards.forEach(card => {
-        const name = (card.dataset.permName || "").toLowerCase()
-        const match = !query || name.includes(query)
+      let matches = 0
+      group.querySelectorAll(".permission-card").forEach(card => {
+        const match = !query || (card.dataset.permName || "").toLowerCase().includes(query)
         card.style.display = match ? "" : "none"
-        if (match) groupHasMatch = true
+        if (match) matches += 1
       })
-
-      group.style.display = groupHasMatch ? "" : "none"
-      if (groupHasMatch && query) group.open = true // show the matches inside collapsed groups
-      if (groupHasMatch) anyVisible = true
+      group.dataset.matches = query ? String(matches) : ""
+      const show = group.querySelector("[data-role='show-in-group']")
+      if (show) show.hidden = !query || matches === 0
+      if (matches) anyVisible = true
     })
 
-    this.noResultsTarget.style.display = anyVisible ? "none" : ""
+    this.noResultsTarget.style.display = !query || anyVisible ? "none" : ""
+    this._renderPanels()
     this._syncSectionSearch(query)
+  }
+
+  clearSearch() {
+    if (!this.hasSearchInputTarget) return
+    this.searchInputTarget.value = ""
+    this.filterPermissions()
+  }
+
+  // "Show in area" on a search result's panel: leave the search, open the
+  // area and highlight the permissions that matched.
+  showFromSearch(event) {
+    const group = event.currentTarget.closest("[data-permission-role-form-target~='group']")
+    if (!group) return
+    const found = [...group.querySelectorAll(".permission-card")].filter(card => card.style.display !== "none")
+    this.clearSearch()
+    this._activate(group.dataset.group)
+    found.forEach(card => {
+      card.classList.add("permission-card--found")
+      setTimeout(() => card.classList.remove("permission-card--found"), 2400)
+    })
+    const first = found[0]
+    if (!first) return
+    this._bringIntoView(first, "center")
+    first.querySelector("[data-permission-role-form-target~='checkbox']")?.focus({ preventScroll: true })
+  }
+
+  _query() {
+    return this.hasSearchInputTarget ? this.searchInputTarget.value.trim().toLowerCase() : ""
+  }
+
+  _searching() {
+    return this._query() !== ""
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
@@ -459,10 +656,13 @@ export default class extends Controller {
     const boxes  = [...group.querySelectorAll("[data-permission-role-form-target~='checkbox']")]
     const toggle = group.querySelector("[data-permission-role-form-target~='groupToggle']")
     if (!toggle) return
-    const all  = boxes.every(b => b.checked)
+    // The area's switch: on while any of its permissions is selected.
     const some = boxes.some(b => b.checked)
-    toggle.checked       = all
-    toggle.indeterminate = !all && some
+    toggle.checked       = some
+    toggle.indeterminate = false
+    group.classList.toggle("permission-group--on", some)
+    const status = group.querySelector("[data-role='status']")
+    if (status) status.textContent = some ? status.dataset.on : status.dataset.off
     const count = group.querySelector("[data-permission-role-form-target~='groupCount']")
     if (count && this.countLabelValue) {
       count.textContent = this.countLabelValue
@@ -472,12 +672,19 @@ export default class extends Controller {
   }
 
   _syncSectionLinks() {
+    if (this.hasOverallCountTarget && this.overallLabelValue) {
+      const perms = new Set(this.checkboxTargets.map(b => b.dataset.perm))
+      const on    = new Set(this.checkboxTargets.filter(b => b.checked).map(b => b.dataset.perm))
+      this.overallCountTarget.textContent = this.overallLabelValue.replace("__SELECTED__", on.size).replace("__TOTAL__", perms.size)
+    }
     this.sectionLinkTargets.forEach(link => {
       const group = this.groupTargets.find(g => g.dataset.group === link.dataset.section)
       if (!group) return
       const boxes = [...group.querySelectorAll("[data-permission-role-form-target~='checkbox']")]
+      const selected = boxes.filter(b => b.checked).length
+      link.classList.toggle("role-nav__item--on", selected > 0)
       const count = link.querySelector("[data-role='count']")
-      if (count) count.textContent = `${boxes.filter(b => b.checked).length}/${count.dataset.total}`
+      if (count) count.textContent = `${selected}/${count.dataset.total}`
       const missing = boxes.some(b => b.checked && this._missingWarehouseScope(group, b.dataset.perm))
       link.classList.toggle("permission-section-nav__link--missing", missing)
       const warning = link.querySelector("[data-role='warning']")
@@ -495,12 +702,12 @@ export default class extends Controller {
     return !row.querySelector("input[data-scope-id]")
   }
 
-  // While searching, sections without a match are dimmed and skipped; the
-  // ones with matches stay reachable. Clearing the search restores them.
+  // While searching, areas without a match are dimmed; the ones with
+  // matches are marked. Clearing the search restores them.
   _syncSectionSearch(query) {
     this.sectionLinkTargets.forEach(link => {
       const group  = this.groupTargets.find(g => g.dataset.group === link.dataset.section)
-      const hidden = Boolean(query) && (!group || group.style.display === "none")
+      const hidden = Boolean(query) && (!group || !(Number(group.dataset.matches) > 0))
       link.classList.toggle("permission-section-nav__link--no-match", hidden)
       link.classList.toggle("permission-section-nav__link--match", Boolean(query) && !hidden)
       if (hidden) link.setAttribute("aria-disabled", "true")

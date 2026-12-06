@@ -4,6 +4,9 @@
       * confirmation: before enabling Manage Inventory, or ten or more
         permissions at once (a checkbox, a group / section "All", Select all,
         a preset), and before discarding unsaved changes;
+        2026-12-06: also before an area's switch clears a partly selected
+        area, or before it (or Deselect all) clears permissions of other
+        areas that depend on it — listing both;
       * review: the form's pending changes against the role as saved.
     The texts come from admin.permission_roles.form_safety; Manage
     Inventory's own (verified) description explains what it grants. %>
@@ -23,6 +26,10 @@
     </div>
     <p class="role-dialog__count" data-permission-role-form-target="confirmCount" data-testid="role-confirm-count"></p>
     <ul class="role-dialog__list" data-permission-role-form-target="confirmList" data-testid="role-confirm-list"></ul>
+    <div class="role-dialog__others" data-permission-role-form-target="confirmOther" data-testid="role-confirm-others" hidden>
+      <p class="role-dialog__count role-dialog__count--warn" data-permission-role-form-target="confirmOtherCount"></p>
+      <ul class="role-dialog__list" data-permission-role-form-target="confirmOtherList" data-testid="role-confirm-others-list"></ul>
+    </div>
   </div>
   <div class="role-dialog__footer">
     <button type="button" class="btn btn-secondary" data-action="permission-role-form#confirmCancel" autofocus

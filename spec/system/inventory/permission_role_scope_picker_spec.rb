@@ -25,7 +25,7 @@ RSpec.describe "Role Edit — compact rows and shared scope picker (browser)", t
   def visit_role
     sign_in owner
     visit edit_admin_permission_role_path(role)
-    page.execute_script("document.querySelectorAll('details.permission-group').forEach((d) => { d.open = true })")
+    show_all_permission_panels # 2026-12-06: every area at once (one is shown at a time)
   end
 
   describe "compact rows" do
