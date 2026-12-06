@@ -230,8 +230,8 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
       expect(body).not_to include(section_header("nav.section_employees"))
       expect(body).not_to include(section_header("nav.section_administration"))
       expect(body).not_to include(section_header("nav.section_workspaces"))
-      # No management workspace entries (Attendance & Shifts, Performance).
-      expect(Nokogiri::HTML(body).css(".sidebar a.sidebar__nav-item--workspace")).to be_empty
+      # No nested management groups (Attendance & Shifts, Performance).
+      expect(Nokogiri::HTML(body).css(".sidebar details.sidebar__subgroup")).to be_empty
     end
   end
 

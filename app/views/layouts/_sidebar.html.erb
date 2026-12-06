@@ -13,9 +13,10 @@
         definition as the icon rail (layouts/_app_rail) and the Employees /
         Administration secondary navigation — in workflow order. A group renders
         only when at least one of its links is visible to the user.
-        Finance / Inventory / Laundry, Attendance & Shifts and Performance are
-        workspaces: one entry each here, their pages live in the workspace's
-        own navigation (WorkspaceHelper). %>
+        Finance / Inventory / Laundry are workspaces: one entry each here, their
+        pages live in the workspace's own navigation (WorkspaceHelper).
+        Attendance & Shifts and Performance are expandable groups nested in
+        Employees, listing their sections. %>
     <% if current_user.management_sidebar? %>
 
       <%# ── 1. HOME — the single dashboard: one entry, no sub-pages ─────── %>
@@ -28,8 +29,8 @@
         <% end %>
       </div>
 
-      <%# ── 2. EMPLOYEES (people + payroll + requests, then the employee
-          workspaces: Attendance & Shifts and Performance) ─────────────── %>
+      <%# ── 2. EMPLOYEES (people + payroll + requests, then the nested
+          Attendance & Shifts and Performance groups) ──────────────────── %>
       <% employee_links      = nav_employee_links %>
       <% employee_workspaces = nav_employee_workspaces %>
       <% if employee_links.any? || employee_workspaces.any? %>
@@ -40,7 +41,7 @@
             <%= render "layouts/sidebar_link", link: link %>
           <% end %>
           <% employee_workspaces.each_with_index do |ws, i| %>
-            <%= render "layouts/sidebar_workspace_entry", ws: ws, first: i.zero? && employee_links.any? %>
+            <%= render "layouts/sidebar_nested_group", ws: ws, first: i.zero? && employee_links.any? %>
           <% end %>
         <% end %>
       <% end %>

@@ -1,0 +1,40 @@
+<%#
+  An expandable group nested inside a drawer section (Attendance & Shifts and
+  Performance inside Employees): the workspace's title as a disclosure, its
+  sections — already permission-filtered, in workspace order — as links.
+  Same <details> + sidebar-group controller as layouts/_sidebar_group: open
+  when it holds the current page, otherwise the user's remembered choice
+  (collapsed by default).
+
+  Locals:
+    ws    - a WorkspaceHelper::Workspace visible to the user.
+    first - true for the first nested group after ordinary links (divider).
+%>
+<% active     = ws.key == current_workspace&.key %>
+<% content_id = "sidebar-subgroup-#{ws.key}" %>
+<details class="sidebar__subgroup" <%= "open" if active %>
+         data-controller="sidebar-group"
+         data-sidebar-group-key-value="employees-<%= ws.key %>"
+         data-sidebar-group-active-value="<%= active ? "true" : "false" %>"
+         data-action="toggle->sidebar-group#onToggle"
+         data-testid="sidebar-subgroup-<%= ws.key %>">
+  <summary class="sidebar__nav-item sidebar__nav-item--workspace sidebar__subgroup-toggle <%= 'sidebar__nav-item--workspace-first' if first %>"
+           aria-expanded="<%= active ? "true" : "false" %>"
+           aria-controls="<%= content_id %>"
+           data-sidebar-group-target="summary">
+    <%= workspace_icon(ws.icon) %>
+    <span class="sidebar__nav-item-label"><%= ws.title %></span>
+    <svg class="sidebar__subgroup-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+  </summary>
+  <div class="sidebar__subgroup-items" id="<%= content_id %>">
+    <% ws.sections.each do |section| %>
+      <%= link_to section.path,
+            class: "sidebar__nav-item sidebar__nav-item--sub #{'is-active' if section.active}",
+            aria: { current: (section.active ? "page" : nil) },
+            data: { action: "click->sidebar#close" } do %>
+        <%= nav_icon(section.key) %>
+        <%= section.label %>
+      <% end %>
+    <% end %>
+  </div>
+</details>

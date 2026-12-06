@@ -20,13 +20,16 @@ RSpec.describe "Global layout navigation", type: :request do
   def rail_active  = doc.css(".app-rail a.app-rail__item.is-active")
   def drawer_hrefs = doc.css(".sidebar a.sidebar__nav-item").map { |a| a["href"] }
   def ws_rail_hrefs = doc.css(".ws__rail a.ws__rail-item").map { |a| a["href"] }
+  # The section's own links, without those of its nested groups.
+  def ws_rail_own_hrefs = doc.css(".ws__rail > .ws__rail-group a.ws__rail-item").map { |a| a["href"] }
 
   describe "icon rail" do
     before { sign_in super_admin }
 
     it "shows one icon per top-level section, in workflow order" do
       get root_path
-      expect(rail_keys).to eq(%w[home employees attendance performance finance inventory laundry administration])
+      # Attendance & Shifts and Performance are nested in Employees, not top-level.
+      expect(rail_keys).to eq(%w[home employees finance inventory laundry administration])
     end
 
     it "labels every icon for assistive technology and the tooltip" do
@@ -54,6 +57,13 @@ RSpec.describe "Global layout navigation", type: :request do
       get payroll_periods_path
       expect(rail_active.map { |a| a["data-testid"] }).to eq([ "rail-employees" ])
 
+      # Pages of the nested Attendance & Shifts and Performance groups.
+      [ attendance_records_path, admin_shifts_path, holidays_path, performance_root_path,
+        performance_reviews_path, admin_evaluation_templates_path ].each do |path|
+        get path
+        expect(rail_active.map { |a| a["data-testid"] }).to eq([ "rail-employees" ]), path
+      end
+
       get admin_branches_path
       expect(rail_active.map { |a| a["data-testid"] }).to eq([ "rail-administration" ])
 
@@ -66,6 +76,13 @@ RSpec.describe "Global layout navigation", type: :request do
       get root_path
       expect(rail_keys).to eq(%w[home employees])
       expect(doc.at_css('[data-testid="rail-employees"]')["href"]).to eq(payroll_periods_path)
+    end
+
+    it "opens Employees on the first nested section when the user has no other Employees page" do
+      sign_in user_with(:view_shifts, :assign_shifts)
+      get root_path
+      expect(rail_keys).to eq(%w[home employees])
+      expect(doc.at_css('[data-testid="rail-employees"]')["href"]).to eq(shift_assignments_path)
     end
 
     it "gives staff their own flat entries" do
@@ -83,8 +100,13 @@ RSpec.describe "Global layout navigation", type: :request do
     it "lists the Employees links beside an Employees page, with the active one marked" do
       get payroll_periods_path
       expect(doc.at_css(".ws.ws--employees")).to be_present
-      expect(ws_rail_hrefs).to eq([ admin_users_path, employee_data_requests_path, admin_employee_obligations_path,
-                                    payroll_periods_path, adjustments_path, employee_requests_path ])
+      expect(ws_rail_own_hrefs).to eq([ admin_users_path, employee_data_requests_path, admin_employee_obligations_path,
+                                        payroll_periods_path, adjustments_path, employee_requests_path ])
+      # Attendance & Shifts and Performance follow as nested groups, collapsed
+      # while the page is outside them.
+      nested = doc.css(".ws__rail > details.ws__rail-sub")
+      expect(nested.map { |d| d["data-testid"] }).to eq(%w[secondary-nav-group-attendance secondary-nav-group-performance])
+      expect(nested.map { |d| d["open"] }).to all(be_nil)
       expect(doc.css(".ws__rail a.is-active").map { |a| a["href"] }).to eq([ payroll_periods_path ])
       expect(doc.at_css(".ws__rail-title").text).to eq(I18n.t("nav.section_employees"))
     end
@@ -96,10 +118,12 @@ RSpec.describe "Global layout navigation", type: :request do
       expect(doc.css(".ws__rail a.is-active").map { |a| a["href"] }).to eq([ admin_settings_path ])
     end
 
-    it "keeps the Employees links in step with the drawer's Employees group" do
-      get payroll_periods_path
-      group = doc.css('.sidebar details[data-sidebar-group-key-value="employees"] a.sidebar__nav-item:not(.sidebar__nav-item--workspace)')
-      expect(ws_rail_hrefs).to eq(group.map { |a| a["href"] })
+    it "keeps the Employees links and nested groups in step with the drawer's Employees group" do
+      [ payroll_periods_path, admin_shifts_path, performance_reviews_path ].each do |path|
+        get path
+        group = doc.css('.sidebar details[data-sidebar-group-key-value="employees"] a.sidebar__nav-item')
+        expect(ws_rail_hrefs).to eq(group.map { |a| a["href"] }), path
+      end
     end
 
     it "offers only the links the user can open" do

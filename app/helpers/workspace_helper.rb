@@ -13,10 +13,13 @@
 # condition under which the app already linked to them.
 module WorkspaceHelper
   Section   = Struct.new(:key, :label, :path, :group, :primary, :active, keyword_init: true)
-  Workspace = Struct.new(:key, :title, :subtitle, :icon, :root_path, :groups, :sections, keyword_init: true)
+  # nested: workspaces shown as expandable groups inside this one's navigation
+  # (the Employees navigation holds Attendance & Shifts and Performance).
+  Workspace = Struct.new(:key, :title, :subtitle, :icon, :root_path, :groups, :sections, :nested, keyword_init: true)
 
   WORKSPACE_KEYS = %i[finance inventory laundry attendance performance].freeze
-  # Shown in the main sidebar's "Workspaces" group; the others sit under Employees.
+  # Shown in the main sidebar's "Workspaces" group; the others are nested
+  # groups of the Employees navigation (MainNavHelper), never top-level.
   GENERAL_WORKSPACE_KEYS  = %i[finance inventory laundry].freeze
   EMPLOYEE_WORKSPACE_KEYS = %i[attendance performance].freeze
 

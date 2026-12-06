@@ -1,0 +1,24 @@
+<%#
+  The rail's section list for one workspace (layouts/_workspace): its sections
+  in order, under their group labels. Rendered for the page's own navigation
+  and for each nested group inside it.
+
+  Locals:
+    ws - a WorkspaceHelper::Workspace (sections already permission-filtered).
+%>
+<% ws.sections.group_by(&:group).each do |group, group_sections| %>
+  <% label_key = ws.groups[group] if group %>
+  <div class="ws__rail-group <%= 'ws__rail-group--footer' if group == :settings %>">
+    <% if label_key %>
+      <span class="ws__rail-label"><%= t(label_key) %></span>
+    <% end %>
+    <% group_sections.each do |section| %>
+      <%= link_to section.path,
+            class: "ws__rail-item #{'is-active' if section.active}",
+            aria: { current: (section.active ? "page" : nil) } do %>
+        <%= nav_icon(section.key) %>
+        <span><%= section.label %></span>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

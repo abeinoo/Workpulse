@@ -2904,8 +2904,8 @@ body.is-authenticated {
   padding-inline-start: calc(var(--space-3) + var(--space-2));
 }
 
-/* Workspace entry among ordinary links (Employees group): opens a workspace
-   rather than a page — divider above the first one, trailing arrow. */
+/* Nested group among ordinary links (Attendance & Shifts and Performance in
+   the Employees group): divider above the first one. */
 .sidebar__nav-item--workspace-first {
   margin-top: var(--space-2);
 }
@@ -2920,14 +2920,36 @@ body.is-authenticated {
   flex: 1;
   min-width: 0;
 }
-.sidebar__nav-item--workspace > .sidebar__workspace-arrow {
-  width: 12px;
-  height: 12px;
-  opacity: 0.45;
+
+/* Nested expandable group (layouts/_sidebar_nested_group): the summary looks
+   like the workspace entry it replaces; its sections are indented links. The
+   heading of the group holding the current page takes the accent colour —
+   only the page's own link is marked active. */
+.sidebar__subgroup > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
 }
-.sidebar__nav-item--workspace:hover > .sidebar__workspace-arrow,
-.sidebar__nav-item--workspace.is-active > .sidebar__workspace-arrow { opacity: 0.9; }
-[dir="rtl"] .sidebar__workspace-arrow { transform: scaleX(-1); }
+.sidebar__subgroup > summary::-webkit-details-marker { display: none; }
+.sidebar__subgroup > summary:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: -2px;
+}
+.sidebar__subgroup[data-sidebar-group-active-value="true"] > summary { color: var(--accent); }
+.sidebar__subgroup-chevron {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  opacity: 0.5;
+  transition: transform 160ms ease;
+}
+.sidebar__subgroup > summary:hover .sidebar__subgroup-chevron { opacity: 0.8; }
+.sidebar__subgroup[open] > summary .sidebar__subgroup-chevron { transform: rotate(180deg); }
+.sidebar__subgroup-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
 
 /* Every nav icon: same size, never squeezed, same icon-to-text gap. */
 .sidebar__nav-item > svg {
@@ -3160,12 +3182,15 @@ body.is-authenticated {
 @media (min-width: 1024px) {
   .app-topbar__brand img { display: none; }
 }
-/* Phones: logo only when a trail follows, so the trail keeps its room. */
+/* Phones: logo only when a trail follows, so the trail keeps its room. The
+   Employees crumb before a nested group's (Attendance & Shifts, Performance)
+   is dropped too — the section header right below already names Employees. */
 @media (max-width: 639px) {
   .app-topbar__brand-crumb:not(:last-child) .app-topbar__wordmark {
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip: rect(0, 0, 0, 0); white-space: nowrap;
   }
+  .app-topbar__crumbs .app-topbar__crumb--parent { display: none; }
 }
 
 .sidebar-toggle {
@@ -14843,6 +14868,23 @@ a.exec-card, .exec-card a.exec-card-link { text-decoration: none; }
   flex-direction: column;
 }
 .ws__more-menu[hidden] { display: none; }
+/* A long menu (Employees + its nested groups) scrolls inside the viewport. */
+.ws__more-menu {
+  max-height: calc(100vh - var(--mobile-header-h) - 120px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Heading of a nested group's sections in the menu (Attendance & Shifts,
+   Performance inside Employees) — same level-2 header as the rail labels. */
+.ws__more-heading {
+  margin: var(--space-2) var(--space-3) var(--space-1);
+  padding-inline-start: var(--space-2);
+  border-inline-start: var(--nav-subheader-bar);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-2);
+}
 
 .ws__more-item {
   display: flex;
@@ -14999,6 +15041,49 @@ a.exec-card, .exec-card a.exec-card-link { text-decoration: none; }
     width: 2px;
     border-radius: 2px;
     background: var(--accent);
+  }
+
+  /* Nested expandable group (Attendance & Shifts and Performance inside the
+     Employees rail): a disclosure heading, then the group's own sections
+     under their labels, indented. Divider above the first one. */
+  .ws__rail-sub--first {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+  .ws__rail-sub > summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 7px var(--space-3);
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-1);
+    transition: background var(--transition), color var(--transition);
+  }
+  .ws__rail-sub > summary::-webkit-details-marker { display: none; }
+  .ws__rail-sub > summary:hover { background: rgba(var(--overlay-rgb), 0.05); }
+  .ws__rail-sub > summary:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: -2px;
+  }
+  .ws__rail-sub > summary svg { flex-shrink: 0; opacity: 0.75; }
+  .ws__rail-sub[data-sidebar-group-active-value="true"] > summary { color: var(--accent); }
+  .ws__rail-sub-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ws__rail-sub > summary .ws__rail-sub-chevron {
+    opacity: 0.5;
+    transition: transform 160ms ease;
+  }
+  .ws__rail-sub[open] > summary .ws__rail-sub-chevron { transform: rotate(180deg); }
+  .ws__rail-sub-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-top: var(--space-2);
+    padding-inline-start: var(--space-3);
   }
 
   /* Collapse / expand control: one fixed button straddling the rail's end

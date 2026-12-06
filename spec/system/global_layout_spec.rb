@@ -257,4 +257,80 @@ RSpec.describe "Global layout", type: :system do
       end
     end
   end
+
+  # Attendance & Shifts and Performance are expandable groups nested inside
+  # Employees (no rail icon of their own): open on their own pages, collapsed
+  # elsewhere unless the user opened them, in the secondary rail and the drawer.
+  describe "Employees nested groups" do
+    def rail_group(key) = %(.ws__rail details[data-testid="secondary-nav-group-#{key}"])
+    def drawer_group(key) = %(.sidebar details[data-testid="sidebar-subgroup-#{key}"])
+
+    [ [ 1440, "en" ], [ 1440, "ar" ] ].each do |width, locale|
+      it "expands, navigates and remembers the nested group in the secondary rail at #{width}px (#{locale})" do
+        super_admin.update!(preferred_locale: locale)
+        emulate(width)
+        visit payroll_periods_path(locale: locale)
+        js("sessionStorage.clear(); localStorage.removeItem('secondaryNav'); document.documentElement.classList.remove('secondary-nav-collapsed')")
+        visit payroll_periods_path(locale: locale)
+
+        expect(page).to have_css(".app-rail a.is-active[data-testid='rail-employees']")
+        expect(page).to have_no_css(".app-rail [data-testid='rail-attendance'], .app-rail [data-testid='rail-performance']")
+        expect(page).to have_css("#{rail_group(:attendance)}:not([open])")
+        expect(page).to have_no_css("#{rail_group(:attendance)} a[href='#{admin_shifts_path}']", visible: true)
+
+        find("#{rail_group(:attendance)} > summary").click
+        expect(page).to have_css("#{rail_group(:attendance)}[open] > summary[aria-expanded='true']")
+        find("#{rail_group(:attendance)} a[href='#{admin_shifts_path}']").click
+
+        expect(page).to have_css(".ws__rail a.is-active[href='#{admin_shifts_path}']")
+        expect(page).to have_css("#{rail_group(:attendance)}[open]")
+        expect(page).to have_css(".app-rail a.is-active[data-testid='rail-employees']")
+        # The open group stays inside the rail, on the correct side in RTL.
+        rail = rect(".ws__rail")
+        group = rect(rail_group(:attendance))
+        expect(group[:left]).to be >= rail[:left]
+        expect(group[:right]).to be <= rail[:right]
+        expect(no_horizontal_overflow?).to be(true)
+
+        # Remembered when leaving the group; the other one stays collapsed.
+        visit payroll_periods_path(locale: locale)
+        expect(page).to have_css("#{rail_group(:attendance)}[open]")
+        expect(page).to have_css("#{rail_group(:performance)}:not([open])")
+
+        # The secondary rail still collapses and expands on these pages.
+        find("[data-testid='secondary-nav-toggle']").click
+        expect(page).to have_css("html.secondary-nav-collapsed")
+        settle_toggle
+        expect(visible?(".ws__rail")).to be(false)
+        find("[data-testid='secondary-nav-toggle']").click
+        expect(page).to have_no_css("html.secondary-nav-collapsed")
+        settle_toggle
+        expect(visible?(".ws__rail")).to be(true)
+      end
+    end
+
+    it "opens the page's nested group in the drawer and lists the nested sections in More at 390px" do
+      emulate(390)
+      visit admin_shifts_path
+      js("sessionStorage.clear()")
+      visit admin_shifts_path
+
+      find(".app-topbar__menu").click
+      expect(page).to have_css(".sidebar.is-open")
+      expect(page).to have_css("#{drawer_group(:attendance)}[open] a.is-active[href='#{admin_shifts_path}']", visible: true)
+      expect(page).to have_css("#{drawer_group(:performance)}:not([open])")
+      find("#{drawer_group(:performance)} > summary").click
+      expect(page).to have_css("#{drawer_group(:performance)}[open] a[href='#{performance_reviews_path}']", visible: true)
+      expect(no_horizontal_overflow?).to be(true)
+      js(%(document.querySelector(".app-topbar__menu").click()))
+      expect(page).to have_no_css(".sidebar.is-open")
+
+      find(".ws__more-btn").click
+      expect(page).to have_css(".ws__more-menu .ws__more-heading", text: I18n.t("nav.section_attendance_shifts"))
+      expect(page).to have_css(".ws__more-menu a.is-active[href='#{admin_shifts_path}']")
+      menu = rect(".ws__more-menu")
+      expect(menu[:top] + menu[:height]).to be <= 900
+      expect(no_horizontal_overflow?).to be(true)
+    end
+  end
 end
