@@ -47,10 +47,18 @@
        column, low / out-of-stock, filters, count) is for this warehouse —
        or, for All warehouses, for every warehouse the viewer can reach.
        Changing it keeps the tab, search and filters. %>
+  <%# "Excluded here (n)": one warehouse in context, for whoever may include
+       products there again (ProductsController#excluded re-checks it). %>
+  <% excluded_link = if @excluded_count
+       link_to t("#{scope}.warehouse_context.excluded_link", count: @excluded_count),
+               excluded_inventory_products_path(warehouse_id: @warehouse.id),
+               class: "link products-context__excluded", data: { testid: "excluded-products-link" }
+     end %>
   <% if @warehouse_locked %>
     <%# A branch-restricted viewer: their branch's page — nothing to choose. %>
     <p class="products-context products-context__hint" data-testid="warehouse-context-fixed" dir="auto">
       <%= t("#{scope}.warehouse_context.showing_one", warehouse: @warehouse.name) %>
+      <%= excluded_link %>
     </p>
   <% else %>
     <%= form_with url: inventory_products_path, method: :get, class: "products-context",
@@ -67,6 +75,7 @@
       <span class="products-context__hint" data-testid="warehouse-context-hint" dir="auto">
         <%= @warehouse ? t("#{scope}.warehouse_context.showing_one", warehouse: @warehouse.name) : t("#{scope}.warehouse_context.showing_all") %>
       </span>
+      <%= excluded_link %>
       <noscript><%= f.submit t("common.search"), class: "btn btn-secondary btn-sm", name: nil %></noscript>
     <% end %>
   <% end %>
@@ -113,7 +122,7 @@
   <%# ── Search + filters (one compact row; selects apply on change) ──────── %>
   <div data-controller="camera-scanner"
        data-camera-scanner-mode-value="lookup"
-       data-camera-scanner-lookup-url-value="<%= inventory_barcode_lookup_path %>"
+       data-camera-scanner-lookup-url-value="<%= inventory_barcode_lookup_path(warehouse_id: @warehouse&.id) %>"
        data-camera-scanner-product-base-url-value="<%= inventory_products_path %>"
        data-camera-scanner-new-product-url-value="<%= new_inventory_product_path if can_manage %>"
        data-camera-scanner-i18n-title="<%= t('inventory.camera_scanner.title') %>"
@@ -125,6 +134,7 @@
        data-camera-scanner-i18n-start-error="<%= t('inventory.camera_scanner.start_error') %>"
        data-camera-scanner-i18n-switch-camera="<%= t('inventory.camera_scanner.switch_camera') %>"
        data-camera-scanner-i18n-not-found="<%= t('inventory.camera_scanner.not_found') %>"
+       data-camera-scanner-i18n-not-available="<%= t('inventory.camera_scanner.not_available_in_warehouse') %>"
        data-camera-scanner-i18n-create-product="<%= t('inventory.camera_scanner.create_product') %>"
        data-camera-scanner-i18n-dismiss="<%= t('inventory.camera_scanner.dismiss') %>">
     <%= form_with url: inventory_products_path, method: :get, class: "products-filters", role: "search",

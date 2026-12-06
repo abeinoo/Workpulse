@@ -295,11 +295,18 @@ export default class extends Controller {
   async #lookup(code) {
     if (!this.lookupUrlValue) return
     try {
-      const res  = await fetch(`${this.lookupUrlValue}?code=${encodeURIComponent(code)}`,
-                               { headers: { Accept: "application/json" } })
+      // The lookup URL may already carry the page's warehouse context
+      // (?warehouse_id=): add the code to its query instead of appending "?".
+      const url = new URL(this.lookupUrlValue, window.location.origin)
+      url.searchParams.set("code", code)
+      const res  = await fetch(url, { headers: { Accept: "application/json" } })
       const data = await res.json()
       if (res.ok && data.id) {
         window.location.href = `${this.productBaseUrlValue.replace(/\/$/, "")}/${data.id}`
+      } else if (data.error === "not_available_in_warehouse") {
+        // Excluded from the page's warehouse: say so, and never offer to
+        // create a product that already exists.
+        this.#showNotFound(code, { message: this.#t("notAvailable", { code: this.#esc(code), warehouse: this.#esc(data.warehouse) }), offerCreate: false })
       } else {
         this.#showNotFound(code)
       }
@@ -408,15 +415,15 @@ export default class extends Controller {
     el.hidden = false
   }
 
-  #showNotFound(code) {
+  #showNotFound(code, { message = null, offerCreate = true } = {}) {
     const dialog = document.createElement("div")
     dialog.className = "cs-not-found-dialog"
     dialog.innerHTML = `
       <div class="cs-not-found-backdrop"></div>
       <div class="cs-not-found-box">
-        <p class="cs-not-found-msg">${this.#t("notFound", { code: this.#esc(code) })}</p>
+        <p class="cs-not-found-msg">${message || this.#t("notFound", { code: this.#esc(code) })}</p>
         <div class="cs-not-found-actions">
-          ${this.newProductUrlValue ? `<a class="btn btn-primary btn-sm"
+          ${offerCreate && this.newProductUrlValue ? `<a class="btn btn-primary btn-sm"
              href="${this.#esc(this.newProductUrlValue)}?barcode=${encodeURIComponent(code)}">
             ${this.#t("createProduct")}
           </a>` : ""}
@@ -469,6 +476,7 @@ export default class extends Controller {
       noCamera:        ds.cameraScannerI18nNoCamera        || "No camera found on this device.",
       startError:      ds.cameraScannerI18nStartError      || "Unable to start camera.",
       notFound:        ds.cameraScannerI18nNotFound        || 'No product found for barcode "%{code}".',
+      notAvailable:    ds.cameraScannerI18nNotAvailable    || 'The product for barcode "%{code}" is excluded from %{warehouse} and is not available there.',
       createProduct:   ds.cameraScannerI18nCreateProduct   || "Create new product",
       dismiss:         ds.cameraScannerI18nDismiss         || "Dismiss"
     }

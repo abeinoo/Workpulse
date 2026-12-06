@@ -59,6 +59,19 @@ class Inventory::BaseController < ApplicationController
   end
   helper_method :accessible_warehouse_ids
 
+  # The warehouse a product search / barcode lookup is scoped to — the
+  # Products index's warehouse context, sent as params[:warehouse_id] — or
+  # nil when none was sent (the pickers of document forms: the business
+  # catalogue, as before). Resolved like the index's own selector, within the
+  # viewer's Products reach (accessible_warehouses); any other id returns
+  # :unreachable, so the parameter can only narrow a result, never reveal
+  # another warehouse's exclusions.
+  def requested_product_list_warehouse
+    return if params[:warehouse_id].blank?
+
+    accessible_warehouses(Inventory::WarehousePermissions::PRODUCT_STOCK).find_by(id: params[:warehouse_id]) || :unreachable
+  end
+
   # One inventory document, looked up for `operations` (P2, D-1 option A):
   # within the user's business, through the document's view permissions OR
   # those operations' own permissions, each with its own warehouse scope

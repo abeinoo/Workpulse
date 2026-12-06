@@ -4935,6 +4935,7 @@ en:
       no_camera: "No camera found on this device."
       start_error: "Unable to start the camera."
       not_found: 'No product found for barcode "%{code}". Would you like to create a new product?'
+      not_available_in_warehouse: 'The product for barcode "%{code}" is excluded from %{warehouse} and is not available there.'
       create_product: "Create new product"
       dismiss: "Dismiss"
     products:

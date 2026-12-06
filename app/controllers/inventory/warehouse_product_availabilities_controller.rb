@@ -232,7 +232,7 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
     authorize @product, (EXCLUSION_ACTIONS.include?(action_name.to_sym) && policy(@product).update? ? :update? : :show?)
     @warehouse = Inventory::ProductAvailabilityOverview.new(@product, user: current_user)
                                                        .reachable_warehouses.find(params[:warehouse_id])
-    params[:return_to] = "product_availability" unless return_to_product?
+    params[:return_to] = "product_availability" unless return_to_product? || return_to_excluded_list?
   end
 
   def availability_policy = ProductWarehouseSettingPolicy.new(current_user, @warehouse)
@@ -330,17 +330,24 @@ class Inventory::WarehouseProductAvailabilitiesController < Inventory::BaseContr
   # URL from params):
   #   product_edit          the product Edit page's availability section
   #   product_availability  the standalone product availability page
+  #   excluded_products     Include again only: the Products index's excluded list
   #   (anything else)       this warehouse's Products tab
   RETURN_TARGETS = %w[product_edit product_availability].freeze
 
   def return_to_product? = RETURN_TARGETS.include?(params[:return_to])
   helper_method :return_to_product?
 
+  # Include again from the Products index's excluded list
+  # (Inventory::ProductsController#excluded): back to that list.
+  def return_to_excluded_list? = params[:return_to] == "excluded_products" && action_name == "include_from_product"
+
   # Back on a product page, the feedback is shown inside the availability
   # section (flash[:availability_notice] / [:availability_alert]) so a Turbo
   # Frame update of that section carries it.
   def redirect_after_change(product_id, notice: nil, alert: nil)
-    if return_to_product? && product_id.present?
+    if return_to_excluded_list?
+      redirect_to excluded_inventory_products_path(warehouse_id: @warehouse.id), notice: notice, alert: alert, status: :see_other
+    elsif return_to_product? && product_id.present?
       flash[:availability_notice] = notice if notice
       flash[:availability_alert]  = alert if alert
       path = if params[:return_to] == "product_edit"

@@ -27,6 +27,7 @@ ar:
           all: "جميع المستودعات"
           showing_one: "المخزون والقيمة والحالات لمستودع %{warehouse} فقط."
           showing_all: "المخزون والقيمة والحالات عبر جميع مستودعاتك."
+          excluded_link: "المستبعدة هنا (%{count})"
         summary:
           total: "المنتجات"
           low_stock: "مخزون منخفض"
@@ -53,3 +54,23 @@ ar:
           view: "عرض المنتج"
           movements: "عرض حركات المخزون"
           delete: "حذف المنتج"
+      excluded:
+        title: "المنتجات المستبعدة من %{warehouse}"
+        hint: "هذه المنتجات مستبعدة من %{warehouse}: لا تظهر فيه في القائمة أو البحث أو المسح. أعد إدراج أي منها لتصبح متاحة في هذا المستودع فقط."
+        back: "العودة إلى المنتجات"
+        count:
+          zero: "لا توجد منتجات"
+          one: "منتج واحد"
+          two: "منتجان"
+          few: "%{count} منتجات"
+          many: "%{count} منتجًا"
+          other: "%{count} منتج"
+        columns:
+          product: "المنتج"
+          excluded_since: "مستبعد منذ"
+          actions: "الإجراءات"
+        excluded_since_by: "%{date} بواسطة %{user}"
+        archived: "مؤرشف"
+        include_confirm: "إعادة إدراج %{product} في %{warehouse}؟ تُستعاد إعدادات انخفاض المخزون السابقة في هذا المستودع فقط."
+        empty_title: "لا توجد منتجات مستبعدة"
+        empty_text: "جميع المنتجات متاحة في %{warehouse}."

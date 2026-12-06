@@ -136,6 +136,29 @@ class Product < ApplicationRecord
   # Products that may appear on inventory document lines: every active product.
   scope :transactable,       -> { active }
 
+  # The one rule for a warehouse-scoped product LIST (the Products index in a
+  # warehouse context, and the search / barcode lookup a caller scopes to a
+  # warehouse): a product is left out when its availability row is Inactive
+  # (Excluded, ProductAvailabilityManager#exclude / #deactivate) in EVERY
+  # warehouse of `warehouse_ids` — for one warehouse, simply "excluded there".
+  # It applies before any status tab, search or filter, so it takes
+  # precedence over all of them. nil (the whole business) or no warehouse
+  # leaves the catalogue as it is. Catalogue rows, history and stock are never
+  # touched; an explicit include / reactivate brings the product back in that
+  # warehouse only. Read-only: one NOT IN subquery (hashed once per
+  # statement; product_id / warehouse_id are NOT NULL, so NOT IN is safe)
+  # served by the product_warehouse_settings warehouse_id index.
+  scope :not_excluded_from, lambda { |warehouse_ids|
+    ids = Array(warehouse_ids).compact.uniq
+    next all if warehouse_ids.nil? || ids.empty?
+
+    excluded = ProductWarehouseSetting.where(warehouse_id: ids, status: "inactive")
+                                      .group(:product_id)
+                                      .having("COUNT(DISTINCT product_warehouse_settings.warehouse_id) = ?", ids.size)
+                                      .select(:product_id)
+    where.not(id: excluded)
+  }
+
   # Total on-hand across all warehouses, derived from the movement ledger.
   # Movements are the source of truth — this is never edited directly.
   def current_stock
