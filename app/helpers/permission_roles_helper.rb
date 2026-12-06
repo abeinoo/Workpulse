@@ -248,7 +248,7 @@ module PermissionRolesHelper
   # or one of ROLE_EDITOR_EXTRA_ICONS.
   ROLE_EDITOR_ICONS = {
     details: :details, employees: :employees, employee_onboarding: :employee_data_requests, insurance: :insurance,
-    obligations: :employee_obligations, performance: :performance, attendance: :attendance, shifts: :shift_types,
+    obligations: :obligations, performance: :performance, attendance: :attendance, shifts: :shift_types,
     requests: :requests, payroll: :payroll, adjustments: :pay_adjustments, daily_reconciliation: :reconciliation,
     deposit_verification: :deposit_verification, pos_import: :pos_imports, finance_overview: :finance,
     expenses: :expenses, expense_administration: :categories, expense_reports: :reports, employee_balances: :custody,
@@ -260,7 +260,12 @@ module PermissionRolesHelper
 
   ROLE_EDITOR_EXTRA_ICONS = {
     details: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
-    insurance: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
+    insurance: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    # A clipboard list, drawn here (not borrowed from the navigation's
+    # obligations icon) so this helper stays outside the Attendance & Payroll
+    # obligation boundary (spec/architecture/attendance_payroll_obligation_boundary_spec.rb).
+    obligations: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>' \
+                 '<rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>'
   }.freeze
 
   # One sidebar entry: a catalogue group (group) or an inventory display
