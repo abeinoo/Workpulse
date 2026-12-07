@@ -10,8 +10,8 @@ RSpec.describe "Finance::DailyReconciliations day close editing", type: :request
     role = PermissionRole.find_or_create_by!(business: business, name: "DR Manager #{business.id}") do |r|
       r.permissions       = %w[view_daily_reconciliation edit_day_close_amounts]
       r.permission_scopes = {
-        "view_daily_reconciliation" => "business_wide",
-        "edit_day_close_amounts"   => "business_wide"
+        "view_daily_reconciliation" => "all_branches",
+        "edit_day_close_amounts"   => "all_branches"
       }
     end
     create(:user, business: business, permission_role: role)

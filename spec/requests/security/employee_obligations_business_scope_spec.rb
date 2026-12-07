@@ -13,7 +13,7 @@ RSpec.describe "Security: payroll deduction (obligation) business boundaries", t
   let!(:owner)   { create(:user, :owner, business: business) }
   # Business-wide manage_obligations scope, so only the business boundary is under test
   # (scope rules: employee_obligations_authorization_spec.rb).
-  let(:manager)  { api_user_with(business, :view_employees, :manage_obligations, scopes: { "manage_obligations" => "business" }) }
+  let(:manager)  { api_user_with(business, :view_employees, :manage_obligations, scopes: { "manage_obligations" => "all_branches" }) }
   let(:employee) { create(:user, business: business) }
   let(:foreign_employee) { create(:user, business: other) }
 

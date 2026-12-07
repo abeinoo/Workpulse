@@ -11,7 +11,7 @@ RSpec.describe SalaryProfilePolicy, type: :model do
   let(:employee)    { create(:user,                  business: business) }
 
   before do
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     # The employee works at the manager's branch (current shift assignment), so
     # the manager's hierarchy-default view_payroll scope covers them.
     create(:shift_assignment, business: business, user: employee, branch: branch,
@@ -101,7 +101,7 @@ RSpec.describe SalaryProfilePolicy, type: :model do
 
       it "still denies view_salary_history without manage_salary_profiles" do
         role = business.permission_roles.create!(name: "History", permissions: %w[view_employees view_payroll view_salary_history],
-                                                 permission_scopes: { "view_payroll" => "business", "view_salary_history" => "business" })
+                                                 permission_scopes: { "view_payroll" => "all_branches", "view_salary_history" => "all_branches" })
         viewer = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
         expect(subject.new(viewer, current).view_history?).to be true
         expect(subject.new(viewer, current).update?).to be false

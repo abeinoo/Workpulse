@@ -22,14 +22,14 @@ RSpec.describe "Security: pay_advances cancellation is limited to scoped salary 
   # view_requests business-wide, so every request is found; pay_advances varies.
   def payer(scope, *extra)
     api_user_with(business, :view_requests, :pay_advances, *extra,
-                  scopes: { "view_requests" => "business", "pay_advances" => scope })
+                  scopes: { "view_requests" => "all_branches", "pay_advances" => scope })
   end
 
-  let(:branch_payer) { payer("branch") }
+  let(:branch_payer) { payer("selected_branches") }
   let(:self_payer)   { payer("self") }
 
   before do
-    branch_a.update_column(:branch_manager_id, branch_payer.id)
+    manage_branch!(branch_payer, branch_a)
     create(:shift_assignment, business: business, user: employee_a, branch: branch_a)
     create(:shift_assignment, business: business, user: employee_b, branch: branch_b)
   end
@@ -50,7 +50,7 @@ RSpec.describe "Security: pay_advances cancellation is limited to scoped salary 
   end
 
   it "1. business scope: cancels a salary advance of any employee in the business" do
-    sign_in payer("business")
+    sign_in payer("all_branches")
     advance = request_for(employee_b, :salary_advance)
 
     cancel(advance)
@@ -95,7 +95,7 @@ RSpec.describe "Security: pay_advances cancellation is limited to scoped salary 
   describe "4. never a non-advance request — even same business, inside the pay_advances scope, with view_requests" do
     %i[late_permission early_leave punch_correction].each do |type|
       it "refuses to cancel an approved #{type} (business scope)" do
-        sign_in payer("business")
+        sign_in payer("all_branches")
         req = request_for(employee_a, type)
         cancel(req)
         expect_refused(req)
@@ -129,11 +129,11 @@ RSpec.describe "Security: pay_advances cancellation is limited to scoped salary 
   describe "6. a holder of approve_requests and pay_advances" do
     let(:dual) do
       api_user_with(business, :view_requests, :approve_requests, :pay_advances,
-                    scopes: { "view_requests" => "business", "approve_requests" => "branch", "pay_advances" => "business" })
+                    scopes: { "view_requests" => "all_branches", "approve_requests" => "selected_branches", "pay_advances" => "all_branches" })
     end
 
     before do
-      branch_a.update_column(:branch_manager_id, dual.id)
+      manage_branch!(dual, branch_a)
       sign_in dual
     end
 
@@ -154,7 +154,7 @@ RSpec.describe "Security: pay_advances cancellation is limited to scoped salary 
   end
 
   it "a paid salary advance stays non-cancellable" do
-    sign_in payer("business")
+    sign_in payer("all_branches")
     paid = request_for(employee_a, :salary_advance, :approved)
     paid.update_column(:status, "paid")
 
@@ -164,7 +164,7 @@ RSpec.describe "Security: pay_advances cancellation is limited to scoped salary 
 
   # Requests that end in a rescued 404 are kept one per example.
   it "7. another business's salary advance: 404, unchanged" do
-    sign_in payer("business")
+    sign_in payer("all_branches")
     foreign = request_for(create(:user, business: other), :salary_advance)
 
     cancel(foreign)

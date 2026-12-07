@@ -147,9 +147,15 @@ RSpec.describe "Architecture: Organization & Access ↔ Workforce membership bou
     MSG
   end
 
+  # 2026-12-06: branch access comes only from Permission Role branch scopes —
+  # BranchScope delegates to the single resolver OrganizationAccess::BranchAccess,
+  # whose Current Shift Branch is User#effective_branch_on (the OA User
+  # stewardship helper, the same rule as the Branch Warehouse scope).
   it "the access scopes read membership through their own contract" do
     expect(boundary.matches_in("app/services/employee_scope.rb", /OrganizationAccess::MembershipProvider\.current_member_ids\(/)).to be_present
-    expect(boundary.matches_in("app/services/branch_scope.rb", /OrganizationAccess::MembershipProvider\.current_branch_ids\(@user\)/)).to be_present
+    expect(boundary.matches_in("app/services/branch_scope.rb", /OrganizationAccess::BranchAccess\./)).to be_present
+    expect(boundary.matches_in("app/services/organization_access/branch_access.rb",
+                               /user\.effective_branch_on\(BusinessDay\.current\(context: business\)\)/)).to be_present
   end
 
   it "the rest of Organization & Access reaches Workforce membership only in the classified exceptions" do
@@ -189,8 +195,23 @@ RSpec.describe "Architecture: Organization & Access ↔ Workforce membership bou
   it "the Workforce implementation stays a delegation to the Workforce membership owner" do
     code = boundary.code_lines("app/services/workforce/membership_provider.rb").map(&:first).join
     expect(code).to include("BranchMembership.current_branch_ids(user)", "BranchMembership.current_member_ids(branch_ids)",
-                            "BranchMembership.effective_assignments_at?(branch_id, on: on)")
+                            "BranchMembership.effective_assignments_at?(branch_id, on: on)",
+                            "BranchMembership.assignment_branch_history(user)")
     expect(code).not_to match(/\bEmployeeScope\b|\bBranchScope\b|OrganizationAccess::MembershipProvider/)
+  end
+
+  # 2026-12-06: the assignment history and the frozen legacy rules exist ONLY
+  # for the legacy branch-scope report — no authorization path may use them.
+  it "keeps assignment_branch_history and LegacyBranchAccessRules reporting-only" do
+    reporting = %w[app/services/organization_access/legacy_branch_scope_migration.rb
+                   app/services/organization_access/legacy_branch_access_rules.rb
+                   app/services/organization_access/membership_provider.rb
+                   app/services/workforce/membership_provider.rb
+                   app/services/branch_membership.rb]
+    callers = boundary.source_files.reject { reporting.include?(_1) }.flat_map do |file|
+      boundary.matches_in(file, /\bassignment_branch_history\b|\bLegacyBranchAccessRules\b/).map { |n, l| "#{file}:#{n}: #{l}" }
+    end
+    expect(callers).to be_empty, "Reporting-only API used outside the legacy report:\n#{callers.join("\n")}"
   end
 
   describe "self-tests (planted probes)" do

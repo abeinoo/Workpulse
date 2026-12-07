@@ -16,7 +16,7 @@ RSpec.describe "Transfer Deposit Responsibility", type: :system do
   def user_with(*perms, **attrs)
     role = business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}", permissions: perms,
-      permission_scopes: perms.index_with { "business_wide" }
+      permission_scopes: perms.index_with { "all_branches" }
     )
     create(:user, business: business, **attrs).tap { |u| u.update_column(:permission_role_id, role.id) }
   end

@@ -90,9 +90,10 @@ module Api
       def complete_branch_review
         authorize @period, :complete_branch_review?
 
-        pending_reviews = @period.payroll_period_branch_reviews
-                                 .where(branch_id: authorized_review_branch_ids, status: :pending)
-                                 .includes(:branch)
+        pending_reviews = @period.payroll_period_branch_reviews.where(status: :pending).where.not(branch_id: nil)
+        ids             = authorized_review_branch_ids
+        pending_reviews = pending_reviews.where(branch_id: ids) unless ids == :all
+        pending_reviews = pending_reviews.includes(:branch)
 
         return render_error("No pending branch reviews found for your branches") if pending_reviews.empty?
 
@@ -128,15 +129,10 @@ module Api
         end
       end
 
-      # Branches the current user is allowed to complete reviews for. Honors
-      # the configured `complete_branch_review` data scope.
+      # Branches the current user is allowed to complete reviews for — their
+      # complete_branch_review branch scope (:all for All Branches).
       def authorized_review_branch_ids
-        case current_user.scope_for(:complete_branch_review)
-        when "business"
-          current_user.business.branches.pluck(:id)
-        else
-          (current_user.managed_branch_ids + current_user.area_managed_branch_ids).uniq
-        end
+        PayrollPeriodBranchReview.reviewable_branch_ids(current_user)
       end
 
       def period_json(period, detailed: false)

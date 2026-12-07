@@ -12,7 +12,11 @@ FactoryBot.define do
     trait :full_access do
       name              { "Full Access" }
       permissions       { PermissionRole::ALL_PERMISSIONS }
-      permission_scopes { PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS.index_with { "selected_warehouses" } }
+      # Every branch-scopable permission: All Branches (2026-12-06 — a scope is required).
+      permission_scopes do
+        PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS.index_with { "selected_warehouses" }
+          .merge(PermissionRole::SCOPABLE_PERMISSIONS.index_with { "all_branches" })
+      end
 
       after(:create) do |role|
         Warehouse.where(business_id: role.business_id).operational.find_each do |warehouse|

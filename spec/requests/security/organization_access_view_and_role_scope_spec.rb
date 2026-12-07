@@ -30,7 +30,7 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
   # ── Employee profile visibility (direct URL) ─────────────────────────────
   describe "employee profile visibility" do
     let(:branch_viewer) do
-      api_user_with(business, :view_employees).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+      api_user_with(business, :view_employees).tap { |u| manage_branch!(u, branch_a) }
     end
 
     it "1. branch manager → same-branch employee: allowed" do
@@ -49,7 +49,7 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
     end
 
     it "3. business-wide view_employees → any employee of the business: allowed" do
-      sign_in api_user_with(business, :view_employees, scopes: { "view_employees" => "business" })
+      sign_in api_user_with(business, :view_employees, scopes: { "view_employees" => "all_branches" })
       get admin_user_path(emp_b)
       expect(response).to have_http_status(:ok)
     end
@@ -68,7 +68,7 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
     end
 
     it "an employee the actor may manage is also visible to them" do
-      sign_in api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "business" })
+      sign_in api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "all_branches" })
       get admin_user_path(emp_b)
       expect(response).to have_http_status(:ok)
     end
@@ -87,12 +87,12 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
     def role_admin_with(scope)
       api_user_with(business, :view_employees, :manage_employees, :manage_roles,
                     scopes: { "manage_employees" => scope }).tap do |u|
-        branch_a.update_column(:branch_manager_id, u.id) if scope == "branch"
+        manage_branch!(u, branch_a) if scope == "branch"
       end
     end
 
-    let(:branch_role_admin)   { role_admin_with("branch") }
-    let(:business_role_admin) { role_admin_with("business") }
+    let(:branch_role_admin)   { role_admin_with("selected_branches") }
+    let(:business_role_admin) { role_admin_with("all_branches") }
 
     def create_role(name, scopes)
       post admin_permission_roles_path, params: {
@@ -107,33 +107,36 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
 
     it "6. branch-scoped role admin → branch-scoped role: allowed" do
       sign_in branch_role_admin
-      expect { create_role("Branch HR", { "manage_employees" => "branch" }) }.to change(PermissionRole, :count).by(1)
-      expect(PermissionRole.find_by!(name: "Branch HR").scope_for(:manage_employees)).to eq("branch")
+      expect { create_role("Branch HR", { "manage_employees" => "selected_branches" }) }.to change(PermissionRole, :count).by(1)
+      expect(PermissionRole.find_by!(name: "Branch HR").scope_for(:manage_employees)).to eq("selected_branches")
     end
 
     describe "7. branch-scoped role admin → business-scoped permission: denied" do
       before { sign_in branch_role_admin }
 
       it "when creating a role" do
-        expect { create_role("Business HR", { "manage_employees" => "business" }) }.not_to change(PermissionRole, :count)
+        expect { create_role("Business HR", { "manage_employees" => "all_branches" }) }.not_to change(PermissionRole, :count)
         expect(response).to have_http_status(:unprocessable_content)
       end
 
       it "when widening an existing role's scope" do
-        role = role_granting("branch")
+        role = role_granting("selected_branches")
         patch admin_permission_role_path(role), params: {
-          permission_role: { permissions: role.permissions, permission_scopes: { "manage_employees" => "business" } }
+          permission_role: { permissions: role.permissions, permission_scopes: { "manage_employees" => "all_branches" } }
         }
         expect(response).to have_http_status(:unprocessable_content)
-        expect(role.reload.scope_for(:manage_employees)).to eq("branch")
+        expect(role.reload.scope_for(:manage_employees)).to eq("selected_branches")
       end
 
-      it "when leaving the scope blank (hierarchy default spans managed areas, broader than branch)" do
-        expect { create_role("Default HR", {}) }.not_to change(PermissionRole, :count)
+      it "when leaving the scope blank (2026-12-06: a scope is required — no hierarchy default)" do
+        # The fixture default for legacy specs is switched off for the request itself.
+        BranchScopeFixtureDefaults.with_strict(true) do
+          expect { create_role("Default HR", {}) }.not_to change(PermissionRole, :count)
+        end
       end
 
       it "when editing or deleting a business-scoped role" do
-        role = role_granting("business")
+        role = role_granting("all_branches")
         patch admin_permission_role_path(role), params: { permission_role: { name: "Renamed" } }
         expect(role.reload.name).not_to eq("Renamed")
         delete admin_permission_role_path(role)
@@ -141,7 +144,7 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
       end
 
       it "when assigning an existing business-scoped role (role screen and employee form)" do
-        role = role_granting("business")
+        role = role_granting("all_branches")
         target = employee_at(branch_a)
 
         post assign_user_admin_permission_role_path(role), params: { user_id: target.id }
@@ -153,10 +156,14 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
       end
     end
 
-    it "8. business-scoped role admin → business-scoped permission: allowed (create and assign)" do
+    # 2026-12-06: All Branches is owner-controlled — even a role admin who holds
+    # it cannot grant it; the owner can, and can assign the role.
+    it "8. All Branches: refused for an All Branches role admin, allowed for the owner (create and assign)" do
       sign_in business_role_admin
-      expect { create_role("Business HR", { "manage_employees" => "business" }) }.to change(PermissionRole, :count).by(1)
+      expect { create_role("Business HR", { "manage_employees" => "all_branches" }) }.not_to change(PermissionRole, :count)
 
+      sign_in owner
+      expect { create_role("Business HR", { "manage_employees" => "all_branches" }) }.to change(PermissionRole, :count).by(1)
       role = PermissionRole.find_by!(name: "Business HR")
       target = employee_at(branch_b)
       post assign_user_admin_permission_role_path(role), params: { user_id: target.id }
@@ -164,7 +171,7 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
     end
 
     describe "9. cross-business role manipulation: denied" do
-      let(:foreign_role) { role_granting("branch", business: other_business) }
+      let(:foreign_role) { role_granting("selected_branches", business: other_business) }
 
       it "cannot edit, delete or assign another business's role (404)" do
         sign_in business_role_admin
@@ -186,7 +193,7 @@ RSpec.describe "Organization & Access — profile visibility and role scope esca
 
     it "the owner keeps full capabilities" do
       sign_in owner
-      expect { create_role("Any scope", { "manage_employees" => "business" }) }.to change(PermissionRole, :count).by(1)
+      expect { create_role("Any scope", { "manage_employees" => "all_branches" }) }.to change(PermissionRole, :count).by(1)
     end
   end
 end

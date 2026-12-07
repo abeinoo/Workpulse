@@ -28,8 +28,6 @@ class ShortageSettlementRecipientScope < ApplicationPolicy::Scope
 
     base = scope.for_business(user.business).active
                 .joins(:user).where(users: { active: true, business_id: user.business_id })
-    return base if user.owner?
-
-    filter_by_branch_scope(base, user.scope_for(PERMISSION) || :default, own_column: :user_id)
+    filter_by_branch_scope(base, PERMISSION, own_column: :user_id)
   end
 end

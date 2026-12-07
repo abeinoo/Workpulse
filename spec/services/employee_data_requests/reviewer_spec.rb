@@ -5,7 +5,7 @@ RSpec.describe EmployeeDataRequests::Reviewer do
   let(:manager)  { edr_manager(business: business) }
   let(:reviewer) { edr_reviewer(business: business) }
   let!(:managed_branch) do
-    create(:branch, business: business).tap { |b| b.update_column(:branch_manager_id, manager.id) }
+    create(:branch, business: business).tap { |b| manage_branch!(manager, b) }
   end
   let(:request) do
     create(:employee_data_request, business: business, submitted_by: manager,
@@ -47,11 +47,11 @@ RSpec.describe EmployeeDataRequests::Reviewer do
       expect(request.reload.employee.salary_profiles).to be_empty
     end
 
-    it "does not assign a branch (not even the manager's) or a shift" do
+    it "does not assign a branch or a shift" do
       expect { result }.not_to change(ShiftAssignment, :count)
       employee = request.reload.employee
       expect(employee.shift_assignments).to be_empty
-      expect(Branch.where(branch_manager_id: employee.id).or(Branch.where(area_manager_id: employee.id))).to be_empty
+      expect(employee.permission_role).to be_nil
       expect(employee.effective_branch_on(Date.current)).to be_nil
     end
 

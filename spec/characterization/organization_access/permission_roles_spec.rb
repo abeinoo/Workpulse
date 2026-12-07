@@ -80,10 +80,10 @@ RSpec.describe "Characterization: Organization & Access permission roles", type:
     it "stores per-permission scopes, normalized and limited to granted permissions" do
       post admin_permission_roles_path, params: {
         permission_role: role_params(name: "Scoped", permissions: %w[view_attendance],
-                                     permission_scopes: { "view_attendance" => "branch", "view_payroll" => "business" })
+                                     permission_scopes: { "view_attendance" => "selected_branches", "view_payroll" => "all_branches" })
       }
       role = business.permission_roles.find_by!(name: "Scoped")
-      expect(role.permission_scopes).to eq("view_attendance" => "branch")
+      expect(role.permission_scopes).to eq("view_attendance" => "selected_branches")
     end
   end
 

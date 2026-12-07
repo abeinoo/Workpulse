@@ -18,12 +18,12 @@ RSpec.describe "Payroll central review" do
   end
 
   let(:accountant)        { create(:user, business: business, permission_role: role(%w[view_payroll submit_payroll_review finalize_payroll])) }
-  let(:central_reviewer)  { create(:user, business: business, permission_role: role(%w[view_payroll complete_branch_review], "complete_branch_review" => "business")) }
+  let(:central_reviewer)  { create(:user, business: business, permission_role: role(%w[view_payroll complete_branch_review], "complete_branch_review" => "all_branches")) }
   let(:branch_manager)    { create(:user, business: business, permission_role: role(%w[view_payroll complete_branch_review])) }
-  let(:area_manager)      { create(:user, business: business, permission_role: role(%w[view_payroll complete_branch_review], "complete_branch_review" => "area")) }
+  let(:area_manager)      { create(:user, business: business, permission_role: role(%w[view_payroll complete_branch_review], "complete_branch_review" => "selected_branches")) }
 
   before do
-    branch_a.update!(branch_manager: branch_manager, area_manager: area_manager)
+    manage_branch!(branch_manager, branch_a); manage_branch!(area_manager, branch_a)
     create(:shift_assignment, :floating, user: floating_employee, shift: shift, effective_from: Date.new(2026, 1, 1))
     create(:shift_assignment, user: branch_employee, shift: shift, branch: branch_a, effective_from: Date.new(2026, 1, 1))
     create(:payroll_entry, payroll_period: period, user: floating_employee, needs_review: true)
@@ -40,7 +40,7 @@ RSpec.describe "Payroll central review" do
 
       expect(central).to have_attributes(status: "pending", reviewer_id: nil, completed_at: nil)
       expect(period.payroll_period_branch_reviews.where.not(branch_id: nil).sole)
-        .to have_attributes(branch_id: branch_a.id, reviewer_id: branch_manager.id, status: "pending")
+        .to have_attributes(branch_id: branch_a.id, reviewer_id: nil, status: "pending")
     end
 
     it "opens no central slot when the period has no floating employee" do
@@ -62,8 +62,8 @@ RSpec.describe "Payroll central review" do
       }.to raise_error(ActiveRecord::RecordNotUnique)
     end
 
-    it "still requires a reviewer on a branch slot" do
-      expect(build(:payroll_period_branch_review, payroll_period: period, branch: branch_a, reviewer: nil)).not_to be_valid
+    it "allows a branch slot without a reviewer — who may act is decided at the moment of review (2026-12-06)" do
+      expect(build(:payroll_period_branch_review, payroll_period: period, branch: branch_a, reviewer: nil)).to be_valid
     end
 
     it "adds the central slot on resubmission when a floating employee joined after the first submission" do

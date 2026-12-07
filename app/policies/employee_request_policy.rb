@@ -70,14 +70,7 @@ class EmployeeRequestPolicy < ApplicationPolicy
   class Scope < ApplicationPolicy::Scope
     def resolve
       if user.can?(:view_requests) || user.can?(:approve_requests)
-        configured = user.scope_for(:view_requests)
-        base       = scope.for_business(user.business)
-        if configured
-          filter_by_data_scope(base, configured)
-        else
-          managed_ids = EmployeeScope.new(user).relation.select(:id)
-          base.where(user_id: user.id).or(base.where(user_id: managed_ids))
-        end
+        filter_by_data_scope(scope.for_business(user.business), :view_requests, :approve_requests)
       else
         scope.where(user_id: user.id)
       end
@@ -106,8 +99,8 @@ class EmployeeRequestPolicy < ApplicationPolicy
       (own_request? || employee_in_scope?(record.user_id, :pay_advances, :view_requests, :view_employees))
   end
 
-  # EmployeeScope resolves the first permission with a configured data scope
-  # (most-specific first), else the manager hierarchy.
+  # EmployeeScope resolves the first permission the user holds (most-specific
+  # first), with its own branch scope; an unresolvable scope reaches nobody.
   def employee_in_scope?(user_id, *permissions)
     EmployeeScope.new(user).for_permissions(*permissions).exists?(id: user_id)
   end

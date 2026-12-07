@@ -25,14 +25,14 @@ RSpec.describe "Security: approve_requests scope on approve / reject / cancel", 
   # view_requests is business-wide, so every request is found; approve_requests varies.
   def approver(scope)
     api_user_with(business, :view_requests, :approve_requests,
-                  scopes: { "view_requests" => "business", "approve_requests" => scope })
+                  scopes: { "view_requests" => "all_branches", "approve_requests" => scope })
   end
 
-  let(:branch_approver) { approver("branch") }
+  let(:branch_approver) { approver("selected_branches") }
   let(:self_approver)   { approver("self") }
 
   before do
-    branch_a.update_column(:branch_manager_id, branch_approver.id)
+    manage_branch!(branch_approver, branch_a)
     create(:shift_assignment, business: business, user: employee_a, branch: branch_a)
     create(:shift_assignment, business: business, user: employee_b, branch: branch_b)
   end
@@ -131,7 +131,7 @@ RSpec.describe "Security: approve_requests scope on approve / reject / cancel", 
   end
 
   it "9. business scope: approves, rejects and cancels for any employee of the business" do
-    sign_in approver("business")
+    sign_in approver("all_branches")
     to_approve, to_reject = permission_request(employee_b), permission_request(employee_a)
     to_cancel = permission_request(employee_b, :approved)
 
@@ -151,7 +151,7 @@ RSpec.describe "Security: approve_requests scope on approve / reject / cancel", 
 
   # Requests that end in a rescued 404 are kept one per example.
   it "10. another business's request: 404, unchanged" do
-    sign_in approver("business")
+    sign_in approver("all_branches")
     foreign = permission_request(create(:user, business: other))
     approve(foreign)
     expect(response).to have_http_status(:not_found)

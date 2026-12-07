@@ -186,7 +186,7 @@ RSpec.describe "Payroll addition cancellations", type: :request do
     it "does not show the cancel action to a user without the permission" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_payroll view_adjustments approve_adjustments],
-                    permission_scopes: { "view_payroll" => "business_wide" })
+                    permission_scopes: { "view_payroll" => "all_branches" })
       viewer = create(:user, business: business)
       viewer.update_column(:permission_role_id, role.id)
 

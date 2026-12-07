@@ -19,7 +19,7 @@ RSpec.describe Payroll::EmployeeSalaryPanel do
     role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s))
     create(:user, business: business).tap do |u|
       u.update_column(:permission_role_id, role.id)
-      branch.update_column(:branch_manager_id, u.id)
+      manage_branch!(u, branch)
     end
   end
 

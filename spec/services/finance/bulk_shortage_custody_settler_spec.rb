@@ -4,7 +4,7 @@ RSpec.describe Finance::BulkShortageCustodySettler, type: :model do
   let(:business) { create(:business) }
   let(:branch)   { create(:branch, business: business) }
 
-  def user_with(*perms, biz: business, scope: "business_wide")
+  def user_with(*perms, biz: business, scope: "all_branches")
     role = biz.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}",
       permissions: perms,
@@ -257,8 +257,8 @@ RSpec.describe Finance::BulkShortageCustodySettler, type: :model do
     describe "branch scope of settle_remaining_deposit_balance" do
       let(:other_branch) { create(:branch, business: business) }
       let(:branch_settler) do
-        user_with("view_daily_reconciliation", "settle_remaining_deposit_balance", scope: "branch").tap do |u|
-          branch.update_column(:branch_manager_id, u.id)
+        user_with("view_daily_reconciliation", "settle_remaining_deposit_balance", scope: "selected_branches").tap do |u|
+          manage_branch!(u, branch)
         end
       end
 

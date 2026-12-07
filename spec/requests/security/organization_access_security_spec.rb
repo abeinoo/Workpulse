@@ -17,7 +17,7 @@ RSpec.describe "Organization & Access security", type: :request do
   # Admin-area access with a single low permission.
   let(:low_user) { api_user_with(business_a, :view_attendance) }
   # Explicitly business-wide employee management (OA-S8 scope), no role management.
-  let(:business_scope) { { "manage_employees" => "business" } }
+  let(:business_scope) { { "manage_employees" => "all_branches" } }
   let(:hr_user)  { api_user_with(business_a, :view_employees, :manage_employees, scopes: business_scope) }
   # Business-wide role + employee management, but not full access.
   let(:role_admin) do
@@ -120,24 +120,19 @@ RSpec.describe "Organization & Access security", type: :request do
     end
   end
 
-  # ── OA-S7: branch / area managers must belong to the business ─────────────
-  describe "OA-S7 branch managers" do
+  # ── OA-S7 (2026-12-06): branch / area manager assignments no longer exist ──
+  # Manager parameters — of any business — are not permitted and change nothing;
+  # cross-business branch access through Selected Branches is refused by
+  # OrganizationAccess::RoleBranchScopes and the composite foreign keys.
+  describe "OA-S7 branch managers (retired)" do
     let(:branch_a) { create(:branch, business: business_a) }
 
-    it "rejects a manager from another business submitted to the branch form" do
+    it "ignores manager parameters, including a user of another business" do
       sign_in owner_a
-      patch admin_branch_path(branch_a), params: { branch: { branch_manager_id: owner_b.id, area_manager_id: owner_b.id } }
-      expect(response).to have_http_status(:unprocessable_content)
-      branch_a.reload
-      expect(branch_a.branch_manager_id).to be_nil
-      expect(branch_a.area_manager_id).to be_nil
-      expect(owner_b.managed_branch_ids).not_to include(branch_a.id)
-    end
-
-    it "still accepts a manager from the same business" do
-      sign_in owner_a
-      patch admin_branch_path(branch_a), params: { branch: { branch_manager_id: employee.id } }
-      expect(branch_a.reload.branch_manager_id).to eq(employee.id)
+      patch admin_branch_path(branch_a), params: { branch: { name: "Renamed", branch_manager_id: owner_b.id, area_manager_id: owner_b.id } }
+      expect(branch_a.reload.name).to eq("Renamed")
+      expect(Branch.column_names).not_to include("branch_manager_id", "area_manager_id")
+      expect(OrganizationAccess::BranchAccess.branch_ids(owner_b, :view_employees)).not_to include(branch_a.id)
     end
   end
 
@@ -222,7 +217,10 @@ RSpec.describe "Organization & Access security", type: :request do
       own_role = role_admin.permission_role
       patch admin_permission_role_path(own_role),
             params: { permission_role: { permissions: own_role.permissions + %w[manage_settings] } }
-      expect(response).to have_http_status(:unprocessable_content)
+      # 2026-12-06: its own role holds an All Branches scope, which only the
+      # owner may grant — so a non-owner cannot manage that role at all (refused
+      # before the save is even attempted).
+      expect(response).to redirect_to(root_path)
       expect(own_role.reload.permissions).not_to include("manage_settings")
     end
 

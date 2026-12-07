@@ -7,7 +7,7 @@ RSpec.describe "Finance::BankStatements multilingual column mapping", type: :req
     role = business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}",
       permissions: perms,
-      permission_scopes: perms.index_with { "business_wide" }
+      permission_scopes: perms.index_with { "all_branches" }
     )
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end

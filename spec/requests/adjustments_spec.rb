@@ -79,7 +79,7 @@ RSpec.describe "Adjustments workflow", type: :request do
     it "shows ALL business employees for a business-wide adjustments manager" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_adjustments manage_adjustments],
-                    permission_scopes: { "manage_adjustments" => "business_wide" })
+                    permission_scopes: { "manage_adjustments" => "all_branches" })
       wide_mgr  = create(:user, business: business, permission_role: role)
       unmanaged = create(:user, business: business, first_name: "Unmanaged", last_name: "Person")
       sign_in wide_mgr
@@ -91,9 +91,9 @@ RSpec.describe "Adjustments workflow", type: :request do
     it "limits a branch-scoped adjustments manager to their branch" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_adjustments manage_adjustments],
-                    permission_scopes: { "manage_adjustments" => "branch" })
+                    permission_scopes: { "manage_adjustments" => "selected_branches" })
       restricted = create(:user, business: business, permission_role: role)
-      r_branch   = create(:branch, business: business, branch_manager_id: restricted.id)
+      r_branch   = create(:branch, business: business).tap { |b| manage_branch!(restricted, b) }
       report     = create(:user, business: business, first_name: "My", last_name: "Report")
       create(:shift_assignment, user: report, branch: r_branch, shift: shift)
       create(:user, business: business, first_name: "Outside", last_name: "Scope")
@@ -519,7 +519,7 @@ RSpec.describe "Adjustments workflow", type: :request do
     let(:editor_role) do
       create(:permission_role, business: business,
              permissions: %w[view_adjustments manage_adjustments edit_approved_adjustments],
-             permission_scopes: { "view_adjustments" => "business", "manage_adjustments" => "business" })
+             permission_scopes: { "view_adjustments" => "all_branches", "manage_adjustments" => "all_branches" })
     end
     let(:editor) { create(:user, business: business, permission_role: editor_role) }
 

@@ -40,16 +40,15 @@ module Api
           branches.find(params[:branch_id].to_s)
         end
 
-        # nil when the caller has business-wide authority (owner, or a
-        # configured "business" scope) — they keep the existing business-wide
-        # report. Otherwise the branch ids BranchScope grants for the caller's
-        # configured scope (default: branches they branch- or area-manage).
+        # nil when the caller reaches every branch (owner, or an All Branches
+        # scope) — they keep the business-wide report. Otherwise the branch ids
+        # of the first held SCOPE_PERMISSIONS permission's branch scope
+        # (OrganizationAccess::BranchAccess); [] when unresolvable.
         def authorized_branch_ids
           return @authorized_branch_ids if defined?(@authorized_branch_ids)
 
-          scope_type = SCOPE_PERMISSIONS.filter_map { |permission| current_user.scope_for(permission) }.first
-          @authorized_branch_ids =
-            scope_type == "business" ? nil : BranchScope.new(current_user).for_scope(scope_type)
+          grant = current_user.branch_access(*SCOPE_PERMISSIONS)
+          @authorized_branch_ids = grant.all? ? nil : grant.branch_ids
         end
       end
     end

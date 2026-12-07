@@ -29,6 +29,7 @@ module ArchitectureSpecs
     ALLOWED_FILES = {
       # Organization & Access internals
       "app/models/organization_access/permission_role.rb"   => "the model itself (folder collapsed: top-level constant)",
+      "app/models/organization_access/permission_role_branch_scope.rb" => "a role's Selected Branches rows (2026-12-06)",
       "app/models/user.rb"                                  => "account role association, can?/scope_for",
       "app/models/business.rb"                              => "business has_many :permission_roles",
       "app/policies/permission_role_policy.rb"              => "role administration policy",

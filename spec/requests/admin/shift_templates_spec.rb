@@ -260,7 +260,7 @@ RSpec.describe "Admin::ShiftTemplates", type: :request do
       let(:outsider) { create(:user, business: business, first_name: "Outside", last_name: "Scope") }
 
       before do
-        branch.update_column(:branch_manager_id, manager.id)
+        manage_branch!(manager, branch)
         # emp is a current member of the managed branch; outsider of another one.
         # Both current assignments end before the template's window, so the
         # template rows themselves do not overlap them.

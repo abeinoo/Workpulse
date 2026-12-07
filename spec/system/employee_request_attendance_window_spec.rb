@@ -24,7 +24,7 @@ RSpec.describe "Employee request attendance window", type: :system do
     end
     assignment = create(:shift_assignment, user: employee, branch: branch, shift: shift,
                         effective_from: Date.new(2026, 1, 1))
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     create(:attendance_record, user: employee, branch: branch, shift_assignment: assignment,
            date: work_date, work_date: work_date,
            check_in_at: at(13, 19, 5), check_out_at: at(14, 0, 3), status: "present", worked_minutes: 298)

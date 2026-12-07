@@ -8,7 +8,7 @@ RSpec.describe "Bulk adjustments scope enforcement", type: :request do
 
   # Branch manager: manage_adjustments + a restricted (branch) scope by default.
   let(:manager)   { create(:user, :branch_manager, business: business) }
-  let(:bm_branch) { Branch.find_by!(business: business, branch_manager_id: manager.id) }
+  let(:bm_branch) { Branch.find_by!(business: business, name: "Test Branch #{manager.id}") }
   let(:shift)     { create(:shift, :fixed_time, business: business) }
 
   # In scope: an employee assigned to the manager's branch.
@@ -51,7 +51,7 @@ RSpec.describe "Bulk adjustments scope enforcement", type: :request do
   it "allows the same out-of-scope employee once the manager has business scope" do
     role = create(:permission_role, business: business,
                   permissions: %w[view_adjustments manage_adjustments],
-                  permission_scopes: { "manage_adjustments" => "business" })
+                  permission_scopes: { "manage_adjustments" => "all_branches" })
     wide_mgr = create(:user, business: business, permission_role: role)
     sign_in wide_mgr
 

@@ -11,7 +11,7 @@ class Finance::DepositVerificationsController < Finance::BaseController
   def index
     authorize :deposit_verification, :index?
 
-    @filter_branches = assignable_branches
+    @filter_branches = assignable_branches(:view_deposit_verification)
     @branch_ids      = accessible_branch_ids
 
     # Summary stats (always business/scope-wide, ignoring pagination)
@@ -101,12 +101,8 @@ class Finance::DepositVerificationsController < Finance::BaseController
   end
 
   def accessible_branch_ids
-    return nil if current_user.owner?
-
-    scope_type = current_user.scope_for(:view_deposit_verification) || :default
-    return nil if scope_type.to_s == "business"
-
-    BranchScope.new(current_user).for_scope(scope_type)
+    grant = current_user.branch_access(:view_deposit_verification)
+    grant.all? ? nil : grant.branch_ids
   end
 
   def base_deposit_scope

@@ -76,14 +76,22 @@ class Finance::BaseController < ApplicationController
     account.branch_id?  # account has branch → hide (auto-assigned); no branch → show
   end
 
-  # Active branches the current user may attribute records to, honouring their
-  # branch scope. Owners (and business-wide users) see all; others see the
-  # branches they manage / area-manage. Used to populate branch dropdowns.
-  def assignable_branches
-    return current_user.business.branches.active.order(:name) if current_user.owner?
+  # The permissions whose branch scope decides the branch pickers of the
+  # Finance overview pages (dashboard, reports), most-specific first.
+  # Kept identical to Finance::DashboardFilters::OVERVIEW_PERMISSIONS (Reporting
+  # may not be named from here) — pinned by spec/services/finance/dashboard_filters_spec.rb.
+  FINANCE_OVERVIEW_PERMISSIONS = %i[view_expenses view_employee_balances view_deposit_verification
+                                    view_daily_reconciliation].freeze
 
-    ids = BranchScope.new(current_user).default_ids
-    current_user.business.branches.active.where(id: ids).order(:name)
+  # Active branches the current user may pick / filter by — the branch scope
+  # of `permissions` (the page's own permission; the first held one decides,
+  # with its own scope — OrganizationAccess::BranchAccess). All Branches and
+  # the owner: every active branch; an unresolvable scope: none.
+  def assignable_branches(*permissions)
+    permissions = FINANCE_OVERVIEW_PERMISSIONS if permissions.empty?
+    grant    = current_user.branch_access(*permissions)
+    branches = current_user.business.branches.active.order(:name)
+    grant.all? ? branches : branches.where(id: grant.branch_ids)
   end
   helper_method :assignable_branches
 
@@ -91,39 +99,37 @@ class Finance::BaseController < ApplicationController
   # Separate from the balance-account logic; driven by the user's permission
   # scope for create_expenses rather than their custody account.
 
-  # "branch" / "self" → hide selector, auto-assign from shift assignment.
-  # "area"            → show selector, list only the user's area branches.
-  # "business" / nil  → show selector, list all branches.
-  def expense_branch_scope
-    return "business" if current_user.owner?
-    current_user.scope_for(:create_expenses) || "branch"
+  #   all_branches / owner  → selector with every active branch + shared section
+  #   selected_branches     → selector with the selected (active) branches
+  #   current_shift_branch  → no selector; the branch is the current shift branch
+  #   self / unresolvable   → no selector; auto-assigned from the current shift
+  #                           branch, which the policy then refuses (no branch scope)
+  def expense_branch_grant
+    @expense_branch_grant ||= current_user.branch_access(:create_expenses)
   end
-  helper_method :expense_branch_scope
 
   def hide_expense_branch_selector?
-    %w[self branch].include?(expense_branch_scope)
+    !(expense_branch_grant.all? || expense_branch_grant.selected_branches?)
+  end
+
+  def show_shared_expense_section?
+    expense_branch_grant.all?
   end
 
   def assignable_expense_branches
-    case expense_branch_scope
-    when "business"
-      current_user.business.branches.active.order(:name)
-    when "area"
-      ids = current_user.area_managed_branch_ids
-      current_user.business.branches.active.where(id: ids).order(:name)
-    else
-      []
-    end
+    return [] if hide_expense_branch_selector?
+
+    branches = current_user.business.branches.active.order(:name)
+    expense_branch_grant.all? ? branches : branches.where(id: expense_branch_grant.branch_ids)
   end
 
-  # Auto-set branch on an expense from the user's active shift assignment.
-  # Only runs for branch-scoped users (those who won't see the selector).
+  # Auto-set branch on an expense from the user's current shift branch (the
+  # Current Shift Branch definition: business day, active branch of their own
+  # business). Only runs for users who don't see the selector.
   def auto_assign_expense_branch(expense)
     return unless hide_expense_branch_selector?
     return if expense.branch_id.present?
 
-    assignment = current_user.shift_assignments.active_on(Date.current)
-                             .order(effective_from: :desc).first
-    expense.branch_id = assignment&.branch_id
+    expense.branch_id = OrganizationAccess::BranchAccess.current_shift_branch(current_user)&.id
   end
 end

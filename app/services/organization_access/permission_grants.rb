@@ -6,6 +6,11 @@ module OrganizationAccess
   #   * A user may only grant permissions they hold themselves.
   #   * A user may only manage (edit, delete, assign, un-assign) roles whose
   #     permissions they hold — no one manages a role "above" their own.
+  #   * Branch scopes (2026-12-06), each judged on the actual branches it reaches
+  #     against the actor's own access for that same permission: All Branches is
+  #     owner-only; Current Shift Branch (it resolves to the HOLDER's branch,
+  #     which can be any branch) needs the actor's own All Branches access;
+  #     Selected Branches only within the actor's own branches.
   #   * Inventory warehouse scopes: Branch Warehouse is owner-only; Selected
   #     Warehouses only within the actor's own reach for that same permission.
   #   * Changing a user's role requires manage_roles, never targets the owner,
@@ -55,27 +60,27 @@ module OrganizationAccess
       Array(permissions).map(&:to_s).reject(&:blank?) - PermissionRole::RETIRED_PERMISSIONS - grantable_permissions(actor)
     end
 
-    # ── Scope breadth (narrow guard; not a full permission-scope model) ───────
-    # A grant may not be broader than the actor's own authority for that
-    # permission. Breadth order of the existing scope values:
-    #   self < branch < area < business
-    # A blank scope means "hierarchy default" (the branches and areas the holder
-    # manages) and is ranked as `area` — never business-wide. The future model
-    # should be permission + scope + business + branch (see the readiness doc).
-    SCOPE_RANK = { "self" => 0, "branch" => 1, "area" => 2, "business" => 3 }.freeze
-    DEFAULT_SCOPE_RANK = SCOPE_RANK["area"]
-
-    def scope_rank(scope)
-      SCOPE_RANK.fetch(PermissionRole.normalize_scope(scope).to_s, DEFAULT_SCOPE_RANK)
-    end
-
-    # Scopable permissions in `role` whose configured scope is broader than the
-    # actor's own scope for that permission.
+    # ── Branch scope breadth — actual branch sets, per permission ─────────────
+    # Scopable permissions in `role` whose branch scope reaches beyond what the
+    # actor may hand out for that same permission (the actor's own
+    # BranchAccess grant). The stored Selected Branches rows are checked here;
+    # the rows a save adds are checked by RoleBranchScopes.replace! as well.
+    # self, a missing, retired or unknown value grant no branch: never overbroad.
     def overbroad_scopes(actor, role)
       return [] if actor.owner? || role.nil?
 
+      stored = role.persisted? ? RoleBranchScopes.selections_for(role: role) : {}
       (Array(role.permissions) & PermissionRole::SCOPABLE_PERMISSIONS).select do |permission|
-        scope_rank(role.scope_for(permission)) > scope_rank(actor.scope_for(permission))
+        overbroad_branch_scope?(actor, role.scope_for(permission), permission, stored.fetch(permission, []))
+      end
+    end
+
+    def overbroad_branch_scope?(actor, scope, permission, selected_ids)
+      case scope
+      when PermissionRole::ALL_BRANCHES         then true # owner-only
+      when PermissionRole::CURRENT_SHIFT_BRANCH then !BranchAccess.all_branches?(actor, permission)
+      when PermissionRole::SELECTED_BRANCHES    then !RoleBranchScopes.within_reach?(actor, permission, selected_ids)
+      else false
       end
     end
 
@@ -92,7 +97,7 @@ module OrganizationAccess
 
     # nil (no role) is always manageable. A role is manageable only when the
     # actor holds all of its permissions at least as broadly as the role grants
-    # — data scopes and inventory warehouse scopes alike. This is what gates
+    # — branch scopes and inventory warehouse scopes alike. This is what gates
     # editing, deleting, assigning and un-assigning a role, so a non-owner can
     # never hand an employee warehouse access they could not grant themselves.
     def manageable_role?(actor, role)

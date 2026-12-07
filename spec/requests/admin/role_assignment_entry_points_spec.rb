@@ -9,11 +9,11 @@ RSpec.describe "Role assignment entry points parity", type: :request do
   let!(:owner)   { create(:user, :owner, business: business) }
   let(:actor) do
     api_user_with(business, :view_attendance, :view_shifts, :view_employees, :manage_employees, :manage_roles,
-                  scopes: { "view_attendance" => "branch", "manage_employees" => "business", "view_employees" => "business" })
+                  scopes: { "view_attendance" => "selected_branches", "manage_employees" => "all_branches", "view_employees" => "all_branches" })
   end
-  let(:within)        { create(:permission_role, business: business, permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "branch" }) }
+  let(:within)        { create(:permission_role, business: business, permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "selected_branches" }) }
   let(:above)         { create(:permission_role, business: business, permissions: %w[view_attendance view_payroll]) }
-  let(:broader_scope) { create(:permission_role, business: business, permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "business" }) }
+  let(:broader_scope) { create(:permission_role, business: business, permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "all_branches" }) }
 
   def via_role_screen(target, role)
     sign_in actor

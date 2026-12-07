@@ -39,17 +39,17 @@ RSpec.describe "Multi-branch payroll cycle — Al-Noor Group", type: :service do
 
   let(:manager_role) do
     create(:permission_role, business: business,
-           permissions: %w[view_payroll view_employees view_attendance view_requests approve_requests],
+           permissions: %w[view_payroll view_employees view_attendance view_requests approve_requests complete_branch_review],
            permission_scopes: {})
   end
 
+  # 2026-12-06: each branch manager has their own role whose scopable
+  # permissions are Selected Branches = their branch (no manager assignments).
   before do
-    riyadh.update!(branch_manager_id: khalid.id)
-    jeddah.update!(branch_manager_id: saeed.id)
-    # Permission-driven: branch managers need view_payroll (or relevant) permissions.
-    # Scope still resolved by branch_manager_id relationship via EmployeeScope.
-    khalid.update_column(:permission_role_id, manager_role.id)
-    saeed.update_column(:permission_role_id, manager_role.id)
+    { khalid => riyadh, saeed => jeddah }.each do |manager, branch|
+      own_role_copy!(manager, manager_role)
+      manage_branch!(manager, branch)
+    end
   end
 
   # ── Shared shift (09:00–17:00) with late-arrival penalty rule ───────────────
@@ -303,14 +303,13 @@ RSpec.describe "Multi-branch payroll cycle — Al-Noor Group", type: :service do
         expect(statuses).to all(eq("pending"))
       end
 
-      it "assigns khalid as the riyadh reviewer" do
-        review = period.payroll_period_branch_reviews.find_by(branch: riyadh)
-        expect(review.reviewer).to eq(khalid)
+      it "pre-assigns no reviewer (who may review is decided at the moment of review)" do
+        expect(period.payroll_period_branch_reviews.pluck(:reviewer_id).uniq).to eq([ nil ])
       end
 
-      it "assigns saeed as the jeddah reviewer" do
-        review = period.payroll_period_branch_reviews.find_by(branch: jeddah)
-        expect(review.reviewer).to eq(saeed)
+      it "refuses saeed on riyadh — outside his Complete Branch Review scope" do
+        result = Payroll::BranchReviewCompleter.call(period: period, branch: riyadh, reviewer: saeed)
+        expect(result.success?).to be(false)
       end
 
       describe "step 2: khalid completes riyadh branch review" do
@@ -324,9 +323,10 @@ RSpec.describe "Multi-branch payroll cycle — Al-Noor Group", type: :service do
           expect(riyadh_result.success?).to be true
         end
 
-        it "marks riyadh review as completed" do
+        it "marks riyadh review as completed, recording khalid as its reviewer" do
           review = period.payroll_period_branch_reviews.find_by(branch: riyadh)
           expect(review.reload.status).to eq("completed")
+          expect(review.reviewer).to eq(khalid)
         end
 
         it "leaves period in under_review because jeddah review is still pending" do

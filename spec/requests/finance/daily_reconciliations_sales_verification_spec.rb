@@ -6,7 +6,8 @@ RSpec.describe "Finance::DailyReconciliations show — POS Transactions Verifica
   let(:cash_pm)  { PaymentMethod.create!(business: business, name: "Cash", settlement_type: "cash", active: true) }
 
   def user_with(*perms)
-    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms)
+    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms,
+                                            permission_scopes: perms.map(&:to_s).index_with { "all_branches" })
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -94,7 +95,8 @@ RSpec.describe "Finance::DailyReconciliations show — POS Transactions Verifica
     it "shows the Employee Details breakdown with WorkPulse vs Imported POS per employee" do
       cashier_role = business.permission_roles.create!(
         name: "R-#{SecureRandom.hex(3)}",
-        permissions: %w[view_daily_reconciliation view_sales_transactions_verification view_all_employee_reconciliation_summary]
+        permissions: %w[view_daily_reconciliation view_sales_transactions_verification view_all_employee_reconciliation_summary],
+        permission_scopes: { "view_daily_reconciliation" => "all_branches", "view_all_employee_reconciliation_summary" => "all_branches" }
       )
       supervisor = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, cashier_role.id) }
       cashier    = create(:user, business: business, first_name: "Mona", last_name: "Fathy")
@@ -363,7 +365,8 @@ RSpec.describe "Finance::DailyReconciliations show — POS Transactions Verifica
 
   describe "permission assignment via the role system" do
     it "grants access once the permission is added to the role" do
-      role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: %w[view_daily_reconciliation])
+      role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: %w[view_daily_reconciliation],
+                                               permission_scopes: { "view_daily_reconciliation" => "all_branches" })
       user = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
 
       sign_in user
@@ -378,7 +381,8 @@ RSpec.describe "Finance::DailyReconciliations show — POS Transactions Verifica
 
     it "revokes access once the permission is removed from the role" do
       role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}",
-                                                 permissions: %w[view_daily_reconciliation view_sales_transactions_verification])
+                                                 permissions: %w[view_daily_reconciliation view_sales_transactions_verification],
+                                                 permission_scopes: { "view_daily_reconciliation" => "all_branches" })
       user = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
 
       sign_in user

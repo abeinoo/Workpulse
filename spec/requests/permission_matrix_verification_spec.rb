@@ -386,13 +386,13 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
       expect(response).to have_http_status(:ok)
 
       # Mutate scope mid-session.
-      role.update!(permission_scopes: { "view_payroll" => "business" })
+      role.update!(permission_scopes: { "view_payroll" => "all_branches" })
 
       # The next request must observe the new scope.
       get root_path
       expect(response).to have_http_status(:ok)
       # Re-fetch the User from DB to check what the next can?/scope_for call would see.
-      expect(User.find(user.id).scope_for(:view_payroll)).to eq("business")
+      expect(User.find(user.id).scope_for(:view_payroll)).to eq("all_branches")
     end
 
     it "current_user is a fresh AR object on each request (Devise re-fetches from DB)" do
@@ -453,7 +453,7 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
         business:           business,
         name:               "PRole-#{SecureRandom.hex(4)}",
         permissions:        perms.map(&:to_s),
-        permission_scopes:  perms.map(&:to_s).index_with { "business_wide" }
+        permission_scopes:  perms.map(&:to_s).index_with { "all_branches" }
       )
       create(:user, business: business, permission_role: role)
     end
@@ -876,7 +876,7 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
 
       it "branch-scoped user can only complete reviews for branches they manage" do
         user = workflow_user(:complete_branch_review)
-        branch_a.update!(branch_manager_id: user.id)
+        manage_branch!(user, branch_a)
         sign_in user
         patch complete_branch_review_payroll_period_path(period)
 
@@ -890,7 +890,7 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
           business:          business,
           name:              "FinOpsRole-#{SecureRandom.hex(4)}",
           permissions:       %w[view_payroll complete_branch_review],
-          permission_scopes: { "complete_branch_review" => "business_wide" }
+          permission_scopes: { "complete_branch_review" => "all_branches" }
         )
         user = create(:user, business: business, permission_role: role)
         sign_in user
@@ -902,7 +902,7 @@ RSpec.describe "Permission matrix — behavioral verification", type: :request d
 
       it "denies a user without complete_branch_review" do
         user = workflow_user(:view_payroll_analytics)  # has view_payroll, NOT complete_branch_review
-        branch_a.update!(branch_manager_id: user.id)
+        manage_branch!(user, branch_a)
         sign_in user
         patch complete_branch_review_payroll_period_path(period)
 

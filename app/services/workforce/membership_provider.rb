@@ -18,5 +18,9 @@ module Workforce
     def effective_assignments_at?(branch_id, on:)
       BranchMembership.effective_assignments_at?(branch_id, on: on)
     end
+
+    def assignment_branch_history(user)
+      BranchMembership.assignment_branch_history(user)
+    end
   end
 end

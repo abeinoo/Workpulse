@@ -60,7 +60,7 @@ RSpec.describe "Fingerprint correction: review, approval and cancellation", type
 
   def cell(doc, testid) = doc.at_css("[data-testid='#{testid}']")&.text&.squish
 
-  before { branch.update_column(:branch_manager_id, manager.id) }
+  before { manage_branch!(manager, branch) }
 
   describe "review screen" do
     it "shows the work date, the current and requested punches, and marks only the changed one (Arabic)" do
@@ -429,7 +429,7 @@ RSpec.describe "Fingerprint correction: review, approval and cancellation", type
 
       viewer = create(:user, business: business,
                              permission_role: create(:permission_role, business: business, permissions: %w[view_requests],
-                                                                       permission_scopes: { "view_requests" => "business" }))
+                                                                       permission_scopes: { "view_requests" => "all_branches" }))
       doc = show(request, as: viewer)
       expect(doc.at_css("form[action$='/approve']")).to be_nil
       expect(doc.at_css("[data-testid='punch-comparison']")).to be_present

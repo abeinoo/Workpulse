@@ -295,7 +295,7 @@ class TillHandoversController < ApplicationController
   end
 
   def business_wide_dr_access?
-    current_user.owner? || current_user.scope_for(:view_daily_reconciliation) == "business"
+    current_user.all_branches_access?(:view_daily_reconciliation)
   end
 
   # ── Resolving the target DailyReconciliation/branch for this action ──────

@@ -19,6 +19,8 @@ RSpec.describe Payroll::BranchReviewCompleter do
   let!(:entry_b) { create(:payroll_entry, payroll_period: period, user: employee_b, needs_review: true) }
 
   before do
+    # 2026-12-06: the reviewer's complete_branch_review scope must reach the branch.
+    manage_branch!(manager, branch_a, branch_b)
     create(:shift_assignment, user: employee_a, branch: branch_a, shift: shift, effective_from: 6.months.ago.to_date)
     create(:shift_assignment, user: employee_b, branch: branch_b, shift: shift, effective_from: 6.months.ago.to_date)
   end

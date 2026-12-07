@@ -65,8 +65,12 @@ module Api
           # An empty array does NOT mean no access — all authenticated users
           # have the self_service capabilities listed below by default.
           permissions:    OrganizationAccess::Authorization.granted_permissions(user),
-          manages_area:   user.manages_area?,
-          manages_branch: user.manages_branch?,
+          # Kept for existing mobile clients (contract unchanged): branch and
+          # area manager assignments were removed on 2026-12-06 — branch access
+          # now comes only from Permission Role branch scopes — so both are
+          # always false. Do not remove or rename them.
+          manages_area:   false,
+          manages_branch: false,
           business_id:    user.business_id,
           # Self-service capabilities available to every authenticated employee.
           # These are always true regardless of PermissionRole assignment.

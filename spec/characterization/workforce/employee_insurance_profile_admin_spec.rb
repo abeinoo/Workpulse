@@ -22,7 +22,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
   # scope varies.
   def insurance_user(scope, manage: true)
     permissions = %i[view_employees view_employee_insurance] + (manage ? [ :manage_employee_insurance ] : [])
-    scopes = { "view_employees" => "business", "view_employee_insurance" => scope }
+    scopes = { "view_employees" => "all_branches", "view_employee_insurance" => scope }
     scopes["manage_employee_insurance"] = scope if manage
     api_user_with(business, *permissions, scopes: scopes)
   end
@@ -45,7 +45,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
   end
 
   describe "update (business-scoped manager)" do
-    let(:manager) { insurance_user("business") }
+    let(:manager) { insurance_user("all_branches") }
 
     before { sign_in manager }
 
@@ -96,7 +96,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
   describe "the Social Insurance card on the employee page" do
     it "a manager sees status, both contributions, dates, number and the Edit button" do
       profile_for(employee_a, insurance_end_date: Date.new(2026, 12, 31))
-      sign_in insurance_user("business")
+      sign_in insurance_user("all_branches")
       get admin_user_path(employee_a)
 
       text = card.text
@@ -107,7 +107,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
 
     it "an open-ended profile shows a dash for the end date; no number → no number row" do
       profile_for(employee_a, insurance_number: nil)
-      sign_in insurance_user("business")
+      sign_in insurance_user("all_branches")
       get admin_user_path(employee_a)
 
       expect(card.text).to include("—")
@@ -116,7 +116,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
 
     it "a view-only holder sees the employee contribution but not the employer contribution, and no Edit button" do
       profile_for(employee_a)
-      sign_in insurance_user("business", manage: false)
+      sign_in insurance_user("all_branches", manage: false)
       get admin_user_path(employee_a)
 
       expect(card.text).to include(I18n.t("insurance.employee_contribution"))
@@ -126,7 +126,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
 
     it "no profile, or not insured: 'Not insured.'" do
       profile_for(employee_b, insured: false)
-      sign_in insurance_user("business")
+      sign_in insurance_user("all_branches")
 
       get admin_user_path(employee_a)
       expect(card.text).to include(I18n.t("insurance.not_insured"))
@@ -136,7 +136,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
 
     it "a user without any insurance permission sees no card" do
       profile_for(employee_a)
-      sign_in api_user_with(business, :view_employees, scopes: { "view_employees" => "business" })
+      sign_in api_user_with(business, :view_employees, scopes: { "view_employees" => "all_branches" })
       get admin_user_path(employee_a)
 
       expect(response).to have_http_status(:ok)
@@ -144,9 +144,9 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
     end
 
     describe "Edit button per insurance scope (follows the SEC-P8-2 policy)" do
-      let(:branch_manager) { insurance_user("branch") }
+      let(:branch_manager) { insurance_user("selected_branches") }
 
-      before { branch_a.update_column(:branch_manager_id, branch_manager.id) }
+      before { manage_branch!(branch_manager, branch_a) }
 
       it "branch scope: shown for an employee of the managed branch, not for another branch" do
         sign_in branch_manager
@@ -163,7 +163,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
       end
 
       it "business scope: shown for every employee of the business" do
-        sign_in insurance_user("business")
+        sign_in insurance_user("all_branches")
         [ employee_a, employee_b ].each do |user|
           get admin_user_path(user)
           expect(edit_link?(user)).to be(true)
@@ -199,7 +199,7 @@ RSpec.describe "Characterization: employee insurance screens", type: :request do
   describe "cross-business (404, nothing created)" do
     let(:foreign) { create(:user, business: other) }
 
-    before { sign_in insurance_user("business") }
+    before { sign_in insurance_user("all_branches") }
 
     it "the edit form of another business's employee" do
       get edit_admin_user_employee_insurance_profile_path(foreign)

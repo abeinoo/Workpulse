@@ -12,7 +12,7 @@ RSpec.describe EmployeeRequestPolicy, type: :model do
   before do
     # Branch membership is shift-driven; make `manager` the branch_manager of
     # `branch` and assign `employee` to it.
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     create(:shift_assignment, user: employee, branch: branch, shift: shift)
   end
 
@@ -65,7 +65,7 @@ RSpec.describe EmployeeRequestPolicy, type: :model do
     it "permits a business-wide approver to create for any business employee" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_requests approve_requests],
-                    permission_scopes: { "approve_requests" => "business_wide" })
+                    permission_scopes: { "approve_requests" => "all_branches" })
       wide_approver = create(:user, business: business, permission_role: role)
       unmanaged     = create(:user, business: business) # not a report of wide_approver
       new_req       = build(:employee_request, user: unmanaged)
@@ -75,7 +75,7 @@ RSpec.describe EmployeeRequestPolicy, type: :model do
     it "denies a branch-scoped approver creating for an employee outside their branch" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_requests approve_requests],
-                    permission_scopes: { "approve_requests" => "branch" })
+                    permission_scopes: { "approve_requests" => "selected_branches" })
       restricted = create(:user, business: business, permission_role: role)
       unmanaged  = create(:user, business: business)
       new_req    = build(:employee_request, user: unmanaged)
@@ -88,7 +88,7 @@ RSpec.describe EmployeeRequestPolicy, type: :model do
       def approver_with(*permissions, scopes: {})
         role = create(:permission_role, business: business,
                       permissions: %w[view_requests approve_requests] + permissions.map(&:to_s),
-                      permission_scopes: { "approve_requests" => "business" }.merge(scopes))
+                      permission_scopes: { "approve_requests" => "all_branches" }.merge(scopes))
         create(:user, business: business, permission_role: role)
       end
 
@@ -103,7 +103,7 @@ RSpec.describe EmployeeRequestPolicy, type: :model do
       end
 
       it "permits an approver who may view the employee's salary" do
-        expect(subject).to permit(approver_with(:view_payroll, scopes: { "view_payroll" => "business" }), advance)
+        expect(subject).to permit(approver_with(:view_payroll, scopes: { "view_payroll" => "all_branches" }), advance)
         expect(subject).to permit(manager, advance) # branch manager of the employee's branch, view_payroll
       end
 
@@ -147,7 +147,7 @@ RSpec.describe EmployeeRequestPolicy, type: :model do
     it "still permits another approver (with the requester in scope) to approve that request" do
       own_request = create(:employee_request, user: manager)
       role = create(:permission_role, business: business, permissions: %w[view_requests approve_requests],
-                                      permission_scopes: { "approve_requests" => "business" })
+                                      permission_scopes: { "approve_requests" => "all_branches" })
       other_approver = create(:user, business: business, permission_role: role)
       expect(subject.new(other_approver, own_request).approve?).to be true
     end

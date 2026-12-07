@@ -21,13 +21,13 @@ RSpec.describe "Branch Manager reviews punch corrections", type: :request do
   # Mirrors the production "مدير فرع" role: branch-scoped request permissions.
   let(:branch_manager) do
     api_user_with(business, :view_requests, :approve_requests, :view_employees, :view_attendance,
-                  scopes: { "view_requests" => "branch", "approve_requests" => "branch",
-                            "view_employees" => "branch", "view_attendance" => "branch" })
+                  scopes: { "view_requests" => "selected_branches", "approve_requests" => "selected_branches",
+                            "view_employees" => "selected_branches", "view_attendance" => "selected_branches" })
   end
   let(:area_manager) do
     api_user_with(business, :view_requests, :approve_requests, :view_employees,
-                  scopes: { "view_requests" => "business", "approve_requests" => "business",
-                            "view_employees" => "business" })
+                  scopes: { "view_requests" => "all_branches", "approve_requests" => "all_branches",
+                            "view_employees" => "all_branches" })
   end
 
   let(:shift) { Time.use_zone(business.timezone) { create(:shift, :fixed_time, business: business) } }
@@ -47,7 +47,7 @@ RSpec.describe "Branch Manager reviews punch corrections", type: :request do
   let!(:record_b) { attendance_for(employee_b, branch_b) }
 
   before do
-    branch_a.update_column(:branch_manager_id, branch_manager.id)
+    manage_branch!(branch_manager, branch_a)
   end
 
   def correction_for(employee, **attrs)
@@ -72,7 +72,7 @@ RSpec.describe "Branch Manager reviews punch corrections", type: :request do
     end
 
     it "denies a user who can view requests but lacks approve_requests" do
-      viewer = api_user_with(business, :view_requests, scopes: { "view_requests" => "business" })
+      viewer = api_user_with(business, :view_requests, scopes: { "view_requests" => "all_branches" })
       policy = EmployeeRequestPolicy.new(viewer, request_a)
       expect([ policy.approve?, policy.reject? ]).to all(be false)
     end
@@ -123,8 +123,8 @@ RSpec.describe "Branch Manager reviews punch corrections", type: :request do
 
   describe "5. without approve_requests" do
     it "cannot approve or reject even inside the branch" do
-      viewer = api_user_with(business, :view_requests, scopes: { "view_requests" => "branch" })
-      branch_a.update_column(:branch_manager_id, viewer.id)
+      viewer = api_user_with(business, :view_requests, scopes: { "view_requests" => "selected_branches" })
+      manage_branch!(viewer, branch_a)
 
       sign_in viewer
       patch approve_employee_request_path(request_a)

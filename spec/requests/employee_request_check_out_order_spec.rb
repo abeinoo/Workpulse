@@ -57,7 +57,7 @@ RSpec.describe "Punch correction: check-out must be after check-in", type: :requ
     request.reload
   end
 
-  before { branch.update_column(:branch_manager_id, manager.id) }
+  before { manage_branch!(manager, branch) }
 
   context "day shift — checked in 12/09/2026 03:10 PM" do
     let!(:record) { open_record(at(12, 15, 10), assignment_for("15:00", "23:00")) }

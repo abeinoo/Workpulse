@@ -41,15 +41,16 @@ RSpec.describe "Payroll Scope Visibility", type: :request do
   end
 
   before do
-    branch_a.update_column(:branch_manager_id, manager_a.id)
-    branch_b.update_column(:branch_manager_id, manager_b.id)
     # Branch membership is shift-driven: assign each employee to their branch.
     create(:shift_assignment, user: employee_a, branch: branch_a, shift: shift)
     create(:shift_assignment, user: employee_b, branch: branch_b, shift: shift)
     # Permission-driven: branch managers need view_payroll permission.
     # Scope is resolved by EmployeeScope via the branch_manager_id relationship.
-    manager_a.update_column(:permission_role_id, manager_role.id)
-    manager_b.update_column(:permission_role_id, manager_role.id)
+    # 2026-12-06: each manager's own role, Selected Branches = their branch.
+    { manager_a => branch_a, manager_b => branch_b }.each do |m, branch|
+      own_role_copy!(m, manager_role)
+      manage_branch!(m, branch)
+    end
     create(:payroll_period_branch_review, payroll_period: period, branch: branch_a, reviewer: manager_a)
     create(:payroll_period_branch_review, payroll_period: period, branch: branch_b, reviewer: manager_b)
   end

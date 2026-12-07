@@ -30,12 +30,6 @@ class ApplicationPolicy
 
     attr_reader :user, :scope
 
-    # Override to true in Scope subclasses whose users are shift-assigned
-    # rather than branch/area-managed (e.g. Laundry) — see BranchScope's
-    # include_shift_assignments option. Defaults to false so existing
-    # management-based callers (Finance) are unaffected.
-    def branch_scope_includes_shift_assignments? = false
-
     # Restricts an inventory relation to the warehouses the user may see.
     # nil from inventory_warehouse_ids (the owner only) means every warehouse — the relation
     # passes through unchanged. Pass the relevant column (e.g. :warehouse_id, :id)
@@ -48,43 +42,42 @@ class ApplicationPolicy
       relation.where(column => ids)
     end
 
-    # Applies an explicit scope string to a user_id-based relation.
-    # scope_type must be a non-nil string from PermissionRole::SCOPE_OPTIONS.
-    # Never call this with nil — use EmployeeScope.new(user).relation for the
-    # hierarchy-based default when no explicit scope is configured.
-    #
-    # The current user's own records are always included: EmployeeScope excludes
-    # self by design ("employees I manage"), but a user must still see their own
-    # data under every scope — matching the hierarchy-based default path.
-    def filter_by_data_scope(relation, scope_type, user_id_column: :user_id)
-      employee_ids = EmployeeScope.new(user).for_scope(scope_type).select(:id)
+    # Restricts a user_id-based relation to the employees `permissions` reach
+    # (EmployeeScope → OrganizationAccess::BranchAccess: the first permission
+    # the user holds decides, with its own scope). The current user's own
+    # records are always included — under every scope, including "self" and
+    # an unresolvable one (which reaches nobody else).
+    def filter_by_data_scope(relation, *permissions, user_id_column: :user_id)
+      ApplicationPolicy.assert_permissions!(permissions)
+      employee_ids = EmployeeScope.new(user).for_permissions(*permissions).select(:id)
       relation.where(user_id_column => employee_ids)
               .or(relation.where(user_id_column => user.id))
     end
 
-    # Branch-based equivalent of #filter_by_data_scope, for financial records
-    # scoped by branch (expenses, custody, recurring, revenue). Resolves the
-    # branch ids for `scope_type` via BranchScope and restricts `relation` to
-    # them. The user's own records are always included (own_column, e.g.
-    # :created_by_id for expenses or :user_id for custody) — matching the
-    # data-scope path where a user always sees their own data.
-    #
-    # scope_type must be a string from PermissionRole::SCOPE_OPTIONS or :default;
-    # "business" short-circuits to the unrestricted relation so business-level
-    # (NULL-branch) records remain visible. Pass own_column: nil to skip the
-    # own-records union.
-    def filter_by_branch_scope(relation, scope_type, branch_column: :branch_id, own_column: :created_by_id)
-      return relation if scope_type.to_s == "business"
+    # Branch-based equivalent of #filter_by_data_scope, for records scoped by
+    # branch (expenses, custody, deposits, laundry, …). An all-branches grant
+    # (and the owner) passes the relation through unchanged, so business-level
+    # (NULL-branch) records stay visible; otherwise only the granted branches.
+    # The user's own records are always included (own_column, e.g.
+    # :created_by_id or :user_id); pass own_column: nil to skip that union.
+    def filter_by_branch_scope(relation, *permissions, branch_column: :branch_id, own_column: :created_by_id)
+      ApplicationPolicy.assert_permissions!(permissions)
+      grant = BranchScope.new(user).grant(*permissions)
+      return relation if grant.all?
 
-      branch_ids = BranchScope.new(user, include_shift_assignments: branch_scope_includes_shift_assignments?)
-                             .for_scope(scope_type)
-      filtered   = relation.where(branch_column => branch_ids)
-
+      filtered = relation.where(branch_column => grant.branch_ids)
       if own_column && relation.klass.column_names.include?(own_column.to_s)
         filtered = filtered.or(relation.where(own_column => user.id))
       end
       filtered
     end
+  end
+
+  # Guards the scope helpers against the pre-2026-12-06 call shape, which
+  # passed a scope VALUE ("branch", "business", :default, …) instead of the
+  # permission(s) — a silent misuse would resolve to the wrong grant.
+  def self.assert_permissions!(permissions)
+    BranchScope.assert_permissions!(permissions)
   end
 
   protected
@@ -93,17 +86,9 @@ class ApplicationPolicy
   # action methods that need to bypass an *identity* gate (not a permission
   # gate — `can?` already covers those) for the business owner, e.g.
   # TillDepositPolicy#create?, TillHandoverPolicy#accept?/#reject?.
-  def owner?          = user.owner?
-  def manages_area?   = user.manages_area?
-  def manages_branch? = user.manages_branch?
+  def owner? = user.owner?
 
   def can?(permission) = user.can?(permission)
-
-  # Override to true in policies whose users are shift-assigned rather than
-  # branch/area-managed (e.g. Laundry) — see BranchScope's
-  # include_shift_assignments option. Defaults to false so existing
-  # management-based policies (Finance) are unaffected.
-  def branch_scope_includes_shift_assignments? = false
 
   def same_business?(target = record)
     if target.respond_to?(:business_id) && target.business_id.present?
@@ -114,48 +99,41 @@ class ApplicationPolicy
     end
   end
 
-  # ── Branch write-scope enforcement (shared by financial policies) ──────────
+  # ── Branch write-scope enforcement (shared by branch-scoped policies) ─────
   # The Scope classes limit what a user can SEE; these limit what a user can
-  # WRITE. A branch manager must not create/edit a record attributed to a branch
-  # outside their scope, even though the permission flag is set.
-  #
-  # `permissions` is an ordered, most-specific-first list of permission names; the
-  # first one with an explicitly configured data scope wins, else the user's
-  # hierarchy default applies (mirrors EmployeeScope#for_permissions). Owners and
-  # a business-wide scope authorize any branch.
+  # WRITE: a record attributed to a branch outside the permission's branch
+  # scope is refused even though the permission is held. `permissions` is an
+  # ordered, most-specific-first list; the first one the user holds decides,
+  # with its own scope (OrganizationAccess::BranchAccess). Owners and an
+  # all-branches grant authorize any branch of the business.
 
-  # Single-branch records (single-branch expense, custody account).
-  # allow_nil: true treats a NULL branch as unrestricted (e.g. a
-  # user-held custody account with no branch); otherwise NULL needs business scope.
+  # Single-branch records. allow_nil: true treats a NULL branch as allowed
+  # (e.g. a user-held custody account with no branch); otherwise a NULL branch
+  # needs an all-branches grant.
   def branch_within_scope?(branch_id, *permissions, allow_nil: false)
-    scope_type = resolved_branch_scope(*permissions)
-    return true  if scope_type == :business
+    grant = BranchScope.new(user).grant(*permissions)
+    return true if grant.all?
     return allow_nil if branch_id.nil?
 
-    BranchScope.new(user, include_shift_assignments: branch_scope_includes_shift_assignments?)
-              .for_scope(scope_type).include?(branch_id)
+    grant.includes?(branch_id)
   end
 
   # Multi-branch records (shared expense / recurring expense with allocations).
-  # Every attributed branch must be in scope; an empty set is only allowed under
-  # business scope (used to gate business-level, branch-less records).
+  # Every attributed branch must be in scope; an empty set needs an
+  # all-branches grant (business-level, branch-less records).
   def branches_within_scope?(branch_ids, *permissions)
-    scope_type = resolved_branch_scope(*permissions)
-    return true if scope_type == :business
+    grant = BranchScope.new(user).grant(*permissions)
+    return true if grant.all?
 
     branch_ids = Array(branch_ids).compact
     return false if branch_ids.empty?
 
-    (branch_ids - BranchScope.new(user, include_shift_assignments: branch_scope_includes_shift_assignments?)
-                            .for_scope(scope_type)).empty?
+    (branch_ids - grant.branch_ids).empty?
   end
 
-  # Resolves the effective scope value, returning :business for owners and the
-  # business-wide setting so callers can short-circuit.
-  def resolved_branch_scope(*permissions)
-    return :business if user.owner?
-
-    configured = permissions.filter_map { |p| user.scope_for(p) }.first || "default"
-    configured.to_s == "business" ? :business : configured
+  # Whether `permissions` reach every branch of the business (owner or an
+  # all-branches grant) — the replacement for the retired `== "business"` checks.
+  def all_branches_for?(*permissions)
+    BranchScope.new(user).all_branches?(*permissions)
   end
 end

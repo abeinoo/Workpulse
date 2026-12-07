@@ -15,8 +15,8 @@ RSpec.describe "Salary Payment Hold" do
   let(:hr) do
     role = business.permission_roles.create!(
       name: "HR", permissions: %w[view_payroll view_salary_payment_holds manage_salary_payment_holds],
-      permission_scopes: { "view_payroll" => "business", "view_salary_payment_holds" => "business",
-                           "manage_salary_payment_holds" => "business" }
+      permission_scopes: { "view_payroll" => "all_branches", "view_salary_payment_holds" => "all_branches",
+                           "manage_salary_payment_holds" => "all_branches" }
     )
     create(:user, business: business, permission_role: role)
   end

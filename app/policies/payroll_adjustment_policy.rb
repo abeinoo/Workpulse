@@ -74,12 +74,7 @@ class PayrollAdjustmentPolicy < ApplicationPolicy
         # Reviewers/managers see their reviewable employee set (any status, so they
         # can act on pending items), plus anything they created or are the subject of.
         own = "payroll_adjustments.created_by_id = :me OR payroll_adjustments.user_id = :me"
-        reviewable_ids =
-          if (configured = user.scope_for(:view_adjustments))
-            EmployeeScope.new(user).for_scope(configured).select(:id)
-          else
-            EmployeeScope.new(user).relation.select(:id)
-          end
+        reviewable_ids = EmployeeScope.new(user).for_permissions(:view_adjustments, :manage_adjustments).select(:id)
         business_scoped.where(
           "payroll_adjustments.user_id IN (:ids) OR #{own}",
           ids: reviewable_ids, me: user.id
@@ -97,15 +92,14 @@ class PayrollAdjustmentPolicy < ApplicationPolicy
 
   private
 
-  # A "Business-scope" adjustments user: the owner (always business-wide), or a
-  # user whose manage_adjustments / view_adjustments authority is explicitly scoped
-  # to the whole business. A nil (unset) or narrower (branch/area/self) scope does
-  # not qualify, so branch and area managers are excluded.
+  # A "Business-scope" adjustments user: the owner, or a user whose
+  # manage_adjustments / view_adjustments authority has the All Branches scope.
+  # Any narrower or unresolvable scope does not qualify.
   def business_scope_user?
     return true if user.owner?
 
     %i[manage_adjustments view_adjustments].any? do |permission|
-      user.can?(permission) && user.scope_for(permission) == "business"
+      user.can?(permission) && all_branches_for?(permission)
     end
   end
 

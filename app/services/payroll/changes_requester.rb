@@ -1,6 +1,8 @@
 module Payroll
-  # A branch manager flags their review as needing changes, blocking the period
-  # from advancing until accounting resubmits and the manager re-approves.
+  # A branch reviewer (complete_branch_review whose branch scope reaches the
+  # branch, checked at the moment of the request) flags the branch's review as
+  # needing changes, blocking the period from advancing until accounting
+  # resubmits and a reviewer re-approves.
   # branch: nil does the same on the central review, for business-level
   # reviewers only (PayrollPeriodBranchReview.central_reviewer?).
   class ChangesRequester
@@ -24,6 +26,9 @@ module Payroll
       return err("A comment is required when requesting changes") if @comment.blank?
       if @branch.nil? && !PayrollPeriodBranchReview.central_reviewer?(@reviewer)
         return err(I18n.t("payroll.errors.central_review_not_allowed"))
+      end
+      unless @reviewer.business_id == @period.business_id && PayrollPeriodBranchReview.reviewable_by?(@reviewer, @branch&.id)
+        return err(I18n.t("payroll.errors.branch_review_not_allowed"))
       end
 
       review = PayrollPeriodBranchReview.find_by(payroll_period: @period, branch: @branch)

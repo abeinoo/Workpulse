@@ -1,230 +1,84 @@
 require "rails_helper"
 
+# EmployeeScope (2026-12-06): which OTHER employees a user reaches through a
+# permission — decided only by that permission's branch scope on the user's
+# role (OrganizationAccess::BranchAccess) and shift-driven branch membership.
+# No management assignment, no hierarchy default.
 RSpec.describe EmployeeScope, type: :service do
-  let(:business) { create(:business) }
-  let!(:owner)   { create(:user, :owner, business: business) }
-
+  let(:business)     { create(:business) }
+  let!(:owner)       { create(:user, :owner, business: business) }
   let(:branch)       { create(:branch, business: business) }
   let(:other_branch) { create(:branch, business: business) }
+  let(:shift)        { create(:shift, :fixed_time, business: business) }
 
-  let(:area_manager)    { create(:user, business: business) }
-  let(:branch_manager)  { create(:user, business: business) }
+  let!(:branch_emp)   { create(:user, business: business).tap { create(:shift_assignment, user: _1, branch: branch, shift: shift) } }
+  let!(:other_emp)    { create(:user, business: business).tap { create(:shift_assignment, user: _1, branch: other_branch, shift: shift) } }
+  let!(:floating_emp) { create(:user, business: business) } # no branch membership
+  let!(:foreign_emp)  { create(:user) }
 
-  let(:branch_emp)      { create(:user, business: business) }
-  let(:area_emp)        { create(:user, business: business) }
-  let(:unrelated_emp)   { create(:user, business: business) }
+  def viewer(scope, permissions: %w[view_employees], branches: [])
+    role = business.permission_roles.create!(name: "R #{SecureRandom.hex(3)}", permissions: permissions,
+                                             permission_scopes: permissions.index_with { scope })
+    branches.each { |b| PermissionRoleBranchScope.create!(business_id: business.id, permission_role_id: role.id, permission: permissions.first, branch_id: b.id) }
+    create(:user, business: business, permission_role: role)
+  end
 
-  let(:shift) { create(:shift, :fixed_time, business: business) }
+  it "owner: every other user of the business, including branch-less ones" do
+    result = described_class.new(owner).for_permission(:view_employees)
+    expect(result).to include(branch_emp, other_emp, floating_emp)
+    expect(result).not_to include(owner, foreign_emp)
+  end
 
-  before do
-    branch.update_columns(area_manager_id: area_manager.id, branch_manager_id: branch_manager.id)
-    # Branch membership is shift-driven: an employee belongs to a branch while they
-    # hold an active ShiftAssignment to it. No UserBranch, no manager_id.
-    [ area_manager, branch_manager, branch_emp, area_emp ].each do |u|
-      create(:shift_assignment, user: u, branch: branch, shift: shift)
+  it "all_branches: every other user of the business, never another business's" do
+    v = viewer("all_branches")
+    result = described_class.new(v).for_permission(:view_employees)
+    expect(result).to include(branch_emp, other_emp, floating_emp)
+    expect(result).not_to include(v, foreign_emp)
+  end
+
+  it "selected_branches: only employees currently assigned to the selected branches" do
+    result = described_class.new(viewer("selected_branches", branches: [ branch ])).for_permission(:view_employees)
+    expect(result).to contain_exactly(branch_emp)
+  end
+
+  it "selected_branches with an empty list: nobody" do
+    expect(described_class.new(viewer("selected_branches")).for_permission(:view_employees)).to be_empty
+  end
+
+  it "current_shift_branch: the employees of the viewer's current shift branch only" do
+    v = viewer("current_shift_branch")
+    create(:shift_assignment, user: v, branch: other_branch, shift: shift)
+    result = described_class.new(User.find(v.id)).for_permission(:view_employees)
+    expect(result).to contain_exactly(other_emp)
+  end
+
+  it "current_shift_branch without an applicable shift: nobody" do
+    expect(described_class.new(viewer("current_shift_branch")).for_permission(:view_employees)).to be_empty
+  end
+
+  it "self: only the viewer (Personal Data Only)" do
+    v = viewer("self")
+    expect(described_class.new(v).for_permission(:view_employees)).to contain_exactly(v)
+  end
+
+  it "a missing, retired or unknown scope: nobody" do
+    v = viewer("self")
+    %w[branch area business galaxy].each do |legacy|
+      v.permission_role.update_column(:permission_scopes, { "view_employees" => legacy })
+      expect(described_class.new(User.find(v.id)).for_permission(:view_employees)).to be_empty, legacy
     end
   end
 
-  describe "#relation" do
-    context "owner" do
-      it "returns every non-owner user in the business" do
-        result = described_class.new(owner).relation
-        expect(result).to include(area_manager, branch_manager, branch_emp, unrelated_emp)
-        expect(result).not_to include(owner)
-      end
-    end
-
-    context "area manager" do
-      it "returns employees assigned to area-managed branches" do
-        result = described_class.new(area_manager).relation
-        expect(result).to include(branch_emp, area_emp, branch_manager)
-      end
-
-      it "excludes employees in unmanaged branches" do
-        other_emp = create(:user, business: business)
-        create(:shift_assignment, user: other_emp, branch: other_branch, shift: shift)
-        result = described_class.new(area_manager).relation
-        expect(result).not_to include(other_emp)
-      end
-    end
-
-    context "branch manager" do
-      it "returns employees assigned to managed branches" do
-        result = described_class.new(branch_manager).relation
-        expect(result).to include(branch_emp, area_emp)
-      end
-
-      it "excludes employees in other branches" do
-        other_emp = create(:user, business: business)
-        create(:shift_assignment, user: other_emp, branch: other_branch, shift: shift)
-        result = described_class.new(branch_manager).relation
-        expect(result).not_to include(other_emp)
-      end
-    end
-
-    context "plain employee (manages no branch)" do
-      it "returns User.none — there is no direct-report ownership" do
-        result = described_class.new(unrelated_emp).relation
-        expect(result).to be_empty
-      end
-    end
-
-    it "never includes the manager themselves" do
-      result = described_class.new(branch_manager).relation
-      expect(result).not_to include(branch_manager)
-    end
-
-    it "returns an AR relation (chainable)" do
-      result = described_class.new(branch_manager).relation
-      expect(result).to respond_to(:where)
-      expect(result.active).to be_a(ActiveRecord::Relation)
-    end
+  it "#for_permissions: the first held permission decides, with its own scope" do
+    v = viewer("self", permissions: %w[view_attendance view_employees])
+    v.permission_role.update_column(:permission_scopes, { "view_attendance" => "self", "view_employees" => "all_branches" })
+    expect(described_class.new(User.find(v.id)).for_permissions(:view_attendance, :view_employees)).to contain_exactly(v)
+    expect(described_class.new(User.find(v.id)).for_permissions(:view_employees, :view_attendance)).to include(branch_emp, other_emp)
   end
 
-  describe "#for_scope" do
-    it "self returns only the user themselves" do
-      result = described_class.new(branch_manager).for_scope("self")
-      expect(result).to contain_exactly(branch_manager)
-    end
-
-    it "branch returns employees in managed branches" do
-      result = described_class.new(branch_manager).for_scope("branch")
-      expect(result).to include(branch_emp, area_emp)
-      expect(result).not_to include(unrelated_emp)
-    end
-
-    it "branch returns nobody for a plain member who is NOT the branch manager" do
-      # Strictly role-based: a member who merely works in the branch manages no
-      # branch, so the branch scope is empty (self is added back at the policy layer).
-      result = described_class.new(branch_emp).for_scope("branch")
-      expect(result).to be_empty
-    end
-
-    it "area returns employees in area-managed branches" do
-      result = described_class.new(area_manager).for_scope("area")
-      expect(result).to include(branch_emp, area_emp, branch_manager)
-      expect(result).not_to include(unrelated_emp)
-    end
-
-    it "area returns nobody for a user who is not an area manager" do
-      result = described_class.new(branch_manager).for_scope("area")
-      expect(result).to be_empty
-    end
-
-    it "business returns all non-self users in the business" do
-      result = described_class.new(branch_manager).for_scope("business")
-      expect(result).to include(branch_emp, unrelated_emp, area_manager)
-      expect(result).not_to include(branch_manager)
-    end
-
-    it "resolves legacy scope names through the backward-compat aliases" do
-      scope = described_class.new(branch_manager)
-      expect(scope.for_scope("branch_only")).to eq(scope.for_scope("branch"))
-      expect(scope.for_scope("business_wide")).to eq(scope.for_scope("business"))
-    end
-
-    it "unknown scope falls back to relation" do
-      scope = described_class.new(branch_manager)
-      expect(scope.for_scope("nonsense")).to eq(scope.relation)
-    end
-  end
-
-  describe "#includes?" do
-    it "returns true when the user is in the managed set" do
-      expect(described_class.new(branch_manager).includes?(branch_emp.id)).to be true
-    end
-
-    it "returns false when the user is outside the managed set" do
-      expect(described_class.new(branch_manager).includes?(unrelated_emp.id)).to be false
-    end
-  end
-
-  describe "#for_permission" do
-    let(:wide_role) do
-      create(:permission_role, business: business,
-             permissions: %w[view_attendance manage_attendance],
-             permission_scopes: { "manage_attendance" => "business" })
-    end
-    let(:wide_mgr) { create(:user, business: business, permission_role: wide_role) }
-
-    # A branch-scoped manager: branch_manager of their own branch, with one
-    # employee assigned there.
-    let(:restricted_branch) { create(:branch, business: business) }
-    let(:restricted_role) do
-      create(:permission_role, business: business,
-             permissions: %w[view_attendance manage_attendance],
-             permission_scopes: { "manage_attendance" => "branch" })
-    end
-    let(:restricted_mgr) { create(:user, business: business, permission_role: restricted_role) }
-    let!(:restricted_report) do
-      create(:user, business: business).tap do |u|
-        restricted_branch.update_columns(branch_manager_id: restricted_mgr.id)
-        create(:shift_assignment, user: u, branch: restricted_branch, shift: shift)
-      end
-    end
-
-    it "returns ALL business employees (except self) for a business scope" do
-      result = described_class.new(wide_mgr).for_permission(:manage_attendance)
-      expect(result).to include(branch_emp, area_emp, unrelated_emp, restricted_report)
-      expect(result).not_to include(wide_mgr)
-    end
-
-    it "limits a branch-scoped manager to employees assigned to their branch" do
-      result = described_class.new(restricted_mgr).for_permission(:manage_attendance)
-      expect(result).to include(restricted_report)
-      expect(result).not_to include(unrelated_emp, branch_emp)
-    end
-
-    it "falls back to the hierarchy relation when no scope override is configured" do
-      scope = described_class.new(branch_manager)
-      expect(scope.for_permission(:manage_attendance)).to eq(scope.relation)
-    end
-
-    it "treats an owner as business-wide" do
-      result = described_class.new(owner).for_permission(:manage_attendance)
-      expect(result).to include(branch_emp, area_emp, unrelated_emp)
-    end
-  end
-
-  describe "#for_permissions (most-specific-first precedence)" do
-    def role_with(scopes)
-      create(:permission_role, business: business,
-             permissions: %w[view_employees view_attendance manage_attendance],
-             permission_scopes: scopes)
-    end
-
-    # A plain branch member (assigned to `branch`) — relation is hierarchy-only.
-    let(:regional) { create(:user, business: business) }
-    before { create(:shift_assignment, user: regional, branch: branch, shift: shift) }
-
-    it "honours business configured on the broad view_employees permission" do
-      regional.update!(permission_role: role_with("view_employees" => "business"))
-      result = described_class.new(regional)
-                 .for_permissions(:manage_attendance, :view_attendance, :view_employees)
-      expect(result).to include(branch_emp, area_emp, unrelated_emp)
-    end
-
-    it "honours business configured on the feature view permission" do
-      regional.update!(permission_role: role_with("view_attendance" => "business"))
-      result = described_class.new(regional)
-                 .for_permissions(:manage_attendance, :view_attendance, :view_employees)
-      expect(result).to include(unrelated_emp)
-    end
-
-    it "lets an explicit action-permission scope override a broader one" do
-      regional.update!(permission_role: role_with(
-        "view_employees"    => "business",
-        "manage_attendance" => "branch"))
-      result = described_class.new(regional)
-                 .for_permissions(:manage_attendance, :view_attendance, :view_employees)
-      # branch on the action permission wins → no unrelated employee
-      expect(result).not_to include(unrelated_emp)
-    end
-
-    it "falls back to the hierarchy relation when nothing is configured" do
-      scope = described_class.new(branch_manager)
-      expect(scope.for_permissions(:manage_attendance, :view_attendance, :view_employees))
-        .to eq(scope.relation)
-    end
+  it "#includes? checks one employee against the permission's scope" do
+    v = viewer("selected_branches", branches: [ branch ])
+    expect(described_class.new(v).includes?(branch_emp.id, :view_employees)).to be(true)
+    expect(described_class.new(v).includes?(other_emp.id, :view_employees)).to be(false)
   end
 end

@@ -150,7 +150,7 @@ RSpec.describe "ShiftAssignments", type: :request do
 
   describe "employee availability (branch manager)" do
     let(:manager)        { create(:user, :branch_manager, business: business) }
-    let(:manager_branch) { Branch.find_by!(branch_manager_id: manager.id) }
+    let(:manager_branch) { Branch.find_by!(name: "Test Branch #{manager.id}") }
     let(:other_branch)   { create(:branch, business: business, name: "Nasr City") }
 
     def assigned_employee(branch:, ends_on:)
@@ -293,7 +293,7 @@ RSpec.describe "ShiftAssignments", type: :request do
 
   describe "temporary coverage target branch (branch manager)" do
     let(:manager)        { create(:user, :branch_manager, business: business) }
-    let(:manager_branch) { Branch.find_by!(branch_manager_id: manager.id).tap { |b| b.update!(name: "Nasr City") } }
+    let(:manager_branch) { Branch.find_by!(name: "Test Branch #{manager.id}").tap { |b| b.update!(name: "Nasr City") } }
     let!(:shubra)        { create(:branch, business: business, name: "Shubra") }
     let!(:closed_branch) { create(:branch, business: business, name: "Closed", active: false) }
     let(:foreign_branch) { create(:branch, business: create(:business)) }

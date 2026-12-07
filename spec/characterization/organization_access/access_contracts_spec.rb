@@ -19,31 +19,32 @@ RSpec.describe "Characterization: Organization & Access access contracts", type:
     create(:user, business: business, permission_role: role)
   end
 
-  describe "User#scope_for (data scope of a permission)" do
-    it "is always 'business' for the owner" do
-      expect(owner.scope_for(:view_attendance)).to eq("business")
+  # 2026-12-06: branch scopes only — no manager relationships, no default.
+  describe "User#scope_for / #branch_access (branch scope of a permission)" do
+    it "is always 'all_branches' for the owner" do
+      expect(owner.scope_for(:view_attendance)).to eq("all_branches")
+      expect(owner.branch_access(:view_attendance).all?).to be(true)
     end
 
-    it "returns the role's configured scope, normalizing legacy names" do
-      user = user_with(%w[view_attendance view_employees], scopes: { "view_attendance" => "branch" })
-      user.permission_role.update_column(:permission_scopes, { "view_attendance" => "branch", "view_employees" => "business_wide" })
+    it "returns the role's stored value as-is (never mapping a retired one)" do
+      user = user_with(%w[view_attendance view_employees], scopes: { "view_attendance" => "selected_branches", "view_employees" => "all_branches" })
+      expect(user.scope_for(:view_attendance)).to eq("selected_branches")
+      user.permission_role.update_column(:permission_scopes, { "view_attendance" => "branch", "view_employees" => "business" })
       expect(user.reload.scope_for(:view_attendance)).to eq("branch")
-      expect(user.scope_for(:view_employees)).to eq("business")
+      expect(user.branch_access(:view_employees).all?).to be(false) # retired → no branch
     end
 
-    it "is nil (hierarchy default) when not configured or without a role" do
-      expect(user_with(%w[view_attendance]).scope_for(:view_attendance)).to be_nil
-      expect(create(:user, business: business).scope_for(:view_attendance)).to be_nil
+    it "is nil without a role, and grants no branch" do
+      user = create(:user, business: business)
+      expect(user.scope_for(:view_attendance)).to be_nil
+      expect(user.branch_access(:view_attendance).branch_ids).to eq([])
     end
   end
 
-  describe "management relationships" do
-    it "managed_branch_ids / area_managed_branch_ids come from branches.branch_manager_id / area_manager_id" do
-      manager = create(:user, business: business)
-      branch_a.update!(branch_manager: manager)
-      branch_b.update!(area_manager: manager)
-      expect(manager.managed_branch_ids).to eq([ branch_a.id ])
-      expect(manager.area_managed_branch_ids).to eq([ branch_b.id ])
+  describe "management relationships (retired)" do
+    it "no longer exist on User or Branch" do
+      expect(User.new).not_to respond_to(:managed_branch_ids, :area_managed_branch_ids, :manages_branch?, :manages_area?)
+      expect(Branch.column_names).not_to include("branch_manager_id", "area_manager_id")
     end
   end
 
@@ -91,36 +92,36 @@ RSpec.describe "Characterization: Organization & Access access contracts", type:
   describe "ApplicationPolicy scope helpers (used by every domain's policies)" do
     let(:helper_scope) do
       Class.new(ApplicationPolicy::Scope) do
-        def branch(relation, scope, **opts) = filter_by_branch_scope(relation, scope, **opts)
-        def data(relation, scope, **opts)   = filter_by_data_scope(relation, scope, **opts)
+        def branch(relation, *permissions, **opts) = filter_by_branch_scope(relation, *permissions, **opts)
+        def data(relation, *permissions, **opts)   = filter_by_data_scope(relation, *permissions, **opts)
       end
     end
     let(:shift) { create(:shift, :fixed_time, business: business) }
 
-    it "filter_by_branch_scope: 'business' leaves the relation unrestricted" do
+    it "filter_by_branch_scope: an All Branches grant leaves the relation unrestricted" do
       relation = ShiftAssignment.where(id: create(:shift_assignment, branch: branch_b, shift: shift,
                                                                        user: create(:user, business: business)).id)
-      viewer = create(:user, business: business)
-      expect(helper_scope.new(viewer, ShiftAssignment).branch(relation, "business").count).to eq(1)
+      viewer = user_with(%w[view_shifts], scopes: { "view_shifts" => "all_branches" })
+      expect(helper_scope.new(viewer, ShiftAssignment).branch(relation, :view_shifts).count).to eq(1)
     end
 
-    it "filter_by_branch_scope: 'branch' keeps managed branches plus the viewer's own records" do
-      manager = create(:user, business: business)
-      branch_a.update!(branch_manager: manager)
+    it "filter_by_branch_scope: Selected Branches keeps those branches plus the viewer's own records" do
+      manager = user_with(%w[view_shifts], scopes: { "view_shifts" => "selected_branches" })
+      manage_branch!(manager, branch_a)
       in_a   = create(:shift_assignment, branch: branch_a, shift: shift, user: create(:user, business: business))
       in_b   = create(:shift_assignment, branch: branch_b, shift: shift, user: create(:user, business: business))
       own_b  = create(:shift_assignment, branch: branch_b, shift: create(:shift, :fixed_time, business: business), user: manager)
-      result = helper_scope.new(manager, ShiftAssignment).branch(ShiftAssignment.all, "branch", own_column: :user_id)
+      result = helper_scope.new(manager, ShiftAssignment).branch(ShiftAssignment.all, :view_shifts, own_column: :user_id)
       expect(result).to include(in_a, own_b)
       expect(result).not_to include(in_b)
     end
 
     it "filter_by_data_scope: always includes the viewer's own records" do
-      viewer = create(:user, business: business)
+      viewer = user_with(%w[view_shifts], scopes: { "view_shifts" => "self" })
       mine   = create(:shift_assignment, branch: branch_a, shift: shift, user: viewer)
       other  = create(:shift_assignment, branch: branch_a, shift: create(:shift, :fixed_time, business: business),
                                          user: create(:user, business: business))
-      result = helper_scope.new(viewer, ShiftAssignment).data(ShiftAssignment.all, "self")
+      result = helper_scope.new(viewer, ShiftAssignment).data(ShiftAssignment.all, :view_shifts)
       expect(result).to include(mine)
       expect(result).not_to include(other)
     end
@@ -134,8 +135,8 @@ RSpec.describe "Characterization: Organization & Access access contracts", type:
     end
 
     it "owner: any branch; branch-scoped manager: managed branches only; nil branch only when allowed" do
-      manager = user_with(%w[view_expenses], scopes: { "view_expenses" => "branch" })
-      branch_a.update!(branch_manager: manager)
+      manager = user_with(%w[view_expenses], scopes: { "view_expenses" => "selected_branches" })
+      manage_branch!(manager, branch_a)
 
       expect(policy_class.new(owner, nil).within?(branch_b.id, :view_expenses)).to be(true)
       expect(policy_class.new(manager, nil).within?(branch_a.id, :view_expenses)).to be(true)

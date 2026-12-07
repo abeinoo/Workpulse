@@ -8,6 +8,12 @@ module Finance
                        :payment_method_id, keyword_init: true)
 
   class DashboardFilters
+    # The permissions whose branch scope decides the Finance overview pages'
+    # branches (dashboard, reports), most-specific first — the first held one
+    # decides, with its own scope (OrganizationAccess::BranchAccess).
+    OVERVIEW_PERMISSIONS = %i[view_expenses view_employee_balances view_deposit_verification
+                              view_daily_reconciliation].freeze
+
     def initialize(user, params)
       @user   = user
       @params = params
@@ -42,13 +48,12 @@ module Finance
       nil
     end
 
-    # Blank/absent → every branch the user can see (BranchScope default).
-    # A single explicit branch_id narrows to just that branch, provided the
-    # user actually has access to it.
+    # Blank/absent → every branch the user can see through the Finance overview
+    # permissions' branch scope (Finance::BaseController::FINANCE_OVERVIEW_PERMISSIONS
+    # order; OrganizationAccess::BranchAccess). A single explicit branch_id
+    # narrows to just that branch, provided the user actually has access to it.
     def branch_ids
-      # BranchScope#default_ids already returns business.branches.pluck(:id)
-      # for an owner — skip it instead of running that same query twice.
-      allowed = @user.owner? ? @user.business.branches.pluck(:id) : BranchScope.new(@user).default_ids
+      allowed   = BranchScope.new(@user).for_permissions(*OVERVIEW_PERMISSIONS)
       requested = @params[:branch_id].presence&.to_i
       return allowed if requested.blank?
 
@@ -59,7 +64,8 @@ module Finance
       requested = @params[:cashier_id].presence&.to_i
       return nil if requested.blank?
 
-      EmployeeScope.new(@user).relation.exists?(requested) || requested == @user.id ? requested : nil
+      EmployeeScope.new(@user).for_permissions(:view_employee_balances).exists?(id: requested) ||
+        requested == @user.id ? requested : nil
     end
 
     def payment_source

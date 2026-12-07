@@ -10,7 +10,7 @@ RSpec.describe "Security: employee department business isolation", type: :reques
   let(:business) { create(:business) }
   let(:other)    { create(:business) }
   let(:hr_user) do
-    api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "business" })
+    api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "all_branches" })
   end
   let!(:department)         { create(:department, business: business, name: "Own Department") }
   let!(:foreign_department) { create(:department, business: other, name: "Foreign Department Secret") }

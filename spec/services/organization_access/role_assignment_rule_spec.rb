@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe OrganizationAccess::RoleAssignmentRule, type: :model do
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :owner, business: business) }
-  let(:actor)    { user_with(%w[view_attendance view_shifts manage_roles], scopes: { "view_attendance" => "business" }) }
+  let(:actor)    { user_with(%w[view_attendance view_shifts manage_roles], scopes: { "view_attendance" => "all_branches" }) }
   let(:target)   { create(:user, business: business) }
 
   def user_with(permissions, scopes: {})
@@ -20,7 +20,7 @@ RSpec.describe OrganizationAccess::RoleAssignmentRule, type: :model do
   end
 
   it "allows a role within the actor's permissions and scopes, returning that role" do
-    role = role_with(%w[view_attendance], scopes: { "view_attendance" => "branch" })
+    role = role_with(%w[view_attendance], scopes: { "view_attendance" => "selected_branches" })
     decision = decide(role_id: role.id)
     expect(decision.allowed?).to be(true)
     expect(decision.role).to eq(role)
@@ -44,8 +44,8 @@ RSpec.describe OrganizationAccess::RoleAssignmentRule, type: :model do
   end
 
   it "denies a role granting a broader scope than the actor's" do
-    branch_actor = user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "branch" })
-    wide = role_with(%w[view_attendance], scopes: { "view_attendance" => "business" })
+    branch_actor = user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "selected_branches" })
+    wide = role_with(%w[view_attendance], scopes: { "view_attendance" => "all_branches" })
     expect(decide(role_id: wide.id, by: branch_actor).allowed?).to be(false)
   end
 

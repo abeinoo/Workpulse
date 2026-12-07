@@ -4,7 +4,7 @@ RSpec.describe "Daily Reconciliations — bulk settle: Receive Cash and destinat
   let(:business) { create(:business) }
   let(:branch)   { create(:branch, business: business) }
 
-  def user_with(*perms, scope: "business_wide", **attrs)
+  def user_with(*perms, scope: "all_branches", **attrs)
     role = business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}",
       permissions: perms,
@@ -175,8 +175,8 @@ RSpec.describe "Daily Reconciliations — bulk settle: Receive Cash and destinat
                                             user: create(:user, business: business, first_name: "No", last_name: "Branch"))
       elsewhere  = create(:custody_account, business: business, branch: create(:branch, business: business),
                                             user: create(:user, business: business))
-      manager = user_with("view_daily_reconciliation", "settle_remaining_deposit_balance", scope: "branch")
-      branch.update_column(:branch_manager_id, manager.id)
+      manager = user_with("view_daily_reconciliation", "settle_remaining_deposit_balance", scope: "selected_branches")
+      manage_branch!(manager, branch)
       sign_in manager
       get finance_daily_reconciliations_path(branch_id: "")
       expect(response.body).to include("value=\"#{account.id}\"")

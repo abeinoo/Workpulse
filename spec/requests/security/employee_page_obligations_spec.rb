@@ -33,7 +33,7 @@ RSpec.describe "Employee page obligations card", type: :request do
   end
 
   it "shows no obligation records or amounts with view_employees alone" do
-    sign_in role_user(:view_employees, scopes: { "view_employees" => "business" })
+    sign_in role_user(:view_employees, scopes: { "view_employees" => "all_branches" })
     get admin_user_path(emp_a)
 
     expect(response).to have_http_status(:ok)
@@ -41,7 +41,7 @@ RSpec.describe "Employee page obligations card", type: :request do
   end
 
   it "shows them with manage_obligations for an employee inside the scope" do
-    manager = role_user(:view_employees, :manage_obligations).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+    manager = role_user(:view_employees, :manage_obligations).tap { |u| manage_branch!(u, branch_a) }
     sign_in manager
     get admin_user_path(emp_a)
 
@@ -49,8 +49,8 @@ RSpec.describe "Employee page obligations card", type: :request do
   end
 
   it "hides them for an employee outside the manage_obligations scope" do
-    manager = role_user(:view_employees, :manage_obligations, scopes: { "view_employees" => "business" })
-    branch_a.update_column(:branch_manager_id, manager.id)
+    manager = role_user(:view_employees, :manage_obligations, scopes: { "view_employees" => "all_branches" })
+    manage_branch!(manager, branch_a)
     sign_in manager
     get admin_user_path(emp_b)
 

@@ -7,12 +7,12 @@ RSpec.describe "OrganizationAccess role definition services", type: :model do
   let(:other)    { create(:business) }
   let(:admin) do
     role = create(:permission_role, business: business, permissions: %w[view_attendance view_shifts manage_roles],
-                                    permission_scopes: { "view_attendance" => "branch" })
+                                    permission_scopes: { "view_attendance" => "selected_branches" })
     create(:user, business: business, permission_role: role)
   end
 
   def attrs(**overrides)
-    { name: "Supervisors", permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "branch" } }.merge(overrides)
+    { name: "Supervisors", permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "selected_branches" } }.merge(overrides)
   end
 
   describe OrganizationAccess::CreateRole do
@@ -45,7 +45,7 @@ RSpec.describe "OrganizationAccess role definition services", type: :model do
     end
 
     it "refuses a scope broader than the actor's (scope_too_broad)" do
-      result = create_role(permission_scopes: { "view_attendance" => "business" })
+      result = create_role(permission_scopes: { "view_attendance" => "all_branches" })
       expect(result.error).to eq(:invalid)
       expect(result.record.errors[:permission_scopes]).to be_present
     end
@@ -57,13 +57,13 @@ RSpec.describe "OrganizationAccess role definition services", type: :model do
     end
 
     it "lets the owner create any valid role" do
-      result = create_role(by: owner, permissions: %w[view_attendance view_payroll], permission_scopes: { "view_attendance" => "business" })
+      result = create_role(by: owner, permissions: %w[view_attendance view_payroll], permission_scopes: { "view_attendance" => "all_branches" })
       expect(result.ok?).to be(true)
     end
   end
 
   describe OrganizationAccess::UpdateRole do
-    let(:role) { create(:permission_role, business: business, permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "branch" }) }
+    let(:role) { create(:permission_role, business: business, permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "selected_branches" }) }
 
     def update_role(id: role.id, by: admin, **attributes)
       described_class.new(id, actor: by, attributes: attributes).call
@@ -81,8 +81,8 @@ RSpec.describe "OrganizationAccess role definition services", type: :model do
     end
 
     it "refuses widening a scope beyond the actor's" do
-      expect(update_role(permission_scopes: { "view_attendance" => "business" }).error).to eq(:invalid)
-      expect(role.reload.scope_for(:view_attendance)).to eq("branch")
+      expect(update_role(permission_scopes: { "view_attendance" => "all_branches" }).error).to eq(:invalid)
+      expect(role.reload.scope_for(:view_attendance)).to eq("selected_branches")
     end
 
     it "refuses invalid permissions" do
@@ -104,7 +104,7 @@ RSpec.describe "OrganizationAccess role definition services", type: :model do
   describe OrganizationAccess::DeleteRole do
     def delete_role(id, by: admin) = described_class.new(id, actor: by).call
 
-    let(:manageable) { { permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "branch" } } }
+    let(:manageable) { { permissions: %w[view_attendance], permission_scopes: { "view_attendance" => "selected_branches" } } }
 
     it "deletes a manageable role without users" do
       role = create(:permission_role, business: business, **manageable)
@@ -119,8 +119,9 @@ RSpec.describe "OrganizationAccess role definition services", type: :model do
       expect(PermissionRole.exists?(role.id)).to be(true)
     end
 
-    it "refuses a role the actor cannot manage (a blank scope ranks as area, broader than the actor's branch)" do
-      above = create(:permission_role, business: business, permissions: %w[view_attendance])
+    it "refuses a role the actor cannot manage (a scope broader than the actor's — All Branches is owner-only)" do
+      above = create(:permission_role, business: business, permissions: %w[view_attendance],
+                                       permission_scopes: { "view_attendance" => "all_branches" })
       expect(delete_role(above.id).error).to eq(:not_authorized)
       expect(PermissionRole.exists?(above.id)).to be(true)
     end

@@ -102,7 +102,7 @@ RSpec.describe "Effective salary", type: :request do
   describe "salary display" do
     let(:manager) do
       role = business.permission_roles.create!(name: "Payroll", permissions: %w[view_employees view_payroll],
-                                               permission_scopes: { "view_employees" => "business", "view_payroll" => "business" })
+                                               permission_scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches" })
       create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
     end
 

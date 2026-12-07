@@ -68,7 +68,7 @@ RSpec.describe "Laundry cost summary — web contract (characterization)", type:
 
     # view_payroll whose scope covers the laundry branch (decision of 2026-10-19).
     it "shows the full card set, in order, to a viewer with view_payroll" do
-      sign_in user_with("view_laundry_cost_reports", "view_payroll", scopes: { "view_payroll" => "business" })
+      sign_in user_with("view_laundry_cost_reports", "view_payroll", scopes: { "view_payroll" => "all_branches" })
       get laundry_reports_cost_summary_path
 
       expect(card_labels).to eq(%w[towels_consumed standard_branch_cost payroll_cost direct_expenses material_cost

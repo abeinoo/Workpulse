@@ -7,16 +7,6 @@
     <span class="info-card__label"><%= t("admin.branches.branch_type") %></span>
     <span><%= t("admin.branches.branch_types.#{@branch.branch_type}") %></span>
   </div>
-  <div class="info-card__row">
-    <span class="info-card__label"><%= t("admin.branches.branch_manager") %></span>
-    <span>
-      <% if @branch_manager %>
-        <%= link_to @branch_manager.full_name, admin_user_path(@branch_manager), class: "link" %>
-      <% else %>
-        <span class="td-secondary"><%= t("admin.branches.not_assigned") %></span>
-      <% end %>
-    </span>
-  </div>
   <div class="info-card__row" data-testid="location-associated-warehouse">
     <span class="info-card__label"><%= t("admin.branches.associated_warehouse") %></span>
     <span>

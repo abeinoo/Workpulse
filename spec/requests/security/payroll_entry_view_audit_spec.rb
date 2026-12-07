@@ -38,7 +38,7 @@ RSpec.describe "Payroll entry views", type: :request do
   end
 
   def manager_of(branch, *permissions, scopes: {})
-    role_user(*permissions, scopes: scopes).tap { |u| branch.update_column(:branch_manager_id, u.id) }
+    role_user(*permissions, scopes: scopes).tap { |u| manage_branch!(u, branch) }
   end
 
   def views = AuditLog.where(action: "view_payroll_entry")
@@ -89,7 +89,7 @@ RSpec.describe "Payroll entry views", type: :request do
     end
 
     it "period page: a business-wide viewer, audited on the period" do
-      viewer = role_user(:view_payroll, scopes: { "view_payroll" => "business" })
+      viewer = role_user(:view_payroll, scopes: { "view_payroll" => "all_branches" })
       sign_in viewer
       expect { get payroll_period_path(period) }.to change(views, :count).by(1)
       expect_logged(source: "period_entries", actor: viewer, entries: [ entry_a, entry_b ].sort_by { |e| e.user.first_name + e.user.last_name }, auditable: period)
@@ -132,7 +132,7 @@ RSpec.describe "Payroll entry views", type: :request do
       end
 
       it "shows a payroll viewer the scoped entries, audited" do
-        admin = role_user(:manage_branches, :view_payroll, scopes: { "view_payroll" => "business" })
+        admin = role_user(:manage_branches, :view_payroll, scopes: { "view_payroll" => "all_branches" })
         sign_in admin
         expect { get admin_branch_path(branch_a) }.to change(views, :count).by(1)
 
@@ -149,7 +149,7 @@ RSpec.describe "Payroll entry views", type: :request do
     end
 
     it "bank-transfer export: the exported entries" do
-      viewer = role_user(:view_payroll, :export_reports, scopes: { "view_payroll" => "business" })
+      viewer = role_user(:view_payroll, :export_reports, scopes: { "view_payroll" => "all_branches" })
       allow_any_instance_of(PayrollPeriodPolicy).to receive(:export_payroll_bank_csv?).and_return(true)
       sign_in viewer
       expect { get export_bank_transfer_payroll_period_path(period, format: :csv) }.to change(views, :count).by(1)
@@ -207,7 +207,7 @@ RSpec.describe "Payroll entry views", type: :request do
     end
 
     it "entry update response: audited once" do
-      editor = role_user(:view_payroll, :regenerate_payroll, scopes: { "view_payroll" => "business" })
+      editor = role_user(:view_payroll, :regenerate_payroll, scopes: { "view_payroll" => "all_branches" })
       sign_in editor
       expect do
         patch "/api/v1/payroll_periods/#{period.id}/payroll_entries/#{entry_a.id}", params: { payroll_entry: { notes: "checked" } }, as: :json

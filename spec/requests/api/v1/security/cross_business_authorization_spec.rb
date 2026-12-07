@@ -129,7 +129,7 @@ RSpec.describe "API v1 security — cross-business authorization", type: :reques
     let(:manager) { api_user_with(business_a, :view_employees, :view_attendance) }
 
     before do
-      own_branch.update_column(:branch_manager_id, manager.id)
+      manage_branch!(manager, own_branch)
       [ [ own_employee, own_branch, business_a ], [ other_employee, other_branch, business_a ],
         [ foreign_employee, foreign_branch, business_b ] ].each do |user, branch, business|
         create(:attendance_record, :checked_out, business: business, user: user, branch: branch,
@@ -208,7 +208,7 @@ RSpec.describe "API v1 security — cross-business authorization", type: :reques
       end
 
       it "a user with a configured business scope sees the whole business" do
-        hr = api_user_with(business_a, :view_employees, :view_attendance, scopes: { "view_attendance" => "business" })
+        hr = api_user_with(business_a, :view_employees, :view_attendance, scopes: { "view_attendance" => "all_branches" })
         report(hr)
         expect(reported_user_ids).to contain_exactly(own_employee.id, other_employee.id)
 
@@ -218,8 +218,8 @@ RSpec.describe "API v1 security — cross-business authorization", type: :reques
 
       it "an area manager sees every branch in their area" do
         area_manager = api_user_with(business_a, :view_employees, :view_attendance)
-        own_branch.update_column(:area_manager_id, area_manager.id)
-        other_branch.update_column(:area_manager_id, area_manager.id)
+        manage_branch!(area_manager, own_branch)
+        manage_branch!(area_manager, other_branch)
         report(area_manager)
         expect(reported_user_ids).to contain_exactly(own_employee.id, other_employee.id)
       end

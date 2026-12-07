@@ -16,8 +16,8 @@ RSpec.describe "Laundry towel balances — simplified operational view", type: :
   # doesn't consult permission_scopes. Making the test user branch_manager of
   # both branches is what makes them show up on the page at all.
   def manage_both_branches!(user)
-    sales_branch.update!(branch_manager_id: user.id)
-    laundry_branch.update!(branch_manager_id: user.id)
+    manage_branch!(user, sales_branch)
+    manage_branch!(user, laundry_branch)
   end
 
   let(:owner) { create(:user, :owner, business: business) }

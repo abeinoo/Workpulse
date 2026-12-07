@@ -78,39 +78,31 @@ class DashboardController < ApplicationController
 
   # ── Scope helpers (data scope — never visibility) ─────────────────────────
 
+  # The view_attendance branch grant (OrganizationAccess::BranchAccess) —
+  # the single source of the dashboard's attendance reach.
+  def attendance_grant
+    @attendance_grant ||= current_user.branch_access(:view_attendance)
+  end
+
   # True when the user can see attendance for the whole business: the owner, or
-  # a permission role whose view_attendance scope is explicitly business_wide.
+  # a view_attendance scope of All Branches.
   def business_wide_attendance?
-    return @business_wide_attendance if defined?(@business_wide_attendance)
-
-    @business_wide_attendance =
-      current_user.owner? ||
-      (current_user.can?(:view_attendance) &&
-        current_user.scope_for(:view_attendance) == "business")
+    attendance_grant.all?
   end
 
-  # Employees this user may view — honours an explicit view_attendance scope
-  # (business_wide for owners/admins) and otherwise falls back to the
-  # relationship hierarchy (managed branches / area branches / direct reports).
+  # Employees this user may view through view_attendance's branch scope.
   def attendance_employee_scope
-    @attendance_employee_scope ||=
-      if business_wide_attendance?
-        EmployeeScope.new(current_user).for_scope("business")
-      else
-        EmployeeScope.new(current_user).relation
-      end
+    @attendance_employee_scope ||= EmployeeScope.new(current_user).for_grant(attendance_grant)
   end
 
-  # Branches this user oversees: every active branch for business-wide users,
-  # otherwise the branches they are assigned as branch_manager_id or area_manager_id.
-  # Employee branch membership (ShiftAssignment) is intentionally excluded — being
-  # assigned to a branch as an employee does not confer management visibility.
+  # Branches this user oversees on the dashboard: the ACTIVE branches of their
+  # view_attendance scope (every active branch for All Branches).
   def accessible_branch_ids
     @accessible_branch_ids ||=
       if business_wide_attendance?
         Branch.for_business(current_user.business).active.pluck(:id)
       else
-        (current_user.managed_branch_ids + current_user.area_managed_branch_ids).uniq
+        Branch.for_business(current_user.business).active.where(id: attendance_grant.branch_ids).pluck(:id)
       end
   end
 

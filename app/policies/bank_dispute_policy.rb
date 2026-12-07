@@ -40,16 +40,11 @@ class BankDisputePolicy < ApplicationPolicy
 
   class Scope < ApplicationPolicy::Scope
     def resolve
-      base = scope.where(business: user.business)
-      return base if user.owner?
-
-      scope_name = user.scope_for(:manage_bank_disputes) || user.scope_for(:view_daily_reconciliation)
-      return base unless scope_name
-
-      branch_ids = BranchScope.new(user).for_scope(scope_name)
-      return base if branch_ids.empty?
-
-      base.where(branch_id: branch_ids)
+      # The branches of the first held permission's scope; none resolved means
+      # none listed (previously an empty or unset scope listed every case).
+      # The reporter still opens their own case (#show?).
+      filter_by_branch_scope(scope.where(business: user.business),
+                             :manage_bank_disputes, :view_daily_reconciliation, own_column: nil)
     end
   end
 end

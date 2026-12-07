@@ -20,7 +20,7 @@ RSpec.describe "Employee request reviewer changes", type: :system do
     create(:attendance_record, user: employee, branch: branch, date: work_date, work_date: work_date,
            check_in_at: riyadh.local(2026, 9, 14, 9, 30), check_out_at: riyadh.local(2026, 9, 14, 14, 5),
            status: "present", worked_minutes: 275)
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     req = create(:employee_request, :punch_correction, user: employee, correction_type: "wrong_check_in_time",
                  requested_for_date: work_date, proposed_time: "15:10")
     travel_to(Time.utc(2026, 9, 14, 19, 8)) do

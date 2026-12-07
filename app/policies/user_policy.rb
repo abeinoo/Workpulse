@@ -65,14 +65,7 @@ class UserPolicy < ApplicationPolicy
   class Scope < ApplicationPolicy::Scope
     def resolve
       if user.can?(:view_employees)
-        configured  = user.scope_for(:view_employees)
-        base        = scope.where(business: user.business)
-        managed_ids = EmployeeScope.new(user).relation.select(:id)
-        if configured
-          filter_by_data_scope(base, configured, user_id_column: :id)
-        else
-          base.where(id: user.id).or(base.where(id: managed_ids))
-        end
+        filter_by_data_scope(scope.where(business: user.business), :view_employees, user_id_column: :id)
       else
         scope.where(id: user.id)
       end
@@ -86,9 +79,9 @@ class UserPolicy < ApplicationPolicy
   end
 
   # OA-S8: the target must be an employee the actor may manage — resolved by
-  # EmployeeScope from the actor's configured scope (manage_employees first,
-  # then view_employees), else the management hierarchy (branches/areas they
-  # manage). Business-wide scope covers every user of the business. Always
+  # EmployeeScope from the actor's branch scope (manage_employees first, then
+  # view_employees; an unresolvable scope reaches nobody). All Branches covers
+  # every user of the business. Always
   # within the actor's business. The owner manages everyone.
   def in_management_scope?
     return @in_management_scope if defined?(@in_management_scope)

@@ -38,11 +38,11 @@ RSpec.describe "Salary profile access", type: :request do
   end
 
   def branch_manager_of(branch, *permissions, scopes: {})
-    role_user(*permissions, scopes: scopes).tap { |u| branch.update_column(:branch_manager_id, u.id) }
+    role_user(*permissions, scopes: scopes).tap { |u| manage_branch!(u, branch) }
   end
 
   def area_manager_of(branch, *permissions, scopes: {})
-    role_user(*permissions, scopes: scopes).tap { |u| branch.update_column(:area_manager_id, u.id) }
+    role_user(*permissions, scopes: scopes).tap { |u| manage_branch!(u, branch) }
   end
 
   def api_index(user) = get("/api/v1/users/#{user.id}/salary_profiles", as: :json)
@@ -70,7 +70,7 @@ RSpec.describe "Salary profile access", type: :request do
     end
 
     it "is visible even when the configured data scope excludes them" do
-      employee = role_user(:view_payroll, scopes: { "view_payroll" => "branch" })
+      employee = role_user(:view_payroll, scopes: { "view_payroll" => "selected_branches" })
       current  = salary_history_for(employee)[:current]
       sign_in employee
       api_index(employee)
@@ -97,7 +97,7 @@ RSpec.describe "Salary profile access", type: :request do
     end
 
     it "returns nothing without view_payroll, even when the employee is visible" do
-      sign_in role_user(:view_employees, scopes: { "view_employees" => "business" })
+      sign_in role_user(:view_employees, scopes: { "view_employees" => "all_branches" })
       api_index(emp_a)
 
       expect(response).to have_http_status(:ok)
@@ -122,7 +122,7 @@ RSpec.describe "Salary profile access", type: :request do
     end
 
     it "is hidden from that manager for an employee of another branch (index and guessed id)" do
-      sign_in branch_manager_of(branch_a, :view_employees, :view_payroll, scopes: { "view_employees" => "business" })
+      sign_in branch_manager_of(branch_a, :view_employees, :view_payroll, scopes: { "view_employees" => "all_branches" })
       api_index(emp_b)
       expect(api_data).to eq([])
 
@@ -131,7 +131,7 @@ RSpec.describe "Salary profile access", type: :request do
     end
 
     it "follows the area manager's area-managed branches" do
-      sign_in area_manager_of(branch_b, :view_employees, :view_payroll, scopes: { "view_employees" => "business" })
+      sign_in area_manager_of(branch_b, :view_employees, :view_payroll, scopes: { "view_employees" => "all_branches" })
       api_index(emp_b)
       expect(returned_ids).to include(b_profiles[:current].id)
 
@@ -140,14 +140,14 @@ RSpec.describe "Salary profile access", type: :request do
     end
 
     it "is not business-wide for view_payroll without a configured scope or managed branch" do
-      sign_in role_user(:view_employees, :view_payroll, scopes: { "view_employees" => "business" })
+      sign_in role_user(:view_employees, :view_payroll, scopes: { "view_employees" => "all_branches" })
       api_index(emp_a)
       expect(api_data).to eq([])
     end
 
     it "follows a configured business-wide view_payroll scope" do
       sign_in role_user(:view_employees, :view_payroll,
-                        scopes: { "view_employees" => "business", "view_payroll" => "business" })
+                        scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches" })
       api_index(emp_b)
       expect(returned_ids).to include(b_profiles[:current].id)
     end
@@ -171,7 +171,7 @@ RSpec.describe "Salary profile access", type: :request do
 
   describe "the employee page (HTML)" do
     it "shows no salary to a user who may see the employee but lacks view_payroll" do
-      sign_in role_user(:view_employees, scopes: { "view_employees" => "business" })
+      sign_in role_user(:view_employees, scopes: { "view_employees" => "all_branches" })
       get admin_user_path(emp_a)
 
       expect(response).to have_http_status(:ok)
@@ -293,7 +293,7 @@ RSpec.describe "Salary profile access", type: :request do
     end
 
     it "records nothing when no salary was shown" do
-      sign_in role_user(:view_employees, scopes: { "view_employees" => "business" })
+      sign_in role_user(:view_employees, scopes: { "view_employees" => "all_branches" })
 
       expect { get admin_user_path(emp_a) }.not_to change(salary_views, :count)
       expect { api_index(emp_a) }.not_to change(salary_views, :count)
@@ -359,8 +359,8 @@ RSpec.describe "Salary profile access", type: :request do
   describe "a business-wide salary administrator's own profile" do
     let(:admin) do
       role_user(:view_employees, :view_payroll, :manage_salary_profiles,
-                scopes: { "view_employees" => "business", "view_payroll" => "business",
-                          "manage_salary_profiles" => "business" })
+                scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches",
+                          "manage_salary_profiles" => "all_branches" })
     end
     let!(:own) { salary_history_for(admin) }
 
@@ -430,8 +430,8 @@ RSpec.describe "Salary profile access", type: :request do
     end
 
     it "records no salary view for a refused update" do
-      other_admin = role_user(:view_employees, :manage_salary_profiles, scopes: { "view_employees" => "business" })
-      branch_a.update_column(:branch_manager_id, other_admin.id)
+      other_admin = role_user(:view_employees, :manage_salary_profiles, scopes: { "view_employees" => "all_branches" })
+      manage_branch!(other_admin, branch_a)
       sign_in other_admin
 
       expect do

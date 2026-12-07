@@ -396,12 +396,12 @@ RSpec.describe "Admin::EmployeeObligations", type: :request do
       let(:manager) do
         role = create(:permission_role, business: business,
                       permissions: %w[view_employees manage_obligations],
-                      permission_scopes: { "manage_obligations" => "branch" })
+                      permission_scopes: { "manage_obligations" => "selected_branches" })
         create(:user, business: business, permission_role: role)
       end
 
       before do
-        branch.update!(branch_manager_id: manager.id)
+        manage_branch!(manager, branch)
         create(:shift_assignment, business: business, user: sara, branch: branch)
         sign_in manager
       end

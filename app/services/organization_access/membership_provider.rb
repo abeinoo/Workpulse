@@ -25,8 +25,15 @@ module OrganizationAccess
   #       after the business day `on` (current or upcoming: not ended before
   #       `on`). Ended assignments do not count. Used by branch deactivation
   #       (BUG-026); the caller passes the business day explicitly.
+  #   assignment_branch_history(user)
+  #     — Array of { branch_id:, effective_from:, effective_to: } for every
+  #       shift assignment the user has ever held at a branch (past, current,
+  #       future; effective_to nil = open). Read-only. REPORTING ONLY: used by
+  #       the legacy branch-scope report to reproduce the retired "own shift
+  #       days" rule (branch and date) — never by an authorization decision
+  #       (pinned by spec/architecture/organization_access_membership_boundary_spec.rb).
   module MembershipProvider
-    OPERATIONS = %i[current_branch_ids current_member_ids effective_assignments_at?].freeze
+    OPERATIONS = %i[current_branch_ids current_member_ids effective_assignments_at? assignment_branch_history].freeze
 
     # Raised when membership is requested before any provider is registered —
     # access scopes must never silently resolve to "no members".
@@ -54,6 +61,10 @@ module OrganizationAccess
 
       def effective_assignments_at?(branch_id, on:)
         provider.effective_assignments_at?(branch_id, on: on)
+      end
+
+      def assignment_branch_history(user)
+        provider.assignment_branch_history(user)
       end
     end
   end

@@ -1,0 +1,27 @@
+en:
+  admin:
+    permission_roles:
+      branch_scope:
+        prompt: "— Choose a scope —"
+        hints:
+          self: "Only the employee's own records — no other employee and no branch."
+          current_shift_branch: "Decided automatically: the branch of the employee's shift on the current business day. No shift today, or an inactive branch, means no branch access."
+          selected_branches: "Only the branches ticked below. No branch ticked means no branch access."
+          selected_branches_own_shift_days: "Only the branches ticked below — plus the reconciliations of the employee's own shift days, which stay visible even with no branch ticked."
+          all_branches: "Every branch of the business, including business-level records that belong to no branch. Only the owner can grant this."
+        all_branches_owner_only: "Only the business owner can grant All Branches."
+        legacy_value: "The saved scope “%{value}” is no longer supported and grants no access. Choose a scope for this permission."
+        branches_label: "Branches for %{permission}"
+        no_branches: "There are no branches you can grant for this permission."
+        inactive: "Inactive"
+        empty_selection: "No branch selected — this permission reaches no branch and no other employee. The employee's own records (for example their own requests or expenses) stay visible."
+        empty_selection_own_shift_days: "No branch selected — no branch-wide access. The employee still sees the reconciliations of their own shift days: each branch and date that one of their own shift assignments covered."
+        none_selected: "no branch"
+        no_valid_scope: "No valid scope — no branch access"
+      errors:
+        branch_scope:
+          required: "Choose a branch scope for: %{permissions}."
+          invalid_branch: "%{permission}: a selected branch does not belong to this business."
+          inactive_branch: "%{permission}: an inactive branch cannot be newly selected."
+          outside_reach: "%{permission}: you can only select branches inside your own access for this permission."
+          audit_failed: "The role could not be saved because its scope change could not be recorded in the audit log. Nothing was changed — please try again."

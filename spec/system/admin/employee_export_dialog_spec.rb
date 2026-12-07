@@ -9,7 +9,7 @@ RSpec.describe "Employee export dialog", type: :system do
 
   def viewer(locale)
     role = business.permission_roles.create!(name: "Exporter #{locale}", permissions: %w[view_employees export_employees],
-                                              permission_scopes: { "view_employees" => "business" })
+                                              permission_scopes: { "view_employees" => "all_branches" })
     create(:user, business: business, preferred_locale: locale).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 

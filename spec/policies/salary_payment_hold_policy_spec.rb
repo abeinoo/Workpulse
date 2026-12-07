@@ -18,7 +18,7 @@ RSpec.describe SalaryPaymentHoldPolicy do
 
   def role_user(permissions, scopes: {}, manages: nil)
     role = business.permission_roles.create!(name: "R#{SecureRandom.hex(3)}", permissions: permissions, permission_scopes: scopes)
-    create(:user, business: business, permission_role: role).tap { |u| manages&.update_column(:branch_manager_id, u.id) }
+    create(:user, business: business, permission_role: role).tap { |u| (manages && manage_branch!(u, manages)) }
   end
 
   def probe(user) = SalaryPaymentHold.new(business_id: user.business_id, user_id: user.id)
@@ -26,11 +26,11 @@ RSpec.describe SalaryPaymentHoldPolicy do
 
   let(:hr) do
     role_user(%w[view_payroll view_salary_payment_holds manage_salary_payment_holds],
-              scopes: %w[view_payroll view_salary_payment_holds manage_salary_payment_holds].to_h { [ _1, "business" ] })
+              scopes: %w[view_payroll view_salary_payment_holds manage_salary_payment_holds].to_h { [ _1, "all_branches" ] })
   end
   let(:finance) do
     role_user(%w[view_payroll view_salary_payment_holds],
-              scopes: { "view_payroll" => "business", "view_salary_payment_holds" => "business" })
+              scopes: { "view_payroll" => "all_branches", "view_salary_payment_holds" => "all_branches" })
   end
 
   it "lets HR view, place and release holds for employees in scope" do
@@ -45,7 +45,7 @@ RSpec.describe SalaryPaymentHoldPolicy do
   end
 
   it "gives view_payroll alone (no hold permission) nothing" do
-    payroll_only = role_user(%w[view_payroll], scopes: { "view_payroll" => "business" })
+    payroll_only = role_user(%w[view_payroll], scopes: { "view_payroll" => "all_branches" })
     expect(policy(payroll_only, probe(north_employee))).to have_attributes(show?: false, create?: false)
   end
 
@@ -56,7 +56,7 @@ RSpec.describe SalaryPaymentHoldPolicy do
 
   it "limits a branch manager to their branch's employees" do
     manager = role_user(%w[view_payroll view_salary_payment_holds],
-                        scopes: { "view_payroll" => "branch", "view_salary_payment_holds" => "branch" }, manages: north)
+                        scopes: { "view_payroll" => "selected_branches", "view_salary_payment_holds" => "selected_branches" }, manages: north)
     expect(policy(manager, probe(north_employee)).show?).to be(true)
     expect(policy(manager, probe(south_employee)).show?).to be(false)
     expect(policy(manager, probe(north_employee)).create?).to be(false)
@@ -64,8 +64,8 @@ RSpec.describe SalaryPaymentHoldPolicy do
 
   it "never reaches beyond the actor's payroll visibility" do
     narrow = role_user(%w[view_payroll view_salary_payment_holds manage_salary_payment_holds],
-                       scopes: { "view_payroll" => "branch", "view_salary_payment_holds" => "business",
-                                 "manage_salary_payment_holds" => "business" }, manages: north)
+                       scopes: { "view_payroll" => "selected_branches", "view_salary_payment_holds" => "all_branches",
+                                 "manage_salary_payment_holds" => "all_branches" }, manages: north)
     expect(policy(narrow, probe(south_employee))).to have_attributes(show?: false, create?: false)
   end
 

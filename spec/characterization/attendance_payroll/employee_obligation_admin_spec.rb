@@ -126,8 +126,8 @@ RSpec.describe "Characterization: employee obligation administration", type: :re
     end
 
     it "area scope reaches the branches the actor area-manages only" do
-      area_manager = api_user_with(business, :view_employees, :manage_obligations, scopes: { "manage_obligations" => "area" })
-      branch_a.update_column(:area_manager_id, area_manager.id)
+      area_manager = api_user_with(business, :view_employees, :manage_obligations, scopes: { "manage_obligations" => "selected_branches" })
+      manage_branch!(area_manager, branch_a)
       obligation_for(employee_at(branch_a), "In area")
       obligation_for(employee_at(branch_b), "Outside area")
       sign_in area_manager

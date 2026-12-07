@@ -15,9 +15,9 @@ RSpec.describe "Payroll periods — central review", type: :request do
   end
 
   let(:central_reviewer) do
-    user_with(%w[view_payroll finalize_payroll complete_branch_review], "complete_branch_review" => "business")
+    user_with(%w[view_payroll finalize_payroll complete_branch_review], "complete_branch_review" => "all_branches")
   end
-  let(:branch_manager) { user_with(%w[view_payroll complete_branch_review]).tap { |u| branch_a.update!(branch_manager: u) } }
+  let(:branch_manager) { user_with(%w[view_payroll complete_branch_review]).tap { |u| manage_branch!(u, branch_a) } }
 
   let!(:branch_slot)  { create(:payroll_period_branch_review, payroll_period: period, branch: branch_a, reviewer: branch_manager) }
   let!(:central_slot) { create(:payroll_period_branch_review, :central, payroll_period: period) }
@@ -78,7 +78,7 @@ RSpec.describe "Payroll periods — central review", type: :request do
 
   describe "reviewer display and timeline" do
     let(:requester) do
-      user_with(%w[view_payroll complete_branch_review], "complete_branch_review" => "business").tap do |u|
+      user_with(%w[view_payroll complete_branch_review], "complete_branch_review" => "all_branches").tap do |u|
         u.update!(first_name: "Rania", last_name: "Requester")
       end
     end

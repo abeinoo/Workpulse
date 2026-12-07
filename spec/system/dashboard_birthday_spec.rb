@@ -18,7 +18,7 @@ RSpec.describe "Dashboard birthday celebration", type: :system do
   before do
     allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
 
-    branch = Branch.find_by!(branch_manager_id: manager.id)
+    branch = Branch.find_by!(name: "Test Branch #{manager.id}")
     branch.update!(name: "مدينة نصر")
     [ [ "Ahmed", "Mohamed" ], [ "Mohamed", "Ali" ], [ "Youssef", "Abdelrahman-Elsayed" ] ].each_with_index do |(first, last), i|
       user = create(:user, business: business, first_name: first, last_name: last,

@@ -174,7 +174,7 @@ module ArchitectureTools
     # Top-level models (app/models/*.rb) → owner, from module-boundaries.md §10
     # (constants, not files: a model file maps through its constant).
     MODEL_OWNERS = {
-      OA => %w[Business Branch User UserAuditLog PermissionRole],
+      OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest
                EvaluationTemplate EvaluationCriterion PerformanceReview PerformanceReviewScore PerformanceObservation

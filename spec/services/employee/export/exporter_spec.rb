@@ -51,7 +51,7 @@ RSpec.describe Employee::Export::Exporter do
   def salary_views  = AuditLog.where(action: "view_salary")
 
   let(:business_wide_exporter) do
-    role_user(:view_employees, :export_employees, scopes: { "view_employees" => "business" })
+    role_user(:view_employees, :export_employees, scopes: { "view_employees" => "all_branches" })
   end
 
   describe "fields" do
@@ -67,7 +67,6 @@ RSpec.describe Employee::Export::Exporter do
       create(:salary_profile, user: emp_a, base_amount: 4321.5, currency: "SAR", salary_type: :monthly)
       create(:employee_insurance_profile, user: emp_a, business: business, insurance_number: "INS-9",
                                           insurance_start_date: Date.new(2024, 2, 1), employee_contribution_amount: 450)
-      branch_a.update_column(:branch_manager_id, emp_b.id)
 
       table = csv_rows(export(owner, Employee::Export::FieldCatalog::FIELDS.map(&:key)))
       row = row_for(table, "محمد العتيبي").fields
@@ -75,7 +74,7 @@ RSpec.describe Employee::Export::Exporter do
       expect(row).to eq([
         "محمد العتيبي", "1234567890", "1990-03-15", "Street 1, \"Block\" 2\nRiyadh", "'+966500000001",
         "mohammed@example.com", "EMP-1", "Riyadh Branch", "Cashier", "Operations", "2024-01-02",
-        I18n.t("admin.users.employment_types.full_time"), I18n.t("admin.users.active"), nil, "Bella Bravo",
+        I18n.t("admin.users.employment_types.full_time"), I18n.t("admin.users.active"), nil,
         "4321.50", I18n.t("salary_profiles.salary_types.monthly"), "SAR",
         I18n.t("admin.users.export.insured.true"), "INS-9", "2024-02-01", nil, "450.00", "1250.00",
         "Ali", "0500000002", "Brother", "'=HYPERLINK(\"http://x\")"
@@ -84,25 +83,24 @@ RSpec.describe Employee::Export::Exporter do
 
     it "leaves missing optional values empty" do
       inactive.update_columns(email: nil, phone_number: nil)
-      fields = %w[full_name email phone_number date_of_birth department branch direct_manager hire_date
+      fields = %w[full_name email phone_number date_of_birth department branch hire_date
                   employment_type notes]
       table = csv_rows(export(owner, fields))
 
       expect(row_for(table, "Ian Inactive").fields).to eq([ "Ian Inactive" ] + Array.new(fields.size - 1))
     end
 
-    it "names the area manager as the branch manager's own direct manager" do
-      area = create(:user, business: business, first_name: "Area", last_name: "Boss")
-      branch_a.update_columns(branch_manager_id: emp_a.id, area_manager_id: area.id)
-
-      table = csv_rows(export(owner, %w[full_name direct_manager]))
-      expect(row_for(table, "محمد العتيبي")[I18n.t("admin.users.export.fields.direct_manager")]).to eq("Area Boss")
+    # 2026-12-06: branch / area manager assignments were removed, and with them
+    # the derived "Direct Manager" column.
+    it "no longer offers the Direct Manager field" do
+      expect(Employee::Export::FieldCatalog::FIELDS.map(&:key)).not_to include("direct_manager")
+      expect(export(owner, %w[full_name direct_manager])).not_to be_ok
     end
   end
 
   describe "refusals — the whole request, never a dropped field" do
     it "refuses a viewer without export_employees" do
-      viewer = role_user(:view_employees, scopes: { "view_employees" => "business" })
+      viewer = role_user(:view_employees, scopes: { "view_employees" => "all_branches" })
       expect(export(viewer, %w[full_name]).error).to eq("not_authorized")
     end
 
@@ -125,7 +123,7 @@ RSpec.describe Employee::Export::Exporter do
       expect(export(business_wide_exporter, %w[full_name national_id]).error).to eq("unauthorized_fields")
 
       viewer = role_user(:view_employees, :export_employees, :export_employee_identity,
-                         scopes: { "view_employees" => "business" })
+                         scopes: { "view_employees" => "all_branches" })
       table = csv_rows(export(viewer, %w[full_name national_id]))
       expect(row_for(table, "محمد العتيبي")[I18n.t("admin.users.export.fields.national_id")]).to eq("1234567890")
     end
@@ -140,7 +138,7 @@ RSpec.describe Employee::Export::Exporter do
       expect(export(business_wide_exporter, %w[social_insurance_number]).error).to eq("unauthorized_fields")
 
       viewer = role_user(:view_employees, :export_employees, :view_employee_insurance,
-                         scopes: { "view_employees" => "business", "view_employee_insurance" => "business" })
+                         scopes: { "view_employees" => "all_branches", "view_employee_insurance" => "all_branches" })
       expect(export(viewer, %w[social_insurance_number])).to be_ok
       expect(export(viewer, %w[social_insurance_employer_contribution]).error).to eq("unauthorized_fields")
     end
@@ -169,7 +167,7 @@ RSpec.describe Employee::Export::Exporter do
 
     it "is limited to the Employees page's scope for the viewer" do
       manager = role_user(:view_employees, :export_employees)
-      branch_a.update_column(:branch_manager_id, manager.id)
+      manage_branch!(manager, branch_a)
 
       names = csv_rows(export(manager, %w[full_name])).map { _1[0] }
       expect(names).to eq(UserPolicy::Scope.new(manager, User).resolve.order(:first_name, :last_name, :id).map(&:full_name))
@@ -190,8 +188,8 @@ RSpec.describe Employee::Export::Exporter do
 
     it "fills salary only inside the viewer's view_payroll scope and audits each salary exported" do
       viewer = role_user(:view_employees, :export_employees, :view_payroll,
-                         scopes: { "view_employees" => "business" })
-      branch_a.update_column(:branch_manager_id, viewer.id)
+                         scopes: { "view_employees" => "all_branches" })
+      manage_branch!(viewer, branch_a)
 
       table  = csv_rows(export(viewer, %w[full_name basic_salary]))
       salary = I18n.t("admin.users.export.fields.basic_salary")
@@ -220,8 +218,8 @@ RSpec.describe Employee::Export::Exporter do
       create(:employee_insurance_profile, user: emp_a, business: business, insurance_number: "INS-A")
       create(:employee_insurance_profile, user: emp_b, business: business, insurance_number: "INS-B")
       viewer = role_user(:view_employees, :export_employees, :view_employee_insurance,
-                         scopes: { "view_employees" => "business" })
-      branch_a.update_column(:branch_manager_id, viewer.id)
+                         scopes: { "view_employees" => "all_branches" })
+      manage_branch!(viewer, branch_a)
 
       table  = csv_rows(export(viewer, %w[full_name social_insurance_number]))
       number = I18n.t("admin.users.export.fields.social_insurance_number")

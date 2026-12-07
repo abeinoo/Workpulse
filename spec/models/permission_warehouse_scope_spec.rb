@@ -89,7 +89,7 @@ RSpec.describe "Inventory warehouse scopes (the only source of warehouse access)
 
     it "denies without a shift, with an ended shift, an inactive or non-sales branch, or no branch warehouse" do
       user = holder(role)
-      nasr.update_column(:branch_manager_id, user.id) # managing a branch grants nothing
+      manage_branch!(user, nasr) # managing a branch grants nothing
       expect(ids(user, :view_products)).to eq([])
 
       shift!(user, shubra, effective_from: 2.months.ago.to_date, effective_to: 1.month.ago.to_date)
@@ -163,7 +163,7 @@ RSpec.describe "Inventory warehouse scopes (the only source of warehouse access)
   describe "no fallback" do
     it "gives nothing to a user without a role, and ignores managed branches" do
       user = create(:user, business: business)
-      shubra.update_column(:branch_manager_id, user.id)
+      manage_branch!(user, shubra)
       expect(ids(user, :view_products)).to eq([])
     end
 

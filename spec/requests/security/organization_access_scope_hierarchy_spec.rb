@@ -32,13 +32,13 @@ RSpec.describe "Organization & Access — employee-management scope and privileg
 
   # Branch-scoped employee manager of branch A (configured "branch" scope).
   let(:branch_manager) do
-    api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "branch" }).tap do |u|
-      branch_a.update_column(:branch_manager_id, u.id)
+    api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "selected_branches" }).tap do |u|
+      manage_branch!(u, branch_a)
     end
   end
   # Explicitly business-wide employee manager.
   let(:business_manager) do
-    api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "business" })
+    api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "all_branches" })
   end
 
   def edit(target, attributes)
@@ -122,7 +122,7 @@ RSpec.describe "Organization & Access — employee-management scope and privileg
     context "branch manager without a configured scope (management hierarchy default)" do
       let(:hierarchy_manager) do
         api_user_with(business, :view_employees, :manage_employees).tap do |u|
-          branch_a.update_column(:branch_manager_id, u.id)
+          manage_branch!(u, branch_a)
         end
       end
 
@@ -174,7 +174,7 @@ RSpec.describe "Organization & Access — employee-management scope and privileg
     let(:hr) { business_manager } # manage_employees, business-wide
     let(:role_admin) do
       api_user_with(business, :view_employees, :manage_employees, :manage_roles,
-                    scopes: { "manage_employees" => "business" })
+                    scopes: { "manage_employees" => "all_branches" })
     end
     let(:regular)        { create(:user, business: business, permission_role: role_with(:view_attendance)) }
     let(:roles_admin_target) do
@@ -240,8 +240,8 @@ RSpec.describe "Organization & Access — employee-management scope and privileg
       it "denied outside the actor's branch scope" do
         branch_scoped_roles_admin =
           api_user_with(business, :view_employees, :manage_employees, :manage_roles,
-                        scopes: { "manage_employees" => "branch" }).tap do |u|
-            branch_a.update_column(:branch_manager_id, u.id)
+                        scopes: { "manage_employees" => "selected_branches" }).tap do |u|
+            manage_branch!(u, branch_a)
           end
         target_b = employee_at(branch_b)
         target_b.update!(permission_role: role_with(:view_employees, :manage_employees))

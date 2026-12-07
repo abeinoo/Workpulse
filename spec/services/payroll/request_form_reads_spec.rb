@@ -32,13 +32,13 @@ RSpec.describe Payroll::RequestFormReads do
 
   def approver(*extra, scopes: {})
     api_user_with(business, :view_requests, :approve_requests, :view_employees, *extra,
-                  scopes: { "view_requests" => "business", "approve_requests" => "business", "view_employees" => "business" }.merge(scopes))
+                  scopes: { "view_requests" => "all_branches", "approve_requests" => "all_branches", "view_employees" => "all_branches" }.merge(scopes))
   end
 
   def plain_approver   = approver
-  def payroll_approver = approver(:view_payroll, scopes: { "view_payroll" => "business" })
-  def outside_payroll_approver = approver(:view_payroll).tap { |u| branch_b.update_column(:branch_manager_id, u.id) }
-  def branch_payroll_manager   = approver(:view_payroll).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+  def payroll_approver = approver(:view_payroll, scopes: { "view_payroll" => "all_branches" })
+  def outside_payroll_approver = approver(:view_payroll).tap { |u| manage_branch!(u, branch_b) }
+  def branch_payroll_manager   = approver(:view_payroll).tap { |u| manage_branch!(u, branch_a) }
 
   def at(day, hour, min = 0) = riyadh.local(2026, 9, day, hour, min)
 
@@ -148,7 +148,7 @@ RSpec.describe Payroll::RequestFormReads do
       expect(Salary::AdvanceEligibilityCalculator).not_to receive(:for)
 
       actors = [ plain_approver, payroll_approver, outside_payroll_approver, branch_payroll_manager,
-                 api_user_with(business, :view_payroll, scopes: { "view_payroll" => "business" }),
+                 api_user_with(business, :view_payroll, scopes: { "view_payroll" => "all_branches" }),
                  create(:user, :owner, business: business) ]
       expect do
         actors.product([ employee, no_profile_employee ]).each do |viewer, target|

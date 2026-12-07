@@ -6,14 +6,14 @@ module Employee
     #
     # Employees are read in batches of BATCH_SIZE. Each batch costs one query
     # for the employees and, only when a selected field needs it, one each for
-    # departments, current branches, their managers, insurance profiles and
+    # departments, current branches, insurance profiles and
     # salaries — never one per employee.
     class Rows
       include Enumerable
 
       BATCH_SIZE = 1000
 
-      BRANCH_FIELDS     = %w[branch direct_manager].freeze
+      BRANCH_FIELDS     = %w[branch].freeze
       SALARY_FIELDS     = %w[basic_salary salary_type salary_currency].freeze
       INSURANCE_FIELDS  = %w[social_insurance_status social_insurance_number social_insurance_start_date
                              social_insurance_end_date social_insurance_employee_contribution
@@ -62,33 +62,21 @@ module Employee
         {
           employees: employees.index_by(&:id),
           branches:  branches,
-          managers:  needs?(%w[direct_manager]) ? manager_names(branches) : {},
           insurance: needs?(INSURANCE_FIELDS) ? insurance_for(ids) : {},
           salary:    needs?(SALARY_FIELDS) ? Employee::ExportColumns.salary_values(viewer: @viewer, employee_ids: ids) : {}
         }
       end
 
-      # { employee_id => [[branch name, manager id], ...] } — the branches the
-      # employee is assigned to today (BranchMembership's rule), by name.
-      # The direct manager of a branch is its branch manager; for the branch
-      # manager themselves, the area manager.
+      # { employee_id => [branch name, ...] } — the branches the employee is
+      # assigned to today (BranchMembership's rule), by name.
       def branches_for(ids)
         ShiftAssignment.current.where(user_id: ids).joins(:branch)
                        .where(branches: { business_id: business_id })
                        .distinct.order("branches.name")
-                       .pluck(:user_id, "branches.name", "branches.branch_manager_id", "branches.area_manager_id")
-                       .each_with_object(Hash.new { |h, k| h[k] = [] }) do |(user_id, name, branch_manager_id, area_manager_id), map|
-                         manager_id = [ branch_manager_id, area_manager_id ].compact.find { _1 != user_id }
-                         map[user_id] << [ name, manager_id ]
+                       .pluck(:user_id, "branches.name")
+                       .each_with_object(Hash.new { |h, k| h[k] = [] }) do |(user_id, name), map|
+                         map[user_id] << name
                        end
-      end
-
-      def manager_names(branches)
-        ids = branches.values.flatten(1).filter_map(&:last).uniq
-        return {} if ids.empty?
-
-        User.where(business_id: business_id, id: ids).pluck(:id, :first_name, :last_name)
-            .to_h { |id, first, last| [ id, "#{first} #{last}".strip ] }
       end
 
       def insurance_for(ids)
@@ -116,14 +104,13 @@ module Employee
         when "phone_number"                then employee.phone_number.presence
         when "email"                       then employee.email.presence
         when "employee_code"               then employee.employee_code.presence
-        when "branch"                      then joined(branches.map(&:first))
+        when "branch"                      then joined(branches)
         when "job_title"                   then employee.job_title.presence
         when "department"                  then employee.department&.name
         when "hire_date"                   then employee.hire_date
         when "employment_type"             then employee.employment_type && I18n.t("admin.users.employment_types.#{employee.employment_type}")
         when "employment_status"           then I18n.t(employee.active? ? "admin.users.active" : "admin.users.inactive")
         when "employment_end_date"         then employee.employment_ended_on
-        when "direct_manager"              then joined(branches.filter_map { |_, id| batch[:managers][id] })
         when "basic_salary"                then salary&.basic_salary
         when "salary_type"                 then salary&.salary_type
         when "salary_currency"             then salary&.currency

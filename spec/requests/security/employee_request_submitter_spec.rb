@@ -18,7 +18,7 @@ RSpec.describe "Security: request submitter and self-approval", type: :request d
   let(:branch_b) { create(:branch, business: business) }
   let!(:employee) { create(:user, business: business) }
 
-  def approver(scope = "business")
+  def approver(scope = "all_branches")
     api_user_with(business, :view_requests, :approve_requests, :view_employees,
                   scopes: { "view_requests" => scope, "approve_requests" => scope, "view_employees" => scope })
   end
@@ -132,8 +132,8 @@ RSpec.describe "Security: request submitter and self-approval", type: :request d
     it "5. an approver whose branch scope excludes the employee cannot approve" do
       req = submit(as: employee)
       outsider = api_user_with(business, :view_requests, :approve_requests,
-                               scopes: { "view_requests" => "business", "approve_requests" => "branch" })
-      branch_b.update_column(:branch_manager_id, outsider.id)
+                               scopes: { "view_requests" => "all_branches", "approve_requests" => "selected_branches" })
+      manage_branch!(outsider, branch_b)
 
       sign_in outsider
       patch approve_employee_request_path(req)
@@ -144,7 +144,7 @@ RSpec.describe "Security: request submitter and self-approval", type: :request d
     it "6. another business's approver gets 404" do
       req = submit(as: employee)
       foreign = api_user_with(other, :view_requests, :approve_requests,
-                              scopes: { "view_requests" => "business", "approve_requests" => "business" })
+                              scopes: { "view_requests" => "all_branches", "approve_requests" => "all_branches" })
 
       sign_in foreign
       patch approve_employee_request_path(req)

@@ -27,7 +27,7 @@ RSpec.describe WarehousePolicy do
     it "refuses a sales branch manager or an area manager through those links alone" do
       manager = user_with(*inventory_viewer_permissions)
       area    = user_with(*inventory_viewer_permissions)
-      create(:branch, business: business, branch_type: "sales", branch_manager_id: manager.id, area_manager_id: area.id)
+      create(:branch, business: business, branch_type: "sales").tap { |b| manage_branch!(manager, b); manage_branch!(area, b) }
 
       expect(create?(manager)).to be(false)
       expect(create?(area)).to be(false)

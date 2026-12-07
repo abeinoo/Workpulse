@@ -43,9 +43,6 @@ module OrganizationAccess
         branch   = business.branches.lock(LOCK).find(@branch_id)
         next outcome = Result.new(ok: false, record: branch, error: :not_authorized) unless BranchPolicy.new(@actor, branch).update?
 
-        # Captured under the lock, before the form is applied, for the
-        # branch-manager lifecycle (audit + warehouse access revocation).
-        previous  = { branch_manager_id: branch.branch_manager_id, active: branch.active, branch_type: branch.branch_type }
         next outcome = Result.new(ok: false, record: branch, error: :invalid) unless
           BranchFormAssignment.assign(branch: branch, attributes: @attributes, terminal_rows: @terminal_rows)
 
@@ -59,10 +56,6 @@ module OrganizationAccess
           LocationWarehouse.associate!(branch: branch, option_id: @warehouse_option_id, actor: @actor,
                                        new_warehouse_name: @new_warehouse_name)
         end
-        # Manager replaced / removed / assigned, or sales -> non-sales: audited
-        # in this transaction (any failure rolls the edit back). Managing a
-        # branch grants no warehouse access, so nothing is revoked.
-        BranchManagerLifecycle.branch_changed!(branch: branch, actor: @actor, previous: previous)
         outcome = Result.new(ok: true, record: branch)
       end
       outcome
@@ -73,9 +66,9 @@ module OrganizationAccess
       branch.errors.add(:base, I18n.t("admin.branches.warehouse_rename_failed", reason: e.message))
       Result.new(ok: false, record: branch, error: :warehouse_rename_failed)
     rescue AuditLoggable::AuditWriteFailed, ActiveRecord::RecordInvalid, ActiveRecord::RecordNotDestroyed
-      # The branch-manager audit or its warehouse-access revocation could not
-      # be written: nothing was saved (the transaction rolled back).
-      branch&.errors&.add(:base, I18n.t("admin.branches.manager_change_failed"))
+      # A write in the save (an audit entry or a warehouse association step)
+      # failed: nothing was saved (the transaction rolled back).
+      branch&.errors&.add(:base, I18n.t("admin.branches.save_failed"))
       Result.new(ok: false, record: branch, error: :failed)
     end
   end

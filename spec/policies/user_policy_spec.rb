@@ -11,7 +11,7 @@ RSpec.describe UserPolicy, type: :model do
 
   before do
     # `manager` manages `branch`; `employee` is assigned to it (shift-driven).
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     create(:shift_assignment, user: employee, branch: branch, shift: shift)
   end
 
@@ -148,7 +148,7 @@ RSpec.describe UserPolicy, type: :model do
   describe "#change_attendance_requirement?" do
     let(:hr_role) do
       create(:permission_role, business: business, permissions: %w[view_employees manage_employees],
-                               permission_scopes: { "view_employees" => "business", "manage_employees" => "business" })
+                               permission_scopes: { "view_employees" => "all_branches", "manage_employees" => "all_branches" })
     end
     let(:hr) { create(:user, business: business, permission_role: hr_role) }
 

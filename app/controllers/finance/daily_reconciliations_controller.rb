@@ -1844,8 +1844,13 @@ class Finance::DailyReconciliationsController < Finance::BaseController
   # laundry, headquarters, maintenance, and other operational units never
   # appear in this picker (see Branch#branch_type).
   #
-  # date: the branch list is a function of (user, date) — never (user,
-  # today) — so a non-manager's authorized branches are resolved from EVERY
+  # The view_daily_reconciliation branch scope (OrganizationAccess::BranchAccess)
+  # plus the user's OWN branches on `date` — the same rule as the index
+  # (DailyReconciliationPolicy::Scope). An unresolvable scope gives only the
+  # own branches; never every branch (previously an unset scope did).
+  #
+  # date: the own branches are a function of (user, date) — never (user,
+  # today) — so a user's own branches are resolved from EVERY
   # ShiftAssignment covering that specific date (permanent or temporary),
   # not just today's. This is what lets Anton create/access a branch he was
   # only TEMPORARILY assigned to on a past date (e.g. Nasr City on Aug 18)
@@ -1853,19 +1858,11 @@ class Finance::DailyReconciliationsController < Finance::BaseController
   # (Aug 19, or Aug 20 once it's expired) — selecting a date is an input to
   # authorization, never a bypass of it.
   def accessible_branches_for_dr(date)
-    return sales_branches.active.order(:name).to_a if current_user.owner?
+    grant = current_user.branch_access(:view_daily_reconciliation)
+    return sales_branches.active.order(:name).to_a if grant.all?
 
-    scope_name = current_user.scope_for(:view_daily_reconciliation)
-
-    # nil scope is consistent with the index query: no explicit restriction → all branches.
-    # An explicit scope (branch / area / business) narrows access via BranchScope.
-    return sales_branches.active.order(:name).to_a unless scope_name
-
-    ids = BranchScope.new(current_user).for_scope(scope_name)
-    if ids.empty? && scope_name != "business"
-      ids = current_user.shift_assignments.active_on(date).distinct.pluck(:branch_id)
-    end
-    sales_branches.active.where(id: ids).order(:name).to_a
+    own_ids = current_user.shift_assignments.active_on(date).distinct.pluck(:branch_id)
+    sales_branches.active.where(id: (grant.branch_ids + own_ids).uniq).order(:name).to_a
   end
 
   # Index-only branch picker/filter list: every sales branch the ALREADY

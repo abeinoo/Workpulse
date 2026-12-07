@@ -27,10 +27,10 @@ RSpec.describe "Security: employee insurance scope on create / update", type: :r
   end
 
   let(:self_manager)   { api_user_with(business, *insurance_permissions, scopes: scoped("self")) }
-  let(:branch_manager) { api_user_with(business, *insurance_permissions, scopes: scoped("branch")) }
+  let(:branch_manager) { api_user_with(business, *insurance_permissions, scopes: scoped("selected_branches")) }
 
   before do
-    branch_a.update_column(:branch_manager_id, branch_manager.id)
+    manage_branch!(branch_manager, branch_a)
     create(:shift_assignment, business: business, user: employee_a, branch: branch_a)
     create(:shift_assignment, business: business, user: employee_b, branch: branch_b)
   end
@@ -130,7 +130,7 @@ RSpec.describe "Security: employee insurance scope on create / update", type: :r
     end
 
     it "a business-scoped manager and the owner update anyone in the business" do
-      sign_in api_user_with(business, *insurance_permissions, scopes: scoped("business"))
+      sign_in api_user_with(business, *insurance_permissions, scopes: scoped("all_branches"))
       submit(employee_b, 555)
       expect(employee_b.reload.employee_insurance_profile.employee_contribution_amount).to eq(555)
 
@@ -143,7 +143,7 @@ RSpec.describe "Security: employee insurance scope on create / update", type: :r
   describe "cross-business: still rejected" do
     it "a business-scoped manager gets 404 for another business's employee, nothing created" do
       foreign = create(:user, business: other)
-      sign_in api_user_with(business, *insurance_permissions, scopes: scoped("business"))
+      sign_in api_user_with(business, *insurance_permissions, scopes: scoped("all_branches"))
 
       expect { submit(foreign, 999) }.not_to change(EmployeeInsuranceProfile, :count)
       expect(response).to have_http_status(:not_found)

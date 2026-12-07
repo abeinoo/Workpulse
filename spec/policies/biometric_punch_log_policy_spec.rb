@@ -26,7 +26,7 @@ RSpec.describe BiometricPunchLogPolicy, type: :model do
   end
 
   def manager_of_a(scopes: {})
-    user_with(:view_attendance, scopes: scopes).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+    user_with(:view_attendance, scopes: scopes).tap { |u| manage_branch!(u, branch_a) }
   end
 
   def visible(user) = described_class::Scope.new(user, BiometricPunchLog).resolve
@@ -50,7 +50,7 @@ RSpec.describe BiometricPunchLogPolicy, type: :model do
     end
 
     it "requires the record inside the scope" do
-      viewer = manager_of_a(scopes: { "view_attendance" => "branch" })
+      viewer = manager_of_a(scopes: { "view_attendance" => "selected_branches" })
 
       expect(described_class.new(viewer, log_a).show?).to be(true)
       expect(described_class.new(viewer, log_b).show?).to be(false)
@@ -65,11 +65,11 @@ RSpec.describe BiometricPunchLogPolicy, type: :model do
     end
 
     it "business-wide view_attendance: every log of the business" do
-      expect(visible(user_with(:view_attendance, scopes: { "view_attendance" => "business" }))).to contain_exactly(log_a, log_b)
+      expect(visible(user_with(:view_attendance, scopes: { "view_attendance" => "all_branches" }))).to contain_exactly(log_a, log_b)
     end
 
     it "branch-scoped view_attendance: the managed branch's employees (and the viewer's own)" do
-      viewer  = manager_of_a(scopes: { "view_attendance" => "branch" })
+      viewer  = manager_of_a(scopes: { "view_attendance" => "selected_branches" })
       own_log = create(:biometric_punch_log, business: business, employee: viewer)
 
       expect(visible(viewer)).to contain_exactly(log_a, own_log)
@@ -89,7 +89,7 @@ RSpec.describe BiometricPunchLogPolicy, type: :model do
 
   describe ".visible_employees" do
     it "matches the log scope's employees" do
-      viewer = manager_of_a(scopes: { "view_attendance" => "branch" })
+      viewer = manager_of_a(scopes: { "view_attendance" => "selected_branches" })
 
       expect(described_class.visible_employees(viewer)).to include(emp_a, viewer)
       expect(described_class.visible_employees(viewer)).not_to include(emp_b)

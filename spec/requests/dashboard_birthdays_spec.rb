@@ -126,7 +126,7 @@ RSpec.describe "Dashboard birthdays", type: :request do
   # ── Manager: team birthdays ──────────────────────────────────────────────
   describe "manager team birthdays" do
     let(:manager)        { create(:user, :branch_manager, business: business, preferred_locale: "en") }
-    let(:managed_branch) { Branch.find_by!(branch_manager_id: manager.id) }
+    let(:managed_branch) { Branch.find_by!(name: "Test Branch #{manager.id}") }
     let(:other_branch)   { create(:branch, business: business, name: "Shubra") }
 
     def assign(user, branch)
@@ -200,7 +200,7 @@ RSpec.describe "Dashboard birthdays", type: :request do
 
     it "renders the manager section heading in Arabic" do
       manager = create(:user, :branch_manager, business: business, preferred_locale: "ar")
-      branch  = Branch.find_by!(branch_manager_id: manager.id)
+      branch  = Branch.find_by!(name: "Test Branch #{manager.id}")
       create(:shift_assignment, business: business, branch: branch, effective_from: Date.new(2026, 6, 1),
                                 user: create(:user, business: business, date_of_birth: birthday))
       sign_in manager

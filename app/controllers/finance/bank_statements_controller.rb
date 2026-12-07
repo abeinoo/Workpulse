@@ -15,7 +15,7 @@ class Finance::BankStatementsController < Finance::BaseController
     @total_count = @statements.count
     @total_pages = [ (@total_count.to_f / DEFAULT_PER_PAGE).ceil, 1 ].max
     @statements  = @statements.offset((@page - 1) * DEFAULT_PER_PAGE).limit(DEFAULT_PER_PAGE)
-    @filter_branches = assignable_branches
+    @filter_branches = assignable_branches(:view_deposit_verification)
   end
 
   def show
@@ -277,13 +277,11 @@ class Finance::BankStatementsController < Finance::BaseController
     !importable_branches.exists?(statement.branch_id)
   end
 
-  # Active branches a statement may be imported for: the importer's configured
-  # import_bank_statement branch scope (business → every branch; branch / area →
-  # managed ones; unset → the hierarchy default), as filter_by_branch_scope
-  # resolves branch-scopable permissions. The form lists exactly these.
+  # Active branches a statement may be imported for: the importer's
+  # import_bank_statement branch scope (OrganizationAccess::BranchAccess; All
+  # Branches → every branch). The form lists exactly these.
   def importable_branches
-    ids = BranchScope.new(current_user).for_scope(current_user.scope_for(:import_bank_statement))
-    current_user.business.branches.active.where(id: ids).order(:name)
+    assignable_branches(:import_bank_statement)
   end
 
   def detect_overlapping_statements(statement)

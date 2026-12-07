@@ -7,7 +7,7 @@ require "rails_helper"
 # link (removed 2026-11-15; phone-only is an accepted risk, see OA-S6).
 RSpec.describe "Self-service registration (sign-up)", type: :request do
   let(:business) { create(:business) }
-  let(:hr_user)  { api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "business" }) }
+  let(:hr_user)  { api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "all_branches" }) }
   let!(:pending) { create(:user, :phone_only, :unregistered, business: business, phone_number: "01012345678") }
 
   let(:password) { "claim12345" }
@@ -192,7 +192,7 @@ RSpec.describe "Self-service registration (sign-up)", type: :request do
     end
 
     it "keep their role and permissions" do
-      admin = api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "business" })
+      admin = api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "all_branches" })
       submit_form(phone: "01012345678")
       sign_out pending
 

@@ -11,9 +11,9 @@ RSpec.describe ExpensePolicy, type: :policy do
   let(:manager) do
     role = create(:permission_role, business: business,
                   permissions: %w[view_expenses create_expenses edit_expenses approve_expenses],
-                  permission_scopes: { "view_expenses" => "branch" })
+                  permission_scopes: { "view_expenses" => "selected_branches" })
     u = create(:user, business: business, permission_role: role)
-    br1.update!(branch_manager_id: u.id)
+    manage_branch!(u, br1)
     u
   end
 

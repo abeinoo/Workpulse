@@ -410,8 +410,8 @@
                 <td data-label="<%= t('payroll.branch') %>"><%= br.branch&.name || t("payroll.central_review.label") %></td>
                 <td data-label="<%= t('payroll.show.reviewer') %>">
                   <%# Completed: who approved it. Changes requested: who asked. Pending:
-                      who it is assigned to — the branch manager, or any business-level
-                      reviewer for the central slot — never an earlier requester. %>
+                      not assigned to anyone — any reviewer whose Complete Branch Review
+                      scope reaches the branch (All Branches for the central slot). %>
                   <% if br.completed? %>
                     <%= br.reviewer&.full_name || "—" %>
                   <% elsif br.changes_requested? %>
@@ -419,7 +419,7 @@
                   <% elsif br.central? %>
                     <span class="td-secondary"><%= t("payroll.central_review.business_level_reviewer") %></span>
                   <% else %>
-                    <%= br.branch&.branch_manager&.full_name || "—" %>
+                    <span class="td-secondary"><%= t("payroll.show.branch_reviewer_any") %></span>
                   <% end %>
                 </td>
                 <td data-label="<%= t('payroll.status') %>">

@@ -1,7 +1,9 @@
 module Payroll
-  # Branch manager marks their review as done for a period.
-  # When all branch review slots are completed, the period auto-advances
-  # to branch_review_completed.
+  # A branch reviewer marks a branch's review as done for a period. Who may:
+  # a holder of complete_branch_review whose branch scope reaches that branch,
+  # checked here at the moment of review (PayrollPeriodBranchReview.reviewable_by?)
+  # — slots are not pre-assigned to anyone. When all branch review slots are
+  # completed, the period auto-advances to branch_review_completed.
   #
   # branch: nil completes the period's central review (its floating employees),
   # which only a business-level reviewer may do
@@ -36,6 +38,9 @@ module Payroll
 
       if @branch.nil? && !PayrollPeriodBranchReview.central_reviewer?(@reviewer)
         return err(I18n.t("payroll.errors.central_review_not_allowed"))
+      end
+      unless @reviewer.business_id == @period.business_id && PayrollPeriodBranchReview.reviewable_by?(@reviewer, @branch&.id)
+        return err(I18n.t("payroll.errors.branch_review_not_allowed"))
       end
 
       review = PayrollPeriodBranchReview.find_by(payroll_period: @period, branch: @branch)

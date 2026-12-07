@@ -1,13 +1,14 @@
 require "rails_helper"
 
-# Characterization (Pilot 5, M1) — CURRENT behaviour of the Organization &
-# Access scopes where they touch Workforce membership. Complements (does not
-# repeat) spec/services/employee_scope_spec.rb, spec/services/branch_scope_spec.rb
-# and spec/characterization/organization_access/access_contracts_spec.rb:
-# * BranchScope's shift-assignment path equals BranchMembership.current_branch_ids;
+# Characterization — the Organization & Access scopes where they touch
+# Workforce membership, after the 2026-12-06 redesign (branch access only from
+# Permission Role branch scopes, OrganizationAccess::BranchAccess):
+# * Current Shift Branch is the user's effective shift branch on the business
+#   day (User#effective_branch_on) — a temporary coverage wins over the regular
+#   assignment; expired / future / inactive → none;
 # * EmployeeScope membership edge cases (coverage, several branches, inactive,
-#   other business, no role, owner with an explicit scope);
-# * ApplicationPolicy helpers with every scope value, aliases and fallbacks.
+#   other business, no role, owner);
+# * ApplicationPolicy helpers take permissions, never scope values.
 RSpec.describe "Characterization: Organization & Access scopes over Workforce membership" do
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :owner, business: business) }
@@ -31,141 +32,99 @@ RSpec.describe "Characterization: Organization & Access scopes over Workforce me
     user.reload
   end
 
-  describe "BranchScope shift-assignment path ≡ BranchMembership.current_branch_ids" do
-    let(:staff) { user_with }
+  describe "Current Shift Branch ≡ the effective shift branch on the business day" do
+    let(:staff) { user_with(%w[view_expenses], scopes: { "view_expenses" => "current_shift_branch" }) }
 
-    def shift_branch_ids(user, scope) = BranchScope.new(user, include_shift_assignments: true).for_scope(scope)
+    def shift_branch_ids(user) = BranchScope.new(User.find(user.id)).for_permission(:view_expenses)
 
-    it "branch scope adds exactly BranchMembership.current_branch_ids (regular, coverage, several branches)" do
+    it "resolves the regular assignment's branch" do
       assign(staff, branch_a)
-      assign(staff, branch_b)
+      expect(shift_branch_ids(staff)).to eq([ branch_a.id ])
+    end
+
+    it "a temporary coverage wins over the regular assignment (never both)" do
+      assign(staff, branch_a)
       cover(staff, branch_c)
-
-      expect(BranchMembership.current_branch_ids(staff)).to contain_exactly(branch_a.id, branch_b.id, branch_c.id)
-      expect(shift_branch_ids(staff, "branch")).to match_array(BranchMembership.current_branch_ids(staff))
+      expect(shift_branch_ids(staff)).to eq([ branch_c.id ])
     end
 
-    it "ignores expired, future and nil-branch assignments, like BranchMembership" do
-      assign(staff, branch_a, from: 2.months.ago.to_date, to: 1.day.ago.to_date)
-      assign(staff, branch_b, from: 1.day.from_now.to_date)
-      assign(staff, branch_c).update_column(:branch_id, nil)
-
-      expect(BranchMembership.current_branch_ids(staff)).to eq([])
-      expect(shift_branch_ids(staff, "branch")).to eq([])
+    it "ignores assignments that ended before, or start after, the current BUSINESS day" do
+      today = BusinessDay.current(context: business)
+      assign(staff, branch_a, from: today - 60, to: today - 1)
+      assign(staff, branch_b, from: today + 1)
+      expect(shift_branch_ids(staff)).to eq([])
     end
 
-    it "area scope expands each membership branch to every business branch sharing its area manager" do
-      regional = user_with
-      [ branch_a, branch_b ].each { |b| b.update!(area_manager: regional) }
-      branch_c # different area (none)
+    it "self and Selected Branches are unaffected by membership" do
       assign(staff, branch_a)
-
-      expect(shift_branch_ids(staff, "area")).to contain_exactly(branch_a.id, branch_b.id)
-    end
-
-    it "area scope via a covered branch expands that branch's area too" do
-      regional = user_with
-      [ branch_b, branch_c ].each { |b| b.update!(area_manager: regional) }
-      assign(staff, branch_a)
-      cover(staff, branch_b)
-
-      expect(shift_branch_ids(staff, "area")).to contain_exactly(branch_b.id, branch_c.id)
-    end
-
-    it "adds membership to the management-based ids and keeps them de-duplicated" do
-      branch_a.update!(branch_manager: staff)
-      assign(staff, branch_a)
-      assign(staff, branch_b)
-
-      expect(shift_branch_ids(staff, "branch")).to contain_exactly(branch_a.id, branch_b.id)
-      expect(BranchScope.new(staff).for_scope("branch")).to eq([ branch_a.id ]) # management only by default
-    end
-
-    it "stays inside the business: area expansion never reaches another business's branches" do
-      other_business = create(:business)
-      regional = user_with
-      branch_a.update!(area_manager: regional)
-      foreign = create(:branch, business: other_business)
-      foreign.update_column(:area_manager_id, regional.id) # only reachable by bypassing the OA-S7 validation
-      assign(staff, branch_a)
-
-      expect(shift_branch_ids(staff, "area")).to eq([ branch_a.id ])
-    end
-
-    it "default and self are unaffected by membership" do
-      assign(staff, branch_a)
-
-      expect(BranchScope.new(staff, include_shift_assignments: true).default_ids).to contain_exactly(branch_a.id)
-      expect(shift_branch_ids(staff, "self")).to eq([])
+      staff.permission_role.update_column(:permission_scopes, { "view_expenses" => "selected_branches" })
+      expect(shift_branch_ids(staff)).to eq([])
+      staff.permission_role.update_column(:permission_scopes, { "view_expenses" => "self" })
+      expect(shift_branch_ids(staff)).to eq([])
     end
   end
 
   describe "EmployeeScope over membership" do
-    let(:manager) { user_with }
+    let(:manager) { user_with(%w[view_employees], scopes: { "view_employees" => "selected_branches" }) }
 
-    before { branch_a.update!(branch_manager: manager) }
+    before { manage_branch!(manager, branch_a) }
 
-    it "a branch manager sees employees by regular and by temporary-coverage assignment to the managed branch" do
+    def visible(user) = EmployeeScope.new(User.find(user.id)).for_permission(:view_employees)
+
+    it "sees employees by regular and by temporary-coverage assignment to a selected branch" do
       regular  = user_with.tap { |u| assign(u, branch_a) }
       covering = user_with.tap { |u| assign(u, branch_b); cover(u, branch_a) }
       other    = user_with.tap { |u| assign(u, branch_b) }
 
-      expect(EmployeeScope.new(manager).relation).to contain_exactly(regular, covering)
-      expect(EmployeeScope.new(manager).relation).not_to include(other)
+      expect(visible(manager)).to contain_exactly(regular, covering)
+      expect(visible(manager)).not_to include(other)
     end
 
-    it "an employee assigned to several branches is visible from each managed branch" do
+    it "an employee assigned to several branches is visible from each selected branch" do
       both = user_with.tap { |u| assign(u, branch_a); assign(u, branch_b) }
-      other_manager = user_with
-      branch_b.update!(branch_manager: other_manager)
+      other_manager = user_with(%w[view_employees], scopes: { "view_employees" => "selected_branches" })
+      manage_branch!(other_manager, branch_b)
 
-      expect(EmployeeScope.new(manager).relation).to include(both)
-      expect(EmployeeScope.new(other_manager).relation).to include(both)
+      expect(visible(manager)).to include(both)
+      expect(visible(other_manager)).to include(both)
     end
 
     it "includes inactive members (callers add .active themselves)" do
       inactive = user_with.tap { |u| assign(u, branch_a) }
       inactive.update_column(:active, false)
-
-      expect(EmployeeScope.new(manager).for_scope("branch")).to include(inactive)
+      expect(visible(manager)).to include(inactive)
     end
 
-    it "never returns a user of another business, even one assigned to a managed branch" do
+    it "never returns a user of another business, even one planted on a selected branch" do
       outsider = create(:user, business: create(:business))
       # A row written before ShiftAssignment's business guard (BUG-031): planted directly.
       create(:shift_assignment, user: outsider, branch: create(:branch, business: outsider.business),
                                 shift: create(:shift, business: outsider.business), effective_from: 1.month.ago.to_date)
         .update_column(:branch_id, branch_a.id)
 
-      expect(EmployeeScope.new(manager).relation).not_to include(outsider)
-      expect(EmployeeScope.new(owner).for_scope("business")).not_to include(outsider)
+      expect(visible(manager)).not_to include(outsider)
+      expect(EmployeeScope.new(owner).for_permission(:view_employees)).not_to include(outsider)
     end
 
-    it "working in a branch without managing it gives nothing (branch/area are role-based)" do
-      worker = user_with.tap { |u| assign(u, branch_a) }
-      user_with.tap { |u| assign(u, branch_a) }
+    it "working in a branch gives nothing unless the scope is Current Shift Branch" do
+      worker = user_with(%w[view_employees], scopes: { "view_employees" => "selected_branches" }).tap { |u| assign(u, branch_b) }
+      colleague = user_with.tap { |u| assign(u, branch_b) }
+      expect(visible(worker)).to be_empty
 
-      expect(EmployeeScope.new(worker).relation).to be_empty
-      expect(EmployeeScope.new(worker).for_scope("branch")).to be_empty
-      expect(EmployeeScope.new(worker).for_scope("area")).to be_empty
+      worker.permission_role.update_column(:permission_scopes, { "view_employees" => "current_shift_branch" })
+      expect(visible(worker)).to contain_exactly(colleague)
     end
 
-    it "a user without a role falls back to the hierarchy for every permission list" do
+    it "a user without a role reaches nobody — there is no hierarchy fallback" do
       no_role = user_with
-      expect(no_role.permission_role).to be_nil
-      branch_b.update!(branch_manager: no_role)
-      member = user_with.tap { |u| assign(u, branch_b) }
-
-      expect(EmployeeScope.new(no_role).for_permissions(:view_employees, :manage_employees)).to contain_exactly(member)
+      user_with.tap { |u| assign(u, branch_b) }
+      expect(EmployeeScope.new(no_role).for_permissions(:view_employees, :manage_employees)).to be_empty
     end
 
-    it "for an owner, for_scope applies the named scope literally (owners get 'business' from User#scope_for, not here)" do
+    it "the owner reaches every other user of the business" do
       member = user_with.tap { |u| assign(u, branch_a) }
-
-      expect(EmployeeScope.new(owner).relation).to include(member, manager)
-      expect(EmployeeScope.new(owner).for_scope("branch")).to be_empty
-      expect(EmployeeScope.new(owner).for_scope("self")).to contain_exactly(owner)
-      expect(owner.scope_for(:view_employees)).to eq("business")
+      expect(EmployeeScope.new(owner).for_permission(:view_employees)).to include(member, manager)
+      expect(owner.scope_for(:view_employees)).to eq("all_branches")
     end
   end
 
@@ -180,57 +139,57 @@ RSpec.describe "Characterization: Organization & Access scopes over Workforce me
       Class.new(ApplicationPolicy) { public :branch_within_scope?, :branches_within_scope? }
     end
 
-    let(:manager)  { user_with(%w[view_employees view_expenses], scopes: { "view_expenses" => "branch" }) }
+    let(:manager) do
+      user_with(%w[view_employees view_expenses], scopes: { "view_expenses" => "selected_branches", "view_employees" => "selected_branches" })
+    end
     let!(:member)  { user_with.tap { |u| assign(u, branch_a) } }
     let!(:outside) { user_with.tap { |u| assign(u, branch_b) } }
 
-    before { branch_a.update!(branch_manager: manager) }
+    before { manage_branch!(manager, branch_a) }
 
-    def data(scope) = scope_host.new(manager, User.where(business: business)).filter_by_data_scope(User.where(business: business), scope, user_id_column: :id)
+    def data(*permissions)
+      scope_host.new(manager, User.where(business: business))
+                .filter_by_data_scope(User.where(business: business), *permissions, user_id_column: :id)
+    end
 
-    it "filter_by_data_scope adds the viewer to every scope value, legacy alias and unknown fallback" do
-      {
-        "self" => [ manager ], "branch" => [ manager, member ], "area" => [ manager ],
-        "branch_only" => [ manager, member ], "self_only" => [ manager ], "nonsense" => [ manager, member ]
-      }.each { |scope, expected| expect(data(scope)).to match_array(expected), scope }
-      expect(data("business")).to include(manager, member, outside, owner)
+    it "filter_by_data_scope adds the viewer to the permission's reach; an unheld permission reaches only the viewer" do
+      expect(data(:view_employees)).to contain_exactly(manager, member)
+      expect(data(:view_payroll)).to contain_exactly(manager)
     end
 
     it "filter_by_data_scope keeps inactive members" do
       member.update_column(:active, false)
-      expect(data("branch")).to include(member)
+      expect(data(:view_employees)).to include(member)
     end
 
-    def branch_filtered(scope)
+    it "refuses a scope value where permissions are expected" do
+      %w[self branch business default all_branches].each do |value|
+        expect { data(value) }.to raise_error(ArgumentError), value
+      end
+    end
+
+    def branch_filtered(user)
       relation = Expense.where(business: business)
-      scope_host.new(manager, relation).filter_by_branch_scope(relation, scope)
+      scope_host.new(user, relation).filter_by_branch_scope(relation, :view_expenses)
     end
 
-    it "filter_by_branch_scope: self → own records only; default → managed branches + own; business → everything" do
+    def rescope!(value)
+      role = manager.permission_role.reload
+      role.update_column(:permission_scopes, role.permission_scopes.merge("view_expenses" => value))
+      User.find(manager.id)
+    end
+
+    it "filter_by_branch_scope: selected branches + own; self → own only; all_branches → everything" do
       in_a  = create(:expense, business: business, branch: branch_a)
       in_b  = create(:expense, business: business, branch: branch_b)
       own_b = create(:expense, business: business, branch: branch_b, created_by: manager)
 
-      expect(branch_filtered("self")).to contain_exactly(own_b)
-      expect(branch_filtered("default")).to contain_exactly(in_a, own_b)
-      expect(branch_filtered("branch_only")).to contain_exactly(in_a, own_b)
-      expect(branch_filtered("business")).to contain_exactly(in_a, in_b, own_b)
+      expect(branch_filtered(manager)).to contain_exactly(in_a, own_b)
+      expect(branch_filtered(rescope!("self"))).to contain_exactly(own_b)
+      expect(branch_filtered(rescope!("all_branches"))).to contain_exactly(in_a, in_b, own_b)
     end
 
-    it "filter_by_branch_scope ignores membership unless the host opts into shift assignments" do
-      worker = user_with.tap { |u| assign(u, branch_b) }
-      relation = Expense.where(business: business)
-      in_b = create(:expense, business: business, branch: branch_b)
-
-      management = scope_host.new(worker, relation).filter_by_branch_scope(relation, "branch")
-      shift_host = Class.new(scope_host) { def branch_scope_includes_shift_assignments? = true }
-      by_shift   = shift_host.new(worker, relation).filter_by_branch_scope(relation, "branch")
-
-      expect(management).to be_empty
-      expect(by_shift).to contain_exactly(in_b)
-    end
-
-    it "branch_within_scope? / branches_within_scope? follow the first configured scope, else the default" do
+    it "branch_within_scope? / branches_within_scope? follow the first held permission's scope; nothing by default" do
       policy = policy_host.new(manager, Expense)
 
       expect(policy.branch_within_scope?(branch_a.id, :view_expenses)).to be(true)
@@ -240,7 +199,7 @@ RSpec.describe "Characterization: Organization & Access scopes over Workforce me
       expect(policy.branches_within_scope?([ branch_a.id ], :view_expenses)).to be(true)
       expect(policy.branches_within_scope?([ branch_a.id, branch_b.id ], :view_expenses)).to be(false)
       expect(policy.branches_within_scope?([], :view_expenses)).to be(false)
-      expect(policy.branch_within_scope?(branch_a.id, :unconfigured_permission)).to be(true) # default: managed
+      expect(policy.branch_within_scope?(branch_a.id, :view_payroll)).to be(false) # unheld: no default
     end
 
     it "an owner passes every branch check, including empty and nil" do
@@ -251,13 +210,13 @@ RSpec.describe "Characterization: Organization & Access scopes over Workforce me
       expect(policy.branches_within_scope?([ branch_b.id ], :view_expenses)).to be(true)
     end
 
-    it "a shift-assigned host lets membership satisfy the write-scope check" do
-      worker = user_with(%w[view_towel_balances create_towel_transfers], scopes: { "create_towel_transfers" => "branch" })
+    it "Current Shift Branch lets the shift branch satisfy the write-scope check (laundry staff)" do
+      worker = user_with(%w[view_towel_balances create_towel_transfers],
+                         scopes: { "view_towel_balances" => "current_shift_branch", "create_towel_transfers" => "current_shift_branch" })
       assign(worker, branch_b)
-      shift_policy = Class.new(policy_host) { def branch_scope_includes_shift_assignments? = true }
-
-      expect(policy_host.new(worker, Expense).branch_within_scope?(branch_b.id, :create_towel_transfers)).to be(false)
-      expect(shift_policy.new(worker, Expense).branch_within_scope?(branch_b.id, :create_towel_transfers)).to be(true)
+      policy = policy_host.new(User.find(worker.id), Expense)
+      expect(policy.branch_within_scope?(branch_b.id, :create_towel_transfers)).to be(true)
+      expect(policy.branch_within_scope?(branch_a.id, :create_towel_transfers)).to be(false)
     end
   end
 end

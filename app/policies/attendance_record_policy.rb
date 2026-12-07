@@ -8,14 +8,7 @@ class AttendanceRecordPolicy < ApplicationPolicy
   class Scope < ApplicationPolicy::Scope
     def resolve
       if user.can?(:view_attendance)
-        configured  = user.scope_for(:view_attendance)
-        base        = scope.active.for_business(user.business)
-        if configured
-          filter_by_data_scope(base, configured)
-        else
-          managed_ids = EmployeeScope.new(user).relation.select(:id)
-          base.where(user_id: user.id).or(base.where(user_id: managed_ids))
-        end
+        filter_by_data_scope(scope.active.for_business(user.business), :view_attendance)
       else
         scope.active.where(user_id: user.id)
       end

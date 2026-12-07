@@ -7,8 +7,10 @@ require "rails_helper"
 # response shape) and pin how Workforce membership reaches each domain:
 # * Workforce            — UserPolicy::Scope            (EmployeeScope)
 # * Attendance & Payroll — PayrollEntryPolicy::Scope    (EmployeeScope)
-# * Finance & Sales      — ExpensePolicy::Scope         (BranchScope, management only)
-# * Inventory / Laundry  — TowelTransferPolicy::Scope   (BranchScope + shift assignments)
+# * Finance & Sales      — ExpensePolicy::Scope         (BranchScope)
+# * Inventory / Laundry  — TowelTransferPolicy::Scope   (BranchScope; Current Shift Branch for staff)
+# Since 2026-12-06 every reach comes from the permission's branch scope
+# (OrganizationAccess::BranchAccess) — there are no management assignments.
 RSpec.describe "Characterization: membership through real policy scopes" do
   let(:business)       { create(:business) }
   let(:other_business) { create(:business) }
@@ -39,21 +41,21 @@ RSpec.describe "Characterization: membership through real policy scopes" do
     let!(:foreign)  { create(:user, business: other_business) }
 
     it "branch-scoped view_employees: self + members of the managed branch (regular and covering)" do
-      manager = user_with(%w[view_employees], scopes: { "view_employees" => "branch" })
-      branch_a.update!(branch_manager: manager)
+      manager = user_with(%w[view_employees], scopes: { "view_employees" => "selected_branches" })
+      manage_branch!(manager, branch_a)
 
       expect(visible(manager, User)).to contain_exactly(manager, member, covering)
     end
 
     it "no configured scope: self + the hierarchy (managed and area-managed branches)" do
       regional = user_with(%w[view_employees])
-      [ branch_a, branch_b ].each { |b| b.update!(area_manager: regional) }
+      [ branch_a, branch_b ].each { |b| manage_branch!(regional, b) }
 
       expect(visible(regional, User)).to contain_exactly(regional, member, covering, outside)
     end
 
     it "an ordinary employee working in the branch sees only themselves" do
-      worker = user_with(%w[view_employees], scopes: { "view_employees" => "branch" })
+      worker = user_with(%w[view_employees], scopes: { "view_employees" => "selected_branches" })
       assign(worker, branch_a)
 
       expect(visible(worker, User)).to contain_exactly(worker)
@@ -77,8 +79,8 @@ RSpec.describe "Characterization: membership through real policy scopes" do
     def entry(user, on: period) = create(:payroll_entry, payroll_period: on, user: user)
 
     it "branch-scoped view_payroll: entries of the managed branch's members (incl. covering) plus the viewer's own" do
-      manager = user_with(%w[view_payroll], scopes: { "view_payroll" => "branch" })
-      branch_a.update!(branch_manager: manager)
+      manager = user_with(%w[view_payroll], scopes: { "view_payroll" => "selected_branches" })
+      manage_branch!(manager, branch_a)
       mine, theirs, covered, not_mine = entry(manager), entry(member), entry(covering), entry(outside)
       entry(create(:user, business: other_business), on: foreign_period)
 
@@ -86,13 +88,13 @@ RSpec.describe "Characterization: membership through real policy scopes" do
       expect(visible(manager, PayrollEntry)).not_to include(not_mine)
     end
 
-    it "no configured scope: the hierarchy only, without the viewer's own entry" do
-      manager = user_with(%w[view_payroll])
-      branch_a.update!(branch_manager: manager)
-      mine, theirs = entry(manager), entry(member)
+    it "an unresolvable (retired) scope: only the viewer's own entry — never a hierarchy fallback" do
+      manager = user_with(%w[view_payroll], scopes: { "view_payroll" => "self" })
+      manager.permission_role.update_column(:permission_scopes, { "view_payroll" => "branch" })
+      mine = entry(manager)
+      entry(member)
 
-      expect(visible(manager, PayrollEntry)).to contain_exactly(theirs)
-      expect(visible(manager, PayrollEntry)).not_to include(mine)
+      expect(visible(User.find(manager.id), PayrollEntry)).to contain_exactly(mine)
     end
 
     it "without view_payroll: only the user's own entries of finalized/paid periods" do
@@ -105,12 +107,12 @@ RSpec.describe "Characterization: membership through real policy scopes" do
   end
 
   describe "Finance & Sales: ExpensePolicy::Scope (management-based BranchScope)" do
-    let(:manager) { user_with(%w[view_expenses], scopes: { "view_expenses" => "branch" }) }
+    let(:manager) { user_with(%w[view_expenses], scopes: { "view_expenses" => "selected_branches" }) }
     let!(:in_a)   { create(:expense, business: business, branch: branch_a) }
     let!(:in_b)   { create(:expense, business: business, branch: branch_b) }
     let!(:foreign) { create(:expense, business: other_business) }
 
-    before { branch_a.update!(branch_manager: manager) }
+    before { manage_branch!(manager, branch_a) }
 
     it "branch scope: managed-branch expenses plus the viewer's own, not other branches" do
       own_b = create(:expense, business: business, branch: branch_b, created_by: manager)
@@ -146,37 +148,29 @@ RSpec.describe "Characterization: membership through real policy scopes" do
 
     def receptionist(scope) = user_with(%w[view_towel_balances], scopes: { "view_towel_balances" => scope })
 
-    it "branch scope resolves from the user's assignments (regular and covering), not management" do
-      staff = receptionist("branch")
+    it "Current Shift Branch resolves the effective shift branch (a temporary coverage wins over the regular one)" do
+      staff = receptionist("current_shift_branch")
       assign(staff, branch_a)
+      expect(visible(User.find(staff.id), TowelTransfer)).to contain_exactly(from_a)
+
       cover(staff, branch_b)
-
-      expect(visible(staff, TowelTransfer)).to contain_exactly(from_a, from_b)
-    end
-
-    it "area scope expands through the assigned branch's area manager" do
-      staff = receptionist("area")
-      regional = user_with
-      [ branch_a, branch_c ].each { |b| b.update!(area_manager: regional) }
-      assign(staff, branch_a)
-
-      expect(visible(staff, TowelTransfer)).to contain_exactly(from_a, from_c)
+      expect(visible(User.find(staff.id), TowelTransfer)).to contain_exactly(from_b)
     end
 
     it "matches the destination side too, and is empty without any assignment" do
-      staff = receptionist("branch")
+      staff = receptionist("current_shift_branch")
       expect(visible(staff, TowelTransfer)).to be_empty
 
       assign(staff, laundry)
-      expect(visible(staff, TowelTransfer)).to contain_exactly(from_a, from_b, from_c)
+      expect(visible(User.find(staff.id), TowelTransfer)).to contain_exactly(from_a, from_b, from_c)
     end
 
-    it "management still counts alongside membership; owner sees all; no permission sees nothing" do
-      manager = receptionist("branch")
-      branch_c.update!(branch_manager: manager)
+    it "Selected Branches ignores membership; owner sees all; no permission sees nothing" do
+      manager = receptionist("selected_branches")
+      manage_branch!(manager, branch_c)
       assign(manager, branch_a)
 
-      expect(visible(manager, TowelTransfer)).to contain_exactly(from_a, from_c)
+      expect(visible(User.find(manager.id), TowelTransfer)).to contain_exactly(from_c)
       expect(visible(owner, TowelTransfer)).to contain_exactly(from_a, from_b, from_c)
       expect(visible(user_with, TowelTransfer)).to be_empty
     end

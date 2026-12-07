@@ -1,15 +1,14 @@
 require "rails_helper"
 
-# Verifies Laundry's branch-scoped permissions resolve the user's branch from
-# their active ShiftAssignment — not from branch_manager_id/area_manager_id,
-# which most laundry/floor staff never hold. See BranchScope's
-# include_shift_assignments option and Laundry::BaseController#assignable_branches.
+# Laundry's branch-scoped permissions (2026-12-06): resolved only from the
+# permission's branch scope on the role (OrganizationAccess::BranchAccess).
+# Shift-assigned laundry / floor staff reach their branch through the Current
+# Shift Branch scope; there are no branch / area manager assignments.
 RSpec.describe "Laundry permission scope resolution", type: :request do
   let(:business)  { create(:business) }
   let!(:branch_a) { create(:branch, business: business, branch_type: "sales", name: "Branch A") }
   let!(:branch_b) { create(:branch, business: business, branch_type: "sales", name: "Branch B") }
   let!(:branch_c) { create(:branch, business: business, branch_type: "sales", name: "Branch C") }
-  let(:area_manager)     { create(:user, business: business) }
   let(:hour_based_shift) { create(:shift, :hour_based, business: business) }
 
   before { business.towel_types.create!(name: "Bath Towel") }
@@ -21,20 +20,18 @@ RSpec.describe "Laundry permission scope resolution", type: :request do
     )
   end
 
-  # A Receptionist: purely shift-assigned, never a branch_manager_id/area_manager_id
-  # anywhere — the exact profile the bug report describes.
-  def receptionist(scope, branches: [])
-    role = role_with(scope)
+  # A Receptionist: purely shift-assigned — the profile the original bug report described.
+  def receptionist(scope, branches: [], perms: %w[view_towel_balances])
+    role = role_with(scope, perms: perms)
     user = create(:user, business: business)
     user.update_column(:permission_role_id, role.id)
     Array(branches).each { |b| create(:shift_assignment, user: user, branch: b, shift: hour_based_shift) }
-    user
+    User.find(user.id)
   end
 
-  describe "branch scope" do
-    it "resolves the user's branch from their active ShiftAssignment and shows only that branch's data" do
-      user = receptionist("branch", branches: [ branch_a ])
-      sign_in user
+  describe "Current Shift Branch" do
+    it "resolves the user's branch from their applicable shift and shows only that branch's data" do
+      sign_in receptionist("current_shift_branch", branches: [ branch_a ])
 
       get laundry_towel_transfers_path
 
@@ -44,63 +41,8 @@ RSpec.describe "Laundry permission scope resolution", type: :request do
       expect(response.body).not_to include(branch_c.name)
     end
 
-    it "does not grant access via branch_manager_id alone without a matching scope test — sanity check on the fixture" do
-      # A user who merely manages a branch (no ShiftAssignment) still resolves via
-      # the existing management-based path — this must keep working unchanged.
-      manager = create(:user, business: business)
-      role = role_with("branch")
-      manager.update_column(:permission_role_id, role.id)
-      branch_a.update!(branch_manager_id: manager.id)
-      sign_in manager
-
-      get laundry_towel_transfers_path
-
-      expect(response.body).to include(branch_a.name)
-      expect(response.body).not_to include(branch_b.name)
-    end
-  end
-
-  describe "region (area) scope" do
-    it "resolves every branch sharing an area manager with the user's shift-assigned branch" do
-      branch_a.update!(area_manager_id: area_manager.id)
-      branch_b.update!(area_manager_id: area_manager.id)
-      user = receptionist("area", branches: [ branch_a ])
-      sign_in user
-
-      get laundry_towel_transfers_path
-
-      expect(response.body).to include(branch_a.name, branch_b.name)
-      expect(response.body).not_to include(branch_c.name)
-    end
-  end
-
-  describe "organization (business) scope" do
-    it "shows every branch in the business regardless of shift assignment" do
-      user = receptionist("business", branches: [ branch_a ])
-      sign_in user
-
-      get laundry_towel_transfers_path
-
-      expect(response.body).to include(branch_a.name, branch_b.name, branch_c.name)
-    end
-  end
-
-  describe "user with multiple active shift assignments" do
-    it "includes every branch from every concurrently active assignment under branch scope" do
-      user = receptionist("branch", branches: [ branch_a, branch_b ])
-      sign_in user
-
-      get laundry_towel_transfers_path
-
-      expect(response.body).to include(branch_a.name, branch_b.name)
-      expect(response.body).not_to include(branch_c.name)
-    end
-  end
-
-  describe "user without any active assignment" do
-    it "sees no branch under branch scope (no manager role, no shift assignment)" do
-      user = receptionist("branch", branches: [])
-      sign_in user
+    it "sees no branch without any applicable shift" do
+      sign_in receptionist("current_shift_branch")
 
       get laundry_towel_transfers_path
 
@@ -108,8 +50,8 @@ RSpec.describe "Laundry permission scope resolution", type: :request do
       expect(response.body).not_to include(branch_a.name, branch_b.name, branch_c.name)
     end
 
-    it "excludes an expired ShiftAssignment from branch scope" do
-      user = receptionist("branch")
+    it "excludes an expired shift assignment" do
+      user = receptionist("current_shift_branch")
       create(:shift_assignment, user: user, branch: branch_a, shift: hour_based_shift,
              effective_from: 6.months.ago.to_date, effective_to: 1.month.ago.to_date)
       sign_in user
@@ -120,13 +62,42 @@ RSpec.describe "Laundry permission scope resolution", type: :request do
     end
   end
 
-  describe "consistency across Laundry controllers and policies" do
-    it "TowelTransfersController's new-form branch selector also respects branch scope via ShiftAssignment" do
-      user = receptionist("branch", branches: [ branch_a ])
-      role = user.permission_role
-      role.update!(permissions: role.permissions + %w[create_towel_transfers],
-                   permission_scopes: role.permission_scopes.merge("create_towel_transfers" => "branch"))
+  describe "Selected Branches" do
+    it "shows exactly the selected branches, whatever the shift assignments" do
+      user = receptionist("selected_branches", branches: [ branch_c ])
+      manage_branch!(user, branch_a, branch_b)
       sign_in user
+
+      get laundry_towel_transfers_path
+
+      expect(response.body).to include(branch_a.name, branch_b.name)
+      expect(response.body).not_to include(branch_c.name)
+    end
+
+    it "an empty selection shows no branch" do
+      sign_in receptionist("selected_branches", branches: [ branch_a ])
+
+      get laundry_towel_transfers_path
+
+      expect(response.body).not_to include(branch_a.name, branch_b.name, branch_c.name)
+    end
+  end
+
+  describe "All Branches" do
+    it "shows every branch in the business regardless of shift assignment" do
+      sign_in receptionist("all_branches", branches: [ branch_a ])
+
+      get laundry_towel_transfers_path
+
+      expect(response.body).to include(branch_a.name, branch_b.name, branch_c.name)
+    end
+  end
+
+  describe "consistency across Laundry controllers and policies" do
+    let(:transfer_perms) { %w[view_towel_balances create_towel_transfers] }
+
+    it "TowelTransfersController's new-form branch selector respects the Current Shift Branch" do
+      sign_in receptionist("current_shift_branch", branches: [ branch_a ], perms: transfer_perms)
 
       get new_laundry_towel_transfer_path
 
@@ -134,33 +105,24 @@ RSpec.describe "Laundry permission scope resolution", type: :request do
       expect(response.body).not_to include(branch_b.name)
     end
 
-    it "TowelTransferPolicy denies dispatch for a shift-assigned user whose branch is outside scope" do
-      other_branch_manager = create(:user, business: business)
+    def transfer_from(source)
       laundry_branch = create(:branch, business: business, branch_type: "laundry")
-      transfer = business.towel_transfers.create!(
-        source_branch: branch_a, destination_branch: laundry_branch, towel_status: "dirty",
+      business.towel_transfers.create!(
+        source_branch: source, destination_branch: laundry_branch, towel_status: "dirty",
         items: [ TowelTransferItem.new(towel_type: business.towel_types.first, declared_quantity: 10) ]
       )
+    end
 
-      user = receptionist("branch", branches: [ branch_b ]) # NOT branch_a — outside scope
-      role = user.permission_role
-      role.update!(permissions: role.permissions + %w[create_towel_transfers],
-                   permission_scopes: role.permission_scopes.merge("create_towel_transfers" => "branch"))
+    it "TowelTransferPolicy denies dispatch when the user's shift branch is not the transfer's source" do
+      transfer = transfer_from(branch_a)
+      user = receptionist("current_shift_branch", branches: [ branch_b ], perms: transfer_perms)
 
       expect(TowelTransferPolicy.new(user, transfer).dispatch?).to be(false)
     end
 
-    it "TowelTransferPolicy allows dispatch once the user's active ShiftAssignment matches the transfer's source branch" do
-      laundry_branch = create(:branch, business: business, branch_type: "laundry")
-      transfer = business.towel_transfers.create!(
-        source_branch: branch_a, destination_branch: laundry_branch, towel_status: "dirty",
-        items: [ TowelTransferItem.new(towel_type: business.towel_types.first, declared_quantity: 10) ]
-      )
-
-      user = receptionist("branch", branches: [ branch_a ])
-      role = user.permission_role
-      role.update!(permissions: role.permissions + %w[create_towel_transfers],
-                   permission_scopes: role.permission_scopes.merge("create_towel_transfers" => "branch"))
+    it "TowelTransferPolicy allows dispatch when the user's shift branch is the transfer's source" do
+      transfer = transfer_from(branch_a)
+      user = receptionist("current_shift_branch", branches: [ branch_a ], perms: transfer_perms)
 
       expect(TowelTransferPolicy.new(user, transfer).dispatch?).to be(true)
     end

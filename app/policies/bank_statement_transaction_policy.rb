@@ -17,17 +17,14 @@ class BankStatementTransactionPolicy < ApplicationPolicy
     def resolve
       return scope.none unless user.can?(:view_deposit_verification)
 
-      base = scope.for_business(user.business)
-      return base if user.owner?
-
-      scope_type = user.scope_for(:view_deposit_verification) || :default
-      return base if scope_type.to_s == "business"
+      base  = scope.for_business(user.business)
+      grant = BranchScope.new(user).grant(:view_deposit_verification)
+      return base if grant.all?
 
       # Transactions inherit branch visibility from their parent statement.
       # Business-wide statements (branch_id: nil) are visible to all branch-
       # scoped users; branch-specific statements are filtered by scope.
-      branch_ids = BranchScope.new(user).for_scope(scope_type)
-      base.joins(:bank_statement).where(bank_statements: { branch_id: [ nil, *branch_ids ] })
+      base.joins(:bank_statement).where(bank_statements: { branch_id: [ nil, *grant.branch_ids ] })
     end
   end
 

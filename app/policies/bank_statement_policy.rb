@@ -13,13 +13,7 @@ class BankStatementPolicy < ApplicationPolicy
     def resolve
       return scope.none unless user.can?(:view_deposit_verification)
 
-      base = scope.for_business(user.business).active
-      return base if user.owner?
-
-      scope_type = user.scope_for(:view_deposit_verification) || :default
-      return base if scope_type.to_s == "business"
-
-      filter_by_branch_scope(base, scope_type)
+      filter_by_branch_scope(scope.for_business(user.business).active, :view_deposit_verification)
     end
   end
 end

@@ -9,7 +9,7 @@ RSpec.describe "Finance::ExpensePayments", type: :request do
   let(:payer_role) do
     create(:permission_role, business: business,
            permissions: %w[view_expenses create_expenses approve_expenses record_expense_payments],
-           permission_scopes: { "view_expenses" => "business" })
+           permission_scopes: { "view_expenses" => "all_branches" })
   end
   let(:payer)   { create(:user, business: business, permission_role: payer_role) }
   let(:account) { create(:custody_account, business: business, user: payer) }
@@ -30,7 +30,7 @@ RSpec.describe "Finance::ExpensePayments", type: :request do
 
     it "blocks a user without the permission" do
       no_perm_role = create(:permission_role, business: business, permissions: %w[view_expenses create_expenses],
-                             permission_scopes: { "view_expenses" => "business" })
+                             permission_scopes: { "view_expenses" => "all_branches" })
       viewer = create(:user, business: business, permission_role: no_perm_role)
       sign_in viewer
       get new_finance_expense_payment_path(expense)
@@ -53,7 +53,7 @@ RSpec.describe "Finance::ExpensePayments", type: :request do
 
     it "rejects payment via direct request from a user without permission (server-side enforcement)" do
       no_perm_role = create(:permission_role, business: business, permissions: %w[view_expenses create_expenses],
-                             permission_scopes: { "view_expenses" => "business" })
+                             permission_scopes: { "view_expenses" => "all_branches" })
       viewer = create(:user, business: business, permission_role: no_perm_role)
       sign_in viewer
 
@@ -128,7 +128,7 @@ RSpec.describe "Finance::ExpensePayments", type: :request do
 
     it "5) a user without record_expense_payments never sees the button and is blocked server-side" do
       no_perm_role = create(:permission_role, business: business, permissions: %w[view_expenses create_expenses],
-                             permission_scopes: { "view_expenses" => "business" })
+                             permission_scopes: { "view_expenses" => "all_branches" })
       viewer = create(:user, business: business, permission_role: no_perm_role)
       sign_in viewer
       get finance_expense_path(expense)

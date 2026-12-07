@@ -32,14 +32,7 @@ class BalanceRequestPolicy < ApplicationPolicy
     def resolve
       return scope.none unless user.can?(:view_employee_balances) || user.can?(:create_balance_requests)
 
-      base = scope.for_business(user.business)
-      return base if user.owner?
-
-      scope_type = user.scope_for(:view_employee_balances) || :default
-      return base if scope_type.to_s == "business"
-
-      branch_ids = BranchScope.new(user).for_scope(scope_type)
-      base.where(branch_id: branch_ids).or(base.where(created_by: user))
+      filter_by_branch_scope(scope.for_business(user.business), :view_employee_balances, own_column: :created_by_id)
     end
   end
 

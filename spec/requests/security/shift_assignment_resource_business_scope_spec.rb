@@ -9,7 +9,8 @@ RSpec.describe "Web security — shift assignment resource business scope", type
   let(:business_b) { create(:business) }
 
   let!(:owner_a)   { create(:user, :owner, business: business_a) }
-  let(:manager_a)  { api_user_with(business_a, :view_shifts, :assign_shifts) }
+  let(:manager_a)  { api_user_with(business_a, :view_shifts, :assign_shifts,
+                                     scopes: { "view_shifts" => "all_branches", "assign_shifts" => "all_branches" }) }
   let(:employee_a) { create(:user, business: business_a) }
   let(:employee_b) { create(:user, business: business_b) }
 

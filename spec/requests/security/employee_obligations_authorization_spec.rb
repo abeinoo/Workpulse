@@ -36,7 +36,7 @@ RSpec.describe "Security: employee obligation authorization", type: :request do
   def manager(scope: nil)
     scopes = scope ? { "manage_obligations" => scope } : {}
     api_user_with(business, :view_employees, :manage_obligations, scopes: scopes)
-      .tap { |user| branch_a.update_column(:branch_manager_id, user.id) }
+      .tap { |user| manage_branch!(user, branch_a) }
   end
 
   def create_params(user)
@@ -55,7 +55,7 @@ RSpec.describe "Security: employee obligation authorization", type: :request do
 
   # ── SEC-M2-10 ────────────────────────────────────────────────────────────
   describe "managing one's own obligation (SEC-M2-10)" do
-    let(:actor) { manager(scope: "branch") }
+    let(:actor) { manager(scope: "selected_branches") }
     let!(:own)  { obligation_for(actor) }
 
     before { sign_in actor }
@@ -171,21 +171,21 @@ RSpec.describe "Security: employee obligation authorization", type: :request do
 
   describe "explicit scopes" do
     it "business scope reaches every branch of the business" do
-      sign_in manager(scope: "business")
+      sign_in manager(scope: "all_branches")
       theirs = obligation_for(emp_b)
       patch cancel_admin_employee_obligation_path(theirs)
       expect(theirs.reload).to be_cancelled
     end
 
     it "branch scope cannot view another branch's obligation (404)" do
-      sign_in manager(scope: "branch")
+      sign_in manager(scope: "selected_branches")
       get admin_employee_obligation_path(obligation_for(emp_b))
       expect(response).to have_http_status(:not_found)
     end
 
     it "never reaches another business's obligation (404), even business-wide" do
       foreign = create(:employee_obligation, business: other)
-      sign_in manager(scope: "business")
+      sign_in manager(scope: "all_branches")
       get admin_employee_obligation_path(foreign)
       expect(response).to have_http_status(:not_found)
     end
@@ -194,13 +194,13 @@ RSpec.describe "Security: employee obligation authorization", type: :request do
   # ── SEC-M2-4 follow-up ───────────────────────────────────────────────────
   describe "creating for an employee (SEC-M2-4 follow-up)" do
     it "allows a same-business, in-scope employee" do
-      sign_in manager(scope: "branch")
+      sign_in manager(scope: "selected_branches")
       expect { post admin_employee_obligations_path, params: create_params(emp_a) }.to change(EmployeeObligation, :count).by(1)
       expect(EmployeeObligation.last.user).to eq(emp_a)
     end
 
     it "refuses a same-business employee outside an explicit branch scope" do
-      sign_in manager(scope: "branch")
+      sign_in manager(scope: "selected_branches")
       expect { post admin_employee_obligations_path, params: create_params(emp_b) }.not_to change(EmployeeObligation, :count)
       expect_denied
     end
@@ -212,14 +212,14 @@ RSpec.describe "Security: employee obligation authorization", type: :request do
     end
 
     it "refuses an employee of another business" do
-      sign_in manager(scope: "business")
+      sign_in manager(scope: "all_branches")
       expect { post admin_employee_obligations_path, params: create_params(create(:user, business: other)) }
         .not_to change(EmployeeObligation, :count)
       expect(response).to redirect_to(root_path).or have_http_status(:unprocessable_content)
     end
 
     it "refuses opening the form for an out-of-scope employee and only offers in-scope employees" do
-      actor = manager(scope: "branch")
+      actor = manager(scope: "selected_branches")
       emp_a
       emp_b
       sign_in actor
@@ -234,7 +234,7 @@ RSpec.describe "Security: employee obligation authorization", type: :request do
     end
 
     it "refuses moving an obligation to an out-of-scope employee on update" do
-      sign_in manager(scope: "branch")
+      sign_in manager(scope: "selected_branches")
       theirs = obligation_for(emp_a)
       patch admin_employee_obligation_path(theirs), params: { employee_obligation: { user_id: emp_b.id } }
       expect_denied

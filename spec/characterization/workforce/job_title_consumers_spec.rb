@@ -11,7 +11,7 @@ RSpec.describe "Characterization: JobTitle consumers" do
     let(:manager)  { edr_manager(business: business) }
     let(:reviewer) { edr_reviewer(business: business) }
     let(:request) do
-      create(:branch, business: business).tap { |b| b.update_column(:branch_manager_id, manager.id) }
+      create(:branch, business: business).tap { |b| manage_branch!(manager, b) }
       create(:employee_data_request, business: business, submitted_by: manager,
                                      national_id: "29501011234599", phone_number: "01001234599")
     end

@@ -53,8 +53,8 @@ RSpec.describe Payroll::PeriodRecalculator do
   let!(:ahmed_overtime_day) { work(ahmed, ahmed_assignment, oct(20), overtime: 60) }
 
   before do
-    north.update_column(:branch_manager_id, north_manager.id)
-    south.update_column(:branch_manager_id, south_manager.id)
+    manage_branch!(north_manager, north)
+    manage_branch!(south_manager, south)
     create(:salary_profile, :daily, user: ahmed, base_amount: 461.54, effective_from: Date.new(2026, 3, 1))
     create(:salary_profile, :monthly, user: sara, base_amount: 9_000, effective_from: Date.new(2026, 1, 1))
     [ 1, 4, 6, 7, 8, 11 ].each { |d| work(ahmed, ahmed_assignment, oct(d)) }

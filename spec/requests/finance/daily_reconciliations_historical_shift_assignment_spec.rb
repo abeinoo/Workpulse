@@ -40,7 +40,7 @@ RSpec.describe "Daily Reconciliations — historical access via a temporary Shif
     role = business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}",
       permissions: %w[view_daily_reconciliation],
-      permission_scopes: { "view_daily_reconciliation" => "branch" }
+      permission_scopes: { "view_daily_reconciliation" => "selected_branches" }
     )
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
@@ -290,7 +290,7 @@ RSpec.describe "Daily Reconciliations — historical access via a temporary Shif
       colleague_role = business.permission_roles.create!(
         name: "R-#{SecureRandom.hex(3)}",
         permissions: %w[view_daily_reconciliation],
-        permission_scopes: { "view_daily_reconciliation" => "branch" }
+        permission_scopes: { "view_daily_reconciliation" => "selected_branches" }
       )
       colleague = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, colleague_role.id) }
       create(:shift_assignment, user: colleague, branch: shoubra, shift: create(:shift, :fixed_time, business: business),
@@ -305,10 +305,10 @@ RSpec.describe "Daily Reconciliations — historical access via a temporary Shif
       manager_role = business.permission_roles.create!(
         name: "R-#{SecureRandom.hex(3)}",
         permissions: %w[view_daily_reconciliation],
-        permission_scopes: { "view_daily_reconciliation" => "branch" }
+        permission_scopes: { "view_daily_reconciliation" => "selected_branches" }
       )
       manager = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, manager_role.id) }
-      nasr_city.update!(branch_manager_id: manager.id)
+      manage_branch!(manager, nasr_city)
       dr = make_dr(branch: nasr_city, business_date: Date.new(2020, 1, 1)) # long before any assignment ever existed
 
       sign_in manager

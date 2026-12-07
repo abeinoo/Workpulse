@@ -54,7 +54,7 @@ RSpec.describe "Laundry branch consumption report — branch scope", type: :requ
   end
 
   describe "a branch-scoped viewer (manages Alpha)" do
-    let(:viewer) { scoped("branch").tap { |u| branch_a.update!(branch_manager_id: u.id) } }
+    let(:viewer) { scoped("selected_branches").tap { |u| manage_branch!(u, branch_a) } }
 
     before { sign_in viewer }
 
@@ -99,7 +99,7 @@ RSpec.describe "Laundry branch consumption report — branch scope", type: :requ
 
   it "a viewer with no configured scope gets the default (managed branches), not every branch" do
     viewer = user_with("view_laundry_consumption_reports")
-    branch_b.update!(branch_manager_id: viewer.id)
+    manage_branch!(viewer, branch_b)
     sign_in viewer
 
     get laundry_reports_branch_consumption_path
@@ -109,7 +109,7 @@ RSpec.describe "Laundry branch consumption report — branch scope", type: :requ
   end
 
   describe "a viewer whose scope resolves to no branch" do
-    let(:viewer) { scoped("branch") } # manages nothing
+    let(:viewer) { scoped("selected_branches") } # manages nothing
 
     before { sign_in viewer }
 
@@ -133,7 +133,7 @@ RSpec.describe "Laundry branch consumption report — branch scope", type: :requ
 
   describe "business-wide viewers" do
     it "a business-scoped viewer still sees both branches (HTML and CSV)" do
-      sign_in scoped("business")
+      sign_in scoped("all_branches")
 
       get laundry_reports_branch_consumption_path
       expect(report_branches).to eq([ "Alpha Sales", "Bravo Sales" ])

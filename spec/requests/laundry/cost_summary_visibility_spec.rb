@@ -113,7 +113,7 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
     # Payroll cost needs view_payroll with the laundry branch inside its scope
     # (Finance::PayrollCostAccess, decision of 2026-10-19).
     it "shows a view_payroll holder every payroll-dependent figure" do
-      sign_in user_with("view_laundry_cost_reports", "view_payroll", scopes: { "view_payroll" => "business" })
+      sign_in user_with("view_laundry_cost_reports", "view_payroll", scopes: { "view_payroll" => "all_branches" })
       get_report
 
       payroll_figures.each { |figure| expect(response.body).to include(figure) }
@@ -123,7 +123,7 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
 
     it "withholds them from a view_payroll holder whose scope does not cover the laundry branch" do
       outsider = user_with("view_laundry_cost_reports", "view_payroll") # default scope: managed branches — none
-      create(:branch, business: business).update_column(:branch_manager_id, outsider.id)
+      manage_branch!(outsider, create(:branch, business: business))
       sign_in outsider
       get_report
 
@@ -133,7 +133,7 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
 
     it "shows them to the laundry branch's manager (default view_payroll scope)" do
       manager = user_with("view_laundry_cost_reports", "view_payroll")
-      laundry_branch.update_column(:branch_manager_id, manager.id)
+      manage_branch!(manager, laundry_branch)
       sign_in manager
       get_report
 
@@ -188,7 +188,7 @@ RSpec.describe "Laundry cost summary — visibility", type: :request do
 
   describe "payroll figures (CSV)" do
     it "keeps the payroll rows and their values for a view_payroll holder" do
-      sign_in user_with("view_laundry_cost_reports", "view_payroll", scopes: { "view_payroll" => "business" })
+      sign_in user_with("view_laundry_cost_reports", "view_payroll", scopes: { "view_payroll" => "all_branches" })
       get_report(format: :csv)
 
       expect(response).to have_http_status(:ok)

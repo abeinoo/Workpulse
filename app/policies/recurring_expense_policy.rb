@@ -14,11 +14,7 @@ class RecurringExpensePolicy < ApplicationPolicy
     def resolve
       return scope.none unless user.can?(:view_expenses) || user.can?(:manage_recurring_expenses)
 
-      base = scope.for_business(user.business)
-      return base if user.owner?
-
-      scope_type = user.scope_for(:view_expenses) || :default
-      filter_by_branch_scope(base, scope_type)
+      filter_by_branch_scope(scope.for_business(user.business), :view_expenses)
     end
   end
 

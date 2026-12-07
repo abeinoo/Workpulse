@@ -199,12 +199,11 @@ module PermissionRolesHelper
     return { new: true, name: "", description: "", workspace: PermissionRole.new.workspace, permissions: [], scopes: {}, selections: {} } unless saved_role
 
     offered = ->(perm) { options.select { _1[:grantable_for].include?(perm) }.map { _1[:id] } }
-    # Each scope as its field renders it: a data-scope select with no stored
-    # value shows (and submits) its first option; a warehouse scope stays blank.
+    # Each scope as its field renders it: a stored value the select offers, or
+    # blank — a branch scope has no default (2026-12-06) and a retired value
+    # (branch / area / business) renders unchosen, like a missing one.
     scopes = (PermissionRole::SCOPABLE_PERMISSIONS | PermissionRole::WAREHOUSE_SCOPABLE_PERMISSIONS).to_h do |perm|
-      value = saved_role.scope_for(perm)
-      value ||= PermissionRole.scope_options_for(perm).first unless PermissionRole.warehouse_scopable?(perm)
-      [ perm, value.to_s ]
+      [ perm, saved_role.scope_for(perm).presence_in(PermissionRole.scope_options_for(perm)).to_s ]
     end
     { new: false, name: saved_role.name.to_s, description: saved_role.description.to_s, workspace: saved_role.workspace.to_s,
       permissions: Array(saved_role.permissions) & PermissionRole::ALL_PERMISSIONS, # never a retired key on the page

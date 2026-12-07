@@ -5,7 +5,7 @@ RSpec.describe OrganizationAccess::ChangeUserRole, type: :model do
   let!(:owner)   { create(:user, :owner, business: business) }
   let(:actor) do
     role = create(:permission_role, business: business, permissions: %w[view_attendance manage_roles],
-                                    permission_scopes: { "view_attendance" => "business" })
+                                    permission_scopes: { "view_attendance" => "all_branches" })
     create(:user, business: business, permission_role: role)
   end
   let(:target) { create(:user, business: business) }

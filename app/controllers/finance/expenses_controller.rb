@@ -15,7 +15,7 @@ class Finance::ExpensesController < Finance::BaseController
     @expenses = @expenses.where(created_by_id: params[:created_by_id]) if params[:created_by_id].present?
     @paid_amounts = FinancialSettlement.where(settleable_type: "Expense", settleable_id: @expenses.map(&:id))
                                         .group(:settleable_id).sum(:amount)
-    @filter_branches    = assignable_branches
+    @filter_branches    = assignable_branches(:view_expenses)
     @filter_categories  = current_user.business.expense_categories.active.ordered
     @filter_types       = current_user.business.expense_types.active.ordered
     @filter_creators    = User.where(
@@ -165,7 +165,7 @@ class Finance::ExpensesController < Finance::BaseController
     @tags                = current_user.business.expense_tags.active.ordered
     @hide_branch         = hide_expense_branch_selector?
     @branches            = @hide_branch ? [] : assignable_expense_branches
-    @show_shared_section = expense_branch_scope == "business"
+    @show_shared_section = show_shared_expense_section?
     # "Paid from my balance/custody" is an OPTIONAL, independent choice — see
     # Expense model comment. It's only ever shown when an eligible account
     # actually exists; otherwise the whole control is hidden (never a

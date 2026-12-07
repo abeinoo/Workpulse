@@ -183,7 +183,7 @@ RSpec.describe "EmployeeRequests", type: :request do
 
     it "returns an employee's attendance to an approver submitting on their behalf" do
       role = create(:permission_role, business: business, permissions: %w[view_requests approve_requests],
-                                      permission_scopes: { "approve_requests" => "business" })
+                                      permission_scopes: { "approve_requests" => "all_branches" })
       approver = create(:user, business: business, permission_role: role)
       create(:attendance_record, user: employee, date: work_date, work_date: work_date, check_in_at: tz.local(2026, 12, 1, 7))
       sign_in approver
@@ -299,7 +299,7 @@ RSpec.describe "EmployeeRequests", type: :request do
     let(:manager) do
       role = create(:permission_role, business: business,
                     permissions: %w[view_requests approve_requests],
-                    permission_scopes: { "view_requests" => "business_wide" })
+                    permission_scopes: { "view_requests" => "all_branches" })
       create(:user, business: business, permission_role: role)
     end
     let(:other_employee) { create(:user, business: business, first_name: "Other", last_name: "Worker") }
@@ -355,9 +355,9 @@ RSpec.describe "EmployeeRequests", type: :request do
     it "limits the employee filter dropdown to employees in the viewer's scope" do
       outsider_role = create(:permission_role, business: business,
                              permissions: %w[view_requests approve_requests],
-                             permission_scopes: { "view_requests" => "branch" })
+                             permission_scopes: { "view_requests" => "selected_branches" })
       branch_mgr = create(:user, business: business, permission_role: outsider_role)
-      br = create(:branch, business: business, branch_manager_id: branch_mgr.id)
+      br = create(:branch, business: business).tap { |b| manage_branch!(branch_mgr, b) }
       in_scope = create(:user, business: business, first_name: "Inscope", last_name: "Report")
       create(:shift_assignment, user: in_scope, branch: br,
              shift: create(:shift, :fixed_time, business: business))
@@ -381,7 +381,7 @@ RSpec.describe "EmployeeRequests", type: :request do
 
     before do
       # Shift-driven membership: `manager` manages `branch`, employee assigned there.
-      branch.update_column(:branch_manager_id, manager.id)
+      manage_branch!(manager, branch)
       create(:shift_assignment, user: employee, branch: branch,
              shift: create(:shift, :fixed_time, business: business))
     end
@@ -421,7 +421,7 @@ RSpec.describe "EmployeeRequests", type: :request do
     it "lets a business-wide approver pick and submit for any business employee" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_requests approve_requests],
-                    permission_scopes: { "approve_requests" => "business_wide" })
+                    permission_scopes: { "approve_requests" => "all_branches" })
       wide_approver = create(:user, business: business, permission_role: role)
       sign_in wide_approver
 
@@ -443,7 +443,7 @@ RSpec.describe "EmployeeRequests", type: :request do
     it "blocks a branch-scoped approver from submitting for an out-of-scope employee" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_requests approve_requests],
-                    permission_scopes: { "approve_requests" => "branch" })
+                    permission_scopes: { "approve_requests" => "selected_branches" })
       restricted = create(:user, business: business, permission_role: role)
       sign_in restricted
 
@@ -493,7 +493,7 @@ RSpec.describe "EmployeeRequests", type: :request do
 
     it "does NOT let a different employee cancel someone else's pending request" do
       viewer_role = create(:permission_role, business: business, permissions: %w[view_requests],
-                           permission_scopes: { "view_requests" => "business_wide" })
+                           permission_scopes: { "view_requests" => "all_branches" })
       other = create(:user, business: business, permission_role: viewer_role)
       sign_in other
       request = create(:employee_request, :early_leave, user: employee, status: :pending)
@@ -516,7 +516,7 @@ RSpec.describe "EmployeeRequests", type: :request do
 
     it "lets an approver cancel an already-approved request" do
       role = create(:permission_role, business: business, permissions: %w[view_requests approve_requests],
-                    permission_scopes: { "view_requests" => "business_wide" })
+                    permission_scopes: { "view_requests" => "all_branches", "approve_requests" => "all_branches" })
       manager = create(:user, business: business, permission_role: role)
       sign_in manager
       request = create(:employee_request, :early_leave, user: employee, status: :approved,

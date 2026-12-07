@@ -41,7 +41,7 @@ RSpec.describe "TillHandovers — historical reconciliation via a temporary Shif
   # Anton: permanent Shoubra + temporary_coverage Nasr City Aug 17-18 (expired by Aug 20).
   let(:anton) do
     user_with("view_daily_reconciliation", "close_till_session", "accept_till_handover",
-              scopes: { "view_daily_reconciliation" => "branch" })
+              scopes: { "view_daily_reconciliation" => "selected_branches" })
   end
 
   let(:shoubra_colleague) { user_with("view_daily_reconciliation", "accept_till_handover") }

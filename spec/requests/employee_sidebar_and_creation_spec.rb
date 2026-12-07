@@ -70,7 +70,7 @@ RSpec.describe "Employees sidebar and direct employee creation", type: :request 
     end
 
     it "is not granted by reviewer/approver request permissions either" do
-      reviewer = user_with(*onboarding_permissions, scopes: { view_all_employee_requests: "business" })
+      reviewer = user_with(*onboarding_permissions, scopes: { view_all_employee_requests: "all_branches" })
       sign_in reviewer
       get new_admin_user_path
       expect(response).to redirect_to(root_path)

@@ -6,7 +6,8 @@ RSpec.describe "Finance::DailyReconciliations show — Partial Settlement timeli
   let(:cash_pm)  { PaymentMethod.create!(business: business, name: "Cash", settlement_type: "cash", active: true) }
 
   def user_with(*perms)
-    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms)
+    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms,
+                                            permission_scopes: perms.map(&:to_s).index_with { "all_branches" })
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 

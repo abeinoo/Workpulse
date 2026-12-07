@@ -18,7 +18,7 @@ require "rails_helper"
 # Rendered fragments are compared byte-for-byte with the strings recorded here
 # from the unchanged code; never re-record them to absorb a difference.
 module RequestValidationReadsCharacterization
-  APPROVER_SCOPES = { "view_requests" => "business", "approve_requests" => "business", "view_employees" => "business" }.freeze
+  APPROVER_SCOPES = { "view_requests" => "all_branches", "approve_requests" => "all_branches", "view_employees" => "all_branches" }.freeze
 
   # Recorded from the unchanged code on bc6682b (2026-10-21).
   RECORDED = {
@@ -119,17 +119,17 @@ RSpec.describe "Characterization: Workforce request-validation reads (Batch V M1
                   scopes: RequestValidationReadsCharacterization::APPROVER_SCOPES.merge(scopes), preferred_locale: "en", **attrs)
   end
 
-  def payroll_approver = approver(:view_payroll, scopes: { "view_payroll" => "business" }, first_name: "Pay", last_name: "Roll")
+  def payroll_approver = approver(:view_payroll, scopes: { "view_payroll" => "all_branches" }, first_name: "Pay", last_name: "Roll")
   def plain_approver   = approver(first_name: "No", last_name: "Payroll")
 
   # view_payroll with the hierarchy default, managing another branch only.
   def outside_payroll_approver
-    approver(:view_payroll, first_name: "Out", last_name: "Side").tap { |u| branch_b.update_column(:branch_manager_id, u.id) }
+    approver(:view_payroll, first_name: "Out", last_name: "Side").tap { |u| manage_branch!(u, branch_b) }
   end
 
   # view_payroll with the hierarchy default, managing the employee's branch.
   def branch_payroll_manager
-    approver(:view_payroll, first_name: "Branch", last_name: "Manager").tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+    approver(:view_payroll, first_name: "Branch", last_name: "Manager").tap { |u| manage_branch!(u, branch_a) }
   end
 
   def at(day, hour, min = 0) = riyadh.local(2026, 9, day, hour, min)
@@ -320,7 +320,7 @@ RSpec.describe "Characterization: Workforce request-validation reads (Batch V M1
         payroll_approver:         outcomes(payroll_approver, targets),
         outside_payroll_approver: outcomes(outside_payroll_approver, targets),
         branch_payroll_manager:   outcomes(branch_payroll_manager, targets),
-        payroll_without_approve:  outcomes(api_user_with(business, :view_payroll, scopes: { "view_payroll" => "business" }), targets),
+        payroll_without_approve:  outcomes(api_user_with(business, :view_payroll, scopes: { "view_payroll" => "all_branches" }), targets),
         owner:                    outcomes(create(:user, :owner, business: business), targets)
       }
       pin(:policy_matrix, matrix)
@@ -394,7 +394,7 @@ RSpec.describe "Characterization: Workforce request-validation reads (Batch V M1
   # ── Sites 3, 6, 7 ────────────────────────────────────────────────────────────
   describe "sites 3, 6 and 7 — the show page's attendance details and duration thresholds" do
     let(:work_date) { Date.new(2026, 9, 18) }
-    let(:reviewer) { approver(first_name: "Rev", last_name: "Iewer").tap { |u| branch_a.update_column(:branch_manager_id, u.id) } }
+    let(:reviewer) { approver(first_name: "Rev", last_name: "Iewer").tap { |u| manage_branch!(u, branch_a) } }
 
     def record_with(check_in:, check_out:, worked_minutes:, status:)
       create(:attendance_record, user: employee, branch: branch_a, shift_assignment: assignment, date: work_date,

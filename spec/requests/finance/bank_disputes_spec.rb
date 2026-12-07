@@ -9,7 +9,7 @@ RSpec.describe "Bank Disputes", type: :request do
     role = business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}",
       permissions: perms,
-      permission_scopes: perms.index_with { "business_wide" }
+      permission_scopes: perms.index_with { "all_branches" }
     )
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
@@ -167,7 +167,10 @@ RSpec.describe "Bank Disputes", type: :request do
       }
 
       expect(BankDispute.count).to eq(0)
-      expect(response).to redirect_to(root_path)
+      # 2026-12-06: the reconciliation is not even found for someone who is not
+      # a party to it and has no branch scope over it (previously an unset
+      # scope listed every reconciliation and the create was refused later).
+      expect(response).to have_http_status(:not_found)
     end
 
     it "shows the DR badge and Open Bank Disputes dashboard count for a no-deposit dispute" do

@@ -17,7 +17,7 @@ RSpec.describe Payroll::SubmitForReview do
   let(:unmanaged_employee) { create(:user, business: business) }
 
   before do
-    managed_branch.update!(branch_manager: branch_manager)
+    manage_branch!(branch_manager, managed_branch)
     create(:shift_assignment, user: managed_employee, shift: shift, branch: managed_branch,
                               effective_from: Date.new(2026, 1, 1))
     create(:shift_assignment, user: unmanaged_employee, shift: shift, branch: unmanaged_branch,
@@ -34,11 +34,13 @@ RSpec.describe Payroll::SubmitForReview do
       expect(period.reload).to be_under_review
     end
 
-    it "opens a pending review slot, reviewed by the branch manager, only for branches with a manager" do
+    # 2026-12-06: no branch-manager assignments — every branch with employees
+    # in the period gets a pending slot with no pre-assigned reviewer.
+    it "opens a pending review slot with no reviewer for every branch with employees" do
       submit
       reviews = period.reload.payroll_period_branch_reviews
-      expect(reviews.map(&:branch_id)).to eq([ managed_branch.id ])
-      expect(reviews.sole).to have_attributes(reviewer_id: branch_manager.id, status: "pending")
+      expect(reviews.map(&:branch_id)).to contain_exactly(managed_branch.id, unmanaged_branch.id)
+      expect(reviews.map { [ _1.reviewer_id, _1.status ] }.uniq).to eq([ [ nil, "pending" ] ])
     end
 
     it "records one submitted_for_review payroll audit entry from draft to under_review" do
@@ -97,11 +99,10 @@ RSpec.describe Payroll::SubmitForReview do
                                             notes: "Fix overtime", completed_at: Time.current)
     end
 
-    it "keeps the period under_review and returns the slot to pending with the branch manager as reviewer" do
+    it "keeps the period under_review and returns the slot to pending with no reviewer (never the requester)" do
       expect(submit(period.reload)).to be_success
       expect(period.reload).to be_under_review
-      expect(review.reload).to have_attributes(status: "pending", completed_at: nil, notes: nil,
-                                               reviewer_id: branch_manager.id)
+      expect(review.reload).to have_attributes(status: "pending", completed_at: nil, notes: nil, reviewer_id: nil)
     end
 
     it "records one resubmitted_for_review payroll audit entry" do
@@ -124,7 +125,7 @@ RSpec.describe Payroll::SubmitForReview do
       expect(result).not_to be_success
       expect(result.error).to eq(described_class::REFUSAL)
       expect(period.reload).to be_under_review
-      expect(period.payroll_period_branch_reviews.count).to eq(1)
+      expect(period.payroll_period_branch_reviews.count).to eq(2) # one per branch with employees; not written twice
     end
   end
 end

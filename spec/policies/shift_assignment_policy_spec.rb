@@ -15,8 +15,8 @@ RSpec.describe ShiftAssignmentPolicy, type: :model do
   let(:own_assignment)   { create(:shift_assignment, user: employee, branch: branch) }
 
   before do
-    branch.update_column(:area_manager_id,  area_manager.id)
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(area_manager, branch)
+    manage_branch!(manager, branch)
   end
 
   subject { described_class }

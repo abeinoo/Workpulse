@@ -78,7 +78,7 @@ class Finance::RecurringExpensesController < Finance::BaseController
   def load_options
     @categories = current_user.business.expense_categories.active.ordered
     @types      = current_user.business.expense_types.active.ordered
-    @branches   = assignable_branches
+    @branches   = assignable_branches(:manage_recurring_expenses, :view_expenses)
   end
 
   def recurring_params

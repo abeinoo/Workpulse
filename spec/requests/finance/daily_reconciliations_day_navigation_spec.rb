@@ -6,7 +6,8 @@ RSpec.describe "Finance::DailyReconciliations show — Previous/Next Day navigat
   let(:branch_b)  { create(:branch, business: business) }
 
   def user_with(*perms)
-    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms)
+    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms,
+                                            permission_scopes: perms.map(&:to_s).index_with { "all_branches" })
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
@@ -80,7 +81,7 @@ RSpec.describe "Finance::DailyReconciliations show — Previous/Next Day navigat
     scoped_role = business.permission_roles.create!(
       name: "Branch-#{SecureRandom.hex(3)}",
       permissions: %w[view_daily_reconciliation],
-      permission_scopes: { "view_daily_reconciliation" => "branch" }
+      permission_scopes: { "view_daily_reconciliation" => "selected_branches" }
     )
     scoped_user = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, scoped_role.id) }
     create(:shift_assignment, user: scoped_user, branch: branch, effective_from: Date.current - 30)

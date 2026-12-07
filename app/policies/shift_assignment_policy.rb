@@ -18,10 +18,14 @@ class ShiftAssignmentPolicy < ApplicationPolicy
   class Scope < ApplicationPolicy::Scope
     def resolve
       if user.can?(:assign_shifts) || user.can?(:view_shifts)
-        managed_ids = EmployeeScope.new(user).relation.select(:id)
-        branch_ids  = user.managed_branch_ids + user.area_managed_branch_ids
-        base        = scope.where(user_id: managed_ids).or(scope.where(user_id: user.id))
-        branch_ids.any? ? base.or(scope.where(branch_id: branch_ids)) : base
+        # Assignments of the employees the scope reaches, of the branches it
+        # reaches, and the user's own (OrganizationAccess::BranchAccess).
+        grant     = BranchScope.new(user).grant(:assign_shifts, :view_shifts)
+        employees = EmployeeScope.new(user).for_grant(grant).select(:id)
+        base      = scope.where(user_id: employees).or(scope.where(user_id: user.id))
+        return base if grant.all?
+
+        grant.branch_ids.any? ? base.or(scope.where(branch_id: grant.branch_ids)) : base
       else
         scope.where(user_id: user.id)
       end

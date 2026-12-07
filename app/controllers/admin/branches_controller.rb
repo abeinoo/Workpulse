@@ -14,7 +14,6 @@ class Admin::BranchesController < Admin::BaseController
     @employees = User.where(id: ShiftAssignment.user_ids_for_branches([ @branch.id ]), active: true)
                      .includes(:permission_role, profile_photo_attachment: :blob)
                      .order(:first_name, :last_name)
-    @branch_manager = @branch.branch_manager
     # Name only (never stock) — through the Organization & Access contract.
     @associated_warehouse = OrganizationAccess::LocationWarehouse.current_for(branch: @branch)
 
@@ -60,7 +59,6 @@ class Admin::BranchesController < Admin::BaseController
   def new
     @branch = current_user.business.branches.build
     authorize @branch
-    load_managers
     load_warehouse_options
   end
 
@@ -78,7 +76,6 @@ class Admin::BranchesController < Admin::BaseController
     if result.ok?
       redirect_to admin_branch_path(@branch), notice: t("flash.branch_created")
     else
-      load_managers
       load_warehouse_options
       render :new, status: :unprocessable_entity
     end
@@ -87,7 +84,6 @@ class Admin::BranchesController < Admin::BaseController
   def edit
     @branch = find_branch
     authorize @branch
-    load_managers
     load_warehouse_options
   end
 
@@ -105,7 +101,6 @@ class Admin::BranchesController < Admin::BaseController
     if result.ok?
       redirect_to admin_branch_path(@branch), notice: t("flash.branch_updated")
     else
-      load_managers
       load_warehouse_options
       render :edit, status: :unprocessable_entity
     end
@@ -207,18 +202,11 @@ class Admin::BranchesController < Admin::BaseController
     params[:branch][:new_warehouse_name].to_s.strip.presence
   end
 
-  def load_managers
-    all_active = current_user.business.users.active.order(:first_name, :last_name)
-    @managers      = all_active
-    @area_managers = all_active
-  end
-
   # `active` is not editable here: deactivation / reactivation go through their
   # own actions (reason, last-active-branch rule, audit — BUG-026).
   def branch_params
     params.require(:branch).permit(
       :name, :address, :phone_number, :branch_type,
-      :branch_manager_id, :area_manager_id,
       :geolocation_enabled, :latitude, :longitude, :radius_meters
     )
   end
