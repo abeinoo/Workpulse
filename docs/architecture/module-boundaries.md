@@ -1,5 +1,13 @@
 # WorkPulse — Six-Domain Architecture (Module Boundaries)
 
+> **Status note (2026-12-08):** the status paragraph below is a historical record and stops at the October 2026
+> migration PRs. Merge state comes from Git: every migration PR it lists as pending (S2, F2, SAL, D1, D3 — PRs #64–#70,
+> #74) is merged, and `next-pilot-selection.md` §49.3 records the domain-migration completion gate as passed
+> (2026-10-22, on the verification merge, not re-run on today's `main`). The six domains, the enforced dependency gate
+> (`spec/architecture/dependency_inventory_spec.rb`) and the D4 exception register
+> (`dependency-exceptions.md`) are current. Tenancy is a separate workstream; branch and area manager assignments
+> were replaced by per-permission branch scopes on 2026-12-06 (PR #204).
+
 **Status:** Target architecture, partially implemented. **Merged on `main` up to `ec8ae59` (PR #60, 2026-10-21):**
 Milestone 1 (`eef3b68`), Milestone 2 (PRs #28, #29), Pilots 5–12 (PRs #30, #31, #32, #33, #37, #43/#44, #57), Batches R,
 W, A (PR #57), V (PR #58) and S (PR #60). **Merged into `main` on 2026-10-22/23 (status corrected 2026-11-11):**
