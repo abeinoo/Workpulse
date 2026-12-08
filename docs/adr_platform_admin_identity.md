@@ -383,8 +383,11 @@ than assuming a platform admin.
 - **The trigger is not tamper-proof today.** While the application connects as a PostgreSQL superuser (the
   `DB_USERNAME` default is `postgres`), the application's own role can disable or drop the trigger and rewrite rows.
   Meaningful tamper resistance needs a **non-superuser application role** that does not own the table and cannot
-  alter it (§10.1, database-roles decision still open). Until then the trigger only stops accidental changes and
-  ordinary application code. A hash chain over rows is an optional later addition, not required.
+  alter it (§10.1). That role model was **approved on 2026-12-08** (DB-1, `docs/adr_database_roles.md`:
+  `platform_audit_events` owned by the NOLOGIN `wp_audit_owner`, runtime `SELECT` and column-limited `INSERT` only)
+  but is **not implemented**, and DB-2 is still open. Until it is live, the trigger only stops accidental changes and
+  ordinary application code. Even then, no protection is claimed against the migration credential, a database
+  superuser or an infrastructure administrator. A hash chain over rows is an optional later addition, not required.
 - **Retention.** Never deleted by the application. Business offboarding does not remove platform audit rows; any
   retention limit is part of the (undecided) offboarding and retention decision.
 - **Two rows rather than one updated row.** Because rows cannot be updated, a request's final response status is not
@@ -487,7 +490,7 @@ WebAuthn is approved for a later phase (D2-Q5) and needs its own implementation 
 
 | Prerequisite | Why | Before |
 |---|---|---|
-| Non-superuser application database role, not owner of `platform_audit_events` | Without it the append-only trigger can be disabled by the application itself (§6.4) | Treating platform audit as tamper-resistant; ideally Phase 1 |
+| Non-superuser application database role, not owner of `platform_audit_events` | Without it the append-only trigger can be disabled by the application itself (§6.4). Design approved (DB-1 … DB-10 except DB-2, `docs/adr_database_roles.md`); not implemented | Treating platform audit as tamper-resistant; ideally Phase 1 |
 | Audit table protection: append-only trigger, no update/delete path, `REVOKE UPDATE, DELETE` from the application role | Rows must not change through normal application access | Phase 1 |
 | Platform host, DNS and TLS certificate; host-only `Secure` cookie | D2-Q9 | Phase 1 deployment |
 | TOTP enrolment, encrypted secret storage, reset by another admin | D2-Q5 | Phase 1 |

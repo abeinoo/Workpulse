@@ -1,7 +1,9 @@
 # Database roles — least-privilege design
 
-**Status:** Proposed design. **Nothing is implemented.** No role, credential, configuration, migration or schema has
-been changed. Every phase in §7 needs owner approval.
+**Status:** Architecture **approved** — DB-1 and DB-3 … DB-10 approved by the owner on 2026-12-08
+(`docs/adr_database_roles.md`). **DB-2 is OPEN.** **Nothing is implemented.** No role, credential, configuration,
+migration, ownership or schema has been changed. Approval of the architecture does not authorize any phase in §7;
+each phase needs its own explicit approval.
 **Date:** 2026-12-08
 **Baseline:** `main` `63bfbe70`
 **Related:**
@@ -15,7 +17,22 @@ Each statement below is marked:
 - **[documented behaviour]** — behaviour of PostgreSQL or the official `postgres` image, not observed on a WorkPulse
   host;
 - **[assumption]** — not verifiable without Production access, which was not used;
-- **[recommendation]** — the proposal.
+- **[recommendation]** — the proposal;
+- **[approved DB-n]** — part of the approved architecture (still not implemented).
+
+### Target design vs current implementation
+
+| Aspect | Current implementation (verified in the repository) | Approved target (not implemented) |
+|---|---|---|
+| Runtime credential | Bootstrap superuser (`work_pulse` / `postgres`), owner of every table | `wp_app` / `wp_app_next` via `wp_runtime`: no superuser, owns nothing (DB-1) |
+| Migrations | `db:prepare` at every web start, runtime credential | Separate deployment step, `wp_migrator` (DB-4) |
+| Object ownership | The superuser | `wp_owner`; platform audit `wp_audit_owner` (DB-1, transfer in a window: DB-3) |
+| Administration | The same credential as the app | `work_pulse` operator-held, local-only (DB-9) |
+| Backups | `pg_dump $DATABASE_URL` (documented) | `wp_backup` read-only (DB-5); restores with the administrative credential only |
+| Superuser detection | None | Stage 1 warning, Stage 2 refusal after stabilization (DB-8) |
+| Business audit tables | Unchanged | Unchanged; further hardening deferred (DB-7) |
+| RLS | None | Deferred (DB-10) |
+| Production path and host | Unverified: Compose and Kamal both documented | **DB-2 OPEN** |
 
 ---
 
@@ -92,18 +109,18 @@ Every process uses the one `DATABASE_URL` / `DB_*` credential:
 
 ---
 
-## 2. Target role architecture [recommendation]
+## 2. Target role architecture [approved DB-1 — target design, not implemented]
 
 ```mermaid
 flowchart TB
   subgraph cluster["PostgreSQL cluster"]
-    admin["work_pulse (existing bootstrap superuser)<br/>LOGIN, SUPERUSER<br/>break-glass administration only"]
+    admin["work_pulse (existing bootstrap superuser)<br/>LOGIN, SUPERUSER<br/>operator-held, local-only (DB-9)"]
     owner["wp_owner<br/>NOLOGIN<br/>owns business schema objects"]
     auditowner["wp_audit_owner<br/>NOLOGIN<br/>owns platform_audit_events + guard"]
     runtime["wp_runtime<br/>NOLOGIN<br/>runtime privileges (DML)"]
     migrator["wp_migrator<br/>LOGIN<br/>deploy-time migrations only"]
     app["wp_app / wp_app_next<br/>LOGIN<br/>Puma + Solid Queue"]
-    backup["wp_backup (optional)<br/>LOGIN, member of pg_read_all_data"]
+    backup["wp_backup (DB-5)<br/>LOGIN, member of pg_read_all_data"]
   end
 
   migrator -- "member: SET, no INHERIT<br/>(session role = wp_owner)" --> owner
@@ -119,13 +136,13 @@ flowchart TB
 
 | Role | Login | Attributes | Purpose |
 |---|---|---|---|
-| `work_pulse` (existing) | LOGIN | SUPERUSER (bootstrap) | Break-glass administration: role creation, ownership transfer, restores, extensions. **Removed from every application environment variable.** It cannot be dropped and `REASSIGN OWNED BY` cannot move objects off it, because it is the bootstrap superuser **[documented behaviour]**; objects are moved with explicit `ALTER … OWNER TO` instead (§7). |
+| `work_pulse` (existing) | LOGIN | SUPERUSER (bootstrap) | **Operator-held, local-only administrative credential (DB-9):** role creation, ownership transfer, restores, extensions. **Removed from every application environment variable and secret**, restricted to local / socket access in `pg_hba.conf`, password rotated after the switch. It cannot be dropped and `REASSIGN OWNED BY` cannot move objects off it, because it is the bootstrap superuser **[documented behaviour]**; objects are moved with explicit `ALTER … OWNER TO` instead (§7). |
 | `wp_owner` | NOLOGIN | none | Owns all business tables, sequences, functions and triggers, and holds `CREATE` on schema `public`. Nobody connects as it. |
 | `wp_audit_owner` | NOLOGIN | none | Owns `platform_audit_events`, its sequence and its guard function (D-2). It is deliberately **not** `wp_owner`, so the business schema owner has no implicit rights over the platform audit. |
 | `wp_migrator` | LOGIN | NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS | Runs `db:migrate` in a deploy step. `GRANT wp_owner TO wp_migrator WITH INHERIT FALSE, SET TRUE` plus `ALTER ROLE wp_migrator SET role = 'wp_owner'`, so every object it creates is owned by `wp_owner`. `GRANT wp_audit_owner TO wp_migrator WITH INHERIT FALSE, SET TRUE` lets a migration that changes the platform audit table `SET LOCAL ROLE wp_audit_owner` explicitly. |
 | `wp_runtime` | NOLOGIN | none | Holds every runtime privilege, so login credentials can be rotated without re-granting. |
 | `wp_app`, `wp_app_next` | LOGIN | NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; `GRANT wp_runtime TO … WITH INHERIT TRUE, SET FALSE` | Runtime credential for Puma and Solid Queue. Two login roles allow overlap-free rotation: switch `DATABASE_URL` to the other, deploy, then change the old one's password. |
-| `wp_backup` (optional) | LOGIN | member of `pg_read_all_data` (PostgreSQL 14+) | Read-only `pg_dump`. It cannot write anything. Optional; see §10. |
+| `wp_backup` | LOGIN | member of `pg_read_all_data` (PostgreSQL 14+) | Read-only `pg_dump` **(approved, DB-5)**. It cannot write anything. Never used for restores. |
 
 **Not proposed: a role per domain.** The seven domains (including the approved `platform`) are enforced in code by
 the dependency gate. Per-domain database roles would need per-domain connections and a role switch per request, and
@@ -142,19 +159,20 @@ cross-domain reads exist by design (Reporting, the support surface). The cost ou
   - migrations run in a **separate one-off step** with `DATABASE_URL` set to the `wp_migrator` URL (a Kamal
     `pre-deploy` hook or `kamal app exec`, or a compose one-off `run --rm`);
   - the web container runs **no** schema task.
-  - This is a runtime-script change and needs approval (§10, decision DB-4).
+  - **Approved as DB-4.** It changes `bin/docker-entrypoint` (a runtime script), so implementing it still needs its own
+    approval. How the step is wired (Kamal hook or Compose one-off) depends on DB-2.
 - `MIGRATION_DATABASE_URL` is present only in the migration step's environment, never in the web container's.
 
 ---
 
-## 3. Permission matrix [recommendation]
+## 3. Permission matrix [approved DB-1 — target, not implemented]
 
-| Object | `wp_owner` | `wp_audit_owner` | `wp_migrator` (session role `wp_owner`) | `wp_runtime` (`wp_app`) | `wp_backup` |
+| Object | `wp_owner` | `wp_audit_owner` | `wp_migrator` (session role `wp_owner`) | `wp_runtime` (`wp_app`) | `wp_backup` (DB-5) |
 |---|---|---|---|---|---|
 | Database `work_pulse_production` | — | — | `CONNECT` | `CONNECT` (and `TEMP`, default) | `CONNECT` |
 | Schema `public` | `USAGE, CREATE` | `USAGE, CREATE` | via `wp_owner` / `SET ROLE` | `USAGE` only (`CREATE` revoked from `PUBLIC` explicitly) | `USAGE` |
 | Business tables (incl. `solid_*`, `active_storage_*`) | owner | — | owner (via role) | `SELECT, INSERT, UPDATE, DELETE` — **no** `TRUNCATE`, `REFERENCES`, `TRIGGER` | `SELECT` (`pg_read_all_data`) |
-| Existing append-only tables (`pending_audit_events`, `durable_audit_receipts`, …) | owner | — | owner | as business tables today — the triggers still refuse; tightening is optional (§4.4) | `SELECT` |
+| Existing append-only tables (`pending_audit_events`, `durable_audit_receipts`, …) | owner | — | owner | as business tables today — the triggers still refuse; further tightening deferred (DB-7, §4.4) | `SELECT` |
 | `audit_logs`, `payroll_audit_logs`, `user_audit_logs` | owner | — | owner | as business tables (unchanged behaviour) | `SELECT` |
 | `schema_migrations`, `ar_internal_metadata` | owner | — | owner | `SELECT` | `SELECT` |
 | Sequences (business) | owner | — | owner | `USAGE, SELECT` (not `UPDATE`: no `setval`) | `SELECT` |
@@ -180,7 +198,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE wp_owner IN SCHEMA public
 
 ---
 
-## 4. Platform audit protection model (D-2) [recommendation]
+## 4. Platform audit protection model (D-2) [approved DB-1 — target, not implemented]
 
 ### 4.1 Objects
 
@@ -241,17 +259,27 @@ ALTER DEFAULT PRIVILEGES FOR ROLE wp_owner IN SCHEMA public
   guard-permitted `UPDATE`) access.
 - They also gain protection **without any code change**: once `wp_app` is no longer owner or superuser, it cannot
   disable their triggers or truncate them (no `TRUNCATE` grant).
-- **Optional further hardening (decision DB-7, not proposed for the first step):** revoke `DELETE` (and, where the
-  guard allows no update, `UPDATE`) on the append-only business audit tables, and add `BEFORE TRUNCATE` triggers.
-  This must first be checked against every legitimate write path (for example `pending_audit_events` resolution
-  updates).
+- **Further hardening is deferred (DB-7, approved).** Revoking `DELETE` (and, where the guard allows no update,
+  `UPDATE`) on the append-only business audit tables, and adding `BEFORE TRUNCATE` triggers, are **not** part of the
+  role migration. They need a separate review of every legitimate write path (for example `pending_audit_events`
+  resolution updates) and their own decision. The business audit log is not redesigned.
 
 ---
 
 ## 5. Row-level security — assessment
 
-**Recommendation: defer RLS.** Do not introduce it with the role split. Revisit after the role model is live and
-tenant columns are complete.
+**Decision: RLS is deferred (DB-10, approved).** It is not introduced with the role split. It is revisited only after
+the role model is live and these prerequisites hold (none is implemented):
+
+- the runtime role is neither superuser nor table owner;
+- indirectly tenant-owned tables have an enforceable tenant relationship (denormalized `business_id` with a matching
+  constraint, or a parent-based policy);
+- `users.business_id` is NOT NULL;
+- cross-business jobs establish explicit tenant context;
+- tenant context is transaction-scoped (never session-level);
+- tests prove isolation when pooled connections are reused.
+
+The details follow.
 
 **What must change before RLS can be trusted:**
 1. **Runtime role neither superuser nor table owner** (this document), or `FORCE ROW LEVEL SECURITY` on every
@@ -296,12 +324,12 @@ role split is the prerequisite either way.
 
 ---
 
-## 6. Environment-by-environment configuration plan [recommendation]
+## 6. Environment-by-environment configuration plan [approved DB-1 / DB-4 / DB-6 — not implemented]
 
 ### 6.1 Single source of privileges
 
 Because schema loads do not carry grants (§1.2), privileges live in **one idempotent provisioning script plus one
-idempotent grants task**, both versioned in the repository:
+idempotent grants task**, both to be versioned in the repository in phase P1 (**neither exists yet**):
 
 - `db/roles/provision.sql` — run by an administrator:
   - `CREATE ROLE … IF NOT EXISTS` (via `DO` blocks);
@@ -327,8 +355,8 @@ Default privileges make this a safety net in Production: tables created by `wp_m
 | **Development** | Unchanged by default (`postgres`). Optional `DB_USERNAME=wp_app` to try runtime privileges locally. | `postgres` (or `wp_migrator`) | No forced change; developers keep a superuser for local resets. Local server is 14.x: `INHERIT FALSE, SET TRUE` membership options need **PostgreSQL 16** — on 14 use `NOINHERIT` roles plus `SET ROLE` instead (document both). |
 | **Test (local)** | Unchanged (`postgres`): the suite needs `TRUNCATE` and owner rights for its harnesses. | `postgres` | Privilege specs (§8) skip locally only when the roles are absent and `CI` is unset, and say so in the output. |
 | **CI** | Suite unchanged (`postgres`). | `db:test:prepare` as `postgres`, then `db/roles/provision.sql` + `db:privileges:apply` (`ALTER … OWNER` to `wp_owner` / `wp_audit_owner`, grants) | Privilege specs connect **as `wp_app` and `wp_migrator`** with their own CI-only passwords, and **fail** if the roles are missing. CI keeps PostgreSQL 16, matching Production. |
-| **Staging** | **No staging environment is defined in the repository** **[verified: no `config/environments/staging.rb`, no staging deploy config]**. | — | Recommended: a one-off staging copy (restored backup on a disposable cluster) to rehearse §7 phases P3–P5 before Production — decision DB-6. |
-| **Production** | `DATABASE_URL` → `wp_app` | One-off migration step with `DATABASE_URL` → `wp_migrator`; web boot runs no schema task | `work_pulse` removed from all app env vars; its password rotated and held by the operator only. |
+| **Staging** | **No staging environment is defined in the repository** **[verified: no `config/environments/staging.rb`, no staging deploy config]**. | — | **Rehearsal (DB-6, approved):** a disposable PostgreSQL 16 database restored from a backup, used to rehearse phases P3–P6 (§7 phase R). Not a permanent environment. |
+| **Production** | `DATABASE_URL` → `wp_app` | One-off migration step with `DATABASE_URL` → `wp_migrator`; web boot runs no schema task (DB-4) | `work_pulse` removed from all app env vars, password rotated, operator-held and local-only (DB-9). Path and host: **DB-2 OPEN**. |
 
 **Rails configuration:** `config/database.yml` needs **no change**. Production already reads `DATABASE_URL`, and the
 migration step sets a different `DATABASE_URL` for its process only. The required code change is in
@@ -338,27 +366,41 @@ migration step sets a different `DATABASE_URL` for its process only. The require
 
 ---
 
-## 7. Migration and rollout phases [recommendation — none executed]
+## 7. Migration and rollout phases [approved sequence — none executed, none authorized]
 
-Each phase is separately approvable, reversible, and verified before the next. Production phases need a fresh,
-restore-tested backup.
+### 7.0 Approved lifecycle
+
+The owner approved this order (DB-1, DB-3, DB-4, DB-6, DB-8, DB-9). **It does not authorize any step.** Each phase
+below needs its own explicit approval, and **every Production phase waits for DB-2**.
+
+1. Separate migration execution from web boot (DB-4) — P2.
+2. Provision roles and grants through a repeatable process — P1 (repository) and P3.
+3. Rehearse on a disposable database restored from a backup (DB-6) — phase R.
+4. Verify privileges and application compatibility — in R, then again in Production after P5.
+5. Transfer ownership during a planned maintenance window (DB-3) — P4.
+6. Switch runtime credentials — P5.
+7. Keep the administrative credential operator-held and local-only (DB-9) — P6.
+8. Enable superuser refusal only after stabilization (DB-8 Stage 2) — P8.
+
+### 7.0.1 Phases
 
 | Phase | What | Where | Lock / break risk |
 |---|---|---|---|
-| **P0 Verify** (read-only) | An operator runs the §7.1 queries: role attributes, owners, PostgreSQL version, `CREATE` on `public`, which deploy path is live, where the database runs, whether backups run and restore. | Production (operator) | None (read-only) |
-| **P1 Repository** | `db/roles/provision.sql`, `db:privileges:apply`, CI provisioning, privilege specs (§8). Suite unchanged. | dev / CI | None in Production |
-| **P2 Deploy split** | Migrations move to a one-off step (`pre-deploy` hook or compose `run --rm`); web boot runs no schema task. Still the old credential. | Production deploy | A deploy with pending migrations must run the step first, or the new code runs against an old schema. Order the step before the app restart. |
-| **P3 Create roles** | Run `provision.sql` as `work_pulse`; set passwords for `wp_migrator`, `wp_app`, `wp_app_next` from the secret store; default privileges. | Production | `CREATE ROLE` / `GRANT ROLE` / default privileges take no table locks. |
-| **P4 Ownership transfer** | `ALTER TABLE … OWNER TO wp_owner` for every business table (owned sequences follow), `ALTER FUNCTION … OWNER TO wp_owner` for the 15 functions, `GRANT CREATE ON SCHEMA public TO wp_owner`, then `db:privileges:apply`. Explicit per-object statements (bootstrap superuser: no `REASSIGN OWNED`). | Production | **`ALTER TABLE … OWNER` takes an `ACCESS EXCLUSIVE` lock on each table.** It is quick, but it waits for and blocks every query on that table, including Solid Queue polling. Recommended: a short maintenance window with web and jobs stopped (decision DB-3); alternative: per table with `SET lock_timeout = '2s'` and retry. `GRANT` statements update catalog entries; run them in the same window. |
-| **P5 Switch runtime** | Set `DATABASE_URL` to `wp_app`; deploy / restart. Keep `work_pulse` working until verified. | Production | Connections are re-established on restart. Old credential is still valid, so rollback is instant (§8). Watch for `permission denied` errors in logs. |
-| **P6 Lock down admin** | Rotate the `work_pulse` password; remove it from every app env and secret; restrict it in `pg_hba.conf` to local / socket access. Update backup and restore commands to `wp_backup` / admin (§7.2). | Production | **Invalidates the old credential.** Anything still using it fails: backup cron (`pg_dump $DATABASE_URL`), restore docs, `kamal dbc`, operator scripts. Inventory them in P0. |
+| **P0 Verify** (read-only, **closes DB-2**) | An operator runs the §7.1 queries and records: the live deployment path (Compose or Kamal), where PostgreSQL runs, role attributes, owners, PostgreSQL version, `CREATE` on `public`, and whether backups run and restore. Needs an explicitly approved verification process. | Production (operator) | None (read-only) |
+| **P1 Repository** | `db/roles/provision.sql`, `db:privileges:apply`, CI provisioning, privilege specs (§10.1). Optionally DB-8 Stage 1 (warning only). Suite unchanged. | dev / CI | None in Production. Stage 1 only logs. |
+| **P2 Deploy split** (DB-4) | Migrations move to a one-off deployment step; web boot runs no schema task. Still the old credential. | Production deploy | A deploy with pending migrations must run the step first, or the new code runs against an old schema. Order the step before the app restart. Wiring depends on DB-2. |
+| **R Rehearsal** (DB-6) | On a disposable PostgreSQL 16 database restored from a backup: restore verification, P3, P4 (timed), P5 with the application booted as `wp_app` (smoke test of web and jobs), §7.1 queries, §10.1 privilege checks, P6 checks, and a restore of the rehearsed database with the administrative credential. Destroyed afterwards. | Disposable copy | None for Production. The copy holds Production data and is handled with Production controls. Obtaining the backup needs DB-2 and explicit approval. |
+| **P3 Create roles** | Run `provision.sql` as `work_pulse`; set passwords for `wp_migrator`, `wp_app`, `wp_app_next`, `wp_backup` from the secret store; default privileges. | Production | `CREATE ROLE` / `GRANT ROLE` / default privileges take no table locks. |
+| **P4 Ownership transfer** (DB-3) | **In a planned maintenance window with web and jobs stopped:** `ALTER TABLE … OWNER TO wp_owner` for every business table (owned sequences follow), `ALTER FUNCTION … OWNER TO wp_owner` for the 15 functions, `GRANT CREATE ON SCHEMA public TO wp_owner`, then `db:privileges:apply`. Explicit per-object statements (bootstrap superuser: no `REASSIGN OWNED`). | Production | **`ALTER TABLE … OWNER` takes an `ACCESS EXCLUSIVE` lock on each table.** The window removes contention; its length comes from rehearsal R. `GRANT` statements update catalog entries in the same window. |
+| **P5 Switch runtime** | Set `DATABASE_URL` to `wp_app`; deploy / restart. Keep `work_pulse` working until verified. Re-run the §7.1 queries and smoke test. | Production | Connections are re-established on restart. Old credential still valid, so rollback is instant (§8). Watch for `permission denied` in logs. |
+| **P6 Lock down admin** (DB-9) | Rotate the `work_pulse` password; remove it from every app env and secret; restrict it in `pg_hba.conf` to local / socket access. Move backups to `wp_backup` (DB-5) and restores to the administrative credential (§7.2). | Production | **Invalidates the old credential.** Anything still using it fails: backup cron (`pg_dump $DATABASE_URL`), restore docs, `kamal dbc`, operator scripts. Inventory them in P0. |
 | **P7 Platform audit** (D-2 Phase 1) | Migration creates `platform_audit_events` under `SET LOCAL ROLE wp_audit_owner` with the §4 grants and triggers. | Production | New table; no lock on existing tables. |
+| **P8 Enforce** (DB-8 Stage 2) | After P5–P6 have been stable for an agreed period, enable the boot refusal for superuser connections in Production, with an explicit release approval. | Production | A misconfigured credential stops the app at boot. That is the intended effect, so roll out with the previous release ready. |
 
 **Zero-downtime summary:**
-- P1, P3 and P7 are online.
-- P2 and P5 are ordinary deploys.
-- **P4 is the only step that locks every table.** On a single server, a few minutes' maintenance window is the
-  simplest safe option.
+- P1, P3 and P7 are online; R is off Production.
+- P2, P5 and P8 are ordinary deploys.
+- **P4 is the only step that locks every table.** It runs in the planned maintenance window (DB-3).
 
 ### 7.1 Verification queries (read-only, for the operator — not run here)
 
@@ -391,15 +433,36 @@ SHOW server_version;
 
 ### 7.2 Backups and restore
 
+- **Backups use the read-only `wp_backup` role (DB-5).**
+- **Restores use the administrative credential only** (`work_pulse`, operator-held and local, DB-9).
+  **The runtime credential is never used for restores or any other administrative operation.**
+- **Backup integrity and restore verification are part of rehearsal R (DB-6):** the rehearsal restores a real backup,
+  checks it (`pg_restore --list`, row counts of key tables, application boot), and records the restore time.
 - **`pg_dump` does not include roles.** After P3, a restore into a fresh cluster needs the roles first:
   `pg_dumpall --roles-only` (no passwords stored in the repository), or `db/roles/provision.sql`.
-- Dumps keep ownership (no `-O`), so a restore recreates `wp_owner` / `wp_audit_owner` ownership. The restore runs as
-  an administrator.
+- **Every role the dump refers to must exist before the restore.** Dumps keep ownership (no `-O`), so a restore
+  recreates `wp_owner` / `wp_audit_owner` ownership and fails on missing roles.
 - **`pg_restore --clean … -d $DATABASE_URL`** (as in `docs/rollback_strategy.md`) **will fail after P5**, because
   `DATABASE_URL` is then `wp_app`, which cannot drop or own objects. The restore procedure must use the admin
   connection. That doc is updated in P6.
-- The backup credential is either `work_pulse` (status quo) or the read-only `wp_backup` (decision DB-5). The backup
-  file contains every platform audit row; its storage is part of the audit's integrity (§4.3).
+- The backup file contains every row, including platform audit rows. Its storage is part of the audit's integrity
+  (§4.3) and should be encrypted at rest.
+- `docs/rollback_strategy.md` and `docs/deployment_checklist.md` describe **today's** procedure and stay correct until
+  P2 / P6. They are updated as part of those phases, not before.
+
+### 7.3 Superuser detection (DB-8, approved — not implemented)
+
+**Stage 1 — warning:**
+- At boot (and optionally periodically), the application checks `rolsuper` for `current_user`.
+- When it is a superuser, it emits a clear security warning in the log and error reporting.
+- It does **not** stop. Development, test, CI and today's Production keep working.
+
+**Stage 2 — enforcement:**
+- In Production only, the application refuses to start when connected as a superuser.
+- Activated only after the role migration (P5, P6) is verified and stable for an agreed period (P8), and only with an
+  explicit release / implementation approval.
+
+**Neither stage is added now.** Both are runtime code, each needing its own approval.
 
 ---
 
@@ -409,11 +472,13 @@ SHOW server_version;
 |---|---|---|
 | P1 | Revert the PR. | None |
 | P2 | Restore `db:prepare` at boot (revert the entrypoint change). | None |
+| R | Destroy the disposable database. | None (Production untouched) |
 | P3 | `DROP ROLE` the new roles (nothing is owned by them yet). | None |
 | P4 | Usually **no rollback needed**: `work_pulse` is superuser and works regardless of ownership. If required, `ALTER … OWNER TO work_pulse` per object, in the same kind of window. | None |
 | P5 | Set `DATABASE_URL` back to `work_pulse` and restart. Instant, because the old credential is kept until P6. | None |
 | P6 | Re-issue an admin credential. The app no longer depends on it after P5. | None |
 | P7 | Normal down-migration (by `wp_migrator` via `SET ROLE wp_audit_owner`) **only before any audit rows exist**. Once rows exist, the table is never dropped, the same rule as `docs/durable_audit_operations.md`. | Audit rows are never deleted |
+| P8 | Disable the enforcement (release rollback); Stage 1 warning remains. | None |
 
 ---
 
@@ -432,23 +497,28 @@ SHOW server_version;
 
 ---
 
-## 10. Open decisions and required owner approvals
+## 10. Decisions and approvals
 
-| # | Decision | Recommendation |
+Recorded in full in `docs/adr_database_roles.md`.
+
+| # | Decision | Status |
 |---|---|---|
-| DB-1 | Approve the role model (§2) and names | Approve as proposed |
-| DB-2 | Confirm which production path is live (compose vs Kamal) and where PostgreSQL runs — needed before any Production phase (P0) | Operator verifies read-only |
-| DB-3 | Ownership transfer (P4): maintenance window or online per-table with lock timeouts | Short maintenance window (single server) |
-| DB-4 | Move migrations out of web boot into a deploy step (P2; changes `bin/docker-entrypoint`) | Approve; prerequisite for P5 |
-| DB-5 | Backup credential: keep admin, or add read-only `wp_backup` (`pg_read_all_data`) | `wp_backup` |
-| DB-6 | Rehearse P3–P5 on a disposable staging copy restored from a backup | Yes (no staging exists today) |
-| DB-7 | Additional hardening of existing append-only business audit tables (revoke `DELETE`, `TRUNCATE` triggers) | Later, separately, after a write-path review |
-| DB-8 | Production boot check that refuses to start when connected as a superuser (would stop the app if misconfigured) | After P5 is stable, as a warning first |
-| DB-9 | Custody of the `work_pulse` admin credential and `pg_hba` restriction | Operator-held, local access only |
-| DB-10 | RLS: defer (§5) | Defer |
+| DB-1 | Adopt the least-privilege role model (§2) | **Approved** |
+| DB-2 | Confirm the live Production deployment path and PostgreSQL location | **OPEN** — needs an explicitly approved verification (P0); blocks every Production phase |
+| DB-3 | Ownership transfer in a planned maintenance window | **Approved** |
+| DB-4 | Migrations out of web boot into a deployment step | **Approved** |
+| DB-5 | Read-only backup role `wp_backup` | **Approved** |
+| DB-6 | Rehearse on a throwaway database restored from a backup | **Approved** |
+| DB-7 | Defer additional hardening of existing business audit tables | **Approved** |
+| DB-8 | Warn on superuser first; refuse only after stabilization | **Approved** |
+| DB-9 | `work_pulse` operator-held, local-only | **Approved** |
+| DB-10 | Defer RLS | **Approved** |
 
-**Approval needed for every phase P1–P7.** P1 is repository-only. P2–P7 touch Production configuration, credentials
-or schema. None is authorized by this document.
+**Approval of the architecture does not authorize implementation.** Each of P0, P1, P2, R, P3–P8 needs its own
+explicit approval.
+- P1 is repository-only.
+- P0 and R involve Production data or access.
+- P2–P8 change Production configuration, credentials, ownership or runtime behaviour.
 
 ### 10.1 Security test strategy
 

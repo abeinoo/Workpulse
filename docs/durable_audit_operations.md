@@ -222,6 +222,14 @@ a superuser, not the table owner, without `TRUNCATE` on these tables — with
 migrations run by a separate owner role. This is a separate security change;
 R3.1 changes no roles, credentials, Docker users or production configuration.
 
+**Status (2026-12-08):** that role model is now **approved architecture**
+(`docs/adr_database_roles.md`, `docs/architecture/database-roles-least-privilege.md`)
+but **not implemented** — this section still describes the live configuration.
+Under DB-7, the tables in §1 keep their current grants and triggers in the role
+migration; revoking `DELETE` or adding `TRUNCATE` triggers is deferred to a
+separate decision. The Production deployment path and database host (DB-2) are
+still unverified.
+
 ## 6. Monitoring
 
 - Business users with `monitor_audit_failures` (owners implicitly) see
