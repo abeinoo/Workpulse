@@ -63,6 +63,23 @@ RSpec.describe Finance::RecurringExpenseGenerator, type: :model do
       expect(described_class.new(rec, force: true).call.ok?).to be true
     end
 
+    # BUG-082: due is judged on the template's business day, not the UTC date.
+    it "is due once the business day reaches next_run_on, even while the UTC date is the day before" do
+      business.update!(timezone: "Asia/Riyadh", business_day_start_hour: 0)
+      travel_to(Time.utc(2026, 12, 7, 22, 0)) do # 01:00 on Dec 8 in Riyadh
+        rec = recurring(start_date: Date.new(2026, 12, 8), next_run_on: Date.new(2026, 12, 8))
+        expect(described_class.new(rec).call.ok?).to be true
+      end
+    end
+
+    it "is not due while the business day is still before next_run_on, even if the UTC date has reached it" do
+      business.update!(timezone: "America/New_York", business_day_start_hour: 6)
+      travel_to(Time.utc(2026, 12, 8, 6, 30)) do # 01:30 on Dec 8 in New York → business day Dec 7
+        rec = recurring(start_date: Date.new(2026, 12, 8), next_run_on: Date.new(2026, 12, 8))
+        expect(described_class.new(rec).call.reason).to eq(:not_due)
+      end
+    end
+
     it "skips inactive templates" do
       rec = recurring(active: false)
       expect(described_class.new(rec, force: true).call.reason).to eq(:inactive)

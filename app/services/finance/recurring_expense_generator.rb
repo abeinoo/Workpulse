@@ -46,7 +46,8 @@ module Finance
 
       on = @explicit_on || @recurring.next_run_on
       return skip(:ended)   if @recurring.ended_on?(on)
-      return skip(:not_due) unless @force || @recurring.next_run_on <= Date.current
+      # Due on the template's business day, not the server's calendar date (BUG-082).
+      return skip(:not_due) unless @force || @recurring.next_run_on <= BusinessDay.current(context: @recurring.business)
 
       expense = build_expense(on)
       expense.reference_number = NumberSequencer.new(@recurring.business, :expense).next_number
