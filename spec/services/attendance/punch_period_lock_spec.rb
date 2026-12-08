@@ -298,6 +298,47 @@ RSpec.describe "Device punch ↔ payroll period locking (two connections)" do
     end
   end
 
+  # BUG-002 — two check-out punches on an EXISTING record. The punch path locks
+  # the active record before reading it, so the second punch waits for the
+  # first to commit and then aggregates on top of it: the latest punch is the
+  # check-out whatever the commit order. Without the lock both read the old state
+  # and the last commit wins (here: the EARLIER check-out would overwrite the later).
+  describe "concurrent check-outs of one existing record (BUG-002)" do
+    def logs_of(user) = BiometricPunchLog.where(employee_id: user.id).order(:id).pluck(:action, :punched_at)
+
+    it "waits on the record lock, then keeps the latest punch as the check-out" do
+      user = employee_a
+      expect(punch(user).action).to eq("check_in") # committed check-in at 12:00 Riyadh
+      later   = Time.current + 3.hours
+      earlier = Time.current + 2.hours
+
+      reached, release = pause_inside(BiometricPunchLog, :create!)
+      first = on_other_connection do
+        Attendance::PunchService.call(employee: user, punched_at: later, business: business)
+      end
+      wait_for(reached) # the later punch updated the record, not yet committed
+
+      second = on_other_connection do
+        Attendance::PunchService.call(employee: user, punched_at: earlier, business: business)
+      end
+      wait_until_a_backend_waits
+      expect(second.join(0)).to be_nil # blocked on the attendance record's row lock
+
+      release << true   # the later punch writes its log and commits
+      wait_for(reached) # the earlier punch, now unblocked, reaches its own log
+      release << true
+
+      expect(result_of(first)).to be_success
+      expect(result_of(second)).to be_success
+      expect(records_of(user)).to eq(1)
+      expect(AttendanceRecord.find_by!(user_id: user.id))
+        .to have_attributes(check_in_at: Time.current, check_out_at: later, worked_minutes: 180)
+      expect(logs_of(user).map(&:last)).to eq([ Time.current, later, earlier ])
+      expect(logs_of(user).map(&:first).first(2)).to eq(%w[check_in check_out])
+      expect(BiometricPunchLog.where(employee_id: user.id).distinct.pluck(:attendance_record_id).size).to eq(1)
+    end
+  end
+
   it "accepts a punch when the month has no payroll period yet (nothing to lock)" do
     PayrollPeriod.where(id: period.id).delete_all
     user = employee_a
