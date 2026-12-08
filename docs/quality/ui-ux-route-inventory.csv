@@ -602,13 +602,8 @@ organization_access,preferences,update,PATCH,/preferences/locale,custom,1,0,spec
 organization_access,profile/passwords,edit,GET,/profile/password/edit,custom,0,0,""
 organization_access,profile/passwords,update,PATCH,/profile/password,custom,0,0,""
 organization_access,profile/passwords,update,PUT,/profile/password,custom,0,0,""
-organization_access,users/registrations,cancel,GET,/users/cancel,none,1,0,spec/requests/users/registration_rate_limiting_spec.rb
 organization_access,users/registrations,create,POST,/users,none,2,0,spec/requests/api/v1/characterization/authentication_spec.rb spec/requests/users/registration_rate_limiting_spec.rb
-organization_access,users/registrations,destroy,DELETE,/users,none,2,0,spec/requests/api/v1/characterization/authentication_spec.rb spec/requests/users/registration_rate_limiting_spec.rb
-organization_access,users/registrations,edit,GET,/users/edit,none,1,0,spec/requests/users/registration_rate_limiting_spec.rb
 organization_access,users/registrations,new,GET,/users/sign_up,none,2,0,spec/requests/users/registration_rate_limiting_spec.rb spec/requests/users/registrations_spec.rb
-organization_access,users/registrations,update,PATCH,/users,none,4,0,spec/requests/api/v1/characterization/authentication_spec.rb spec/requests/security/organization_access_security_spec.rb spec/requests/users/registration_rate_limiting_spec.rb
-organization_access,users/registrations,update,PUT,/users,none,2,0,spec/requests/api/v1/characterization/authentication_spec.rb spec/requests/users/registration_rate_limiting_spec.rb
 organization_access,users/sessions,create,POST,/users/sign_in,none,10,0,spec/requests/admin/attendance_imports_spec.rb spec/requests/admin/shift_templates_spec.rb spec/requests/admin/users_spec.rb
 organization_access,users/sessions,destroy,DELETE,/users/sign_out,none,0,0,""
 organization_access,users/sessions,new,GET,/users/sign_in,none,9,0,spec/requests/admin/attendance_imports_spec.rb spec/requests/admin/shift_templates_spec.rb spec/requests/admin/users_spec.rb
