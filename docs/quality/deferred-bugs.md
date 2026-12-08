@@ -23,11 +23,11 @@ here only so its stable ID and history are kept.
 | ID | Title | Domain | Priority | Evidence | Status | Review milestone |
 |---|---|---|---|---|---|---|
 | BUG-001 | Laundry branch consumption report shows every branch when no branch is chosen | Inventory & Purchasing (Laundry) | **High — critical (unauthorized access)** | Confirmed | **Resolved** (`3139cf4`, was Escalated) | — |
-| BUG-002 | Concurrent check-outs on one attendance record: last commit wins | Attendance & Payroll | Medium | Confirmed (reasoning) | Deferred | After Pilot 12 |
+| BUG-002 | Concurrent check-outs on one attendance record: last commit wins | Attendance & Payroll | Medium | Confirmed (reasoning) | **In Progress** — row lock in the punch path merged (`5ecf3e60`, PR #107, merge `090851f8`); the registered two-connection regression example does not exist yet (reconciled 2026-12-08) | Add the regression example |
 | BUG-003 | Audit failures inside a transaction are swallowed | Shared (`AuditLoggable`) | Medium (low likelihood) | Confirmed (real PostgreSQL failure, `audit_loggable_spec.rb`) | In Progress (`7437e29` + caller migration `382caa9` merged to `main` in PR #84, `3ab5277`; 4 owner decisions open) | Owner decisions |
 | BUG-004 | Manual-entry / CSV attendance check the payroll lock without a row lock | Attendance & Payroll | Low | Suspected | Deferred | After Pilot 12 |
 | BUG-005 | Permission payroll effect reads the open period without a lock | Attendance & Payroll | Low | Suspected | Deferred | After Pilot 12 |
-| BUG-006 | Device punch reuses a soft-deleted attendance record | Attendance & Payroll | Low | Confirmed (pinned) | Open | Behaviour decision (before API punching) |
+| BUG-006 | Device punch reuses a soft-deleted attendance record | Attendance & Payroll | Low | Confirmed (pinned) | **Resolved** by `2a058acc` (PR #164, merge `1be98e29`, 2026-12-02; reconciled 2026-12-08) | — |
 | BUG-007 | Advance repayment / deduction arithmetic uses Float | Attendance & Payroll | Low | Confirmed | Deferred | After Modular Monolith |
 | BUG-008 | User update keeps new warehouse assignments when the update fails | Organization & Access / Inventory | Low | Confirmed (pinned) | Deferred | After Modular Monolith |
 | BUG-009 | Laundry dashboard may pick an inactive laundry branch | Inventory & Purchasing (Laundry) | Low | Confirmed | Deferred | After Pilot 12 |
@@ -45,9 +45,9 @@ here only so its stable ID and history are kept.
 | BUG-021 | Deposit Verification "Missing" tab compares statement dates with the UTC date of `deposited_at` | Finance & Sales (deposit verification) | Medium (wrong missing-from-bank list around business midnight) | Confirmed (request reproduction) | Open | Next finance fix |
 | BUG-022 | Deposit Verification has no tab or count for bank lines needing re-verification | Finance & Sales (deposit verification) | Low (visibility; shown elsewhere) | Improvement | Deferred | Next finance fix |
 | BUG-023 | `auto_generator_spec.rb` fails all 11 examples on days 29–31 of the month (business timezone) | Test suite (payroll auto-generation) | Medium (CI fails on every branch three days a month) | Confirmed (CI run 40805819874; reproduced with a fixed clock) | **Resolved** (`d3261b4`, PR #86) | — |
-| BUG-024 | Concurrency spec cleanup can find a worker connection still in use, skip truncation and cascade | Test suite (two-connection concurrency harnesses) | Medium (intermittent CI failure; leftover rows fail later specs; 4 CI occurrences 2026-10-29 – 10-31) | Observed (CI runs 40813098019, 41032431369, 41175458489, 41184004854); cause unconfirmed, not reproduced | Open | Next test-harness fix |
-| BUG-025 | Inventory documents accept another business's warehouses and products (owner / unassigned users) | Inventory & Purchasing | **High — critical (cross-business stock writes and disclosure)** | Confirmed (request reproduction) | **In Progress** (fix committed on `fix/inventory-isolation-branch-lifecycle`, `45c3693`; tests and full suite run; not reviewed, not merged — **Escalated**) | Review and merge |
-| BUG-026 | Deleting a branch hard-deletes its attendance, device punches and legacy payroll periods | Organization & Access (branches) | **High — critical (irreversible data loss)** | Confirmed (characterization spec) | **In Progress** (adopted lifecycle committed on `fix/inventory-isolation-branch-lifecycle`, `bc47ad7` + `b82c6b8`; tests and full suite run; not reviewed, not merged — **Escalated**) | Review and merge |
+| BUG-024 | Concurrency spec cleanup can find a worker connection still in use, skip truncation and cascade | Test suite (two-connection concurrency harnesses) | Medium (intermittent CI failure; leftover rows fail later specs; 4 CI occurrences 2026-10-29 – 10-31) | Observed (CI runs 40813098019, 41032431369, 41175458489, 41184004854); cause unconfirmed, not reproduced | **Resolved** by PR #98 (merge `3e0402cd`, 2026-11-02); no recurrence in 312 CI runs since (reconciled 2026-12-08) | — |
+| BUG-025 | Inventory documents accept another business's warehouses and products (owner / unassigned users) | Inventory & Purchasing | **High — critical (cross-business stock writes and disclosure)** | Confirmed (request reproduction) | **Resolved** by `45c3693` (PR #87, merge `d108918c`, 2026-10-30; reconciled 2026-12-08). Existing rows not audited (BUG-027) | — |
+| BUG-026 | Deleting a branch hard-deletes its attendance, device punches and legacy payroll periods | Organization & Access (branches) | **High — critical (irreversible data loss)** | Confirmed (characterization spec) | **Resolved** by `bc47ad7` + `b82c6b8` (PR #87, merge `d108918c`, 2026-10-30; reconciled 2026-12-08). Production not checked for branches deleted earlier | — |
 | BUG-027 | Remaining models take business-owned foreign keys without a same-business guard | Cross-domain (≈33 models) | Medium (tenant isolation, per path) | Suspected (static inventory; inventory paths fixed under BUG-025) | Open | Before multi-business use |
 | BUG-028 | `registrations_spec.rb` "invitation just inside the 7 days" fails locally when 7 calendar days cross a DST change | Test suite (sign-up) | Low (local runs in a DST time zone, a few days a year) | Confirmed (reproduced 2026-10-29; time-travel arithmetic shown) | **Resolved — obsolete** (2026-11-15: the invitation link and its 7-day example were removed) | — |
 | BUG-029 | Laundry and stock-issue entry points accept an inactive branch for new operations | Laundry (towels), Inventory & Purchasing (stock issues) | Low–Medium (crafted request only; pickers list active branches) | Confirmed by spec (2026-10-30: 21 refusal examples fail on the unchanged code) | **Resolved** (`ce40a61`, `ad5e9dc`, `4d5b442`, `1e6feb3`, PR #88); stock-issue part (D3) **revised 2026-11-24**: warehouse status decides (uncommitted) | — |
@@ -70,7 +70,7 @@ here only so its stable ID and history are kept.
 | BUG-048 | Advances on a Purchase Request with several line suppliers are not attributed to a supplier | Inventory & Purchasing / Finance & Sales (purchase request advances) | Low (no money is lost or double-counted; attribution only) | Improvement (owner decision 2026-11-13) | Open | Product decision, before advances are used on multi-supplier requests at scale |
 | BUG-049 | Company cash / bank funding of a responsible employee's custody has no company-side ledger entry | Finance & Sales (custody ledger, purchase request advance funding) | Medium (accounting completeness; no money is double-counted) | Known limitation (owner decision 2026-11-13: defer a Cash / Bank Account ledger) | Open | Before company cash / bank balances are reported from WorkPulse |
 | BUG-050 | Goods Receipts list loads each receipt's lines to show its total | Inventory & Purchasing (goods receipts list) | Low (performance only; one query per listed receipt) | Performance (found in the 2026-11-14 engineering audit; owner decision: separate task) | Open | Before the receipts list is paginated beyond its current page size or slows |
-| BUG-051 | Devise self-service account routes (`/users/edit`, `PATCH`/`PUT /users`, `DELETE /users`) are live and bypass Organization & Access | Organization & Access (authentication) | Medium (a signed-in user can change their own email / password or delete their own account without the admin rules or an audit entry) | Confirmed (routes and code reading, 2026-11-15); impact not reproduced | Open | Before the next authentication change, or before self-service account settings are offered |
+| BUG-051 | Devise self-service account routes (`/users/edit`, `PATCH`/`PUT /users`, `DELETE /users`) are live and bypass Organization & Access | Organization & Access (authentication) | Medium (a signed-in user can change their own email / password or delete their own account without the admin rules or an audit entry) | Confirmed (routes and code reading, 2026-11-15); impact not reproduced | **In Progress** — reproduced 2026-12-08 (self-delete and unaudited password change); fix in PR #207, not merged | Review and merge PR #207 |
 | BUG-052 | A bulk shortage settlement into custody cannot be reversed | Finance & Sales (Remaining Deposit Balance, custody ledger) | Medium (an erroneous settlement — wrong recipient, wrong days — cannot be corrected inside WorkPulse; no money is lost or double-counted) | Known limitation (owner decision 2026-11-15: no reversal in the bulk-settlement change) | Open | Before bulk custody settlement is used routinely, or at the first erroneous settlement |
 | BUG-053 | Dispute reserve / release and shortage reassignment write a Remaining Deposit Balance without the shortage lock | Finance & Sales (Remaining Deposit Balance, Bank Disputes) | Medium (a race with a settlement, write-off or bulk custody settlement of the same balance could overwrite its remaining amount / status with a stale value) | Suspected (code reading 2026-11-15; not reproduced) | Open | Next Bank Dispute or Remaining Deposit Balance change |
 | BUG-054 | Bulk-settle index specs fail from 16 Nov 2026 (fixed DR dates fall out of the 14-business-day index window) | Test suite (Finance & Sales, Daily Reconciliation index) | Medium (CI `test` job red on `main` and every branch from 2026-11-16) | Confirmed (CI run 43827866157; reproduced with a fixed clock) | **Resolved** (fixed in the PR that adds this entry) | — |
@@ -122,7 +122,13 @@ here only so its stable ID and history are kept.
 
 ## BUG-002 — Concurrent check-outs on one attendance record: last commit wins
 
-* **Source:** §35 residual risk. **Discovered:** 2026-10-20. **Status:** Deferred.
+* **Source:** §35 residual risk. **Discovered:** 2026-10-20. **Status:** **In Progress** (reconciled 2026-12-08,
+  was Deferred). The device punch path now row-locks the record before applying the punch —
+  `AttendanceRecord.active.lock.find_or_initialize_by` in `app/services/attendance/punch_service.rb` (commit
+  `5ecf3e60`, PR #107, merge `090851f8`, 2026-11-03; the code comment cites BUG-002) — and the mobile check-out locks
+  it too (`record.lock!`, `app/services/attendance/check_out_service.rb`). **Not verified:** the two-connection
+  regression example below was never written, so the registered scenario has no test; Resolved only once it exists
+  and passes.
 * **Domain / files:** Attendance & Payroll — `app/services/attendance/punch_service.rb` (`#process`,
   `#perform_check_out`).
 * **Observed:** two device punches for an *existing* record both read the old state and both update it; there is no
@@ -137,7 +143,7 @@ here only so its stable ID and history are kept.
   lock order period `FOR SHARE` → employee lock → record → log.
 * **Regression tests:** two-connection example in `spec/services/attendance/punch_period_lock_spec.rb` — two check-outs
   of one record, the later time wins, one `check_out` log.
-* **Review milestone:** after Pilot 12.
+* **Review milestone:** add the two-connection regression example; Resolved once it passes.
 
 ## BUG-003 — Audit failures inside a transaction are swallowed
 
@@ -290,7 +296,13 @@ here only so its stable ID and history are kept.
 
 * **Source:** AP-D3 (`next-pilot-selection.md` §10, found in the Pilot 1 M1 characterization, §13); recorded here on
   2026-10-20 as new during the concurrent first-punch investigation. **Discovered:** 2026-10-06 (AP-D3). **Status:**
-  Fix in progress (branch `feature/fingerprint-correction-redesign`, not merged). **Decision (owner, 2026-12-01):** a
+  **Resolved** by `2a058acc` — merged into `main` in PR #164, merge commit `1be98e29` (2026-12-02; reconciled
+  2026-12-08). Verified on `main` `1a16acc2`: every work-date lookup in the punch, check-out, Manual Entry and CSV
+  paths uses `AttendanceRecord.active`; migration `20261201130000` replaces the unique index with
+  `index_attendance_records_active_user_work_date` (`WHERE deleted_at IS NULL`, in `db/schema.rb`); the AP-D3 example
+  in `spec/characterization/attendance_payroll/punch_service_spec.rb` asserts the decided outcome (it skips only when
+  the partial index is absent, which `db/schema.rb` rules out in CI). Deployment and the Production migration were
+  not verified (no Production access). **Decision (owner, 2026-12-01):** a
   soft-deleted record is history — never restored or reused; the punch starts a new active record and nothing is
   carried over. Every work-date lookup (punches, check-in/out, Manual Entry, CSV import, mobile API, corrections,
   permission payroll effects) uses the active record; the full unique index becomes the partial index
@@ -311,7 +323,7 @@ here only so its stable ID and history are kept.
 * **Recommended fix:** decide the rule, then apply it in `PunchService` (and check the same lookup in the CSV import).
 * **Regression tests:** a punch on a work date with a soft-deleted record — the decided outcome, and its punch log
   (update the pinned AP-D3 example accordingly).
-* **Review milestone:** behaviour decision (before API punching).
+* **Review milestone:** — (resolved).
 
 ## BUG-007 — Advance repayment / deduction arithmetic uses Float
 
@@ -734,7 +746,17 @@ here only so its stable ID and history are kept.
 ## BUG-024 — Concurrency spec cleanup can find a worker connection still in use, skip truncation and cascade
 
 * **Source:** new (CI run 40813098019 on PR #85, a documentation-only change). **Discovered:** 2026-10-29.
-  **Status:** Open (four CI occurrences by 2026-10-31, see *Occurrences*).
+  **Status:** **Resolved** by PR #98 (merge `3e0402cd`, 2026-11-02; commits `5c88303`, `4b8d2e2`, `f54279f`,
+  `97bca28`, `f4420ac`) — reconciled 2026-12-08. Cause established in PR #98: worker threads kept a permanent
+  connection lease (`Model.connection` inside `with_connection`), invisible to `pool.stat[:busy]` until the pool reaper
+  briefly reset it, which a one-shot check reported as "still checked out". Fix: `with_connection(
+  prevent_permanent_checkout: true)` at every worker site; `spec/support/concurrency_connection_check.rb` reports a
+  leaked lease as a failure but still truncates (no cascade), and re-checks a live session for up to 2 s with full
+  diagnostics before skipping; `spec/test_infrastructure/{worker_connection_lifecycle,concurrency_connection_check}_spec.rb`.
+  PR #98 left this entry Open until CI history confirmed the fix. **CI history (checked 2026-12-08):** of the 312
+  `CI` runs created since 2026-11-02 (217 passed, 95 failed), none of the 95 failed runs' failed-job logs contains
+  "truncation SKIPPED", "still leased by exited" or "worker connection(s) still"; the four occurrences below all
+  predate the fix.
 * **Domain / files:** test suite — the two-connection concurrency harness (empty-database guard, worker threads on
   their own connections, truncation in `after`). On `main` `9e850b4` the cleanup that raises "truncation SKIPPED"
   exists in eight spec files: `spec/characterization/inventory_purchasing/{purchase_request_advance_concurrency,
@@ -784,15 +806,17 @@ here only so its stable ID and history are kept.
   reporting, and print the remaining session's pid, state, `xact_start` and query when cleanup is skipped.
 * **Regression tests:** to define with the fix; the concurrency specs must still refuse to truncate while another
   session is active.
-* **Review milestone:** next test-harness fix.
+* **Review milestone:** — (resolved).
 
 ## BUG-025 — Inventory documents accept another business's warehouses and products (owner / unassigned users)
 
-* **Source:** IP-1 (SaaS architecture audit Phase 1, 2026-10-29). **Discovered:** 2026-10-29. **Status:** **In
-  Progress** — implemented and committed on branch `fix/inventory-isolation-branch-lifecycle` (tests `ca37afe`, fix
-  `45c3693`); focused, regression and full-suite verification run (see *Verification*); **not reviewed, not merged,
-  not deployed**. **Escalated** — critical under the policy (cross-business writes to the stock ledger and valuation;
-  cross-business disclosure).
+* **Source:** IP-1 (SaaS architecture audit Phase 1, 2026-10-29). **Discovered:** 2026-10-29. **Status:**
+  **Resolved** by `45c3693` (tests `ca37afe`) — merged into `main` in PR #87, merge commit `d108918c` (2026-10-30;
+  reconciled 2026-12-08). Verified on `main` `1a16acc2`: both commits are ancestors of `main`, and the regression specs
+  `spec/requests/security/inventory_cross_business_references_spec.rb` and
+  `spec/models/inventory_cross_business_guards_spec.rb` are present and run in CI. Rows written before the guards
+  were not audited (BUG-027 existing-data checks). Was **Escalated** — critical under the policy (cross-business
+  writes to the stock ledger and valuation; cross-business disclosure).
 * **Domain / files:** Inventory & Purchasing — `app/controllers/inventory/{stock_transfers,stock_adjustments,stock_counts,goods_receipts,stock_issues}_controller.rb`,
   `Inventory::BaseController#ensure_warehouses_accessible!`, `User#inventory_warehouse_ids`,
   `Inventory::StockTransferPoster`, `Inventory::AdjustmentPoster`, `Inventory::StockLevels#in_warehouse`.
@@ -835,15 +859,17 @@ here only so its stable ID and history are kept.
   document, no disclosure, no read of the other warehouse's stock), `spec/models/inventory_cross_business_guards_spec.rb`
   (15: each guard, the movement backstop, the goods-receipt poster path and a pre-existing draft, positive
   same-business controls).
-* **Review milestone:** review and merge of `fix/inventory-isolation-branch-lifecycle`; mark Resolved only once merged.
+* **Review milestone:** — (resolved, PR #87).
 
 ## BUG-026 — Deleting a branch hard-deletes its attendance, device punches and legacy payroll periods
 
-* **Source:** OA-6 (SaaS architecture audit Phase 1, 2026-10-29). **Discovered:** 2026-10-29. **Status:** **In
-  Progress** — the adopted lifecycle (see *Decisions* and *Fix*) is implemented and committed on branch
-  `fix/inventory-isolation-branch-lifecycle` (characterization `5e7b0c1`, fix `bc47ad7`, regression tests `b82c6b8`);
-  verification run (see *Verification*); **not reviewed, not merged, not deployed**. **Escalated** (irreversible data
-  loss).
+* **Source:** OA-6 (SaaS architecture audit Phase 1, 2026-10-29). **Discovered:** 2026-10-29. **Status:**
+  **Resolved** by `bc47ad7` + `b82c6b8` (characterization `5e7b0c1`) — merged into `main` in PR #87, merge commit
+  `d108918c` (2026-10-30; reconciled 2026-12-08). Verified on `main` `1a16acc2`: `Branch` declares
+  `shift_assignments`, `attendance_records` and `payroll_periods` as `dependent: :restrict_with_error`;
+  `OrganizationAccess::{Deactivate,Reactivate,Delete}Branch` exist; `spec/models/branch_deletion_constraints_spec.rb`
+  and `spec/characterization/organization_access/branch_deletion_spec.rb` are present and run in CI. Production was
+  not checked for branches deleted with their history before the fix. Was **Escalated** (irreversible data loss).
 * **Domain / files:** Organization & Access — `app/controllers/admin/branches_controller.rb#destroy`,
   `app/models/branch.rb` (`has_many :attendance_records, dependent: :destroy`, `has_many :payroll_periods,
   dependent: :destroy`, `has_many :shift_assignments, dependent: :nullify`); cascades through
@@ -939,7 +965,7 @@ here only so its stable ID and history are kept.
   `registrations_spec.rb:141` (BUG-028, unrelated). RuboCop clean on changed files; `git diff --check` clean.
 * **Follow-ups (not done here):** server-side inactive-branch enforcement for laundry and stock-issue entry points
   is BUG-029; production data was not checked for branches already deleted with their history.
-* **Review milestone:** review and merge of `fix/inventory-isolation-branch-lifecycle`; mark Resolved only once merged.
+* **Review milestone:** — (resolved, PR #87).
 
 ## BUG-027 — Remaining models take business-owned foreign keys without a same-business guard
 
@@ -1679,7 +1705,14 @@ here only so its stable ID and history are kept.
 ## BUG-051 — Devise self-service account routes (`/users/edit`, `PATCH`/`PUT /users`, `DELETE /users`) are live and bypass Organization & Access
 
 * **Source:** Phase 1 audit of the self-service registration change (OA-S6 reversal), 2026-11-15. **Discovered:**
-  2026-11-15. **Status:** Open — out of scope for that change by owner decision; routes deliberately left untouched.
+  2026-11-15. **Status:** **In Progress** (reconciled 2026-12-08; was Open — out of scope for the 2026-11-15 change
+  by owner decision). **Reproduced on `main` `1a16acc2` (2026-12-08, request spec):** `DELETE /users` deleted a
+  signed-in employee's own row and signed them out with no audit entry; `PATCH /users` with the current password
+  changed the password (303) with no audit entry — the email in the same request was **not** applied; `GET
+  /users/edit` 200; `GET /users/cancel` 302. Fix (recommended fix below) on branch
+  `fix/bug-051-devise-self-service-routes`, PR #207 — **not merged**: only `GET /users/sign_up` and `POST /users` are
+  routed, the generator `edit.html.erb` is deleted, regression spec
+  `spec/requests/security/devise_self_service_routes_spec.rb`. Resolved only once merged.
 * **Domain / files:** Organization & Access — `config/routes.rb` (`devise_for :users`, `registrations:
   "users/registrations"`, only `:passwords` skipped); `Users::RegistrationsController` inherits Devise's `edit`,
   `update`, `destroy` and `cancel`; `app/views/users/registrations/edit.html.erb` (the unstyled Devise generator view
@@ -1706,7 +1739,7 @@ here only so its stable ID and history are kept.
   wanted later, build it as an Organization & Access service with an audit entry.
 * **Regression tests:** `GET /users/edit`, `PATCH /users`, `PUT /users`, `DELETE /users` → not routable (or 404) for a
   signed-in user; sign-up (`GET /users/sign_up`, `POST /users`) and sign-in keep working.
-* **Review milestone:** before the next authentication change, or before self-service account settings are offered.
+* **Review milestone:** review and merge of PR #207; mark Resolved only once merged.
 
 ## BUG-052 — A bulk shortage settlement into custody cannot be reversed
 
