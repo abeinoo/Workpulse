@@ -56,8 +56,11 @@ Observations recorded by the classification (facts, not decisions):
    tenant through `users`.
 2. **Two tables are owned through a polymorphic parent** (`financial_settlements.settleable`,
    `active_storage_attachments.record`). No foreign key can express that parent, so the database does not check it.
-3. **No platform-owned (`global`) table exists.** Platform-level data (platform administrators, plans, module
-   availability) has not been designed; owner decisions D-2 to D-7 are open.
+3. **No platform-owned (`global`) table exists.** Platform administration and Support Access were decided on
+   2026-12-08 (D-2, `docs/adr_platform_admin_identity.md`, PRs #213 / #215 / #216 — not implemented). When built,
+   `platform_admins` will be `global`, `support_requests` / `support_grants` / `support_sessions` `direct`, and
+   `platform_audit_events` `direct_nullable`. Plans and module availability have not been designed; owner decisions
+   D-3 to D-7 are open.
 4. **Active Storage blobs carry no tenant.** Ownership lives on the attachment's record; files must be served only
    through an authorized record.
 5. Every `direct` table already has a FK to `businesses` (84 FKs including `users`).
