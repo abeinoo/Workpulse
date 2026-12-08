@@ -7,6 +7,11 @@
 > (`spec/architecture/dependency_inventory_spec.rb`) and the D4 exception register
 > (`dependency-exceptions.md`) are current. Tenancy is a separate workstream; branch and area manager assignments
 > were replaced by per-permission branch scopes on 2026-12-06 (PR #204).
+>
+> **Status note (2026-12-08, D-2):** the owner approved a **seventh domain, `platform`**, for platform administration
+> and consented Support Access (`docs/adr_platform_admin_identity.md` §4.1, PRs #213 / #215 / #216). It is
+> **approved architecture, not implemented**: no platform code exists, and the dependency gate below still knows the
+> six domains only. No business domain may depend on `platform`; its read-only support surface may read the others.
 
 **Status:** Target architecture, partially implemented. **Merged on `main` up to `ec8ae59` (PR #60, 2026-10-21):**
 Milestone 1 (`eef3b68`), Milestone 2 (PRs #28, #29), Pilots 5–12 (PRs #30, #31, #32, #33, #37, #43/#44, #57), Batches R,

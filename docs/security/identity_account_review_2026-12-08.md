@@ -8,6 +8,12 @@ for several businesses has one account per business; email, phone and ID-card nu
 multi-business membership, no account switching; platform administrators get a separate identity system (D-2, not
 decided). This review does not reopen D-1.
 
+> **Status note (2026-12-08, later the same day):** D-2 is now **decided** — platform administrators get a separate
+> `PlatformAdmin` identity, and business data is reachable only through consented, read-only, time-limited and
+> audited Support Access (`docs/adr_platform_admin_identity.md`, PRs #213 / #215 / #216; not implemented). Q-F2 is
+> still open; its option C depends on Support Requests, which are designed but not built. The rest of this review is
+> unchanged.
+
 **Method:** code reading on `main`, plus request specs run on a disposable test database built from `db/schema.rb`
 (no Production or replica access, no shared test database touched). "Confirmed" = reproduced by a request spec or
 unambiguous code; "Potential" = code-evident, not reproduced.
