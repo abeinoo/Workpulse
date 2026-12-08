@@ -1,3 +1,5 @@
+require_relative "solid_queue_in_puma"
+
 # This configuration file will be evaluated by Puma. The top-level methods that
 # are invoked here are part of Puma's configuration DSL. For more information
 # about methods provided by the DSL, see https://puma.io/puma/Puma/DSL.html.
@@ -42,7 +44,9 @@ port ENV.fetch("PORT", 3000)
 plugin :tmp_restart
 
 # Run the Solid Queue supervisor inside of Puma for single-server deployments.
-if ENV["SOLID_QUEUE_IN_PUMA"]
+# Only SOLID_QUEUE_IN_PUMA=true enables it (config/solid_queue_in_puma.rb):
+# a missing, empty or any other value leaves the in-process worker off.
+if SolidQueueInPuma.enabled?
   plugin :solid_queue
 
   # :fork mode (the default) is not safe on macOS: the pg gem's Objective-C

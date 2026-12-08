@@ -45,7 +45,7 @@
 | `APP_HOST` | YES | e.g. `app.workpulse.io` |
 | `RAILS_LOG_LEVEL` | NO | defaults to `info` |
 | `WEB_CONCURRENCY` | NO | Puma workers, default 2 |
-| `SOLID_QUEUE_IN_PUMA` | NO | Set to `1` for single-process deployments |
+| `SOLID_QUEUE_IN_PUMA` | NO | Set to exactly `true` to run the Solid Queue worker inside Puma (single-process deployments). Missing, empty, `false`, `1` or any other value leaves the in-Puma worker **off** (`config/solid_queue_in_puma.rb`) |
 | `RAILS_MASTER_KEY` | YES | contents of `config/master.key` |
 
 ---
