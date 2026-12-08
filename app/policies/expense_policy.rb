@@ -68,17 +68,14 @@ class ExpensePolicy < ApplicationPolicy
     def resolve
       return scope.none unless user.can?(:view_expenses) || user.can?(:create_expenses)
 
-      base = scope.for_business(user.business)
-      return base if user.owner?
-
-      scope_type = user.scope_for(:view_expenses) || :default
-      return base if scope_type.to_s == "business"
+      base  = scope.for_business(user.business)
+      grant = BranchScope.new(user).grant(:view_expenses)
+      return base if grant.all?
 
       # Branch-owned expenses in scope (or created by the user), PLUS shared
       # expenses whose allocations touch any of the user's branches.
-      branch_ids = BranchScope.new(user).for_scope(scope_type)
-      filter_by_branch_scope(base, scope_type)
-        .or(base.where(id: ExpenseAllocation.where(branch_id: branch_ids).select(:expense_id)))
+      filter_by_branch_scope(base, :view_expenses)
+        .or(base.where(id: ExpenseAllocation.where(branch_id: grant.branch_ids).select(:expense_id)))
     end
   end
 
@@ -106,8 +103,8 @@ class ExpensePolicy < ApplicationPolicy
   # A record IS writable when it attributes to no branch (a business-level /
   # reimbursement request — allowed for anyone with the permission, since it's a
   # pending request and attributes cost to no branch). When it DOES name branches,
-  # every one must be within the user's scope (you can't file against a branch you
-  # don't manage). This is what lets owners, branch managers, and plain employees
+  # every one must be within the user's scope (you can't file against a branch
+  # outside it). This is what lets owners, branch reviewers, and plain employees
   # all raise expense requests while still preventing cross-branch attribution.
   def branches_writable?(*permissions)
     ids = write_branch_ids

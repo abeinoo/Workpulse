@@ -12,8 +12,8 @@ RSpec.describe "Branch Manager punch correction review", type: :system do
   let(:manager) do
     role = create(:permission_role, business: business,
                   permissions: %w[view_requests approve_requests view_employees],
-                  permission_scopes: { "view_requests" => "branch", "approve_requests" => "branch",
-                                       "view_employees" => "branch" })
+                  permission_scopes: { "view_requests" => "selected_branches", "approve_requests" => "selected_branches",
+                                       "view_employees" => "selected_branches" })
     create(:user, business: business, permission_role: role, first_name: "Mahmoud", last_name: "Hosny",
                   preferred_locale: "ar")
   end
@@ -22,7 +22,7 @@ RSpec.describe "Branch Manager punch correction review", type: :system do
     shift = Time.use_zone(business.timezone) { create(:shift, :fixed_time, business: business) }
     assignment = create(:shift_assignment, business: business, user: employee, branch: branch, shift: shift,
                                            effective_from: work_date - 30)
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     create(:attendance_record, user: employee, branch: branch, shift_assignment: assignment,
                                date: work_date, work_date: work_date, status: "incomplete", check_out_at: nil,
                                check_in_at: riyadh.local(work_date.year, work_date.month, work_date.day, 9))

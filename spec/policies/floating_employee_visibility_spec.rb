@@ -2,9 +2,9 @@ require "rails_helper"
 
 # Floating employees and authorization: a floating assignment creates no branch
 # membership, so a branch manager does not see a floating employee — not even
-# their punches at that manager's branch — while business-wide viewers do, and an
-# area manager's own access still comes from branches.area_manager_id alone,
-# whether or not the area manager is floating.
+# their punches at that manager's branch — while All Branches viewers do, and a
+# floating viewer's own access still comes from their role's Selected Branches
+# alone (2026-12-06: branch scopes, no manager assignments).
 RSpec.describe "Floating employee visibility" do
   let(:business) { create(:business) }
   let(:branch_a) { create(:branch, business: business) }
@@ -19,10 +19,10 @@ RSpec.describe "Floating employee visibility" do
 
   let(:floating_employee) { create(:user, business: business, allow_biometric_attendance: true) }
   let(:branch_employee)   { create(:user, business: business) }
-  let(:branch_manager)    { user_with(viewer_role).tap { |u| branch_a.update!(branch_manager: u) } }
+  let(:branch_manager)    { user_with(viewer_role).tap { |u| manage_branch!(u, branch_a) } }
   let(:business_viewer) do
     user_with(create(:permission_role, business: business, permissions: %w[view_attendance view_employees],
-                                       permission_scopes: { "view_attendance" => "business" }))
+                                       permission_scopes: { "view_attendance" => "all_branches" }))
   end
 
   before do
@@ -47,8 +47,8 @@ RSpec.describe "Floating employee visibility" do
 
   describe "a branch manager of the branch the floating employee punched at" do
     it "sees their own branch's employee but not the floating employee" do
-      expect(EmployeeScope.new(branch_manager).relation).to include(branch_employee)
-      expect(EmployeeScope.new(branch_manager).relation).not_to include(floating_employee)
+      expect(EmployeeScope.new(branch_manager).for_permission(:view_employees)).to include(branch_employee)
+      expect(EmployeeScope.new(branch_manager).for_permission(:view_employees)).not_to include(floating_employee)
     end
 
     it "sees none of the floating employee's attendance records or punch logs" do
@@ -60,7 +60,7 @@ RSpec.describe "Floating employee visibility" do
 
   it "does not show the floating assignment to a branch manager with shift access" do
     manager = user_with(create(:permission_role, business: business, permissions: %w[view_shifts assign_shifts]))
-    branch_a.update!(branch_manager: manager)
+    manage_branch!(manager, branch_a)
 
     visible = Pundit.policy_scope!(manager, ShiftAssignment)
     expect(visible.pluck(:user_id)).to include(branch_employee.id)
@@ -78,9 +78,9 @@ RSpec.describe "Floating employee visibility" do
 
   describe "a floating area manager" do
     let(:area_manager) do
-      user_with(viewer_role).tap do |u|
+      user_with(create(:permission_role, business: business, permissions: %w[view_attendance view_employees])).tap do |u|
         create(:shift_assignment, :floating, user: u, shift: shift)
-        [ branch_a, branch_b, branch_c ].each { |b| b.update!(area_manager: u) }
+        [ branch_a, branch_b, branch_c ].each { |b| manage_branch!(u, b) }
       end
     end
 
@@ -88,13 +88,12 @@ RSpec.describe "Floating employee visibility" do
       c_employee = create(:user, business: business)
       create(:shift_assignment, user: c_employee, shift: shift, branch: branch_c)
 
-      expect(EmployeeScope.new(area_manager).relation).to include(branch_employee, c_employee)
-      expect(EmployeeScope.new(area_manager).for_scope("area")).to include(branch_employee, c_employee)
-      expect(BranchScope.new(area_manager).for_scope("area")).to match_array([ branch_a.id, branch_b.id, branch_c.id ])
+      expect(EmployeeScope.new(area_manager).for_permission(:view_employees)).to include(branch_employee, c_employee)
+      expect(BranchScope.new(area_manager).for_permission(:view_employees)).to match_array([ branch_a.id, branch_b.id, branch_c.id ])
     end
 
     it "is not visible to the branch managers of those branches" do
-      expect(EmployeeScope.new(branch_manager).relation).not_to include(area_manager)
+      expect(EmployeeScope.new(branch_manager).for_permission(:view_employees)).not_to include(area_manager)
     end
   end
 end

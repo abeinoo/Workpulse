@@ -35,7 +35,7 @@ RSpec.describe "Admin::AttendanceImports", type: :request do
   let(:branch) { create(:branch, business: business) }
   let(:branch_manager) do
     user = create(:user, business: business)
-    branch.update_column(:branch_manager_id, user.id)
+    manage_branch!(user, branch)
     user
   end
 

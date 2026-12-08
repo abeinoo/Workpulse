@@ -43,7 +43,7 @@ RSpec.describe "Salary history access", type: :request do
   end
 
   def branch_manager_of(branch, *permissions, scopes: {})
-    role_user(*permissions, scopes: scopes).tap { |u| branch.update_column(:branch_manager_id, u.id) }
+    role_user(*permissions, scopes: scopes).tap { |u| manage_branch!(u, branch) }
   end
 
   def history_viewer = branch_manager_of(branch_a, :view_employees, :view_payroll, :view_salary_history)
@@ -96,8 +96,8 @@ RSpec.describe "Salary history access", type: :request do
 
     it "sees the history business-wide when both scopes are business" do
       sign_in role_user(:view_employees, :view_payroll, :view_salary_history,
-                        scopes: { "view_employees" => "business", "view_payroll" => "business",
-                                  "view_salary_history" => "business" })
+                        scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches",
+                                  "view_salary_history" => "all_branches" })
       get admin_user_path(emp_b)
       expect_full_history
     end
@@ -111,8 +111,8 @@ RSpec.describe "Salary history access", type: :request do
 
     it "is limited by the view_salary_history scope even when view_payroll is business-wide" do
       sign_in branch_manager_of(branch_a, :view_employees, :view_payroll, :view_salary_history,
-                                scopes: { "view_employees" => "business", "view_payroll" => "business",
-                                          "view_salary_history" => "branch" })
+                                scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches",
+                                          "view_salary_history" => "selected_branches" })
       get admin_user_path(emp_b)
       expect_current_only
       expect(response.body).to include("2,222.22")
@@ -123,8 +123,8 @@ RSpec.describe "Salary history access", type: :request do
 
     it "is limited by the view_payroll scope even when view_salary_history is business-wide" do
       sign_in branch_manager_of(branch_a, :view_employees, :view_payroll, :view_salary_history,
-                                scopes: { "view_employees" => "business", "view_payroll" => "branch",
-                                          "view_salary_history" => "business" })
+                                scopes: { "view_employees" => "all_branches", "view_payroll" => "selected_branches",
+                                          "view_salary_history" => "all_branches" })
       get admin_user_path(emp_b)
       expect(history_rows).to be_empty
       expect(response.body).not_to include("1,111.11", "2,222.22", "3,333.33")
@@ -134,8 +134,8 @@ RSpec.describe "Salary history access", type: :request do
       other = create(:user, business: create(:business))
       create(:salary_profile, user: other, base_amount: 9876.54, effective_from: 1.year.ago.to_date)
       sign_in role_user(:view_employees, :view_payroll, :view_salary_history,
-                        scopes: { "view_employees" => "business", "view_payroll" => "business",
-                                  "view_salary_history" => "business" })
+                        scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches",
+                                  "view_salary_history" => "all_branches" })
 
       expect { get admin_user_path(other) }.not_to change(salary_views, :count)
       # A 404 (the test-env exception page echoes spec source, so the body is not checked).

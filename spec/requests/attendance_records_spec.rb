@@ -73,7 +73,7 @@ RSpec.describe "AttendanceRecords", type: :request do
       before do
         role = create(:permission_role, business: business,
                        permissions: %w[view_attendance manage_attendance],
-                       permission_scopes: { "view_attendance" => "business", "manage_attendance" => "business" })
+                       permission_scopes: { "view_attendance" => "all_branches", "manage_attendance" => "all_branches" })
         manager = create(:user, business: business, permission_role: role)
         sign_in manager
       end
@@ -152,7 +152,7 @@ RSpec.describe "AttendanceRecords", type: :request do
     it "shows ALL business employees for a business-wide manager (not just managed)" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_attendance manage_attendance],
-                    permission_scopes: { "manage_attendance" => "business_wide" })
+                    permission_scopes: { "manage_attendance" => "all_branches" })
       wide_mgr  = create(:user, business: business, permission_role: role)
       unmanaged = create(:user, business: business, first_name: "Unmanaged", last_name: "Person")
       sign_in wide_mgr
@@ -164,16 +164,18 @@ RSpec.describe "AttendanceRecords", type: :request do
       expect(response.body).to include("Unmanaged Person")
     end
 
-    # Reproduces the reported bug: a regional (area) manager whose data scope is
-    # configured business-wide on the broad view_employees permission (NOT on
-    # manage_attendance) must still see every employee in the picker.
-    it "shows ALL employees for an area manager scoped business_wide via view_employees" do
+    # 2026-12-06: the first HELD permission of the list (manage_attendance →
+    # view_attendance → view_employees) decides with its own scope — every
+    # scopable permission now has an explicit one, so a regional manager is
+    # given All Branches on manage_attendance itself.
+    it "shows ALL employees for a manager whose manage_attendance scope is All Branches" do
       region    = create(:branch, business: business)
       regional  = create(:user, business: business)
-      region.update!(area_manager_id: regional.id)
+      manage_branch!(regional, region)
       role = create(:permission_role, business: business,
                     permissions: %w[view_employees view_attendance manage_attendance],
-                    permission_scopes: { "view_employees" => "business_wide" })
+                    permission_scopes: { "view_employees" => "all_branches", "manage_attendance" => "all_branches",
+                                         "view_attendance" => "all_branches" })
       regional.update!(permission_role: role)
 
       # An employee in a DIFFERENT branch the regional manager does not manage.
@@ -188,9 +190,9 @@ RSpec.describe "AttendanceRecords", type: :request do
     it "limits a branch-scoped manager to their branch" do
       role = create(:permission_role, business: business,
                     permissions: %w[view_attendance manage_attendance],
-                    permission_scopes: { "manage_attendance" => "branch" })
+                    permission_scopes: { "manage_attendance" => "selected_branches" })
       restricted = create(:user, business: business, permission_role: role)
-      r_branch   = create(:branch, business: business, branch_manager_id: restricted.id)
+      r_branch   = create(:branch, business: business).tap { |b| manage_branch!(restricted, b) }
       shift      = create(:shift, :fixed_time, business: business)
       report     = create(:user, business: business, first_name: "My", last_name: "Report")
       create(:shift_assignment, user: report, branch: r_branch, shift: shift)

@@ -18,7 +18,7 @@ RSpec.describe "Characterization: API login permissions", type: :request do
 
   it "G2: a role holder receives exactly the role's stored permissions, as role 'staff'" do
     holder = api_user_with(business, :view_attendance, :view_shifts, :view_employees,
-                           scopes: { "view_attendance" => "branch" }, email: "holder@example.com")
+                           scopes: { "view_attendance" => "selected_branches" }, email: "holder@example.com")
     login("holder@example.com")
 
     expect_legacy_success
@@ -36,5 +36,23 @@ RSpec.describe "Characterization: API login permissions", type: :request do
     expect(api_data.keys).to match_array(payload_keys)
     expect(api_data["role"]).to eq("owner")
     expect(api_data["permissions"]).to eq([])
+  end
+
+  # 2026-12-06: branch / area manager assignments were removed; the two legacy
+  # flags stay in the payload for existing mobile clients and are always false.
+  it "keeps manages_area / manages_branch in the payload, always false — for every kind of user" do
+    holder = api_user_with(business, :view_attendance, :view_payroll, :complete_branch_review,
+                           scopes: { "view_attendance" => "all_branches", "view_payroll" => "all_branches", "complete_branch_review" => "all_branches" },
+                           email: "allbranches@example.com")
+    create(:user, :owner, business: business, email: "owner2@example.com")
+    create(:user, business: business, email: "plain@example.com")
+
+    %w[allbranches@example.com owner2@example.com plain@example.com].each do |email|
+      login(email)
+      expect_legacy_success
+      expect(api_data.keys).to match_array(payload_keys)
+      expect(api_data).to include("manages_area" => false, "manages_branch" => false)
+    end
+    expect(holder).to be_persisted
   end
 end

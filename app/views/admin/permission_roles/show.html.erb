@@ -64,9 +64,17 @@
                   </span>
                 <% elsif PermissionRole::SCOPABLE_PERMISSIONS.include?(perm) %>
                   <% scope_val = @permission_role.scope_for(perm) %>
-                  <% if scope_val.present? %>
-                    <span class="permission-scope-chip permission-scope-chip--<%= scope_val %>">
-                      <%= t("admin.permission_roles.scopes.#{scope_val}") %>
+                  <% if scope_val.present? && PermissionRole.scope_options_for(perm).include?(scope_val) %>
+                    <span class="permission-scope-chip permission-scope-chip--<%= scope_val %>" data-testid="branch-scope-chip-<%= perm %>">
+                      <%= t("admin.permission_roles.scopes.#{scope_val}") %><% if scope_val == PermissionRole::SELECTED_BRANCHES %>:
+                        <% names = Array(@branch_scope_selections[perm]).filter_map { |id| @branch_scope_names[id] } %>
+                        <bdi><%= names.any? ? names.join(t("admin.permission_roles.warehouse_scope.separator")) : t("admin.permission_roles.branch_scope.none_selected") %></bdi>
+                      <% end %>
+                    </span>
+                  <% else %>
+                    <%# Missing, retired (branch / area / business) or unknown: no branch access. %>
+                    <span class="permission-scope-chip permission-scope-chip--invalid" data-testid="branch-scope-chip-<%= perm %>">
+                      <%= t("admin.permission_roles.branch_scope.no_valid_scope") %>
                     </span>
                   <% end %>
                 <% end %>

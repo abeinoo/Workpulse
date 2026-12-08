@@ -104,7 +104,7 @@ class Finance::CustodyAccountsController < Finance::BaseController
 
   def load_options
     @users    = current_user.business.users.order(:first_name, :last_name)
-    @branches = assignable_branches
+    @branches = assignable_branches(:view_employee_balances)
   end
 
   def account_params

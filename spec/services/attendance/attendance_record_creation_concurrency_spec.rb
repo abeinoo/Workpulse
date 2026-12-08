@@ -108,7 +108,7 @@ RSpec.describe "Attendance record creation concurrency (two connections)" do
 
   it "a correction creating the record while Manual Entry creates it: one active record, the other side refused" do
     role = create(:permission_role, business: business, permissions: %w[view_requests approve_requests],
-                                    permission_scopes: { "approve_requests" => "business" })
+                                    permission_scopes: { "approve_requests" => "all_branches" })
     reviewer = create(:user, business: business, permission_role: role)
     request  = create(:employee_request, :punch_edit, user: employee, requested_for_date: work_date,
                                                       requested_check_in_time: "09:00", requested_check_out_time: "17:00")

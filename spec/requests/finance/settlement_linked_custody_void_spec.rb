@@ -18,8 +18,8 @@ RSpec.describe "Custody account page — settlement-linked transactions", type: 
     create(:user, business: business,
                   permission_role: create(:permission_role, business: business,
                                                             permissions: %w[view_employee_balances manage_employee_balances],
-                                                            permission_scopes: { "view_employee_balances" => "business_wide",
-                                                                                 "manage_employee_balances" => "business_wide" }))
+                                                            permission_scopes: { "view_employee_balances" => "all_branches",
+                                                                                 "manage_employee_balances" => "all_branches" }))
   end
 
   let!(:receipt) do

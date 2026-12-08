@@ -3,8 +3,10 @@ module Payroll
   # PayrollPeriodBranchReview slot for every branch that has employees
   # in this period (or just the period's specific branch if set), plus one
   # central slot (no branch, no reviewer yet) when the period has floating
-  # employees — they belong to no branch, so no branch manager reviews them;
-  # see PayrollPeriodBranchReview.central_reviewer?.
+  # employees — they belong to no branch, so only an All Branches reviewer
+  # reviews them; see PayrollPeriodBranchReview.central_reviewer?. No slot is
+  # pre-assigned: who may act on a slot is decided at the moment of review
+  # (PayrollPeriodBranchReview.reviewable_by?).
   #
   # Concurrency (R3.2 G4; attendance plan revision 19, OD-12, §19.14): the
   # decision is taken under the business's payroll-status lock (exclusive) and
@@ -67,9 +69,9 @@ module Payroll
       end
     end
 
-    # The slots that requested changes go back to pending: their reviewer is
-    # again the one the slot is assigned to — the branch manager for a branch
-    # slot, nobody (any business-level reviewer) for the central one — never
+    # The slots that requested changes go back to pending with no reviewer:
+    # any holder of complete_branch_review whose branch scope reaches the slot
+    # (All Branches for the central one) may act on it again — never implicitly
     # the person who requested the changes (kept in the
     # branch_changes_requested audit event, with the comment). Then the central
     # review is synced: a floating employee who joined since, or a completed
@@ -78,8 +80,7 @@ module Payroll
     def resubmit!
       ActiveRecord::Base.transaction do
         @period.payroll_period_branch_reviews.changes_requested.includes(:branch).find_each do |review|
-          review.update!(status: :pending, completed_at: nil, notes: nil,
-                         reviewer_id: review.central? ? nil : (review.branch.branch_manager_id || review.reviewer_id))
+          review.update!(status: :pending, completed_at: nil, notes: nil, reviewer_id: nil)
         end
         Payroll::CentralReview.new(@period).sync!(actor: @by)
         PayrollAuditLog.create!(
@@ -96,8 +97,7 @@ module Payroll
           payroll_period: @period,
           branch:         branch
         ) do |r|
-          r.reviewer = branch.branch_manager
-          r.status   = :pending
+          r.status = :pending
         end
       end
     end
@@ -110,13 +110,15 @@ module Payroll
       end
     end
 
-    # All branches that have at least one employee in this period and have a manager assigned.
+    # Every branch that has at least one employee in this period — each gets a
+    # review slot with no pre-assigned reviewer (2026-12-06; previously only
+    # branches with an assigned branch manager were reviewed).
     def branches_needing_review
       user_ids   = @period.payroll_entries.pluck(:user_id)
       branch_ids = ShiftAssignment.branch_ids_for_users(
         user_ids, from: @period.period_start, to: @period.period_end
       )
-      Branch.where(id: branch_ids).where.not(branch_manager_id: nil)
+      Branch.where(id: branch_ids, business_id: @period.business_id)
     end
 
     def err(message)

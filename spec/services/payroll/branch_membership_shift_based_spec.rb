@@ -13,7 +13,7 @@ RSpec.describe "Shift-driven branch membership", type: :model do
   let(:role) do
     create(:permission_role, business: business,
            permissions: %w[view_payroll complete_branch_review create_payroll submit_payroll_review],
-           permission_scopes: { "view_payroll" => "branch_only" })
+           permission_scopes: { "view_payroll" => "selected_branches" })
   end
   let(:manager) { create(:user, business: business, permission_role: role) }
 
@@ -26,14 +26,14 @@ RSpec.describe "Shift-driven branch membership", type: :model do
   let(:emp_other_branch) { create(:user, business: business) }
 
   before do
-    branch.update_columns(branch_manager_id: manager.id)
+    manage_branch!(manager, branch)
     create(:shift_assignment, user: emp_shift_only,   branch: branch,       shift: shift)
     create(:shift_assignment, user: emp_with_manager, branch: branch,       shift: shift)
     create(:shift_assignment, user: emp_other_branch, branch: other_branch, shift: shift)
   end
 
-  describe "EmployeeScope#branch (Branch Only)" do
-    subject(:ids) { EmployeeScope.new(manager).for_scope("branch_only").pluck(:id) }
+  describe "EmployeeScope for view_payroll (Selected Branches = the manager's branch)" do
+    subject(:ids) { EmployeeScope.new(manager).for_permission(:view_payroll).pluck(:id) }
 
     it "returns employees whose active ShiftAssignment is in the manager's branch" do
       expect(ids).to include(emp_shift_only.id, emp_with_manager.id)
@@ -48,9 +48,9 @@ RSpec.describe "Shift-driven branch membership", type: :model do
     end
   end
 
-  describe "EmployeeScope#relation (default hierarchy)" do
+  describe "EmployeeScope for complete_branch_review (no default hierarchy any more)" do
     it "returns employees assigned to the manager's branch" do
-      expect(EmployeeScope.new(manager).relation.pluck(:id)).to include(emp_with_manager.id)
+      expect(EmployeeScope.new(manager).for_permission(:complete_branch_review).pluck(:id)).to include(emp_with_manager.id)
     end
   end
 
@@ -90,13 +90,13 @@ RSpec.describe "Shift-driven branch membership", type: :model do
       expect(result).to be_success
       reviews = period.reload.payroll_period_branch_reviews
       expect(reviews.map(&:branch_id)).to include(branch.id)
-      expect(reviews.find_by(branch: branch).reviewer_id).to eq(manager.id)
+      expect(reviews.find_by(branch: branch).reviewer_id).to be_nil # decided at the moment of review (2026-12-06)
     end
 
     it "makes the branch review visible to the managing user (button precondition)" do
       Payroll::SubmitForReview.call(period: period, by: manager)
-      # Mirrors PayrollPeriodsController#manager_branch_reviews + reviewable_branch_ids_for.
-      reviewable = manager.managed_branch_ids + manager.area_managed_branch_ids
+      # Mirrors PayrollPeriodsController#reviewable_reviews (PayrollPeriodBranchReview.reviewable_branch_ids).
+      reviewable = manager.branch_access(:complete_branch_review).branch_ids
       visible = period.reload.payroll_period_branch_reviews.where(branch_id: reviewable)
       expect(visible).to be_present
       expect(visible.any? { |r| !r.completed? }).to be true

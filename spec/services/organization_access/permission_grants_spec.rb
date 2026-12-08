@@ -27,45 +27,65 @@ RSpec.describe OrganizationAccess::PermissionGrants, type: :model do
 
     it "keeps its public interface and constants" do
       expect(described_class).to respond_to(:administrative_permissions, :covers?, :grantable_permissions,
-                                            :ungrantable, :scope_rank, :overbroad_scopes, :manageable_role?,
-                                            :can_change_role?)
+                                            :ungrantable, :overbroad_scopes, :overbroad_branch_scope?,
+                                            :manageable_role?, :can_change_role?)
       expect(described_class::ADMINISTRATIVE_PERMISSIONS)
         .to eq(%w[manage_roles manage_employees manage_settings manage_branches])
-      expect(described_class::SCOPE_RANK).to eq("self" => 0, "branch" => 1, "area" => 2, "business" => 3)
-      expect(described_class::DEFAULT_SCOPE_RANK).to eq(2)
+      expect(described_class).not_to respond_to(:scope_rank) # the self<branch<area<business ranking is retired
     end
   end
 
+  # 2026-12-06: breadth is judged on the branches each scope actually reaches,
+  # per permission, against the actor's own access for that permission.
   describe "scope breadth matrix (overbroad_scopes)" do
-    # actor's own scope for view_attendance → role scopes that are overbroad.
-    # A blank scope ranks as area on both sides.
-    {
-      "self"     => %w[branch area business] + [ nil ],
-      "branch"   => %w[area business] + [ nil ],
-      "area"     => %w[business],
-      nil        => %w[business],
-      "business" => []
-    }.each do |actor_scope, overbroad_role_scopes|
-      it "an actor scoped #{actor_scope.inspect} may grant only scopes up to its own" do
-        actor = user_with(%w[view_attendance manage_roles],
-                          scopes: actor_scope ? { "view_attendance" => actor_scope } : {})
-        result = ([ nil ] + %w[self branch area business]).select do |role_scope|
-          role = role_with(%w[view_attendance], scopes: role_scope ? { "view_attendance" => role_scope } : {})
-          described_class.overbroad_scopes(actor, role).any?
-        end
-        expect(result).to match_array(overbroad_role_scopes)
+    let!(:shubra) { create(:branch, business: business) }
+    let!(:nasr)   { create(:branch, business: business) }
+
+    def listed_role(*branches)
+      role_with(%w[view_attendance], scopes: { "view_attendance" => "selected_branches" }).tap do |role|
+        branches.each { |b| PermissionRoleBranchScope.create!(business_id: business.id, permission_role_id: role.id, permission: "view_attendance", branch_id: b.id) }
       end
     end
 
-    it "normalizes legacy scope names on both sides" do
-      actor = user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "branch_only" })
-      role  = role_with(%w[view_attendance], scopes: { "view_attendance" => "business_wide" })
-      expect(described_class.overbroad_scopes(actor, role)).to eq(%w[view_attendance])
+    def actor_with(scope, *branches)
+      user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => scope }).tap do |actor|
+        branches.each { |b| PermissionRoleBranchScope.create!(business_id: business.id, permission_role_id: actor.permission_role_id, permission: "view_attendance", branch_id: b.id) }
+      end
+    end
+
+    def overbroad?(actor, role) = described_class.overbroad_scopes(User.find(actor.id), role).any?
+
+    it "All Branches is owner-only — overbroad even for an All Branches actor" do
+      role = role_with(%w[view_attendance], scopes: { "view_attendance" => "all_branches" })
+      expect(overbroad?(actor_with("all_branches"), role)).to be(true)
+      expect(described_class.overbroad_scopes(owner, role)).to eq([])
+    end
+
+    it "Current Shift Branch needs the actor's own All Branches access" do
+      role = role_with(%w[view_attendance], scopes: { "view_attendance" => "current_shift_branch" })
+      expect(overbroad?(actor_with("all_branches"), role)).to be(false)
+      expect(overbroad?(actor_with("selected_branches", shubra, nasr), role)).to be(true)
+      expect(overbroad?(actor_with("current_shift_branch"), role)).to be(true)
+    end
+
+    it "Selected Branches must stay inside the actor's own branches" do
+      actor = actor_with("selected_branches", shubra)
+      expect(overbroad?(actor, listed_role(shubra))).to be(false)
+      expect(overbroad?(actor, listed_role(shubra, nasr))).to be(true)
+      expect(overbroad?(actor, listed_role)).to be(false) # an empty list grants nothing
+    end
+
+    it "Personal Data Only, a missing or a retired value grant no branch — never overbroad" do
+      actor = actor_with("self")
+      expect(overbroad?(actor, role_with(%w[view_attendance], scopes: { "view_attendance" => "self" }))).to be(false)
+      legacy = role_with(%w[view_attendance], scopes: { "view_attendance" => "self" })
+      legacy.update_column(:permission_scopes, { "view_attendance" => "business" })
+      expect(overbroad?(actor, legacy.reload)).to be(false)
     end
   end
 
   describe "changing an existing role (can_change_role?)" do
-    let(:actor)  { user_with(%w[view_attendance view_shifts manage_roles], scopes: { "view_attendance" => "business" }) }
+    let(:actor)  { user_with(%w[view_attendance view_shifts manage_roles], scopes: { "view_attendance" => "all_branches" }) }
     let(:target) { create(:user, business: business) }
 
     it "allows moving between two roles within the actor's authority" do
@@ -82,8 +102,8 @@ RSpec.describe OrganizationAccess::PermissionGrants, type: :model do
     end
 
     it "denies a role whose scope is broader than the actor's, even with the same permissions" do
-      branch_actor = user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "branch" })
-      wide = role_with(%w[view_attendance], scopes: { "view_attendance" => "business" })
+      branch_actor = user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "selected_branches" })
+      wide = role_with(%w[view_attendance], scopes: { "view_attendance" => "all_branches" })
       expect(described_class.can_change_role?(actor: branch_actor, target: target, from: nil, to: wide)).to be(false)
     end
 
@@ -97,7 +117,7 @@ RSpec.describe OrganizationAccess::PermissionGrants, type: :model do
   # current_user.business (404 otherwise) and User validates its role's business.
   # These examples pin that split so the isolation responsibility is not lost.
   describe "business isolation responsibility (callers + model, not this module)" do
-    let(:actor)        { user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "business" }) }
+    let(:actor)        { user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "all_branches" }) }
     let(:other)        { create(:business) }
     let(:foreign_role) { role_with(%w[view_attendance], in_business: other) }
 

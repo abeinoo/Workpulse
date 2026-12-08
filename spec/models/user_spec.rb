@@ -396,31 +396,23 @@ RSpec.describe User, type: :model do
     end
   end
 
-  describe "#manages_branch?" do
+  # 2026-12-06: branch / area manager assignments were removed; branch access
+  # comes only from the role's branch scopes (OrganizationAccess::BranchAccess).
+  describe "#branch_access" do
     let(:business) { create(:business) }
 
-    it "returns true when the user is set as branch_manager_id on a branch" do
+    it "resolves the permission's branch scope on the user's role" do
       manager = create(:user, :branch_manager, business: business)
-      expect(manager.manages_branch?).to be true
+      branch  = Branch.find_by!(business: business, name: "Test Branch #{manager.id}")
+      expect(manager.branch_access(:view_employees).branch_ids).to eq([ branch.id ])
     end
 
-    it "returns false for a plain employee" do
-      employee = create(:user, business: business)
-      expect(employee.manages_branch?).to be false
-    end
-  end
-
-  describe "#manages_area?" do
-    let(:business) { create(:business) }
-
-    it "returns true when the user is set as area_manager_id on a branch" do
-      area_mgr = create(:user, :area_manager, business: business)
-      expect(area_mgr.manages_area?).to be true
+    it "gives a plain employee no branch" do
+      expect(create(:user, business: business).branch_access(:view_employees).branch_ids).to eq([])
     end
 
-    it "returns false for a plain employee" do
-      employee = create(:user, business: business)
-      expect(employee.manages_area?).to be false
+    it "no longer offers the manager-assignment readers" do
+      expect(User.new).not_to respond_to(:manages_branch?, :manages_area?, :managed_branch_ids, :area_managed_branch_ids)
     end
   end
 

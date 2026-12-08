@@ -106,7 +106,7 @@ class ShiftAssignmentsController < ApplicationController
     @assignment.created_by = current_user
     authorize @assignment
     if assignment_resources_in_business? && assignment_employee_available? &&
-       coverage_branch_allowed? && floating_allowed? && @assignment.save
+       assignment_branch_in_scope? && coverage_branch_allowed? && floating_allowed? && @assignment.save
       redirect_to shift_assignments_path, notice: t("flash.shift_assigned")
     else
       load_form_data
@@ -272,6 +272,12 @@ class ShiftAssignmentsController < ApplicationController
     # non-existent id is a 404, never a cross-business assignment.
     shift  = Shift.for_business(current_user.business).find(shift_id)
     branch = branch_id ? Branch.for_business(current_user.business).find(branch_id) : nil
+    # The target branch must be inside the assign_shifts branch scope (server
+    # side — the picker lists only those branches, but a request is never trusted).
+    if branch && !assignment_grant.includes?(branch.id)
+      redirect_to shift_assignments_path,
+                  alert: t("activerecord.errors.models.shift_assignment.attributes.base.branch_not_in_scope") and return
+    end
 
     created = 0
     failed  = 0
@@ -352,14 +358,10 @@ class ShiftAssignmentsController < ApplicationController
       @assignment_kinds -= [ "floating" ] unless floating_assigner?
     end
 
-    if effective_employee_scope == "business"
-      @branches = Branch.for_business(current_user.business).active.order(:name)
-    else
-      branch_ids = current_user.managed_branch_ids +
-                   current_user.area_managed_branch_ids +
-                   BranchMembership.current_branch_ids(current_user)
-      @branches = Branch.where(id: branch_ids.uniq).active.order(:name)
-    end
+    # The active branches of the assign_shifts (→ view_shifts → view_employees)
+    # branch scope — the same set #assignment_branch_in_scope? enforces.
+    branches  = Branch.for_business(current_user.business).active.order(:name)
+    @branches = assignment_grant.all? ? branches : branches.where(id: assignment_grant.branch_ids)
   end
 
   # Every resource id supplied for a new assignment must resolve inside the
@@ -397,9 +399,22 @@ class ShiftAssignmentsController < ApplicationController
     false
   end
 
+  # A regular assignment's branch must be inside the user's branch scope for
+  # assigning shifts (OrganizationAccess::BranchAccess) — enforced here, not
+  # only by the picker. Temporary coverage keeps its own rule below (any active
+  # branch except the user's own); floating has no branch.
+  def assignment_branch_in_scope?
+    return true unless @assignment.regular?
+    return true if @assignment.branch_id.blank? # model reports the missing branch
+    return true if assignment_grant.includes?(@assignment.branch_id.to_i)
+
+    @assignment.errors.add(:base, :branch_not_in_scope)
+    false
+  end
+
   # Temporary coverage stores its target in the assignment's own branch_id —
   # the employee's home branch stays on their untouched regular assignment. The
-  # target may be any active branch in the business except the manager's own.
+  # target may be any active branch in the business except the user's own.
   def coverage_branch_allowed?
     return true unless @assignment.temporary_coverage?
     return true if @assignment.branch_id.blank? # model reports the missing branch
@@ -409,9 +424,9 @@ class ShiftAssignmentsController < ApplicationController
     false
   end
 
-  # A floating employee belongs to no branch, so only a business-wide assigner
-  # (who keeps seeing them afterwards) may make one: a branch- or area-scoped
-  # manager would otherwise move an employee out of every branch scope.
+  # A floating employee belongs to no branch, so only an All Branches assigner
+  # (who keeps seeing them afterwards) may make one: a narrower scope would
+  # otherwise move an employee out of every branch scope.
   def floating_allowed?
     return true unless @assignment.floating?
     return true if floating_assigner?
@@ -420,20 +435,23 @@ class ShiftAssignmentsController < ApplicationController
     false
   end
 
-  def floating_assigner? = effective_employee_scope == "business"
+  def floating_assigner? = assignment_grant.all?
 
+  # Never a coverage target: the user's own branches — where they currently
+  # work, and the branches of their own assignment scope (the replacement for
+  # the retired "branches they manage"; an All Branches scope excludes only
+  # where they work, as for an assigner who managed nothing before).
   def coverage_target_branches
-    own_branch_ids = current_user.managed_branch_ids +
-                     BranchMembership.current_branch_ids(current_user)
-    Branch.for_business(current_user.business).active.where.not(id: own_branch_ids)
+    own_branch_ids = BranchMembership.current_branch_ids(current_user)
+    own_branch_ids += assignment_grant.branch_ids unless assignment_grant.all?
+    Branch.for_business(current_user.business).active.where.not(id: own_branch_ids.uniq)
   end
 
-  # Resolve scope most-specific-first (assign_shifts → view_shifts → view_employees)
-  # so a business-wide manager sees every employee and branch, not just their hierarchy.
-  def effective_employee_scope
-    current_user.scope_for(:assign_shifts) ||
-      current_user.scope_for(:view_shifts) ||
-      current_user.scope_for(:view_employees)
+  # The branch grant for shift assignment, most-specific first (assign_shifts →
+  # view_shifts → view_employees): the first held permission decides, with its
+  # own scope (OrganizationAccess::BranchAccess).
+  def assignment_grant
+    @assignment_grant ||= current_user.branch_access(:assign_shifts, :view_shifts, :view_employees)
   end
 
   def scoped_employees
@@ -446,9 +464,11 @@ class ShiftAssignmentsController < ApplicationController
   # without an active assignment belong to no branch and employees transferring
   # in are still assigned elsewhere, so a manager's branch/area scope would hide
   # exactly the people they need — the pool is the business's active employees
-  # and eligibility does the narrowing. A self-scoped user stays self-scoped.
+  # and eligibility does the narrowing (the branch itself must still be in
+  # scope — #assignment_branch_in_scope?). A user whose scope reaches no branch
+  # (self, or unresolvable) stays limited to their scoped employees.
   def regular_employee_pool
-    return scoped_employees if effective_employee_scope == "self"
+    return scoped_employees unless assignment_grant.all? || assignment_grant.branch_ids.any?
 
     current_user.business.users.active.where.not(id: current_user.id)
   end

@@ -221,7 +221,7 @@ RSpec.describe "Admin::Users", type: :request do
     context "signed in as a non-owner with manage_employees" do
       let(:hr_role) do
         create(:permission_role, business: business, permissions: %w[view_employees manage_employees],
-                                 permission_scopes: { "view_employees" => "business", "manage_employees" => "business" })
+                                 permission_scopes: { "view_employees" => "all_branches", "manage_employees" => "all_branches" })
       end
       let(:hr_user) { create(:user, business: business, permission_role: hr_role) }
 

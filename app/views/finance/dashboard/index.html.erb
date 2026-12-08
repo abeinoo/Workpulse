@@ -10,7 +10,7 @@
   # id already sitting in params) — same relations _filter_bar.html.erb used
   # to load itself before this hoist.
   filter_cashiers = (current_user.can?(:view_employee_balances) || current_user.can?(:manage_employee_balances)) ?
-                       EmployeeScope.new(current_user).relation.order(:first_name).to_a : []
+                       EmployeeScope.new(current_user).for_permissions(:view_employee_balances).order(:first_name).to_a : []
   filter_payment_methods = Rails.cache.fetch("finance_dashboard/payment_methods/#{current_user.business_id}", expires_in: 5.minutes) do
                               PaymentMethod.for_business(current_user.business).active.ordered.to_a
                             end

@@ -27,7 +27,7 @@ RSpec.describe "EmployeeRequests show — reviewer changes", type: :request do
 
   # The attendance_record factory assigns the employee to `branch` (shift-driven
   # membership), which `manager` manages.
-  before { branch.update_column(:branch_manager_id, manager.id) }
+  before { manage_branch!(manager, branch) }
 
   def correction(type, proposed)
     create(:employee_request, :punch_correction, user: employee,

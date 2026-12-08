@@ -32,17 +32,13 @@ class Laundry::Reports::BranchConsumptionController < Laundry::BaseController
   end
 
   # The viewer's branch data scope for this report (BUG-001 / TD-P11-1): nil for
-  # the owner and business-scoped viewers (every branch of the business),
+  # the owner and All Branches viewers (every branch of the business),
   # otherwise the branches their view_laundry_consumption_reports scope resolves
   # to — [] when none. Applied to the report itself, so no branch filter (the
   # default page) never widens a scoped viewer to every branch.
   def allowed_branch_ids
-    return nil if current_user.owner?
-
-    scope_type = current_user.scope_for(:view_laundry_consumption_reports)
-    return nil if scope_type.to_s == "business"
-
-    BranchScope.new(current_user).for_scope(scope_type)
+    grant = current_user.branch_access(:view_laundry_consumption_reports)
+    grant.all? ? nil : grant.branch_ids
   end
 
   # The optional single-branch filter. A scoped viewer requesting a branch

@@ -1,6 +1,9 @@
 class PermissionRole < ApplicationRecord
   belongs_to :business
   has_many   :users, dependent: :nullify
+  # Selected Branches lists (OrganizationAccess::RoleBranchScopes). Rows are
+  # removed with the role by the ON DELETE CASCADE composite foreign key.
+  has_many   :branch_scopes, class_name: "PermissionRoleBranchScope", inverse_of: :permission_role
 
   ROLE_TYPES = %w[branch_manager area_manager accountant employee].freeze
 
@@ -282,7 +285,11 @@ class PermissionRole < ApplicationRecord
   BRANCH_MINIMUM_SCOPE_PERMISSIONS = (DR_MANAGEMENT_PERMISSIONS + LAUNDRY_BRANCH_SCOPABLE_PERMISSIONS).freeze
 
   SCOPABLE_PERMISSIONS = (
-    PERMISSION_GROUPS.slice(:employees, :insurance, :attendance, :payroll, :adjustments, :requests, :shifts, :performance)
+    # obligations (manage_obligations): scopable since 2026-12-06 — its policy
+    # resolves the employees it reaches from its own branch scope, and without
+    # a scope (the retired manager default is gone) a non-owner could reach no one.
+    PERMISSION_GROUPS.slice(:employees, :insurance, :attendance, :payroll, :adjustments, :requests, :shifts, :performance,
+                            :obligations)
                      .values.flatten -
       %w[finalize_payroll pay_payroll delete_payroll reopen_payroll
          approve_payroll_items create_payroll regenerate_payroll submit_payroll_review
@@ -297,19 +304,42 @@ class PermissionRole < ApplicationRecord
     DR_MANAGEMENT_PERMISSIONS
   ).freeze
 
-  # Canonical data-scope names. Branch membership is shift-driven; "area" is a
-  # first-class tier (branches under an area manager). The legacy
-  # managed_employees scope has been folded into "branch".
-  SCOPE_OPTIONS = %w[self branch area business].freeze
+  # Branch access scopes (2026-12-06) — the ONLY source of branch-level and
+  # employee-level access for every SCOPABLE_PERMISSIONS entry. Permission
+  # Roles are the single source of truth; branch records carry no manager
+  # assignments any more. Each held scopable permission MUST have one of these
+  # (#branch_scopes_present); resolved by OrganizationAccess::BranchAccess:
+  #   self                  the holder's own records only — no branch
+  #   current_shift_branch  the branch of the holder's applicable shift on the
+  #                         current business day (User#effective_branch_on with
+  #                         BusinessDay.current) — an active branch of their own
+  #                         business, or none
+  #   selected_branches     exactly the branches listed for (role, permission)
+  #                         in permission_role_branch_scopes; none listed = none
+  #   all_branches          every branch of the holder's business, plus its
+  #                         business-level records — granted by the owner only
+  #                         (OrganizationAccess::PermissionGrants)
+  # Anything else — a missing value, the retired branch/area/business values or
+  # an unknown string — resolves to no branch access (fail closed).
+  SCOPE_OPTIONS = %w[self current_shift_branch selected_branches all_branches].freeze
+  SELF_SCOPE            = "self".freeze
+  CURRENT_SHIFT_BRANCH  = "current_shift_branch".freeze
+  SELECTED_BRANCHES     = "selected_branches".freeze
+  ALL_BRANCHES          = "all_branches".freeze
 
-  # Legacy scope value → canonical. Applied on read (#scope_for) and normalized
-  # into storage on save (before_validation) so pre-migration data keeps working
-  # until the legacy names are fully removed in the final cleanup phase.
-  LEGACY_SCOPE_ALIASES = {
-    "self_only"              => "self",
-    "branch_only"            => "branch",
-    "business_wide"          => "business"
-  }.freeze
+  # Permissions whose records stay visible on the holder's OWN shift days
+  # whatever the branch scope — DailyReconciliationPolicy::Scope always adds
+  # the reconciliations whose branch and business date one of the user's own
+  # shift assignments covered. Role Edit explains it for an empty Selected
+  # Branches list (no authorization reads this list).
+  OWN_SHIFT_DAYS_SCOPE_PERMISSIONS = %w[view_daily_reconciliation].freeze
+
+  # The retired general scope values (manager-based, removed 2026-12-06).
+  # Never valid, never mapped automatically: a role still holding one resolves
+  # to no access until an administrator (or the owner-approved legacy
+  # migration, OrganizationAccess::LegacyBranchScopeMigration) chooses a new
+  # scope. Listed only so reports can name them.
+  LEGACY_SCOPE_VALUES = %w[branch area business self_only branch_only business_wide].freeze
 
   # ── Inventory warehouse scopes — the ONLY source of inventory warehouse
   # access (approved 2026-11-27) ─────────────────────────────────────────────
@@ -380,11 +410,20 @@ class PermissionRole < ApplicationRecord
     WAREHOUSE_SCOPABLE_PERMISSIONS.filter_map { |perm| (scope = warehouse_scope_for(perm)) && [ perm, scope ] }.to_h
   end
 
+  # Blank → nil; anything else is kept as stored (no alias mapping: a legacy
+  # value is never silently translated into a new scope).
   def self.normalize_scope(value)
-    return nil if value.blank?
+    value.blank? ? nil : value.to_s
+  end
 
-    v = value.to_s
-    LEGACY_SCOPE_ALIASES.fetch(v, v)
+  # Whether `perm` takes a branch scope (every scopable, non-inventory permission).
+  def self.branch_scopable?(perm) = SCOPABLE_PERMISSIONS.include?(perm.to_s)
+
+  # The fail-closed scope a role-type default fills in for a scopable
+  # permission: the narrowest value the permission accepts.
+  def self.narrowest_scope_for(perm)
+    options = scope_options_for(perm)
+    options.include?(SELF_SCOPE) ? SELF_SCOPE : SELECTED_BRANCHES
   end
 
   # Permissions that require other permissions to be meaningful.
@@ -555,6 +594,12 @@ class PermissionRole < ApplicationRecord
     # visibly, with their scope rows.
     if role_type.present? && Array(permissions).reject(&:blank?).empty?
       self.permissions = DEFAULT_PERMISSIONS_BY_ROLE_TYPE.fetch(role_type, []) - REQUIRED_WAREHOUSE_SCOPE_PERMISSIONS
+      # Every scopable default gets an explicit, narrowest scope (own records,
+      # or an empty Selected Branches list) — never a broader implicit one.
+      # The administrator widens it deliberately in Role Edit.
+      self.permission_scopes = (permission_scopes || {}).merge(
+        (permissions & SCOPABLE_PERMISSIONS).index_with { |perm| self.class.narrowest_scope_for(perm) }
+      ) { |_perm, existing, _default| existing.presence || _default }
     end
 
     # A retired permission is never kept: dropped on every save, with its
@@ -574,6 +619,7 @@ class PermissionRole < ApplicationRecord
   validate  :permissions_are_valid
   validate  :scopes_are_valid
   validate  :warehouse_scopes_present
+  validate  :branch_scopes_present
   validate  :dependencies_satisfied
 
   scope :ordered, -> { order(:name) }
@@ -637,6 +683,18 @@ class PermissionRole < ApplicationRecord
         next
       end
     end
+  end
+
+  # Every scopable (branch-scoped) permission the role holds needs an explicit,
+  # valid branch scope — there is no implicit default any more (2026-12-06).
+  # An invalid value is reported by #scopes_are_valid; this names the missing.
+  def branch_scopes_present
+    missing = (Array(permissions) & SCOPABLE_PERMISSIONS).reject { |perm| scope_for(perm) }
+    return if missing.empty?
+
+    labels = missing.map { |perm| I18n.t("admin.permission_roles.permissions.#{perm}", default: perm) }
+    errors.add(:permission_scopes, I18n.t("admin.permission_roles.errors.branch_scope.required", permissions: labels.join(", ")),
+               permissions: missing)
   end
 
   # Every warehouse-scopable inventory permission the role holds needs an

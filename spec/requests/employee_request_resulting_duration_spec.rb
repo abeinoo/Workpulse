@@ -27,7 +27,7 @@ RSpec.describe "Employee request resulting work duration", type: :request do
   end
 
   before do
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     sign_in manager
   end
 

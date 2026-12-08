@@ -48,13 +48,14 @@ RSpec.describe "Payroll line item API scope", type: :request do
   end
 
   before do
-    branch_a.update_column(:branch_manager_id, manager_a.id)
-    branch_b.update_column(:branch_manager_id, manager_b.id)
-    branch_c.update_column(:branch_manager_id, direct_manager.id)
     create(:shift_assignment, user: employee_a,    branch: branch_a, shift: shift)
     create(:shift_assignment, user: employee_b,    branch: branch_b, shift: shift)
     create(:shift_assignment, user: direct_report, branch: branch_c, shift: shift)
-    [ manager_a, manager_b, direct_manager ].each { |m| m.update_column(:permission_role_id, manager_role.id) }
+    # 2026-12-06: each manager's own role, Selected Branches = their branch.
+    { manager_a => branch_a, manager_b => branch_b, direct_manager => branch_c }.each do |m, branch|
+      own_role_copy!(m, manager_role)
+      manage_branch!(m, branch)
+    end
   end
 
   def approve(as_user, line_item_id)

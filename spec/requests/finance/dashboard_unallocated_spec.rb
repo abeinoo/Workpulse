@@ -51,7 +51,7 @@ RSpec.describe "Finance::Dashboard — unallocated costs", type: :request do
       role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: [ "view_finance_dashboard", *permissions ])
       create(:user, business: business).tap do |u|
         u.update_column(:permission_role_id, role.id)
-        [ branch, branch_b ].each { |b| b.update!(branch_manager: u) }
+        [ branch, branch_b ].each { |b| manage_branch!(u, b) }
       end
     end
 

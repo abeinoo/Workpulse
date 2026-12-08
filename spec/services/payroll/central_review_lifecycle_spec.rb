@@ -17,7 +17,7 @@ RSpec.describe Payroll::CentralReview do
   end
 
   let(:accountant)       { create(:user, business: business, permission_role: role(%w[view_payroll submit_payroll_review finalize_payroll])) }
-  let(:central_reviewer) { create(:user, business: business, permission_role: role(%w[view_payroll complete_branch_review], "complete_branch_review" => "business")) }
+  let(:central_reviewer) { create(:user, business: business, permission_role: role(%w[view_payroll complete_branch_review], "complete_branch_review" => "all_branches")) }
   let(:branch_manager)   { create(:user, business: business, permission_role: role(%w[view_payroll complete_branch_review])) }
 
   let(:branch_employee)   { create(:user, business: business) }
@@ -25,7 +25,7 @@ RSpec.describe Payroll::CentralReview do
   let!(:branch_entry)     { create(:payroll_entry, payroll_period: period, user: branch_employee, net_salary: 1_000) }
 
   before do
-    branch_a.update!(branch_manager: branch_manager)
+    manage_branch!(branch_manager, branch_a)
     create(:shift_assignment, user: branch_employee, shift: shift, branch: branch_a, effective_from: Date.new(2026, 1, 1))
   end
 
@@ -232,13 +232,13 @@ RSpec.describe Payroll::CentralReview do
       expect(logs("branch_changes_requested").sole.metadata_hash).to include("comment" => "Check overtime", "central" => true)
     end
 
-    it "gives a resubmitted branch slot back to its branch manager, not the requester" do
+    it "returns a resubmitted branch slot to pending with no reviewer — never the requester" do
       Payroll::ChangesRequester.call(period: period, branch: branch_a, reviewer: central_reviewer, comment: "Fix")
       expect(branch_slot.reviewer_id).to eq(central_reviewer.id)
 
       submit
 
-      expect(branch_slot).to have_attributes(status: "pending", reviewer_id: branch_manager.id)
+      expect(branch_slot).to have_attributes(status: "pending", reviewer_id: nil)
     end
   end
 end

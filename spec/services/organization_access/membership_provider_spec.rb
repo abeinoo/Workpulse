@@ -43,21 +43,26 @@ RSpec.describe OrganizationAccess::MembershipProvider do
       with_provider(nil) do
         expect { described_class.current_branch_ids(employee) }.to raise_error(described_class::NotRegistered)
         expect { described_class.current_member_ids([ branch_a.id ]) }.to raise_error(described_class::NotRegistered)
+        expect { described_class.assignment_branch_history(employee) }.to raise_error(described_class::NotRegistered)
       end
     end
   end
 
   describe "dispatch" do
-    let(:provider) { double("provider", current_branch_ids: :branch_ids, current_member_ids: :member_ids) }
+    let(:provider) do
+      double("provider", current_branch_ids: :branch_ids, current_member_ids: :member_ids, assignment_branch_history: :history)
+    end
 
     it "passes each operation's argument to the provider and returns its result unchanged" do
       with_provider(provider) do
         expect(described_class.current_branch_ids(employee)).to eq(:branch_ids)
         expect(described_class.current_member_ids([ 1, 2 ])).to eq(:member_ids)
+        expect(described_class.assignment_branch_history(employee)).to eq(:history)
       end
 
       expect(provider).to have_received(:current_branch_ids).with(employee)
       expect(provider).to have_received(:current_member_ids).with([ 1, 2 ])
+      expect(provider).to have_received(:assignment_branch_history).with(employee)
     end
 
     it "propagates a provider error to the caller" do

@@ -61,7 +61,7 @@ RSpec.describe "Laundry cost reports — authorization", type: :request do
   # spec/requests/laundry/branch_consumption_scope_spec.rb (BUG-001).
   it "lets a branch manager view branch consumption scoped to only their own managed branch" do
     manager = user_with("view_laundry_consumption_reports")
-    sales_branch.update!(branch_manager_id: manager.id)
+    manage_branch!(manager, sales_branch)
     other_branch = create(:branch, business: business, branch_type: "sales")
 
     sign_in manager
@@ -72,7 +72,7 @@ RSpec.describe "Laundry cost reports — authorization", type: :request do
 
   it "denies a branch manager access to the business-wide cost summary report without view_laundry_cost_reports" do
     manager = user_with("view_laundry_consumption_reports")
-    sales_branch.update!(branch_manager_id: manager.id)
+    manage_branch!(manager, sales_branch)
 
     sign_in manager
     get laundry_reports_cost_summary_path

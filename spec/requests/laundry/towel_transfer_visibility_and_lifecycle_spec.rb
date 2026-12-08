@@ -14,8 +14,8 @@ RSpec.describe "Laundry towel transfer — status-gated visibility and lifecycle
 
   let(:staff) do
     user_with("view_towel_balances", "create_towel_transfers", "confirm_towel_receipt",
-              scopes: { "view_towel_balances" => "business", "create_towel_transfers" => "business",
-                       "confirm_towel_receipt" => "business" })
+              scopes: { "view_towel_balances" => "all_branches", "create_towel_transfers" => "all_branches",
+                       "confirm_towel_receipt" => "all_branches" })
   end
 
   # A user with laundry permissions but scoped to a branch that is neither the
@@ -23,7 +23,7 @@ RSpec.describe "Laundry towel transfer — status-gated visibility and lifecycle
   let(:outside_branch) { create(:branch, business: business, branch_type: "sales") }
   let(:outside_user) do
     u = user_with("view_towel_balances", "create_towel_transfers", "confirm_towel_receipt")
-    outside_branch.update!(branch_manager_id: u.id)
+    manage_branch!(u, outside_branch)
     u
   end
 

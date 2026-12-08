@@ -23,15 +23,7 @@ class PerformanceReviewPolicy < ApplicationPolicy
       base = scope.for_business(user.business)
 
       if user.can?(:view_monthly_reviews)
-        configured = user.scope_for(:view_monthly_reviews)
-        if user.owner? || configured == "business"
-          base
-        elsif configured
-          filter_by_data_scope(base, configured, user_id_column: :employee_id)
-        else
-          managed_ids = EmployeeScope.new(user).relation.select(:id)
-          base.where(employee_id: user.id).or(base.where(employee_id: managed_ids))
-        end
+        filter_by_data_scope(base, :view_monthly_reviews, user_id_column: :employee_id)
       else
         # Plain employee: only their own finalized reviews.
         base.where(employee_id: user.id, status: "finalized")

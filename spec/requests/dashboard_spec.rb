@@ -324,7 +324,7 @@ RSpec.describe "Dashboard", type: :request do
 
       it "renders today's numbers and pending actions; no schedule, branch table or payroll" do
         future_shift_for(manager)
-        staff_today(Branch.find_by!(branch_manager_id: manager.id))
+        staff_today(Branch.find_by!(name: "Test Branch #{manager.id}"))
         sign_in manager
         get root_path
 
@@ -345,7 +345,7 @@ RSpec.describe "Dashboard", type: :request do
       let(:area_mgr) { create(:user, :area_manager, business: business) }
 
       it "renders the team blocks it oversees, and hides shift widgets" do
-        staff_today(Branch.find_by!(area_manager_id: area_mgr.id))
+        staff_today(Branch.find_by!(name: "Test Branch #{area_mgr.id}"))
         sign_in area_mgr
         get root_path
 
@@ -437,14 +437,13 @@ RSpec.describe "Dashboard", type: :request do
       let(:admin_role) do
         create(:permission_role, business: business,
                permissions: %w[view_attendance view_payroll view_requests approve_requests view_employees],
-               permission_scopes: { "view_attendance" => "business_wide" })
+               permission_scopes: { "view_attendance" => "all_branches" })
       end
       let(:admin) { create(:user, business: business, permission_role: admin_role) }
       let!(:an_employee) { create(:user, business: business) }
 
       it "sees every permitted block without any relationship" do
-        expect(admin.managed_branch_ids).to be_empty
-        expect(admin.area_managed_branch_ids).to be_empty
+        expect(admin.branch_access(:view_employees).branch_ids).to be_empty
         expect(admin.owner?).to be(false)
         staff_today(branch)
 

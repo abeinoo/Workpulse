@@ -151,7 +151,7 @@ RSpec.describe "Role Edit inventory warehouse scopes", type: :request do
            warehouses: { "approve_goods_receipts" => [ nasr_wh.id ] })
       save(permissions: %w[view_goods_receipts view_employees], scopes: { "view_goods_receipts" => "branch_warehouse" })
 
-      expect(role.reload.permission_scopes).to eq("view_goods_receipts" => "branch_warehouse")
+      expect(role.reload.warehouse_scopes).to eq("view_goods_receipts" => "branch_warehouse")
       expect(PermissionRoleWarehouseScope.where(permission_role_id: role.id)).to be_empty
     end
 

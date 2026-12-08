@@ -52,11 +52,13 @@ RSpec.describe "Finance payroll cost visibility", type: :request do
     create(:user, business: in_business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
-  # Manages Alpha and area-manages Bravo — both in the Finance branch scope.
+  # Both branches in the Finance overview (view_expenses Selected Branches =
+  # Alpha + Bravo, 2026-12-06); a view_payroll "selected_branches" scope covers
+  # only Alpha — the former "manages Alpha, area-manages Bravo" fixture.
   def manager_of_both(*permissions, scopes: {})
-    role_user(*permissions, scopes: scopes).tap do |u|
-      branch_a.update_column(:branch_manager_id, u.id)
-      branch_b.update_column(:area_manager_id, u.id)
+    role_user(*permissions, :view_expenses, scopes: scopes.merge("view_expenses" => "selected_branches")).tap do |u|
+      manage_branch!(u, branch_a, branch_b, permissions: %w[view_expenses])
+      manage_branch!(u, branch_a, permissions: %w[view_payroll]) if scopes["view_payroll"] == "selected_branches"
     end
   end
 
@@ -88,7 +90,7 @@ RSpec.describe "Finance payroll cost visibility", type: :request do
     end
 
     it "with view_payroll scoped to Alpha: Alpha's payroll and net only, no totals" do
-      sign_in role_user(:view_expense_reports, :view_payroll).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+      sign_in role_user(:view_expense_reports, :view_payroll).tap { |u| manage_branch!(u, branch_a) }
 
       profitability
       body_has_all_of("7,111.11", "7,444.44")
@@ -104,14 +106,14 @@ RSpec.describe "Finance payroll cost visibility", type: :request do
     end
 
     it "a branch_id parameter does not widen it" do
-      sign_in role_user(:view_expense_reports, :view_payroll).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+      sign_in role_user(:view_expense_reports, :view_payroll).tap { |u| manage_branch!(u, branch_a) }
 
       profitability(branch_id: branch_b.id)
       body_has_none_of(B_PAYROLL, TOTALS)
     end
 
     it "with a business-wide view_payroll scope: every figure, identical to the unrestricted report" do
-      sign_in role_user(:view_expense_reports, :view_payroll, scopes: { "view_payroll" => "business" })
+      sign_in role_user(:view_expense_reports, :view_payroll, scopes: { "view_payroll" => "all_branches" })
       profitability(format: :csv)
 
       body_has_all_of("7111.11", "8222.22", "15333.33", "-15666.66")
@@ -126,7 +128,7 @@ RSpec.describe "Finance payroll cost visibility", type: :request do
     end
 
     it "never shows another business's payroll" do
-      sign_in role_user(:view_expense_reports, :view_payroll, scopes: { "view_payroll" => "business" },
+      sign_in role_user(:view_expense_reports, :view_payroll, scopes: { "view_payroll" => "all_branches" },
                         in_business: create(:business))
       profitability(branch_id: branch_a.id)
       body_has_none_of(A_PAYROLL, B_PAYROLL, TOTALS)
@@ -147,7 +149,7 @@ RSpec.describe "Finance payroll cost visibility", type: :request do
     end
 
     it "with view_payroll scoped to Alpha: only Alpha's payroll group, also under a Bravo branch filter" do
-      viewer = role_user(:view_expense_reports, :view_payroll).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+      viewer = role_user(:view_expense_reports, :view_payroll).tap { |u| manage_branch!(u, branch_a) }
       sign_in viewer
 
       expense_details
@@ -159,7 +161,7 @@ RSpec.describe "Finance payroll cost visibility", type: :request do
     end
 
     it "with a business-wide scope: the full report, reconciling with Branch Profitability" do
-      sign_in role_user(:view_expense_reports, :view_payroll, scopes: { "view_payroll" => "business" })
+      sign_in role_user(:view_expense_reports, :view_payroll, scopes: { "view_payroll" => "all_branches" })
       expense_details
 
       body_has_all_of("7,111.11", "8,222.22", "Aaron Alpha", "Bella Bravo")
@@ -195,14 +197,14 @@ RSpec.describe "Finance payroll cost visibility", type: :request do
 
     it "with view_payroll for only one of the branches in view: still no net profit" do
       sign_in manager_of_both(:view_finance_dashboard, :view_expense_reports, :view_payroll,
-                              scopes: { "view_payroll" => "branch" })
+                              scopes: { "view_payroll" => "selected_branches" })
       dashboard
       body_has_none_of(B_PAYROLL, TOTALS, net_label)
     end
 
     it "with view_payroll for every branch in view: net profit as before" do
       sign_in manager_of_both(:view_finance_dashboard, :view_expense_reports, :view_payroll,
-                              scopes: { "view_payroll" => "business" })
+                              scopes: { "view_payroll" => "all_branches" })
       dashboard
       body_has_all_of(net_label, "15,666.66")
       dashboard_pdf

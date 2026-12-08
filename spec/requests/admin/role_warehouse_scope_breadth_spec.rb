@@ -22,7 +22,7 @@ RSpec.describe "Role warehouse scope breadth (I1)", type: :request do
   let(:narrow_admin) do
     role = inventory_role!(business, name: "Admins",
                                      permissions: %w[manage_roles manage_employees view_employees view_goods_receipts approve_goods_receipts],
-                                     permission_scopes: { "view_employees" => "business", "manage_employees" => "business" })
+                                     permission_scopes: { "view_employees" => "all_branches", "manage_employees" => "all_branches" })
     select_warehouses!(role, [ shubra_wh, central ], permissions: %w[view_goods_receipts])
     select_warehouses!(role, [ shubra_wh ], permissions: %w[approve_goods_receipts])
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }

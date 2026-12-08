@@ -13,15 +13,7 @@ class PerformanceObservationPolicy < ApplicationPolicy
     def resolve
       base = scope.for_business(user.business)
 
-      configured = user.scope_for(:view_notes) || user.scope_for(:create_observations)
-      if user.owner? || configured == "business"
-        base
-      elsif configured
-        filter_by_data_scope(base, configured, user_id_column: :employee_id)
-      else
-        managed_ids = EmployeeScope.new(user).relation.select(:id)
-        base.where(employee_id: user.id).or(base.where(employee_id: managed_ids))
-      end
+      filter_by_data_scope(base, :view_notes, :create_observations, user_id_column: :employee_id)
     end
   end
 end

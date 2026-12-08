@@ -11,17 +11,17 @@ RSpec.describe EmployeeInsuranceProfilePolicy, type: :model do
   let(:branch_role) do
     create(:permission_role, business: business,
            permissions: %w[view_employee_insurance],
-           permission_scopes: { "view_employee_insurance" => "branch" })
+           permission_scopes: { "view_employee_insurance" => "selected_branches" })
   end
   let(:area_role) do
     create(:permission_role, business: business,
            permissions: %w[view_employee_insurance],
-           permission_scopes: { "view_employee_insurance" => "area" })
+           permission_scopes: { "view_employee_insurance" => "selected_branches" })
   end
   let(:business_role) do
     create(:permission_role, business: business,
            permissions: %w[view_employee_insurance],
-           permission_scopes: { "view_employee_insurance" => "business" })
+           permission_scopes: { "view_employee_insurance" => "all_branches" })
   end
   let(:unscoped_manage_role) do
     create(:permission_role, business: business, permissions: %w[view_employee_insurance manage_employee_insurance])
@@ -32,9 +32,9 @@ RSpec.describe EmployeeInsuranceProfilePolicy, type: :model do
   let(:business_user)       { create(:user, business: business, permission_role: business_role) }
 
   before do
-    branch_a.update_column(:branch_manager_id, branch_manager_user.id)
-    branch_a.update_column(:area_manager_id, area_manager_user.id)
-    branch_b.update_column(:area_manager_id, area_manager_user.id)
+    manage_branch!(branch_manager_user, branch_a)
+    manage_branch!(area_manager_user, branch_a)
+    manage_branch!(area_manager_user, branch_b)
   end
 
   let!(:employee_in_branch_a) { create(:user, business: business) }
@@ -71,7 +71,7 @@ RSpec.describe EmployeeInsuranceProfilePolicy, type: :model do
     # No scope configured → the manager hierarchy, as in Scope (SEC-P8-2).
     it "permits a role with manage_employee_insurance for an employee in its scope, not outside it" do
       manager = create(:user, business: business, permission_role: unscoped_manage_role)
-      branch_a.update_column(:branch_manager_id, manager.id)
+      manage_branch!(manager, branch_a)
       expect(subject.new(manager, profile_a).update?).to be true
       expect(subject.new(manager, profile_b).update?).to be false
     end
@@ -126,7 +126,7 @@ RSpec.describe EmployeeInsuranceProfilePolicy, type: :model do
 
     it "falls back to the manager hierarchy when no explicit scope is configured" do
       manager = create(:user, business: business, permission_role: unscoped_manage_role)
-      branch_a.update_column(:branch_manager_id, manager.id)
+      manage_branch!(manager, branch_a)
 
       scope = described_class::Scope.new(manager, EmployeeInsuranceProfile).resolve
       expect(scope).to include(profile_a)

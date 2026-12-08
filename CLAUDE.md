@@ -44,11 +44,11 @@ Every record belongs to a `Business`. Users belong to one business. `Branch` is 
 
 All policies inherit `ApplicationPolicy`. Use `can?(:permission_name)` (delegates to `user.can?`) for permission checks. Never use `user.owner?` directly in action methods — it is handled in `ApplicationPolicy`.
 
-**Data scoping** has two flavours:
-- **Employee scope** (`EmployeeScope`) — limits which *users* a viewer can see. Resolved via `filter_by_data_scope` in `ApplicationPolicy::Scope`.
-- **Branch scope** (`BranchScope`) — limits which *branches* a viewer can access. Resolved via `filter_by_branch_scope`. Used by finance, custody, expenses, and daily-reconciliation management permissions.
+**Data scoping** — Permission Roles are the single source of truth (2026-12-06; branches carry no manager assignments). Every decision goes through **`OrganizationAccess::BranchAccess.for(user, *permissions)`**: the first *held, branch-scopable* permission in the list decides, with its own scope:
+- **Employee scope** (`EmployeeScope#for_permissions`) — which *users* a viewer can see. Policies use `filter_by_data_scope(relation, *permissions)`.
+- **Branch scope** (`BranchScope#grant` / `#for_permissions`) — which *branches*. Policies use `filter_by_branch_scope(relation, *permissions)`, `branch_within_scope?`, `branches_within_scope?`, `all_branches_for?`.
 
-Scope levels: `self → branch → area → business`. Configured per-permission on `PermissionRole#permission_scopes`. `nil` scope means "use the hierarchy default."
+Scope values (per permission, `PermissionRole#permission_scopes`, every scopable permission MUST have one): `self` (own records only), `current_shift_branch` (`User#effective_branch_on(BusinessDay.current)` — active branch of the user's business, else none), `selected_branches` (rows in `permission_role_branch_scopes`, written only by `OrganizationAccess::RoleBranchScopes.replace!`; empty = none), `all_branches` (owner-grantable only). Missing, retired (`branch`/`area`/`business`) or unknown values grant **no branch** — never a fallback. Pass permissions to the helpers, never scope values (`ApplicationPolicy.assert_permissions!` refuses them). Warehouse scopes (`branch_warehouse` / `selected_warehouses`) are a separate domain and unchanged.
 
 When a policy method receives the **class** as `record` (e.g. `authorize SomeModel, :action?` for collection-level actions), guard accordingly — never call instance predicates like `record.open?` on a class. Add a dedicated `bulk_*?` policy method for collection gates.
 

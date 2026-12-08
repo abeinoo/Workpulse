@@ -7147,25 +7147,27 @@ details:not([open]) .permission-group__chevron {
   margin-left: var(--space-1);
 }
 
-.permission-scope-chip--self,
-.permission-scope-chip--self_only {
+.permission-scope-chip--self {
   background: rgba(var(--neutral-rgb), 0.15);
   color: var(--text-3);
 }
 
-.permission-scope-chip--branch,
-.permission-scope-chip--branch_only {
+/* --branch: the inventory warehouse picker's "Branch warehouse" chip state
+   (inventory_scope_summary) — unchanged. */
+.permission-scope-chip--current_shift_branch,
+.permission-scope-chip--branch {
   background: rgba(var(--warning-rgb), 0.15);
   color: var(--warning);
 }
 
-.permission-scope-chip--area {
+.permission-scope-chip--selected_branches {
   background: rgba(var(--accent-rgb), 0.15);
   color: var(--accent);
+  text-transform: none;
 }
 
-.permission-scope-chip--business,
-.permission-scope-chip--business_wide {
+.permission-scope-chip--all_branches,
+.permission-scope-chip--business {
   background: rgba(var(--success-rgb), 0.15);
   color: var(--success);
 }
@@ -17674,6 +17676,25 @@ html[aria-busy="true"] .stt-index__results { opacity: 0.5; pointer-events: none;
 .permission-scope-chip--empty,
 .permission-scope-row--required .permission-scope-chip { border-color: var(--warning); color: var(--warning); background: var(--warning-muted); }
 .permission-scope-chip--business { cursor: default; color: var(--text-3); background: transparent; }
+
+/* ── Branch scope row (Role Edit, 2026-12-06) — a select, its hint and, for
+   Selected Branches, a branch multi-select. Logical properties keep it RTL-safe. */
+.permission-scope-row--branch { flex-direction: column; align-items: stretch; gap: var(--space-1); }
+.permission-scope-row__line { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.permission-scope-row--branch .permission-scope-row__hint,
+.permission-scope-row__legacy { margin: 0; font-size: var(--text-xs); }
+.permission-scope-row__legacy { color: var(--warning); }
+.permission-scope-chip--invalid { color: var(--warning); border-color: var(--warning); background: var(--warning-muted); }
+.permission-scope-row--required .permission-scope-select { border-color: var(--warning); }
+.branch-scope-list { margin: 0; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); min-width: 0; }
+.branch-scope-list__options { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-1) var(--space-3); }
+.branch-scope-list__option { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-1); cursor: pointer; min-width: 0; }
+.branch-scope-list__option span { min-width: 0; overflow-wrap: anywhere; }
+.branch-scope-list__option--inactive { color: var(--text-3); }
+.branch-scope-list__empty { margin: var(--space-2) 0 0; color: var(--warning); font-size: var(--text-xs); }
+@media (max-width: 640px) {
+  .branch-scope-list__options { grid-template-columns: 1fr; }
+}
 
 .scope-picker {
   width: min(34rem, calc(100vw - 2 * var(--space-4)));

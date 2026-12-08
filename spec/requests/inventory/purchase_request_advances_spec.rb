@@ -145,7 +145,7 @@ RSpec.describe "Purchase Request advance payments (HTTP)", type: :request do
         role = inventory_role!(business, name: "Balances manager",
           permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation manage_purchase_request_advances confirm_purchase_request_advances
                           view_employee_balances manage_employee_balances],
-          permission_scopes: { "view_employee_balances" => "business" }
+          permission_scopes: { "view_employee_balances" => "all_branches" }
         )
         create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
       end

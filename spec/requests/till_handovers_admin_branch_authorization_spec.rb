@@ -57,9 +57,9 @@ RSpec.describe "TillHandovers#new/#create — administrative actors without a cu
 
   context "Area Manager with close_till_session permission and no shift assignment" do
     let(:area_manager) { user_with("view_daily_reconciliation", "close_till_session",
-                                   scopes: { "view_daily_reconciliation" => "area" }) }
+                                   scopes: { "view_daily_reconciliation" => "selected_branches" }) }
 
-    before { branch.update!(area_manager: area_manager) }
+    before { manage_branch!(area_manager, branch) }
 
     it "can perform the handover for a branch within their authorized area" do
       sign_in area_manager
@@ -97,7 +97,7 @@ RSpec.describe "TillHandovers#new/#create — administrative actors without a cu
 
   it "does not surface the 'not assigned to a branch' error for a permitted user with no shift assignment" do
     accountant = user_with("view_daily_reconciliation", "close_till_session",
-                           scopes: { "view_daily_reconciliation" => "business" })
+                           scopes: { "view_daily_reconciliation" => "all_branches" })
 
     sign_in accountant
     post till_handovers_path, params: handover_params.merge(daily_reconciliation_id: dr.id)
@@ -107,7 +107,7 @@ RSpec.describe "TillHandovers#new/#create — administrative actors without a cu
 
   it "still blocks a permitted user (business scope) with no daily_reconciliation_id and no shift assignment" do
     accountant = user_with("view_daily_reconciliation", "close_till_session",
-                           scopes: { "view_daily_reconciliation" => "business" })
+                           scopes: { "view_daily_reconciliation" => "all_branches" })
 
     sign_in accountant
     post till_handovers_path, params: handover_params

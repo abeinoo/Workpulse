@@ -37,7 +37,7 @@ RSpec.describe "Security: biometric punch logs authorization (SEC-M2-8)", type: 
   # the hierarchy default).
   def manager_of_a(**options)
     api_user_with(business, *options.fetch(:permissions, [ :view_attendance ]), scopes: options.fetch(:scopes, {})).tap do |user|
-      branch_a.update_column(:branch_manager_id, user.id)
+      manage_branch!(user, branch_a)
     end
   end
 
@@ -103,7 +103,7 @@ RSpec.describe "Security: biometric punch logs authorization (SEC-M2-8)", type: 
   end
 
   it "business-wide view_attendance sees every log of the business" do
-    sign_in api_user_with(business, :view_attendance, scopes: { "view_attendance" => "business" })
+    sign_in api_user_with(business, :view_attendance, scopes: { "view_attendance" => "all_branches" })
 
     get admin_biometric_punch_logs_path
     expect(listed_log_paths).to contain_exactly(path(log_a), path(log_b))
@@ -113,7 +113,7 @@ RSpec.describe "Security: biometric punch logs authorization (SEC-M2-8)", type: 
   end
 
   describe "branch-scoped view_attendance (manages branch A)" do
-    let!(:viewer) { manager_of_a(scopes: { "view_attendance" => "branch" }) }
+    let!(:viewer) { manager_of_a(scopes: { "view_attendance" => "selected_branches" }) }
 
     before { sign_in viewer }
 

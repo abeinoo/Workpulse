@@ -56,7 +56,7 @@ RSpec.describe OrganizationAccess::Accounts do
   describe ".stage_role" do
     let(:role_admin) do
       role = create(:permission_role, business: business, permissions: %w[view_employees manage_employees manage_roles],
-                                      permission_scopes: { "manage_employees" => "business" })
+                                      permission_scopes: { "manage_employees" => "all_branches" })
       create(:user, business: business, permission_role: role)
     end
     let(:small_role) { create(:permission_role, business: business, permissions: %w[view_employees]) }

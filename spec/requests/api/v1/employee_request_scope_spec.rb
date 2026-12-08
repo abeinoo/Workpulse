@@ -36,16 +36,16 @@ RSpec.describe "Employee Request Scope", type: :request do
   end
 
   before do
-    branch_a.update_column(:branch_manager_id, manager_a.id)
-    branch_b.update_column(:branch_manager_id, manager_b.id)
-    branch_c.update_column(:branch_manager_id, manager_c.id)
     create(:shift_assignment, user: employee_a, branch: branch_a, shift: shift)
     create(:shift_assignment, user: employee_b, branch: branch_b, shift: shift)
     create(:shift_assignment, user: employee_c, branch: branch_c, shift: shift)
     # Permission-driven: managers need view_requests + approve_requests.
     # EmployeeScope handles the data scope via branch relationships.
-    [ manager_a, manager_b, manager_c ].each do |m|
-      m.update_column(:permission_role_id, manager_role.id)
+    # 2026-12-06: each manager reaches their branch through their own role's
+    # Selected Branches (branch access comes only from role branch scopes).
+    { manager_a => branch_a, manager_b => branch_b, manager_c => branch_c }.each do |m, branch|
+      own_role_copy!(m, manager_role)
+      manage_branch!(m, branch)
     end
   end
 

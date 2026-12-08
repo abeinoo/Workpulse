@@ -9,7 +9,7 @@ RSpec.describe PayrollAdjustmentPolicy, type: :model do
   let(:employee)    { create(:user, business: business) }
 
   before do
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
   end
 
   let(:period)     { create(:payroll_period, business: business, branch: branch) }
@@ -329,7 +329,7 @@ RSpec.describe PayrollAdjustmentPolicy, type: :model do
       let(:other_adj_period) { create(:payroll_period, business: business, branch: other_branch,
                                       period_year: 2025, period_month: 3) }
       let!(:other_branch_adj) do
-        other_branch.update_column(:branch_manager_id, other_mgr.id)
+        manage_branch!(other_mgr, other_branch)
         create(:payroll_adjustment, :cash_incentive,
                payroll_period: other_adj_period,
                user:           other_emp,

@@ -14,17 +14,17 @@ RSpec.describe "Characterization: account-field writes (D1 M1)", type: :request 
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :owner, business: business) }
   let(:hr) do
-    api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "business" })
+    api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "all_branches" })
   end
   let(:role_admin) do
     api_user_with(business, :view_employees, :manage_employees, :manage_roles,
-                  scopes: { "manage_employees" => "business" })
+                  scopes: { "manage_employees" => "all_branches" })
   end
   let(:employee) { create(:user, business: business, email: "emp@example.com", phone_number: "01000000001") }
   # Holds an administrative permission hr lacks: hr does not "cover" this account.
   let(:senior) do
     api_user_with(business, :view_employees, :manage_employees, :manage_roles,
-                  scopes: { "manage_employees" => "business" }, email: "senior@example.com", phone_number: "01000000002")
+                  scopes: { "manage_employees" => "all_branches" }, email: "senior@example.com", phone_number: "01000000002")
   end
 
   def update_user(user, **attrs) = patch(admin_user_path(user), params: { user: attrs })
@@ -169,7 +169,7 @@ RSpec.describe "Characterization: account-field writes (D1 M1)", type: :request 
     let(:manager)  { edr_manager(business: business) }
     let(:reviewer) { edr_reviewer(business: business) }
     let!(:managed_branch) do
-      create(:branch, business: business).tap { |b| b.update_column(:branch_manager_id, manager.id) }
+      create(:branch, business: business).tap { |b| manage_branch!(manager, b) }
     end
     let(:request_record) do
       create(:employee_data_request, business: business, submitted_by: manager,

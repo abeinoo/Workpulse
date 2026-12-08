@@ -7,7 +7,7 @@ RSpec.describe EmployeeDataRequestPolicy do
   let(:requester) { edr_manager(business: business) }
   let(:request)   { create(:employee_data_request, business: business, submitted_by: requester) }
 
-  def user_with(*perms, scopes: { view_all_employee_requests: "business" })
+  def user_with(*perms, scopes: { view_all_employee_requests: "all_branches" })
     edr_user_with(*perms, business: business, scopes: scopes.slice(*perms))
   end
 
@@ -87,8 +87,8 @@ RSpec.describe EmployeeDataRequestPolicy do
     let(:branch) { create(:branch, business: business) }
     let(:branch_manager) do
       user_with(*view_all, :review_employee_requests, :approve_employee_requests,
-                scopes: { view_all_employee_requests: "branch" })
-        .tap { |u| branch.update_column(:branch_manager_id, u.id) }
+                scopes: { view_all_employee_requests: "selected_branches" })
+        .tap { |u| manage_branch!(u, branch) }
     end
     let(:branch_requester) do
       edr_manager(business: business).tap do |u|

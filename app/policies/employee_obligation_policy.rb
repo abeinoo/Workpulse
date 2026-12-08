@@ -16,14 +16,12 @@ class EmployeeObligationPolicy < ApplicationPolicy
   def cancel?   = manage_others?
   def postpone? = manage_others?
 
-  # Employees whose obligations the actor may manage: the configured
-  # manage_obligations data scope, or — when none is configured — the
-  # hierarchy default (EmployeeScope#relation), like the other payroll
-  # policies (SEC-M2-11). The actor's own id is included, as in
+  # Employees whose obligations the actor may manage: the manage_obligations
+  # branch scope (an unresolvable scope reaches nobody else — never
+  # business-wide by default, SEC-M2-11). The actor's own id is included, as in
   # filter_by_data_scope (own obligations stay visible, not changeable).
   def manageable_employee_ids
-    configured = user.scope_for(:manage_obligations)
-    employees  = configured ? EmployeeScope.new(user).for_scope(configured) : EmployeeScope.new(user).relation
+    employees = EmployeeScope.new(user).for_permission(:manage_obligations)
     User.where(business_id: user.business_id)
         .where(id: employees.select(:id)).or(User.where(id: user.id))
         .select(:id)
@@ -33,14 +31,7 @@ class EmployeeObligationPolicy < ApplicationPolicy
     def resolve
       return scope.none unless user.can?(:manage_obligations)
 
-      base = scope.for_business(user.business)
-      if (configured = user.scope_for(:manage_obligations))
-        filter_by_data_scope(base, configured)
-      else
-        # No configured scope → hierarchy default, never business-wide (SEC-M2-11).
-        managed_ids = EmployeeScope.new(user).relation.select(:id)
-        base.where(user_id: managed_ids).or(base.where(user_id: user.id))
-      end
+      filter_by_data_scope(scope.for_business(user.business), :manage_obligations)
     end
   end
 

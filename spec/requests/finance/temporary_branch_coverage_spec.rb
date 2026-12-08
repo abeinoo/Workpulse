@@ -23,7 +23,7 @@ RSpec.describe "Temporary cross-branch coverage", type: :request do
   def role_with(*perms)
     business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}", permissions: perms,
-      permission_scopes: perms.index_with { "business_wide" }
+      permission_scopes: perms.index_with { "all_branches" }
     )
   end
 

@@ -12,7 +12,7 @@ RSpec.describe "Deposit Verification deposit badge with several linked lines", t
   let(:viewer) do
     perms = %w[view_deposit_verification verify_deposits manual_match_deposits]
     role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms,
-                                             permission_scopes: perms.index_with { "business_wide" })
+                                             permission_scopes: perms.index_with { "all_branches" })
     create(:user, business: business, preferred_locale: "en").tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 

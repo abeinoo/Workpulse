@@ -36,7 +36,7 @@ RSpec.describe "Finance::DailyReconciliations#new / #create — date-aware branc
   # cashier-level permission set with a permanent Shoubra assignment.
   let(:reception) do
     user_with("view_daily_reconciliation", "create_till_session", "close_till_session",
-              scopes: { "view_daily_reconciliation" => "branch" })
+              scopes: { "view_daily_reconciliation" => "selected_branches" })
   end
 
   before do
@@ -133,7 +133,7 @@ RSpec.describe "Finance::DailyReconciliations#new / #create — date-aware branc
   describe "Anton — permanent Shoubra + temporary Nasr City Aug 17-18" do
     let(:anton) do
       user_with("view_daily_reconciliation", "create_till_session", "close_till_session",
-                scopes: { "view_daily_reconciliation" => "branch" })
+                scopes: { "view_daily_reconciliation" => "selected_branches" })
     end
 
     before do

@@ -123,8 +123,8 @@ RSpec.describe "TillRefunds — independent refund/return, decoupled from Cashie
   # ── 7. Area Manager can refund within authorized branches ──────────────
   it "allows an Area Manager with process_till_refund to refund a branch in their BranchScope" do
     area_manager = user_with("view_daily_reconciliation", "process_till_refund",
-                             scopes: { "process_till_refund" => "area" })
-    branch.update!(area_manager: area_manager)
+                             scopes: { "process_till_refund" => "selected_branches" })
+    manage_branch!(area_manager, branch)
 
     sign_in area_manager
     post till_refunds_path, params: refund_params
@@ -136,9 +136,9 @@ RSpec.describe "TillRefunds — independent refund/return, decoupled from Cashie
   # ── 8. Area Manager cannot refund outside BranchScope ───────────────────
   it "blocks an Area Manager from refunding a branch outside their BranchScope" do
     area_manager = user_with("view_daily_reconciliation", "process_till_refund",
-                             scopes: { "process_till_refund" => "area" })
+                             scopes: { "process_till_refund" => "selected_branches" })
     # area_manager manages `other_branch`, not `branch` — dr belongs to `branch`.
-    other_branch.update!(area_manager: area_manager)
+    manage_branch!(area_manager, other_branch)
 
     sign_in area_manager
     post till_refunds_path, params: refund_params

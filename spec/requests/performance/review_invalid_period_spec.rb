@@ -8,7 +8,7 @@ RSpec.describe "Performance review with an invalid period", type: :request do
   let(:department) { create(:department, business: business) }
   let(:employee)   { create(:user, business: business, department: department) }
   let(:manager) do
-    api_user_with(business, :view_monthly_reviews, :manage_reviews, scopes: { "view_monthly_reviews" => "business" })
+    api_user_with(business, :view_monthly_reviews, :manage_reviews, scopes: { "view_monthly_reviews" => "all_branches" })
   end
 
   before do

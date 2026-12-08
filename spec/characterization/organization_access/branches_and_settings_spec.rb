@@ -45,13 +45,13 @@ RSpec.describe "Characterization: Organization & Access branches and settings", 
       expect(Branch.active.for_business(business)).not_to include(branch)
     end
 
-    it "assigns branch and area managers from the same business (management drives access scopes)" do
+    it "has no branch / area manager assignment any more (2026-12-06): manager params are ignored and grant nothing" do
       manager = create(:user, business: business)
       branch  = create(:branch, business: business)
-      patch admin_branch_path(branch), params: { branch: { branch_manager_id: manager.id, area_manager_id: manager.id } }
-      expect(manager.reload.managed_branch_ids).to eq([ branch.id ])
-      expect(manager.area_managed_branch_ids).to eq([ branch.id ])
-      expect(manager.manages_branch?).to be(true)
+      patch admin_branch_path(branch), params: { branch: { name: "Renamed", branch_manager_id: manager.id, area_manager_id: manager.id } }
+      expect(branch.reload.name).to eq("Renamed")
+      expect(Branch.column_names).not_to include("branch_manager_id", "area_manager_id")
+      expect(manager.branch_access(:view_employees).branch_ids).to eq([])
     end
 
     it "deletes a never-used branch (with a reason; another branch stays active)" do

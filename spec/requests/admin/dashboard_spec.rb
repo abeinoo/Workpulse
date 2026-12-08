@@ -52,7 +52,7 @@ RSpec.describe "Admin dashboard data scoping", type: :request do
 
   def branch_manager(scopes: {})
     manager = role_user(%w[view_employees view_attendance view_payroll view_requests], scopes: scopes)
-    branch_a.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch_a)
     manager
   end
 
@@ -105,7 +105,7 @@ RSpec.describe "Admin dashboard data scoping", type: :request do
 
   context "a branch manager with an explicit branch scope" do
     let(:viewer) do
-      branch_manager(scopes: { "view_employees" => "branch", "view_payroll" => "branch", "view_requests" => "branch" })
+      branch_manager(scopes: { "view_employees" => "selected_branches", "view_payroll" => "selected_branches", "view_requests" => "selected_branches" })
     end
 
     it_behaves_like "a branch-limited viewer"
@@ -114,7 +114,7 @@ RSpec.describe "Admin dashboard data scoping", type: :request do
   context "a business-wide viewer without draft payroll access" do
     let(:viewer) do
       role_user(%w[view_employees view_payroll view_requests],
-                scopes: { "view_employees" => "business", "view_payroll" => "business", "view_requests" => "business" })
+                scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches", "view_requests" => "all_branches" })
     end
 
     it "keeps every branch's staff, finalized periods and counts, but no drafts" do

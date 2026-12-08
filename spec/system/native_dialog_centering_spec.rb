@@ -10,7 +10,7 @@ require "rails_helper"
 RSpec.describe "Native dialog centring", type: :system do
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :branch_manager, :owner, business: business) }
-  let(:branch)   { Branch.find_by!(branch_manager_id: owner.id) }
+  let(:branch)   { Branch.find_by!(name: "Test Branch #{owner.id}") }
 
   WIDTHS = { desktop: [ 1280, 800 ], mobile: [ 375, 740 ] }.freeze
 

@@ -341,7 +341,7 @@ RSpec.describe "Characterization: request permission payroll effects" do
       own = penalty_line("late_penalty", -100.0, 40)
       req = permission(:late_permission, 30)
       outsider = api_user_with(business, :view_requests, :approve_requests,
-                               scopes: { "view_requests" => "business", "approve_requests" => "self" })
+                               scopes: { "view_requests" => "all_branches", "approve_requests" => "self" })
       sign_in outsider
 
       patch approve_employee_request_path(req)

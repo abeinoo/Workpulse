@@ -211,27 +211,19 @@ class Admin::ShiftTemplatesController < Admin::BaseController
   end
 
   # Branches the actor may assign shifts to — the same set the Assign Shift form
-  # offers (ShiftAssignmentsController#load_form_data): every active branch for a
-  # business-wide scope, otherwise the branches they manage, area-manage or
-  # currently belong to.
+  # offers (ShiftAssignmentsController#load_form_data): the active branches of
+  # the assign_shifts → view_shifts → view_employees branch scope (every active
+  # branch for All Branches; none when the scope is unresolvable).
   def assignable_branches
-    business = current_user.business
-    scope = current_user.scope_for(:assign_shifts) ||
-            current_user.scope_for(:view_shifts) ||
-            current_user.scope_for(:view_employees)
-    return Branch.for_business(business).active if scope == "business"
-
-    branch_ids = current_user.managed_branch_ids +
-                 current_user.area_managed_branch_ids +
-                 BranchMembership.current_branch_ids(current_user)
-    Branch.for_business(business).active.where(id: branch_ids.uniq)
+    branches = Branch.for_business(current_user.business).active
+    grant    = current_user.branch_access(:assign_shifts, :view_shifts, :view_employees)
+    grant.all? ? branches : branches.where(id: grant.branch_ids)
   end
 
   # The employees this user may apply a template to — the same pool the Assign
-  # Shift form uses (ShiftAssignmentsController#scoped_employees): the first
-  # explicitly configured data scope among assign_shifts / view_shifts /
-  # view_employees, otherwise the hierarchy (owner → whole business; managers →
-  # the branches they manage or area-manage).
+  # Shift form uses (ShiftAssignmentsController#scoped_employees): the branch
+  # scope of the first held permission among assign_shifts / view_shifts /
+  # view_employees.
   def scoped_employees
     EmployeeScope.new(current_user)
                  .for_permissions(:assign_shifts, :view_shifts, :view_employees)

@@ -271,7 +271,7 @@ module Payroll
 
     # The branches of the added employees that have no review slot yet — the
     # rule Payroll::SubmitForReview opens slots by (a branch the employee worked
-    # at during the period, with a manager to review it). Floating employees
+    # at during the period). Floating employees
     # have no branch: Payroll::CentralReview#sync! covers them.
     def review_slots_to_open(added_user_ids)
       return [] if added_user_ids.empty?
@@ -279,14 +279,12 @@ module Payroll
       branch_ids = ShiftAssignment.branch_ids_for_users(added_user_ids, from: period.period_start,
                                                                         to: period.period_end).compact
       with_slot  = period.payroll_period_branch_reviews.where.not(branch_id: nil).pluck(:branch_id)
-      Branch.where(id: branch_ids - with_slot).where.not(branch_manager_id: nil)
-            .includes(:branch_manager).order(:name, :id).to_a
+      Branch.where(id: branch_ids - with_slot, business_id: period.business_id).order(:name, :id).to_a
     end
 
     def open_review_slots!(plan)
       plan.new_review_slots.each do |branch|
-        PayrollPeriodBranchReview.create!(payroll_period: period, branch: branch,
-                                          reviewer: branch.branch_manager, status: :pending)
+        PayrollPeriodBranchReview.create!(payroll_period: period, branch: branch, status: :pending)
       end
       period.update!(status: :under_review) if plan.new_review_slots.any? && period.branch_review_completed?
     end

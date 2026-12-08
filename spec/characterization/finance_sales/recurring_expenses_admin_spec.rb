@@ -16,10 +16,10 @@ RSpec.describe "Characterization: recurring expenses administration", type: :req
   let(:category) { create(:expense_category, business: business) }
   let(:manager) do
     api_user_with(business, :view_expenses, :manage_recurring_expenses,
-                  scopes: { "view_expenses" => "branch", "manage_recurring_expenses" => "branch" })
-      .tap { |user| branch_a.update_column(:branch_manager_id, user.id) }
+                  scopes: { "view_expenses" => "selected_branches", "manage_recurring_expenses" => "selected_branches" })
+      .tap { |user| manage_branch!(user, branch_a) }
   end
-  let(:viewer) { api_user_with(business, :view_expenses, scopes: { "view_expenses" => "business" }) }
+  let(:viewer) { api_user_with(business, :view_expenses, scopes: { "view_expenses" => "all_branches" }) }
 
   def template_params(branch, **overrides)
     { recurring_expense: { branch_id: branch.id, expense_category_id: category.id, amount: 200, frequency: "monthly",

@@ -11,7 +11,7 @@ RSpec.describe PayrollLineItemPolicy, type: :model do
   let(:shift) { create(:shift, :fixed_time, business: business) }
 
   before do
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     # Branch membership is shift-driven: assign the employee to the branch.
     create(:shift_assignment, user: employee, branch: branch, shift: shift)
   end
@@ -221,10 +221,10 @@ RSpec.describe PayrollLineItemPolicy, type: :model do
         scoped_manager = create(:user, business: business)
         role = create(:permission_role, business: business,
                       permissions: %w[view_payroll],
-                      permission_scopes: { "view_payroll" => "branch" })
+                      permission_scopes: { "view_payroll" => "selected_branches" })
         scoped_manager.update_column(:permission_role_id, role.id)
         branch_a = create(:branch, business: business)
-        branch_a.update_column(:branch_manager_id, scoped_manager.id)
+        manage_branch!(scoped_manager, branch_a)
         managed_emp   = create(:user, business: business)
         create(:shift_assignment, user: managed_emp, branch: branch_a, shift: shift)
         managed_entry = create(:payroll_entry, payroll_period: period, user: managed_emp)

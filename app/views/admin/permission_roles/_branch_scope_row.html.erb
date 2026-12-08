@@ -1,0 +1,83 @@
+<%# Branch scope of ONE scopable permission (2026-12-06) — the only source of
+    that permission's branch / employee reach. Four explicit choices, no
+    default: Personal Data Only, Current Shift Branch, Selected Branches, and
+    All Branches (shown to the owner only — the server refuses it from anyone
+    else). Selected Branches reveals a multi-select of the branches THIS editor
+    may grant for THIS permission (OrganizationAccess::RoleBranchScopes.options_for);
+    an empty list means no branch, never every branch. Display only —
+    PermissionRole validates the value and RoleBranchScopes validates and
+    saves the list (business, active, within the editor's own reach).
+    A stored value that is no longer valid (the retired branch / area /
+    business scopes) is shown as such, with no option chosen, so it must be
+    replaced deliberately. Locals: perm, permission_role. %>
+<% s = "admin.permission_roles.branch_scope" %>
+<% choices = PermissionRole.scope_options_for(perm) %>
+<% stored = permission_role.scope_for(perm) %>
+<% current = stored.presence_in(choices) %>
+<% owner = current_user.owner? %>
+<% offered_all = choices.include?(PermissionRole::ALL_BRANCHES) && (owner || current == PermissionRole::ALL_BRANCHES) %>
+<% listed = choices - [ PermissionRole::ALL_BRANCHES ] + (offered_all ? [ PermissionRole::ALL_BRANCHES ] : []) %>
+<% offered = (@branch_scope_options || []).select { |option| option[:grantable_for].include?(perm) } %>
+<% selected_ids = Array((@branch_scope_selections || {})[perm]).map(&:to_i) %>
+<%# The reconciliations of the holder's own shift days stay visible whatever
+    the branch scope (PermissionRole::OWN_SHIFT_DAYS_SCOPE_PERMISSIONS) — the
+    hint and the empty-list warning say so for those permissions. %>
+<% own_shift_days = PermissionRole::OWN_SHIFT_DAYS_SCOPE_PERMISSIONS.include?(perm) %>
+<div class="permission-scope-row permission-scope-row--branch"
+     data-permission-role-form-target="scopeRow"
+     data-controller="branch-scope-row"
+     data-for-perm="<%= perm %>"
+     data-testid="branch-scope-<%= perm %>"
+     style="<%= permission_role.has_permission?(perm) ? '' : 'display:none' %>">
+  <div class="permission-scope-row__line">
+    <label class="permission-scope-row__label" for="branch_scope_<%= perm %>"><%= t("admin.permission_roles.form.scope_label") %></label>
+    <%= select_tag "permission_role[permission_scopes][#{perm}]",
+          options_for_select(listed.map { |value| [ t("admin.permission_roles.scopes.#{value}"), value ] },
+                             selected: current,
+                             disabled: (offered_all && !owner ? [ PermissionRole::ALL_BRANCHES ] : [])),
+          include_blank: t("#{s}.prompt"),
+          id: "branch_scope_#{perm}",
+          class: "form-control form-control--xs permission-scope-select",
+          data: { "permission-role-form-target": "scopeSelect", "branch-scope-row-target": "select",
+                  action: "change->branch-scope-row#update", testid: "branch-scope-select-#{perm}" } %>
+  </div>
+  <% if stored && !current %>
+    <p class="form-hint permission-scope-row__legacy" data-testid="branch-scope-legacy-<%= perm %>">
+      <%= t("#{s}.legacy_value", value: stored) %>
+    </p>
+  <% end %>
+  <% listed.each do |value| %>
+    <p class="form-hint permission-scope-row__hint" data-branch-scope-row-target="hint" data-scope="<%= value %>"
+       <%= "hidden" unless value == current %>><%= t(own_shift_days && value == PermissionRole::SELECTED_BRANCHES ? "#{s}.hints.selected_branches_own_shift_days" : "#{s}.hints.#{value}") %></p>
+  <% end %>
+  <% if offered_all && !owner %>
+    <p class="form-hint" data-testid="branch-scope-all-owner-only-<%= perm %>"><%= t("#{s}.all_branches_owner_only") %></p>
+  <% end %>
+
+  <fieldset class="branch-scope-list" data-branch-scope-row-target="list" data-testid="branch-scope-list-<%= perm %>"
+            <%= "hidden" unless current == PermissionRole::SELECTED_BRANCHES %>>
+    <legend class="sr-only"><%= t("#{s}.branches_label", permission: t("admin.permission_roles.permissions.#{perm}")) %></legend>
+    <%= hidden_field_tag "permission_role[branch_scopes][#{perm}][]", "", id: nil %>
+    <% if offered.empty? %>
+      <p class="form-hint"><%= t("#{s}.no_branches") %></p>
+    <% else %>
+      <div class="branch-scope-list__options">
+        <% offered.each do |option| %>
+          <% checked = selected_ids.include?(option[:id]) %>
+          <%# An inactive branch may stay selected (its history stays readable) but is never newly added. %>
+          <label class="branch-scope-list__option<%= ' branch-scope-list__option--inactive' unless option[:active] %>"
+                 data-testid="branch-scope-option-<%= perm %>-<%= option[:id] %>">
+            <%= check_box_tag "permission_role[branch_scopes][#{perm}][]", option[:id], checked,
+                  id: "branch_scope_#{perm}_#{option[:id]}",
+                  disabled: !option[:active] && !checked,
+                  data: { action: "change->branch-scope-row#update" } %>
+            <span><bdi><%= option[:name] %></bdi>
+              <% unless option[:active] %><span class="badge badge-neutral badge-xs"><%= t("#{s}.inactive") %></span><% end %></span>
+          </label>
+        <% end %>
+      </div>
+    <% end %>
+    <p class="form-hint branch-scope-list__empty" data-branch-scope-row-target="empty"
+       data-testid="branch-scope-empty-<%= perm %>" hidden><%= t(own_shift_days ? "#{s}.empty_selection_own_shift_days" : "#{s}.empty_selection") %></p>
+  </fieldset>
+</div>

@@ -15,7 +15,7 @@ module EmployeeDataRequestHelpers
   # Full reviewer/approver, business-wide (an HR-style role).
   def edr_reviewer(business:, **attrs)
     edr_user_with(*EDR_REVIEWER_PERMISSIONS, business: business,
-                  scopes: { view_all_employee_requests: "business" }, **attrs)
+                  scopes: { view_all_employee_requests: "all_branches" }, **attrs)
   end
 
   DEFAULT_JOB_TITLES = [ "كوافير", "مديرة صالون", "ريسبشن" ].freeze

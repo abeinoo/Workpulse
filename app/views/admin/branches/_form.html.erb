@@ -39,31 +39,6 @@
 
   <div class="divider"></div>
 
-  <%# ── Management ─────────────────────────────────────────── %>
-  <h2 class="section-title"><%= t("admin.branches.form.management") %></h2>
-
-  <div class="form-grid">
-    <div class="form-group">
-      <%= f.label :area_manager_id, t("admin.branches.form.area_manager"), class: "form-label" %>
-      <%= f.select :area_manager_id,
-            options_from_collection_for_select(@area_managers, :id, :full_name, branch.area_manager_id),
-            { include_blank: "— #{t('admin.branches.form.unassigned')}" },
-            class: "form-control" %>
-      <p class="form-hint"><%= t("admin.branches.form.area_manager_hint") %></p>
-    </div>
-
-    <div class="form-group">
-      <%= f.label :branch_manager_id, t("admin.branches.form.branch_manager"), class: "form-label" %>
-      <%= f.select :branch_manager_id,
-            options_from_collection_for_select(@managers, :id, :full_name, branch.branch_manager_id),
-            { include_blank: "— #{t('admin.branches.form.unassigned')}" },
-            class: "form-control" %>
-      <p class="form-hint"><%= t("admin.branches.form.branch_manager_hint") %></p>
-    </div>
-  </div>
-
-  <div class="divider"></div>
-
   <%# ── The Location's warehouse — optional, set once, never cleared or
       replaced, never an existing warehouse; never access
       (OrganizationAccess::LocationWarehouse, decision R-e). ── %>

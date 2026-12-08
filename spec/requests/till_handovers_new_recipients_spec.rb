@@ -64,7 +64,7 @@ RSpec.describe "TillHandovers#new — cashier handover recipient list", type: :r
 
   it "shows every active branch employee for a user with business-wide view_daily_reconciliation scope" do
     accountant = user_with("view_daily_reconciliation", "close_till_session",
-                            scopes: { "view_daily_reconciliation" => "business" })
+                            scopes: { "view_daily_reconciliation" => "all_branches" })
     assign_shift(accountant, branch)
     unpermitted = user_with("view_daily_reconciliation")
     assign_shift(unpermitted, branch)

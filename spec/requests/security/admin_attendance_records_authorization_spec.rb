@@ -32,7 +32,7 @@ RSpec.describe "Security: admin attendance record changes", type: :request do
     # business-wide, but not manage_attendance.
     let(:viewer) do
       api_user_with(business, :view_employees, :view_attendance, :view_payroll,
-                    scopes: { "view_employees" => "business", "view_attendance" => "business" })
+                    scopes: { "view_employees" => "all_branches", "view_attendance" => "all_branches" })
     end
 
     before { sign_in viewer }
@@ -63,7 +63,7 @@ RSpec.describe "Security: admin attendance record changes", type: :request do
   describe "with manage_attendance (business scope)" do
     let(:manager) do
       api_user_with(business, :view_attendance, :manage_attendance,
-                    scopes: { "view_attendance" => "business", "manage_attendance" => "business" })
+                    scopes: { "view_attendance" => "all_branches", "manage_attendance" => "all_branches" })
     end
 
     before { sign_in manager }
@@ -82,8 +82,8 @@ RSpec.describe "Security: admin attendance record changes", type: :request do
   describe "branch scope" do
     let(:branch_manager) do
       api_user_with(business, :view_attendance, :manage_attendance,
-                    scopes: { "view_attendance" => "branch", "manage_attendance" => "branch" })
-        .tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+                    scopes: { "view_attendance" => "selected_branches", "manage_attendance" => "selected_branches" })
+        .tap { |u| manage_branch!(u, branch_a) }
     end
 
     before { sign_in branch_manager }

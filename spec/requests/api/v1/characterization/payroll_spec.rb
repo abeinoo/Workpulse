@@ -193,7 +193,7 @@ RSpec.describe "API v1 characterization — payroll & reports", type: :request d
       create(:attendance_record, :checked_out, business: business, user: outsider, branch: other_branch,
              date: Date.new(2026, 9, 10), work_date: Date.new(2026, 9, 10))
       manager = api_user_with(business, :view_employees)
-      branch.update_column(:branch_manager_id, manager.id)
+      manage_branch!(manager, branch)
 
       sign_in manager
       get "/api/v1/reports/attendance", params: { start_date: "2026-09-01", end_date: "2026-09-30" }, as: :json

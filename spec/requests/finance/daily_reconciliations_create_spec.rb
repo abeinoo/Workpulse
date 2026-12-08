@@ -24,7 +24,7 @@ RSpec.describe "Finance::DailyReconciliations#create — explicit business_date"
 
   let(:cashier) do
     user_with("view_daily_reconciliation", "create_till_session", "close_till_session",
-              scopes: { "view_daily_reconciliation" => "branch" })
+              scopes: { "view_daily_reconciliation" => "selected_branches" })
   end
 
   before do
@@ -87,7 +87,7 @@ RSpec.describe "Finance::DailyReconciliations#create — explicit business_date"
   describe "D — same date, different branch succeeds" do
     it "allows creating a DR for the same business_date at a different branch" do
       manager = user_with("view_daily_reconciliation", "create_till_session", "close_till_session",
-                           scopes: { "view_daily_reconciliation" => "business" })
+                           scopes: { "view_daily_reconciliation" => "all_branches" })
       sign_in manager
       target_date = Date.new(2026, 8, 18)
       DailyReconciliation.create!(
@@ -140,7 +140,7 @@ RSpec.describe "Finance::DailyReconciliations#create — explicit business_date"
       get finance_daily_reconciliation_path(dr)
       expect(response).to have_http_status(:ok)
 
-      outsider = user_with("view_daily_reconciliation", scopes: { "view_daily_reconciliation" => "branch" })
+      outsider = user_with("view_daily_reconciliation", scopes: { "view_daily_reconciliation" => "selected_branches" })
       sign_in outsider
       get finance_daily_reconciliation_path(dr)
       expect(response).to have_http_status(:not_found)
@@ -150,7 +150,7 @@ RSpec.describe "Finance::DailyReconciliations#create — explicit business_date"
   describe "H — Anton's temporary Nasr City assignment scenario remains unaffected" do
     it "still grants access to the pre-existing Aug 17/18 Nasr City reconciliations" do
       anton = user_with("view_daily_reconciliation", "close_till_session", "accept_till_handover",
-                        scopes: { "view_daily_reconciliation" => "branch" })
+                        scopes: { "view_daily_reconciliation" => "selected_branches" })
       create(:shift_assignment, business: business, user: anton, branch: other_branch,
              shift: create(:shift, :fixed_time, business: business),
              effective_from: Date.new(2026, 1, 1), effective_to: nil)
@@ -175,7 +175,7 @@ RSpec.describe "Finance::DailyReconciliations#create — explicit business_date"
   describe "I — creating a NEW session today still uses today's branch assignment, never an expired temporary one" do
     it "an actor whose only Nasr City assignment is an expired temporary one cannot create a new Nasr City session today" do
       anton = user_with("view_daily_reconciliation", "create_till_session", "close_till_session",
-                        scopes: { "view_daily_reconciliation" => "branch" })
+                        scopes: { "view_daily_reconciliation" => "selected_branches" })
       create(:shift_assignment, business: business, user: anton, branch: other_branch,
              shift: create(:shift, :fixed_time, business: business),
              effective_from: Date.new(2026, 1, 1), effective_to: nil)
@@ -208,7 +208,7 @@ RSpec.describe "Finance::DailyReconciliations#create — explicit business_date"
   describe "a past business date while another DR at the branch is open" do
     let(:manager) do
       user_with("view_daily_reconciliation", "create_till_session", "close_till_session",
-                scopes: { "view_daily_reconciliation" => "business" })
+                scopes: { "view_daily_reconciliation" => "all_branches" })
     end
 
     let!(:today_open_dr) do

@@ -55,13 +55,7 @@ class EmployeeDataRequestPolicy < ApplicationPolicy
       base = scope.where(business_id: user.business_id)
 
       if user.can?(:view_all_employee_requests)
-        configured = user.scope_for(:view_all_employee_requests)
-        if configured
-          filter_by_data_scope(base, configured, user_id_column: :submitted_by_id)
-        else
-          base.where(submitted_by_id: user.id)
-              .or(base.where(submitted_by_id: EmployeeScope.new(user).relation.select(:id)))
-        end
+        filter_by_data_scope(base, :view_all_employee_requests, user_id_column: :submitted_by_id)
       elsif user.can?(:view_employee_requests)
         base.where(submitted_by_id: user.id)
       else

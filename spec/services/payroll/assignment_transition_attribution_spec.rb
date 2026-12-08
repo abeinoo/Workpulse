@@ -38,8 +38,6 @@ RSpec.describe "Payroll attribution across a mid-period assignment change" do
       create(:payroll_entry, payroll_period: period, user: user, insured: true, employer_insurance_amount: employer,
                              base_salary: employer * 10, total_overtime: 0, total_bonuses: 0, net_salary: employer * 10)
     end
-    branch_a.update!(branch_manager: create(:user, business: business))
-    branch_b.update!(branch_manager: create(:user, business: business))
   end
 
   it "attributes each employee's whole employer insurance by the last assignment" do

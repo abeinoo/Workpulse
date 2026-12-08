@@ -6,7 +6,7 @@ require "rails_helper"
 RSpec.describe "Shift assignment coverage branch", type: :system do
   let(:business)       { create(:business, timezone: "Africa/Cairo") }
   let(:manager)        { create(:user, :branch_manager, business: business, preferred_locale: "en") }
-  let(:manager_branch) { Branch.find_by!(branch_manager_id: manager.id) }
+  let(:manager_branch) { Branch.find_by!(name: "Test Branch #{manager.id}") }
   let!(:shubra)        { create(:branch, business: business, name: "Shubra") }
   let!(:employee) do
     create(:user, business: business, first_name: "Ahmed", last_name: "Mohamed").tap do |u|

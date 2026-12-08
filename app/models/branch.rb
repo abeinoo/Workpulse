@@ -21,8 +21,6 @@ class Branch < ApplicationRecord
        default: "sales", prefix: true
 
   belongs_to :business
-  belongs_to :branch_manager, class_name: "User", optional: true
-  belongs_to :area_manager,   class_name: "User", optional: true
   # History is never deleted or detached with its branch (BUG-026): a branch
   # with any of these is retired by deactivation instead
   # (OrganizationAccess::DeactivateBranch / DeleteBranch).
@@ -60,10 +58,6 @@ class Branch < ApplicationRecord
   validates :latitude,      numericality: { in: -90..90 },    allow_nil: true
   validates :longitude,     numericality: { in: -180..180 },  allow_nil: true
   validates :radius_meters, numericality: { greater_than: 0 }, allow_nil: true
-  # Branch and area managers must belong to the branch's business — the form
-  # lists only own users, but request params are never trusted (OA-S7).
-  validate :managers_in_same_business,
-           if: -> { will_save_change_to_branch_manager_id? || will_save_change_to_area_manager_id? }
 
   scope :active,        -> { where(active: true) }
   scope :for_business,  ->(business) { where(business: business) }
@@ -85,13 +79,5 @@ class Branch < ApplicationRecord
   # transaction that performs the dependent write.
   def self.active_under_share_lock?(id)
     where(id: id).lock("FOR SHARE").pick(:active) == true
-  end
-
-  private
-
-  def managers_in_same_business
-    { branch_manager: branch_manager, area_manager: area_manager }.each do |attribute, manager|
-      errors.add(attribute, :invalid) if manager && manager.business_id != business_id
-    end
   end
 end

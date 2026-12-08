@@ -36,7 +36,7 @@ RSpec.describe "Employee request reviewer-only details visibility", type: :reque
            reason: "نسيت البصمة")
   end
 
-  before { branch.update_column(:branch_manager_id, manager.id) }
+  before { manage_branch!(manager, branch) }
 
   def reviewer_only_selectors = %w[
     [data-testid='window-alert'] [data-testid='attendance-window'] [data-testid='resulting-duration']
@@ -132,7 +132,7 @@ RSpec.describe "Employee request reviewer-only details visibility", type: :reque
       viewer = create(:user, business: business, preferred_locale: "ar",
                       permission_role: create(:permission_role, business: business,
                                               permissions: %w[view_requests],
-                                              permission_scopes: { "view_requests" => "business" }))
+                                              permission_scopes: { "view_requests" => "all_branches" }))
       doc = get_show(viewer)
       expect(response).to have_http_status(:ok)
       expect_no_reviewer_details(doc)

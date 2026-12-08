@@ -72,7 +72,8 @@ RSpec.describe "Finance::DailyReconciliations timeline — Handover Adjustment b
   # every other authorized viewer got a 500 (nil[]) on any DR with an adjustment.
   context "when the viewer is not an owner and lacks the Sales verification permission" do
     def user_with(*perms)
-      role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms)
+      role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms,
+                                            permission_scopes: perms.map(&:to_s).index_with { "all_branches" })
       create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
     end
 

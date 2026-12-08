@@ -2,8 +2,8 @@ class PayrollDashboardController < ApplicationController
   before_action :authenticate_user!
 
   # Every payroll figure here is computed from the entries the viewer may see —
-  # policy_scope(PayrollEntry), the view_payroll scope (configured, else the
-  # hierarchy default; the whole business for the owner), as the API payroll
+  # policy_scope(PayrollEntry), the view_payroll branch scope (the whole
+  # business for the owner and All Branches), as the API payroll
   # report — never from the whole business (decision of 2026-10-19). The branch
   # breakdown also lists only the branches of that scope
   # (PayrollEntryPolicy.visible_branch_ids). No request parameter affects either.
@@ -11,7 +11,7 @@ class PayrollDashboardController < ApplicationController
     authorize :payroll_dashboard, :index?
 
     business = current_user.business
-    @scope_limited = !(current_user.owner? || current_user.scope_for(:view_payroll) == "business")
+    @scope_limited = !current_user.all_branches_access?(:view_payroll)
 
     # ── 6-month trend ────────────────────────────────────────────────────────
     @trend = build_trend(business, months: 6)

@@ -14,7 +14,9 @@ RSpec.describe "Branch deletion safety constraints (BUG-026)" do
     branch_columns = conn.tables.flat_map do |table|
       conn.columns(table).select { |column| column.name.end_with?("branch_id") }.map { |column| [ table, column.name ] }
     end
-    keyed = branch_foreign_keys.map { |fk| [ fk.from_table, fk.column ] }
+    # A composite key (e.g. permission_role_branch_scopes' same-business key on
+    # [branch_id, business_id]) covers its branch column too.
+    keyed = branch_foreign_keys.flat_map { |fk| Array(fk.column).map { |column| [ fk.from_table, column ] } }
 
     expect(branch_columns - keyed).to be_empty
   end

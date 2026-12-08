@@ -123,20 +123,7 @@
                  options: @warehouse_scope_options || [],
                  selected_ids: Array((@warehouse_scope_selections || {})[perm]).map(&:to_i) %>
     <% elsif PermissionRole::SCOPABLE_PERMISSIONS.include?(perm) %>
-      <% scope_choices = PermissionRole.scope_options_for(perm) %>
-      <div class="permission-scope-row"
-           data-permission-role-form-target="scopeRow"
-           data-for-perm="<%= perm %>"
-           style="<%= permission_role.has_permission?(perm) ? '' : 'display:none' %>">
-        <span class="permission-scope-row__label"><%= t("admin.permission_roles.form.scope_label") %></span>
-        <%= select_tag "permission_role[permission_scopes][#{perm}]",
-              options_for_select(
-                scope_choices.map { |s| [t("admin.permission_roles.scopes.#{s}"), s] },
-                permission_role.scope_for(perm)
-              ),
-              class: "form-control form-control--xs permission-scope-select",
-              data: { "permission-role-form-target": "scopeSelect" } %>
-      </div>
+      <%= render "admin/permission_roles/branch_scope_row", perm: perm, permission_role: permission_role %>
     <% end %>
   </div>
 <% end %>

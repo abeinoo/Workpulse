@@ -16,7 +16,7 @@ class BiometricPunchLogPolicy < ApplicationPolicy
 
   # The employees whose punch logs the user may see — the employee filter of the
   # punch-log screen: every employee of the business for manage_devices, else
-  # the view_attendance scope (configured, or own + managed).
+  # the view_attendance branch scope, plus the user's own.
   def self.visible_employees(user)
     employees = user.business.users
     return employees if user.can?(:manage_devices)
@@ -32,13 +32,7 @@ class BiometricPunchLogPolicy < ApplicationPolicy
       return base if user.can?(:manage_devices)
       return scope.none unless user.can?(:view_attendance)
 
-      configured = user.scope_for(:view_attendance)
-      if configured
-        filter_by_data_scope(base, configured, user_id_column: :employee_id)
-      else
-        managed_ids = EmployeeScope.new(user).relation.select(:id)
-        base.where(employee_id: user.id).or(base.where(employee_id: managed_ids))
-      end
+      filter_by_data_scope(base, :view_attendance, user_id_column: :employee_id)
     end
   end
 end

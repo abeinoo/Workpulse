@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -318,8 +318,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
   create_table "branches", force: :cascade do |t|
     t.boolean "active", default: true, null: false
     t.string "address"
-    t.integer "area_manager_id"
-    t.integer "branch_manager_id"
     t.integer "business_id", null: false
     t.datetime "created_at", null: false
     t.boolean "geolocation_enabled", default: false, null: false
@@ -330,10 +328,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.integer "radius_meters", default: 100
     t.datetime "updated_at", null: false
     t.string "branch_type", default: "sales", null: false
-    t.index ["area_manager_id"], name: "index_branches_on_area_manager_id"
-    t.index ["branch_manager_id"], name: "index_branches_on_branch_manager_id"
     t.index ["branch_type"], name: "index_branches_on_branch_type"
     t.index ["business_id"], name: "index_branches_on_business_id"
+    t.index ["id", "business_id"], name: "index_branches_on_id_and_business_id", unique: true
   end
 
   create_table "brands", force: :cascade do |t|
@@ -515,9 +512,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["changed_by_id"], name: "index_employee_attendance_requirements_on_changed_by_id"
     t.index ["user_id", "effective_from", "id"], name: "index_employee_attendance_requirements_on_user_timeline"
     t.check_constraint "source::text = 'backfill'::text OR effective_date_basis IS NULL", name: "employee_attendance_requirements_basis_backfill_only"
-    t.check_constraint "source::text = ANY (ARRAY['creation'::character varying, 'hr_change'::character varying, 'backfill'::character varying]::text[])", name: "employee_attendance_requirements_source"
+    t.check_constraint "source::text = ANY (ARRAY['creation'::character varying::text, 'hr_change'::character varying::text, 'backfill'::character varying::text])", name: "employee_attendance_requirements_source"
     t.check_constraint "status::text <> 'not_reviewed'::text OR source::text = 'backfill'::text", name: "employee_attendance_requirements_not_reviewed_backfill_only"
-    t.check_constraint "status::text = ANY (ARRAY['required'::character varying, 'not_required'::character varying, 'not_reviewed'::character varying]::text[])", name: "employee_attendance_requirements_status"
+    t.check_constraint "status::text = ANY (ARRAY['required'::character varying::text, 'not_required'::character varying::text, 'not_reviewed'::character varying::text])", name: "employee_attendance_requirements_status"
   end
 
   create_table "employee_data_request_events", force: :cascade do |t|
@@ -922,7 +919,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.datetime "updated_at", null: false
     t.index ["business_id", "date"], name: "index_holidays_on_business_id_and_date", unique: true
     t.index ["created_by_id"], name: "index_holidays_on_created_by_id"
-    t.check_constraint "kind::text = ANY (ARRAY['public'::character varying, 'company'::character varying]::text[])", name: "holidays_kind_known"
+    t.check_constraint "kind::text = ANY (ARRAY['public'::character varying::text, 'company'::character varying::text])", name: "holidays_kind_known"
   end
 
   create_table "inventory_access_scope_branches", force: :cascade do |t|
@@ -942,7 +939,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.datetime "updated_at", null: false
     t.index ["business_id"], name: "index_inventory_access_scopes_on_business_id"
     t.index ["user_id"], name: "index_inventory_access_scopes_on_user_id", unique: true
-    t.check_constraint "scope_type::text = ANY (ARRAY['current_shift_branch'::character varying, 'assigned_branches'::character varying, 'selected_warehouses'::character varying, 'all_sales_branches'::character varying]::text[])", name: "inventory_access_scopes_scope_type_valid"
+    t.check_constraint "scope_type::text = ANY (ARRAY['current_shift_branch'::character varying::text, 'assigned_branches'::character varying::text, 'selected_warehouses'::character varying::text, 'all_sales_branches'::character varying::text])", name: "inventory_access_scopes_scope_type_valid"
   end
 
   create_table "inventory_average_cost_changes", force: :cascade do |t|
@@ -969,7 +966,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["product_id"], name: "index_inventory_average_cost_changes_on_product_id"
     t.index ["source_type", "source_id"], name: "index_inventory_average_cost_changes_on_source"
     t.check_constraint "actor_id IS NOT NULL OR system", name: "inventory_average_cost_changes_actor_or_system"
-    t.check_constraint "trigger::text = ANY (ARRAY['receipt_posted'::character varying, 'opening_balance_posted'::character varying, 'document_voided'::character varying, 'manual_recalculation'::character varying, 'batch_replay'::character varying, 'unit_conversion'::character varying]::text[])", name: "inventory_average_cost_changes_trigger_check"
+    t.check_constraint "trigger::text = ANY (ARRAY['receipt_posted'::character varying::text, 'opening_balance_posted'::character varying::text, 'document_voided'::character varying::text, 'manual_recalculation'::character varying::text, 'batch_replay'::character varying::text, 'unit_conversion'::character varying::text])", name: "inventory_average_cost_changes_trigger_check"
   end
 
   create_table "inventory_movements", force: :cascade do |t|
@@ -1012,7 +1009,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["inventory_movement_id"], name: "index_inventory_packaging_entries_on_inventory_movement_id"
     t.index ["product_id", "warehouse_id", "packaging_level_id"], name: "index_inventory_packaging_entries_balance"
     t.index ["source_type", "source_id"], name: "index_inventory_packaging_entries_on_source"
-    t.check_constraint "kind::text = ANY (ARRAY['moved'::character varying, 'breakdown'::character varying, 'count_correction'::character varying, 'conversion'::character varying]::text[])", name: "inventory_packaging_entries_kind_check"
+    t.check_constraint "kind::text = ANY (ARRAY['moved'::character varying::text, 'breakdown'::character varying::text, 'count_correction'::character varying::text, 'conversion'::character varying::text])", name: "inventory_packaging_entries_kind_check"
     t.check_constraint "package_delta <> 0", name: "inventory_packaging_entries_delta_nonzero"
   end
 
@@ -1073,7 +1070,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.check_constraint "factor > 0::numeric", name: "inventory_unit_conversions_factor_positive"
     t.check_constraint "from_unit::text <> to_unit::text", name: "inventory_unit_conversions_units_differ"
     t.check_constraint "length(btrim(reason)) > 0", name: "inventory_unit_conversions_reason_present"
-    t.check_constraint "status::text = ANY (ARRAY['posted'::character varying, 'voided'::character varying]::text[])", name: "inventory_unit_conversions_status_check"
+    t.check_constraint "status::text = ANY (ARRAY['posted'::character varying::text, 'voided'::character varying::text])", name: "inventory_unit_conversions_status_check"
   end
 
   create_table "job_titles", force: :cascade do |t|
@@ -1448,7 +1445,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["pending_audit_event_id"], name: "index_pending_audit_event_attempts_on_pending_audit_event_id"
     t.check_constraint "finished_at >= started_at", name: "pending_audit_event_attempts_times_ordered"
     t.check_constraint "kind::text = 'automatic'::text", name: "pending_audit_event_attempts_kind_known"
-    t.check_constraint "result::text = ANY (ARRAY['delivered'::character varying, 'failed'::character varying]::text[])", name: "pending_audit_event_attempts_result_known"
+    t.check_constraint "result::text = ANY (ARRAY['delivered'::character varying::text, 'failed'::character varying::text])", name: "pending_audit_event_attempts_result_known"
   end
 
   create_table "pending_audit_events", force: :cascade do |t|
@@ -1540,6 +1537,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["reviewer_id"], name: "index_performance_reviews_on_reviewer_id"
   end
 
+  create_table "permission_role_branch_scopes", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "permission_role_id", null: false
+    t.string "permission", null: false
+    t.bigint "branch_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["branch_id"], name: "index_permission_role_branch_scopes_on_branch_id"
+    t.index ["business_id"], name: "index_permission_role_branch_scopes_on_business_id"
+    t.index ["permission_role_id", "permission", "branch_id"], name: "index_permission_role_branch_scopes_unique", unique: true
+    t.check_constraint "permission::text <> ''::text", name: "permission_role_branch_scopes_permission_present"
+  end
+
   create_table "permission_role_warehouse_scopes", force: :cascade do |t|
     t.bigint "business_id", null: false
     t.bigint "permission_role_id", null: false
@@ -1565,6 +1575,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.string "workspace", default: "management", null: false
     t.index ["business_id", "name"], name: "index_permission_roles_on_business_id_and_name", unique: true
     t.index ["business_id"], name: "index_permission_roles_on_business_id"
+    t.index ["id", "business_id"], name: "index_permission_roles_on_id_and_business_id", unique: true
     t.index ["workspace"], name: "index_permission_roles_on_workspace"
   end
 
@@ -1702,7 +1713,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.check_constraint "\"position\" >= 1 AND \"position\" <= 4", name: "product_packaging_levels_position_range"
     t.check_constraint "base_quantity > 0::numeric", name: "product_packaging_levels_base_positive"
     t.check_constraint "contains_quantity > 0::numeric", name: "product_packaging_levels_contains_positive"
-    t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'retired'::character varying]::text[])", name: "product_packaging_levels_status_check"
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying::text, 'retired'::character varying::text])", name: "product_packaging_levels_status_check"
   end
 
   create_table "product_variants", force: :cascade do |t|
@@ -1739,7 +1750,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["warehouse_id"], name: "index_product_warehouse_settings_on_warehouse_id"
     t.check_constraint "low_stock_level >= 0::numeric AND reorder_quantity >= 0::numeric", name: "pws_quantities_non_negative"
     t.check_constraint "status::text = 'active'::text OR status_changed_at IS NOT NULL", name: "pws_inactive_has_change_time"
-    t.check_constraint "status::text = ANY (ARRAY['active'::character varying, 'inactive'::character varying]::text[])", name: "pws_status_known"
+    t.check_constraint "status::text = ANY (ARRAY['active'::character varying::text, 'inactive'::character varying::text])", name: "pws_status_known"
   end
 
   create_table "products", force: :cascade do |t|
@@ -1987,7 +1998,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["user_id"], name: "index_salary_payment_holds_on_user_id"
     t.index ["user_id"], name: "index_salary_payment_holds_one_active_per_user", unique: true, where: "(released_at IS NULL)"
     t.check_constraint "(released_at IS NULL) = (released_by_id IS NULL)", name: "salary_payment_holds_release_complete"
-    t.check_constraint "reason::text = ANY (ARRAY['missing_documents'::character varying, 'incomplete_hiring_paperwork'::character varying, 'pending_hr_review'::character varying, 'administrative_issue'::character varying, 'other'::character varying]::text[])", name: "salary_payment_holds_reason_known"
+    t.check_constraint "reason::text = ANY (ARRAY['missing_documents'::character varying::text, 'incomplete_hiring_paperwork'::character varying::text, 'pending_hr_review'::character varying::text, 'administrative_issue'::character varying::text, 'other'::character varying::text])", name: "salary_payment_holds_reason_known"
   end
 
   create_table "salary_payment_withholdings", force: :cascade do |t|
@@ -2390,7 +2401,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["product_id"], name: "index_stock_count_items_on_product_id"
     t.index ["stock_count_id", "product_id"], name: "index_stock_count_items_on_stock_count_id_and_product_id", unique: true
     t.index ["stock_count_id"], name: "index_stock_count_items_on_stock_count_id"
-    t.check_constraint "quantity_source IS NULL OR (quantity_source::text = ANY (ARRAY['physical'::character varying, 'system'::character varying]::text[]))", name: "stock_count_items_quantity_source_check"
+    t.check_constraint "quantity_source IS NULL OR (quantity_source::text = ANY (ARRAY['physical'::character varying::text, 'system'::character varying::text]))", name: "stock_count_items_quantity_source_check"
   end
 
   create_table "stock_count_submissions", force: :cascade do |t|
@@ -2418,9 +2429,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["stock_count_item_id", "revision"], name: "index_stock_count_submissions_on_item_and_revision", unique: true
     t.index ["submitted_by_id"], name: "index_stock_count_submissions_on_submitted_by_id"
     t.check_constraint "difference = (counted_quantity - system_quantity)", name: "stock_count_submissions_difference_check"
-    t.check_constraint "kind::text = ANY (ARRAY['count'::character varying, 'recount'::character varying]::text[])", name: "stock_count_submissions_kind_check"
+    t.check_constraint "kind::text = ANY (ARRAY['count'::character varying::text, 'recount'::character varying::text])", name: "stock_count_submissions_kind_check"
     t.check_constraint "revision > 0 AND counted_quantity >= 0::numeric", name: "stock_count_submissions_values_check"
-    t.check_constraint "source::text = ANY (ARRAY['screen'::character varying, 'sheet'::character varying, 'import'::character varying]::text[])", name: "stock_count_submissions_source_check"
+    t.check_constraint "source::text = ANY (ARRAY['screen'::character varying::text, 'sheet'::character varying::text, 'import'::character varying::text])", name: "stock_count_submissions_source_check"
   end
 
   create_table "stock_counts", force: :cascade do |t|
@@ -2551,11 +2562,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.check_constraint "\nCASE\n    WHEN cost_attribution::text = 'unallocated'::text THEN btrim(COALESCE(unallocated_reason, ''::text)) <> ''::text\n    ELSE unallocated_reason IS NULL\nEND", name: "stock_issues_unallocated_reason"
     t.check_constraint "cost_attribution IS NULL OR (cost_attribution::text = ANY (ARRAY['warehouse_owner'::character varying, 'beneficiary'::character varying, 'unallocated'::character varying]::text[]))", name: "stock_issues_cost_attribution_known"
     t.check_constraint "cost_attribution IS NULL OR (cost_attribution::text = ANY (ARRAY['warehouse_owner'::character varying, 'beneficiary'::character varying]::text[])) AND branch_id IS NOT NULL OR cost_attribution::text = 'unallocated'::text AND branch_id IS NULL", name: "stock_issues_cost_attribution_branch"
-    t.check_constraint "issue_reason IS NULL OR (issue_reason::text = ANY (ARRAY['internal_use'::character varying, 'damaged'::character varying, 'expired'::character varying, 'lost'::character varying, 'other'::character varying]::text[]))", name: "stock_issues_issue_reason_check"
+    t.check_constraint "issue_reason IS NULL OR (issue_reason::text = ANY (ARRAY['internal_use'::character varying::text, 'damaged'::character varying::text, 'expired'::character varying::text, 'lost'::character varying::text, 'other'::character varying::text]))", name: "stock_issues_issue_reason_check"
     t.check_constraint "issue_reason::text IS DISTINCT FROM 'other'::text OR btrim(COALESCE(issue_reason_note, ''::text)) <> ''::text", name: "stock_issues_other_reason_note_required"
-    t.check_constraint "warehouse_source::text = ANY (ARRAY['selected'::character varying, 'branch_warehouse'::character varying]::text[])", name: "stock_issues_warehouse_source_check"
+    t.check_constraint "warehouse_source::text = ANY (ARRAY['selected'::character varying::text, 'branch_warehouse'::character varying::text])", name: "stock_issues_warehouse_source_check"
     t.check_constraint "workflow::text <> 'quick_issue'::text OR issue_reason IS NOT NULL", name: "stock_issues_quick_issue_reason_required"
-    t.check_constraint "workflow::text = ANY (ARRAY['standard'::character varying, 'quick_issue'::character varying]::text[])", name: "stock_issues_workflow_check"
+    t.check_constraint "workflow::text = ANY (ARRAY['standard'::character varying::text, 'quick_issue'::character varying::text])", name: "stock_issues_workflow_check"
   end
 
   create_table "stock_transfer_items", force: :cascade do |t|
@@ -2618,7 +2629,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["stock_transfer_id"], name: "index_stock_transfer_resolutions_on_stock_transfer_id"
     t.index ["stock_transfer_item_id"], name: "index_stock_transfer_resolutions_on_stock_transfer_item_id"
     t.check_constraint "btrim(reason) <> ''::text", name: "stock_transfer_resolutions_reason_present"
-    t.check_constraint "kind::text = ANY (ARRAY['return_to_source'::character varying, 'write_off'::character varying]::text[])", name: "stock_transfer_resolutions_kind_valid"
+    t.check_constraint "kind::text = ANY (ARRAY['return_to_source'::character varying::text, 'write_off'::character varying::text])", name: "stock_transfer_resolutions_kind_valid"
     t.check_constraint "quantity > 0::numeric", name: "stock_transfer_resolutions_quantity_positive"
   end
 
@@ -2664,13 +2675,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["source_warehouse_id"], name: "index_stock_transfers_on_source_warehouse_id"
     t.index ["submitted_by_id"], name: "index_stock_transfers_on_submitted_by_id"
     t.index ["voided_by_id"], name: "index_stock_transfers_on_voided_by_id"
-    t.check_constraint "(status::text <> ALL (ARRAY['in_transit'::character varying, 'discrepancy'::character varying, 'received'::character varying]::text[])) OR dispatched_at IS NOT NULL AND dispatched_by_id IS NOT NULL AND dispatched_on IS NOT NULL", name: "stock_transfers_dispatch_recorded"
-    t.check_constraint "posting_mode::text = 'direct'::text AND (status::text = ANY (ARRAY['draft'::character varying, 'pending_approval'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying]::text[])) OR posting_mode::text = 'via_transit'::text AND (status::text = ANY (ARRAY['draft'::character varying, 'pending_approval'::character varying, 'awaiting_dispatch'::character varying, 'in_transit'::character varying, 'discrepancy'::character varying, 'received'::character varying, 'rejected'::character varying, 'cancelled'::character varying]::text[]))", name: "stock_transfers_status_matches_posting_mode"
-    t.check_constraint "posting_mode::text = ANY (ARRAY['direct'::character varying, 'via_transit'::character varying]::text[])", name: "stock_transfers_posting_mode_valid"
+    t.check_constraint "(status::text <> ALL (ARRAY['in_transit'::character varying::text, 'discrepancy'::character varying::text, 'received'::character varying::text])) OR dispatched_at IS NOT NULL AND dispatched_by_id IS NOT NULL AND dispatched_on IS NOT NULL", name: "stock_transfers_dispatch_recorded"
+    t.check_constraint "posting_mode::text = 'direct'::text AND (status::text = ANY (ARRAY['draft'::character varying::text, 'pending_approval'::character varying::text, 'approved'::character varying::text, 'rejected'::character varying::text, 'cancelled'::character varying::text])) OR posting_mode::text = 'via_transit'::text AND (status::text = ANY (ARRAY['draft'::character varying::text, 'pending_approval'::character varying::text, 'awaiting_dispatch'::character varying::text, 'in_transit'::character varying::text, 'discrepancy'::character varying::text, 'received'::character varying::text, 'rejected'::character varying::text, 'cancelled'::character varying::text]))", name: "stock_transfers_status_matches_posting_mode"
+    t.check_constraint "posting_mode::text = ANY (ARRAY['direct'::character varying::text, 'via_transit'::character varying::text])", name: "stock_transfers_posting_mode_valid"
     t.check_constraint "status::text <> 'cancelled'::text OR cancellation_reason IS NOT NULL AND btrim(cancellation_reason) <> ''::text", name: "stock_transfers_cancellation_reason_required"
     t.check_constraint "status::text <> 'received'::text OR received_at IS NOT NULL", name: "stock_transfers_receipt_recorded"
     t.check_constraint "status::text <> 'rejected'::text OR rejection_reason IS NOT NULL AND btrim(rejection_reason) <> ''::text", name: "stock_transfers_rejection_reason_required"
-    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying, 'pending_approval'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying, 'awaiting_dispatch'::character varying, 'in_transit'::character varying, 'discrepancy'::character varying, 'received'::character varying]::text[])", name: "stock_transfers_status_valid"
+    t.check_constraint "status::text = ANY (ARRAY['draft'::character varying::text, 'pending_approval'::character varying::text, 'approved'::character varying::text, 'rejected'::character varying::text, 'cancelled'::character varying::text, 'awaiting_dispatch'::character varying::text, 'in_transit'::character varying::text, 'discrepancy'::character varying::text, 'received'::character varying::text])", name: "stock_transfers_status_valid"
   end
 
   create_table "suppliers", force: :cascade do |t|
@@ -2999,7 +3010,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
     t.index ["business_id"], name: "index_warehouses_on_business_id"
     t.index ["business_id"], name: "index_warehouses_one_transit_per_business", unique: true, where: "((kind)::text = 'transit'::text)"
     t.check_constraint "(NOT kind::text IS DISTINCT FROM 'branch'::text) = (branch_id IS NOT NULL)", name: "warehouses_branch_only_for_branch_kind"
-    t.check_constraint "kind IS NULL OR (kind::text = ANY (ARRAY['central'::character varying, 'branch'::character varying, 'transit'::character varying]::text[]))", name: "warehouses_kind_known"
+    t.check_constraint "kind IS NULL OR (kind::text = ANY (ARRAY['central'::character varying::text, 'branch'::character varying::text, 'transit'::character varying::text]))", name: "warehouses_kind_known"
     t.check_constraint "kind::text IS DISTINCT FROM 'branch'::text OR associated_branch_id IS NULL OR associated_branch_id = branch_id", name: "warehouses_owned_associated_only_with_owner"
     t.check_constraint "kind::text IS DISTINCT FROM 'transit'::text OR associated_branch_id IS NULL", name: "warehouses_transit_never_associated"
     t.check_constraint "kind::text IS DISTINCT FROM 'transit'::text OR status::text = 'active'::text", name: "warehouses_transit_always_active"
@@ -3047,8 +3058,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
   add_foreign_key "branch_revenues", "businesses"
   add_foreign_key "branch_revenues", "users", column: "created_by_id"
   add_foreign_key "branches", "businesses"
-  add_foreign_key "branches", "users", column: "area_manager_id"
-  add_foreign_key "branches", "users", column: "branch_manager_id"
   add_foreign_key "brands", "businesses"
   add_foreign_key "businesses", "users", column: "owner_id"
   add_foreign_key "custody_accounts", "branches"
@@ -3234,6 +3243,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100000) do
   add_foreign_key "performance_reviews", "departments"
   add_foreign_key "performance_reviews", "users", column: "employee_id"
   add_foreign_key "performance_reviews", "users", column: "reviewer_id"
+  add_foreign_key "permission_role_branch_scopes", "branches", column: ["branch_id", "business_id"], primary_key: ["id", "business_id"], name: "fk_permission_role_branch_scopes_branch_same_business"
+  add_foreign_key "permission_role_branch_scopes", "businesses"
+  add_foreign_key "permission_role_branch_scopes", "permission_roles", column: ["permission_role_id", "business_id"], primary_key: ["id", "business_id"], name: "fk_permission_role_branch_scopes_role_same_business", on_delete: :cascade
   add_foreign_key "permission_role_warehouse_scopes", "businesses"
   add_foreign_key "permission_role_warehouse_scopes", "permission_roles", on_delete: :cascade
   add_foreign_key "permission_role_warehouse_scopes", "warehouses"

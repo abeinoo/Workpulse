@@ -201,7 +201,7 @@ RSpec.describe "Soft-deleted attendance records" do
   describe "fingerprint corrections" do
     let(:reviewer) do
       role = create(:permission_role, business: business, permissions: %w[view_requests approve_requests],
-                                      permission_scopes: { "approve_requests" => "business" })
+                                      permission_scopes: { "approve_requests" => "all_branches" })
       create(:user, business: business, permission_role: role)
     end
 

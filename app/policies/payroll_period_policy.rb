@@ -47,8 +47,9 @@ class PayrollPeriodPolicy < ApplicationPolicy
     can?(:complete_branch_review) && same_business?
   end
 
-  # The central review (floating employees): business-level reviewers only —
-  # never a branch or area manager (PayrollPeriodBranchReview.central_reviewer?).
+  # The central review (floating employees): reviewers whose
+  # complete_branch_review scope is All Branches only
+  # (PayrollPeriodBranchReview.central_reviewer?).
   def complete_central_review?
     complete_branch_review? && PayrollPeriodBranchReview.central_reviewer?(user)
   end
@@ -59,12 +60,12 @@ class PayrollPeriodPolicy < ApplicationPolicy
     can?(:complete_branch_review) && same_business? && record.editable?
   end
 
-  # Branch managers may request changes from accounting during the review cycle.
+  # Branch reviewers may request changes from accounting during the review cycle.
   def request_changes?
     can?(:complete_branch_review) && same_business? && record.under_review?
   end
 
-  # Accounting can resubmit to branch managers after addressing requested changes.
+  # Accounting can resubmit to the branch reviewers after addressing requested changes.
   def resubmit_for_review?
     can?(:submit_payroll_review) && same_business? && record.under_review?
   end
@@ -158,18 +159,10 @@ class PayrollPeriodPolicy < ApplicationPolicy
     # their configured view_payroll scope. Uses PayrollEntry as the join point.
     def scoped_finalized_periods(base)
       periods = base.where(status: VISIBLE_TO_EMPLOYEE)
-      scope_type = user.scope_for(:view_payroll)
+      grant   = BranchScope.new(user).grant(:view_payroll)
+      return periods if grant.all?
 
-      case scope_type
-      when "business"
-        periods
-      when nil
-        # No explicit scope — use the hierarchy-based employee relation
-        # (employees in branches the user manages as branch_manager / area_manager).
-        periods.where(id: entry_period_ids(EmployeeScope.new(user).relation))
-      else
-        periods.where(id: entry_period_ids(EmployeeScope.new(user).for_scope(scope_type)))
-      end
+      periods.where(id: entry_period_ids(EmployeeScope.new(user).for_grant(grant)))
     end
 
     # Payroll period IDs that contain entries for the given employee relation,
@@ -180,13 +173,11 @@ class PayrollPeriodPolicy < ApplicationPolicy
                   .select(:payroll_period_id)
     end
 
-    # Branches this user is authorized to complete payroll reviews for.
-    # Returns :all for business-wide scope, or an array of branch IDs.
-    # Mirrors PayrollPeriodsController#reviewable_branch_ids_for.
+    # Branches this user is authorized to complete payroll reviews for — the
+    # complete_branch_review branch scope. :all for an all-branches grant,
+    # else an array of branch ids (PayrollPeriodBranchReview.reviewable_branch_ids).
     def branch_review_ids
-      return :all if user.scope_for(:complete_branch_review) == "business"
-
-      (user.managed_branch_ids + user.area_managed_branch_ids).uniq
+      PayrollPeriodBranchReview.reviewable_branch_ids(user)
     end
 
     def employee_self_scope(base)

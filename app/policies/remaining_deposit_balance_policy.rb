@@ -8,17 +8,10 @@ class RemainingDepositBalancePolicy < ApplicationPolicy
 
   class Scope < ApplicationPolicy::Scope
     def resolve
-      base = scope.for_business(user.business)
-      return base if user.owner?
-
-      scope_name = user.scope_for(:settle_remaining_deposit_balance) ||
-                   user.scope_for(:view_daily_reconciliation)
-      return base unless scope_name
-
-      branch_ids = BranchScope.new(user).for_scope(scope_name)
-      return base if branch_ids.empty?
-
-      base.where(branch_id: branch_ids)
+      # The branches of the first held permission's scope; none resolved means
+      # none visible (previously an empty or unset scope showed every balance).
+      filter_by_branch_scope(scope.for_business(user.business),
+                             :settle_remaining_deposit_balance, :view_daily_reconciliation, own_column: nil)
     end
   end
 end

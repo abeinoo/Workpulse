@@ -102,17 +102,6 @@ class User < ApplicationRecord
 
   attr_accessor :login
 
-  # The person changing this account's status — set only by
-  # OrganizationAccess::Accounts (the status toggle and the employee form), so
-  # a deactivation can be attributed and audited. Not persisted.
-  attr_accessor :account_actor
-
-  # A branch manager's account deactivated by a person: recorded on each
-  # managed branch (OrganizationAccess::BranchManagerLifecycle, audited) inside
-  # this save's transaction.
-  after_update :record_branch_manager_deactivation,
-               if: -> { account_actor && saved_change_to_active?(from: true, to: false) }
-
   validates :preferred_locale, inclusion: { in: %w[en ar] }, allow_blank: true
   validates :employee_code,            uniqueness: { scope: :business_id, case_sensitive: false },
                                        allow_blank: true
@@ -213,20 +202,18 @@ class User < ApplicationRecord
     business.owner_id == id
   end
 
-  def manages_area?
-    Branch.where(area_manager_id: id).exists?
+  # Branch access through `permissions` (most-specific first) — the resolved
+  # grant of OrganizationAccess::BranchAccess, the single branch-access rule
+  # (2026-12-06). There is no management assignment on branches any more.
+  def branch_access(*permissions)
+    OrganizationAccess::BranchAccess.for(self, *permissions)
   end
 
-  def manages_branch?
-    Branch.where(branch_manager_id: id).exists?
-  end
-
-  def managed_branch_ids
-    Branch.where(branch_manager_id: id).pluck(:id)
-  end
-
-  def area_managed_branch_ids
-    Branch.where(area_manager_id: id).pluck(:id)
+  # Whether `permissions` reach every branch of the business (owner / All
+  # Branches) — the same answer as branch_access(...).all?, without resolving
+  # any branch list.
+  def all_branches_access?(*permissions)
+    OrganizationAccess::BranchAccess.all_branches?(self, *permissions)
   end
 
   # Single source of truth for "which ShiftAssignment applies to this user on
@@ -299,20 +286,17 @@ class User < ApplicationRecord
     end.uniq.sort
   end
 
-  # Returns the explicitly configured data scope for a permission, or nil if unset.
-  # nil signals "no override" — the caller falls back to the relationship hierarchy.
-  # Owners are exempted: they always get business_wide regardless.
+  # The branch scope configured for a permission on the user's role, or nil.
+  # nil (or an invalid value) grants no branch — there is no hierarchy
+  # fallback any more. Owners always resolve to all_branches. Prefer
+  # #branch_access, which also resolves the branches.
   def scope_for(permission)
-    return "business" if owner?
+    return PermissionRole::ALL_BRANCHES if owner?
 
     permission_role&.scope_for(permission)
   end
 
   private
-
-  def record_branch_manager_deactivation
-    OrganizationAccess::BranchManagerLifecycle.manager_deactivated!(user: self, actor: account_actor)
-  end
 
   # One configured scope's answer: always an Array — anything else raises
   # rather than ever resolving to "every warehouse".

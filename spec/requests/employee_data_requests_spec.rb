@@ -5,7 +5,7 @@ RSpec.describe "Employee data requests", type: :request do
   let(:manager)  { edr_manager(business: business, preferred_locale: "ar") }
   let(:reviewer) { edr_reviewer(business: business, preferred_locale: "ar") }
   let!(:managed_branch) do
-    create(:branch, business: business).tap { |b| b.update_column(:branch_manager_id, manager.id) }
+    create(:branch, business: business).tap { |b| manage_branch!(manager, b) }
   end
 
   describe "manager submission" do
@@ -189,7 +189,6 @@ RSpec.describe "Employee data requests", type: :request do
       expect(employee.permission_role_id).to be_nil
       expect(employee.salary_profiles).to be_empty
       expect(employee.shift_assignments).to be_empty
-      expect(managed_branch.reload.branch_manager_id).to eq(manager.id)
     end
 
     it "rejects only with a reason" do
@@ -304,7 +303,7 @@ RSpec.describe "Employee data requests — server-side authorization", type: :re
   let(:view_all)  { %i[view_employee_requests view_all_employee_requests] }
 
   def user_with(*perms)
-    edr_user_with(*perms, business: business, scopes: { view_all_employee_requests: "business" }.slice(*perms))
+    edr_user_with(*perms, business: business, scopes: { view_all_employee_requests: "all_branches" }.slice(*perms))
   end
 
   def page_for(user)
@@ -390,8 +389,8 @@ RSpec.describe "Employee data requests — server-side authorization", type: :re
   it "denies requests outside the reviewer's scope, even by direct URL" do # 7
     branch = create(:branch, business: business)
     reviewer = edr_user_with(*view_all, :review_employee_requests, :approve_employee_requests, business: business,
-                             scopes: { view_all_employee_requests: "branch" })
-    branch.update_column(:branch_manager_id, reviewer.id)
+                             scopes: { view_all_employee_requests: "selected_branches" })
+    manage_branch!(reviewer, branch)
     sign_in reviewer
     get employee_data_request_path(request_record)
     expect(response).to redirect_to(root_path)

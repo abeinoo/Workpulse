@@ -35,7 +35,7 @@ RSpec.describe "Characterization: employee-page salary panel (SAL M1)", type: :r
   end
 
   def branch_manager(*permissions)
-    role_user(*permissions).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+    role_user(*permissions).tap { |u| manage_branch!(u, branch_a) }
   end
 
   def salary_views = AuditLog.where(action: "view_salary")
@@ -67,7 +67,7 @@ RSpec.describe "Characterization: employee-page salary panel (SAL M1)", type: :r
   end
 
   it "no card and no audit without view_payroll or manage_salary_profiles" do
-    sign_in role_user(:view_employees, scopes: { "view_employees" => "business" })
+    sign_in role_user(:view_employees, scopes: { "view_employees" => "all_branches" })
     expect { get admin_user_path(employee) }.not_to change(salary_views, :count)
     expect(response).to have_http_status(:ok)
     expect(salary_card(employee)).to be_nil

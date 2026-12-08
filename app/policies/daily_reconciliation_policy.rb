@@ -47,19 +47,15 @@ class DailyReconciliationPolicy < ApplicationPolicy
 
   class Scope < ApplicationPolicy::Scope
     def resolve
-      base = scope.for_business(user.business)
-      return base if user.owner?
+      base  = scope.for_business(user.business)
+      grant = BranchScope.new(user).grant(:view_daily_reconciliation)
+      return base if grant.all?
 
-      scope_name = user.scope_for(:view_daily_reconciliation)
-      return base unless scope_name
-
-      branch_ids = BranchScope.new(user).for_scope(scope_name)
-      return base.where(branch_id: branch_ids) if branch_ids.any?
-      return base if scope_name == "business"
-
-      # No managed/area branches — this is a non-manager (a plain cashier),
-      # so fall back to their OWN ShiftAssignment history instead of
-      # excluding them entirely. Resolved PER RECORD, against that record's
+      # The branches of the view_daily_reconciliation scope (none when the
+      # permission is not held or its scope is unresolvable — previously an
+      # unset scope listed every reconciliation of the business), plus the
+      # user's OWN days: the reconciliations of the branch and dates their own
+      # ShiftAssignment history covered. Resolved PER RECORD, against that record's
       # own business_date — never "today" — via an EXISTS correlated to the
       # same effective_from/effective_to bounds ShiftAssignment#active_on
       # uses. A DR index spans many historical business_dates at once, so a
@@ -68,13 +64,36 @@ class DailyReconciliationPolicy < ApplicationPolicy
       # coverage assignment) that has since expired must still grant access
       # to the DR(s) on the date(s) it actually covered, at the branch it
       # actually covered — nothing more, nothing less.
-      base.where(
+      own_days = base.where(
         "EXISTS (SELECT 1 FROM shift_assignments sa " \
         "WHERE sa.user_id = :user_id AND sa.branch_id = daily_reconciliations.branch_id " \
         "AND sa.effective_from <= daily_reconciliations.business_date " \
         "AND (sa.effective_to IS NULL OR sa.effective_to >= daily_reconciliations.business_date))",
         user_id: user.id
       )
+      # Mirrors #show?: the own-session days count only on the cashier path
+      # (without view_daily_reconciliation); a holder of the permission keeps
+      # its branch scope plus their own shift days.
+      own = if user.can?(:view_daily_reconciliation)
+              own_days
+      else
+              own_session_dr_ids.reduce(own_days) { |relation, ids| relation.or(base.where(id: ids)) }
+      end
+      grant.branch_ids.any? ? base.where(branch_id: grant.branch_ids).or(own) : own
+    end
+
+    private
+
+    # The days the user takes part in, exactly as #own_session? defines them
+    # (independent of any shift assignment): they hold or deposit the till,
+    # a handover to them is pending, or they are on either side of a deposit
+    # responsibility transfer. #show? still decides per record (cashier
+    # permission + own session); this only lets the member actions find it.
+    def own_session_dr_ids
+      user_id = user.id
+      [ TillSession.where("depositor_id = :u OR current_holder_id = :u", u: user_id).select(:daily_reconciliation_id),
+        TillHandover.pending.where(to_user_id: user_id).select(:daily_reconciliation_id),
+        DepositResponsibilityTransfer.where("from_user_id = :u OR to_user_id = :u", u: user_id).select(:daily_reconciliation_id) ]
     end
   end
 

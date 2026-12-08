@@ -120,7 +120,36 @@ RSpec.describe "Characterization: BranchMembership (membership primitive)" do
         .update_column(:branch_id, branch_a.id)
 
       expect(member?(outsider, [ branch_a.id ])).to be(true)
-      expect(EmployeeScope.new(create(:user, :owner, business: business)).relation).not_to include(outsider)
+      expect(EmployeeScope.new(create(:user, :owner, business: business)).for_permission(:view_employees)).not_to include(outsider)
+    end
+  end
+
+  # 2026-12-06 — REPORTING ONLY (legacy branch-scope report): every
+  # assignment the user ever held at a branch, with its date range.
+  describe ".assignment_branch_history" do
+    it "lists past, current, future and coverage assignments with their date ranges, skipping branch-less ones" do
+      ended   = assign(employee, branch_a, from: Date.new(2026, 1, 1), to: Date.new(2026, 1, 31))
+      current = assign(employee, branch_a, from: Date.new(2026, 2, 1))
+      future  = assign(employee, branch_b, from: 1.month.from_now.to_date, to: 2.months.from_now.to_date)
+      cover   = create(:shift_assignment, :temporary_coverage, user: employee, branch: branch_b, shift: shift)
+      assign(employee, branch_b, from: Date.new(2025, 1, 1), to: Date.new(2025, 1, 2)).update_column(:branch_id, nil)
+      create(:shift_assignment, user: create(:user, business: business), branch: branch_a, shift: shift) # someone else
+
+      history = BranchMembership.assignment_branch_history(employee)
+      rows = [ ended, current, future, cover ].map { { branch_id: _1.branch_id, effective_from: _1.effective_from, effective_to: _1.effective_to } }
+      expect(history).to match_array(rows)
+      expect(history.map { _1[:branch_id] }).to eq(history.map { _1[:branch_id] }.sort)
+    end
+
+    it "is empty without any assignment and writes nothing" do
+      expect { expect(BranchMembership.assignment_branch_history(employee)).to eq([]) }
+        .not_to change { [ ShiftAssignment.count, ShiftAssignment.maximum(:updated_at) ] }
+    end
+
+    it "is served unchanged through the Organization & Access contract" do
+      assign(employee, branch_a, from: Date.new(2026, 1, 1))
+      expect(OrganizationAccess::MembershipProvider.assignment_branch_history(employee))
+        .to eq(BranchMembership.assignment_branch_history(employee))
     end
   end
 
@@ -149,13 +178,7 @@ RSpec.describe "Characterization: BranchMembership (membership primitive)" do
     end
   end
 
-  it "manager_ids (no production caller) returns the branch/area managers of the user's current branches, without the user" do
-    branch_manager = create(:user, business: business)
-    area_manager   = create(:user, business: business)
-    branch_a.update!(branch_manager: branch_manager, area_manager: area_manager)
-    assign(employee, branch_a)
-
-    expect(BranchMembership.manager_ids(employee)).to contain_exactly(branch_manager.id, area_manager.id)
-    expect(BranchMembership.manager_ids(branch_manager)).to eq([])
+  it "has no manager_ids any more (branch / area manager assignments were removed, 2026-12-06)" do
+    expect(BranchMembership).not_to respond_to(:manager_ids)
   end
 end

@@ -7,7 +7,7 @@ RSpec.describe "Deposit Verification bulk ignore", type: :request do
   let(:cash_pm)  { PaymentMethod.create!(business: business, name: "Cash", settlement_type: "cash", active: true) }
   let(:day)      { Time.current.in_time_zone(business.timezone_object).to_date }
 
-  def user_with(*perms, business: self.business, scope: "business_wide")
+  def user_with(*perms, business: self.business, scope: "all_branches")
     role = business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}",
       permissions: perms,
@@ -170,8 +170,8 @@ RSpec.describe "Deposit Verification bulk ignore", type: :request do
     it "lets a branch-scoped user ignore their branch's lines but not another branch's", :aggregate_failures do
       own   = line!(10)
       other = line!(20, statement: statement_for(other_branch))
-      branch_user = user_with("view_deposit_verification", "verify_deposits", "manual_match_deposits", scope: "branch")
-      branch.update!(branch_manager_id: branch_user.id) # Finance branch scope is management-based (BranchScope)
+      branch_user = user_with("view_deposit_verification", "verify_deposits", "manual_match_deposits", scope: "selected_branches")
+      manage_branch!(branch_user, branch) # Finance branch scope is management-based (BranchScope)
       sign_in branch_user
 
       post bulk_ignore_finance_deposit_verifications_path,

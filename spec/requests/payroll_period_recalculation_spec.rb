@@ -42,7 +42,7 @@ RSpec.describe "Payroll period recalculation", type: :request do
     role = business.permission_roles.create!(name: "Role #{SecureRandom.hex(3)}", permissions: permissions)
     create(:user, business: business).tap do |u|
       u.update_column(:permission_role_id, role.id)
-      branch&.update_column(:branch_manager_id, u.id)
+      (branch && manage_branch!(u, branch))
     end
   end
 
@@ -277,7 +277,6 @@ RSpec.describe "Payroll period recalculation", type: :request do
     let(:omar)  { create(:user, business: business, first_name: "Omar", last_name: "Nasser") }
 
     before do
-      east.update_column(:branch_manager_id, create(:user, business: business).id)
       assignment = create(:shift_assignment, user: omar, branch: east, shift: shift, effective_from: Date.new(2026, 9, 1))
       [ 3, 25, 26 ].each do |d|
         create(:attendance_record, user: omar, branch: east, shift_assignment: assignment, date: oct(d), work_date: oct(d),

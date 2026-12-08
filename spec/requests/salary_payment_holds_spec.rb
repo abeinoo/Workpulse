@@ -12,16 +12,16 @@ RSpec.describe "Salary Payment Holds", type: :request do
   let(:hr) do
     role = business.permission_roles.create!(
       name: "HR", permissions: %w[view_employees view_payroll view_salary_payment_holds manage_salary_payment_holds],
-      permission_scopes: { "view_employees" => "business", "view_payroll" => "business",
-                           "view_salary_payment_holds" => "business", "manage_salary_payment_holds" => "business" }
+      permission_scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches",
+                           "view_salary_payment_holds" => "all_branches", "manage_salary_payment_holds" => "all_branches" }
     )
     create(:user, business: business, permission_role: role)
   end
   let(:viewer) do
     role = business.permission_roles.create!(
       name: "Finance view", permissions: %w[view_employees view_payroll view_salary_payment_holds],
-      permission_scopes: { "view_employees" => "business", "view_payroll" => "business",
-                           "view_salary_payment_holds" => "business" }
+      permission_scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches",
+                           "view_salary_payment_holds" => "all_branches" }
     )
     create(:user, business: business, permission_role: role)
   end
@@ -80,7 +80,7 @@ RSpec.describe "Salary Payment Holds", type: :request do
     it "shows nothing to a user without the hold permission" do
       place_hold
       payroll_only = business.permission_roles.create!(name: "P", permissions: %w[view_employees view_payroll],
-                                                       permission_scopes: { "view_employees" => "business", "view_payroll" => "business" })
+                                                       permission_scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches" })
       sign_in create(:user, business: business, permission_role: payroll_only)
       get admin_user_path(ahmed)
       expect(page.at_css("[data-testid='salary-hold-panel']")).to be_nil

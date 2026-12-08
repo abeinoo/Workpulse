@@ -23,12 +23,7 @@ class PayrollLineItemPolicy < ApplicationPolicy
                             .where(payroll_periods: { business_id: user.business_id })
 
       if user.can?(:view_payroll)
-        configured = user.scope_for(:view_payroll)
-        emp_ids    = if configured
-                       EmployeeScope.new(user).for_scope(configured).select(:id)
-                     else
-                       EmployeeScope.new(user).relation.select(:id)
-                     end
+        emp_ids = EmployeeScope.new(user).for_permission(:view_payroll).select(:id)
         business_items.where(payroll_entries: { user_id: emp_ids })
       else
         scope.joins(:payroll_entry).where(payroll_entries: { user_id: user.id })

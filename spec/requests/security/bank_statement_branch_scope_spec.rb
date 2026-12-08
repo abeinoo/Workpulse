@@ -10,14 +10,14 @@ RSpec.describe "Bank statement branch ownership and scope (BUG-033)", type: :req
   let!(:unmanaged) { create(:branch, business: business, name: "Unmanaged") }
   let(:foreign)    { create(:branch, business: create(:business), name: "Foreign") }
 
-  def importer(scope: "branch")
+  def importer(scope: "selected_branches")
     role = business.permission_roles.create!(name: "Importer #{SecureRandom.hex(3)}",
                                              permissions: %w[view_deposit_verification import_bank_statement],
                                              permission_scopes: { "view_deposit_verification" => scope,
                                                                   "import_bank_statement" => scope })
     create(:user, business: business).tap do |user|
       user.update_column(:permission_role_id, role.id)
-      managed.update!(branch_manager: user)
+      manage_branch!(user, managed)
     end
   end
 
@@ -46,7 +46,7 @@ RSpec.describe "Bank statement branch ownership and scope (BUG-033)", type: :req
   end
 
   it "refuses an inactive branch of the business, even to a business-wide importer, with the same explanation" do
-    sign_in importer(scope: "business")
+    sign_in importer(scope: "all_branches")
     unmanaged.update_column(:active, false)
 
     expect { upload(unmanaged.id) }.not_to change(BankStatement, :count)
@@ -62,8 +62,7 @@ RSpec.describe "Bank statement branch ownership and scope (BUG-033)", type: :req
   end
 
   it "lets a business-wide importer who manages no branch import for any branch, and lists them all" do
-    user = importer(scope: "business")
-    managed.update!(branch_manager: nil)
+    user = importer(scope: "all_branches")
     sign_in user
 
     get new_finance_bank_statement_path

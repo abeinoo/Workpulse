@@ -42,7 +42,6 @@ module Employee
         Field.new(key: "employment_type",                        group: :employment, type: :string),
         Field.new(key: "employment_status",                      group: :employment, type: :string),
         Field.new(key: "employment_end_date",                    group: :employment, type: :date),
-        Field.new(key: "direct_manager",                         group: :employment, type: :string),
         Field.new(key: "basic_salary",                           group: :financial,  type: :decimal, rule: :salary),
         Field.new(key: "salary_type",                            group: :financial,  type: :string,  rule: :salary),
         Field.new(key: "salary_currency",                        group: :financial,  type: :string,  rule: :salary),

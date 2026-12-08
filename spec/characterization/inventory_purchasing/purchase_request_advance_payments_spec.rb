@@ -51,7 +51,7 @@ RSpec.describe "Characterization: Purchase Request advance payments (S2 M1)", ty
   let(:manager) do
     user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "confirm_purchase_request_advances",
               "view_employee_balances", "manage_employee_balances",
-              scopes: { "view_employee_balances" => "business" })
+              scopes: { "view_employee_balances" => "all_branches" })
   end
 
   def purchaser(**attrs)

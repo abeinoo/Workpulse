@@ -17,7 +17,7 @@ RSpec.describe "Payroll overtime override visibility", type: :request do
   # Branch reviewer persona — no override authority, but reviews payroll.
   let(:reviewer) do
     user_with(%w[view_payroll complete_branch_review],
-              scopes: { "view_payroll" => "business", "complete_branch_review" => "business" })
+              scopes: { "view_payroll" => "all_branches", "complete_branch_review" => "all_branches" })
   end
 
   let(:override_reason) { "Forgot to check out on Thursday" }
@@ -164,7 +164,7 @@ RSpec.describe "Payroll overtime override visibility", type: :request do
       end
 
       it "rejects a payroll viewer without manage_payroll_overrides even when the entry is visible" do
-        viewer = user_with(%w[view_payroll view_draft_payroll], scopes: { "view_payroll" => "business" })
+        viewer = user_with(%w[view_payroll view_draft_payroll], scopes: { "view_payroll" => "all_branches" })
         entry  = overridable_entry(period, employee)
         sign_in viewer
 

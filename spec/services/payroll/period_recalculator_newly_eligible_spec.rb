@@ -54,8 +54,8 @@ RSpec.describe Payroll::PeriodRecalculator do
   end
 
   before do
-    north.update_column(:branch_manager_id, north_manager.id)
-    east.update_column(:branch_manager_id, east_manager.id)
+    manage_branch!(north_manager, north)
+    manage_branch!(east_manager, east)
     create(:salary_profile, :daily, user: ahmed, base_amount: 400, effective_from: Date.new(2026, 1, 1))
     [ 1, 2, 5, 6 ].each { |d| work(ahmed, ahmed_assignment, oct(d)) }
     work(omar, omar_assignment, oct(3), late: 60)
@@ -195,14 +195,14 @@ RSpec.describe Payroll::PeriodRecalculator do
   describe "branch and central review" do
     before { enter_profile }
 
-    it "opens a pending review slot for the added employee's branch, assigned to its manager" do
+    it "opens a pending review slot for the added employee's branch, with no pre-assigned reviewer" do
       plan = preview
       expect(plan.new_review_slots).to eq([ east ])
       expect(plan.branches.find { |b| b.branch_id == east.id }).to have_attributes(opens_slot: true, review_status: nil)
 
       apply!
       slot = october.payroll_period_branch_reviews.find_by!(branch: east)
-      expect(slot).to have_attributes(status: "pending", reviewer_id: east_manager.id)
+      expect(slot).to have_attributes(status: "pending", reviewer_id: nil)
       expect(october.reload).to be_under_review
       meta = october.payroll_audit_logs.where(action_type: "recalculated").sole.metadata_hash
       expect(meta["review_slots_opened"]).to eq([ { "branch_id" => east.id, "branch_name" => "East" } ])

@@ -48,30 +48,25 @@ class PayrollEntryPolicy < ApplicationPolicy
 
   # The branches whose payroll a user may see in aggregate (payroll cost per
   # branch, branch breakdowns): none without view_payroll; with it, the
-  # branches of the view_payroll data scope, resolved by BranchScope from the
-  # configured scope (self → none, branch → managed, area → area-managed,
-  # business → all) or, none configured, its default (managed + area-managed;
-  # every branch for the owner). The branch form of the same view_payroll scope
+  # branches of the view_payroll branch scope (OrganizationAccess::BranchAccess:
+  # self → none, current_shift_branch / selected_branches → those, all_branches
+  # and the owner → every branch). The branch form of the same view_payroll scope
   # Scope applies to entries — the single definition Payroll analytics and the
   # Finance & Sales reports (which read it) use (decisions of 2026-10-19).
   def self.visible_branch_ids(user)
     return Set.new.freeze unless user.can?(:view_payroll)
 
-    BranchScope.new(user).for_scope(user.scope_for(:view_payroll)).to_set.freeze
+    BranchScope.new(user).for_permission(:view_payroll).to_set.freeze
   end
 
   # The employees whose payroll a view_payroll holder may see — the employee
-  # form of Scope (its single definition): the configured view_payroll data
-  # scope plus the viewer, or, none configured, EmployeeScope's default. Also
+  # form of Scope (its single definition): the view_payroll branch scope plus
+  # the viewer (an unresolvable scope: the viewer only). Also
   # used for employees without an entry (Payroll::UnsalariedAttendance).
   def self.visible_employees(user)
     return User.none unless user.can?(:view_payroll)
 
-    if (configured = user.scope_for(:view_payroll))
-      User.where(id: EmployeeScope.new(user).for_scope(configured).select(:id)).or(User.where(id: user.id))
-    else
-      User.where(id: EmployeeScope.new(user).relation.select(:id))
-    end
+    User.where(id: EmployeeScope.new(user).for_permission(:view_payroll).select(:id)).or(User.where(id: user.id))
   end
 
   class Scope < ApplicationPolicy::Scope

@@ -40,7 +40,7 @@ RSpec.describe "Advance view scope", type: :request do
   end
 
   it "shows a branch manager with view_payroll only their branch's advances (index and record)" do
-    manager = role_user(:view_payroll).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+    manager = role_user(:view_payroll).tap { |u| manage_branch!(u, branch_a) }
     sign_in manager
 
     expect(index_ids).to contain_exactly(advance_a.id)
@@ -49,7 +49,7 @@ RSpec.describe "Advance view scope", type: :request do
   end
 
   it "follows an area manager's area-managed branches" do
-    sign_in role_user(:view_payroll).tap { |u| branch_b.update_column(:area_manager_id, u.id) }
+    sign_in role_user(:view_payroll).tap { |u| manage_branch!(u, branch_b) }
 
     expect(index_ids).to contain_exactly(advance_b.id)
     expect(show_status(advance_a)).to eq(404)
@@ -65,7 +65,7 @@ RSpec.describe "Advance view scope", type: :request do
   end
 
   it "denies another employee's advances without view_payroll" do
-    viewer = role_user(:view_employees, scopes: { "view_employees" => "business" })
+    viewer = role_user(:view_employees, scopes: { "view_employees" => "all_branches" })
     sign_in viewer
 
     expect(index_ids).to be_empty
@@ -78,7 +78,7 @@ RSpec.describe "Advance view scope", type: :request do
   end
 
   it "follows a configured business-wide scope, never another business" do
-    sign_in role_user(:view_payroll, scopes: { "view_payroll" => "business" })
+    sign_in role_user(:view_payroll, scopes: { "view_payroll" => "all_branches" })
 
     expect(index_ids).to contain_exactly(advance_a.id, advance_b.id)
     expect(show_status(foreign)).to eq(404)

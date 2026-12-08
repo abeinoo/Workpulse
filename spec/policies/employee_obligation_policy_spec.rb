@@ -9,7 +9,7 @@ RSpec.describe EmployeeObligationPolicy, type: :model do
   # hierarchy default, not the whole business (SEC-M2-11).
   let(:manage_obligations_role) do
     create(:permission_role, permissions: %w[view_employees manage_obligations], business: business,
-                             permission_scopes: { "manage_obligations" => "business" })
+                             permission_scopes: { "manage_obligations" => "all_branches" })
   end
   let(:manager_user) do
     create(:user, business: business, permission_role: manage_obligations_role)

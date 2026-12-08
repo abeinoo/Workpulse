@@ -28,7 +28,7 @@ RSpec.describe "Employee request attendance-window protection", type: :request d
            check_in_at: at(13, 19, 5), check_out_at: at(14, 0, 3), status: "present", worked_minutes: 298)
   end
 
-  before { branch.update_column(:branch_manager_id, manager.id) }
+  before { manage_branch!(manager, branch) }
 
   # The fingerprint correction form: the work date's attendance / departure
   # times (prefilled from the record — 19:05 → 00:03 here).

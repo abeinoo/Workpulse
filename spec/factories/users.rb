@@ -21,23 +21,26 @@ FactoryBot.define do
       after(:create) { |u| u.business.update!(owner: u) }
     end
 
-    # Relationship-based manager traits — creates a branch, sets manager relationship,
-    # and grants the standard permission set for that role. Tests that need a manager
-    # WITHOUT specific permissions should create a plain user and set branch relationships
-    # directly, rather than using these traits.
+    # Manager-persona traits (2026-12-06: branch / area manager assignments were
+    # removed — branch access comes only from Permission Role branch scopes).
+    # Each creates a branch and a role OF ITS OWN for this user, with the
+    # standard permission set of that persona, every scopable permission scoped
+    # to Selected Branches = that branch — the access the retired "manages this
+    # branch" relationship used to give. Tests that need a user WITHOUT these
+    # permissions should create a plain user and a role explicitly.
     trait :branch_manager do
       after(:create) do |u|
-        branch = Branch.find_or_create_by!(business: u.business, name: "Test Branch #{u.id}") do |b|
-          b.active = true
-        end
-        branch.update_column(:branch_manager_id, u.id)
-
-        role = PermissionRole.find_or_create_by!(business: u.business, name: "Branch Manager #{u.business_id}") do |r|
-          r.permissions = %w[view_employees view_attendance manage_attendance
-                             view_requests approve_requests
-                             assign_shifts view_shifts
-                             view_payroll complete_branch_review
-                             view_adjustments manage_adjustments approve_adjustments]
+        branch = Branch.find_or_create_by!(business: u.business, name: "Test Branch #{u.id}") { |b| b.active = true }
+        perms  = %w[view_employees view_attendance manage_attendance
+                    view_requests approve_requests
+                    assign_shifts view_shifts
+                    view_payroll complete_branch_review
+                    view_adjustments manage_adjustments approve_adjustments]
+        scoped = perms & PermissionRole::SCOPABLE_PERMISSIONS
+        role   = PermissionRole.create!(business: u.business, name: "Branch Manager #{u.id}", permissions: perms,
+                                        permission_scopes: scoped.index_with { PermissionRole::SELECTED_BRANCHES })
+        scoped.each do |perm|
+          PermissionRoleBranchScope.create!(business_id: u.business_id, permission_role_id: role.id, permission: perm, branch_id: branch.id)
         end
         u.update_column(:permission_role_id, role.id)
       end
@@ -45,17 +48,17 @@ FactoryBot.define do
 
     trait :area_manager do
       after(:create) do |u|
-        branch = Branch.find_or_create_by!(business: u.business, name: "Test Branch #{u.id}") do |b|
-          b.active = true
-        end
-        branch.update_column(:area_manager_id, u.id)
-
-        role = PermissionRole.find_or_create_by!(business: u.business, name: "Area Manager #{u.business_id}") do |r|
-          r.permissions = %w[view_employees view_attendance manage_attendance
-                             view_requests approve_requests
-                             assign_shifts view_shifts
-                             view_payroll view_draft_payroll complete_branch_review
-                             view_adjustments manage_adjustments approve_adjustments]
+        branch = Branch.find_or_create_by!(business: u.business, name: "Test Branch #{u.id}") { |b| b.active = true }
+        perms  = %w[view_employees view_attendance manage_attendance
+                    view_requests approve_requests
+                    assign_shifts view_shifts
+                    view_payroll view_draft_payroll complete_branch_review
+                    view_adjustments manage_adjustments approve_adjustments]
+        scoped = perms & PermissionRole::SCOPABLE_PERMISSIONS
+        role   = PermissionRole.create!(business: u.business, name: "Area Manager #{u.id}", permissions: perms,
+                                        permission_scopes: scoped.index_with { PermissionRole::SELECTED_BRANCHES })
+        scoped.each do |perm|
+          PermissionRoleBranchScope.create!(business_id: u.business_id, permission_role_id: role.id, permission: perm, branch_id: branch.id)
         end
         u.update_column(:permission_role_id, role.id)
       end
@@ -73,13 +76,13 @@ FactoryBot.define do
                                    view_adjustments manage_adjustments approve_adjustments
                                    view_requests pay_advances]
           r.permission_scopes = {
-            "view_payroll"           => "business_wide",
-            "view_payroll_analytics" => "business_wide",
-            "view_adjustments"       => "business_wide",
-            "manage_adjustments"     => "business_wide",
-            "approve_adjustments"    => "business_wide",
-            "view_requests"          => "business_wide",
-            "pay_advances"           => "business_wide"
+            "view_payroll"           => "all_branches",
+            "view_payroll_analytics" => "all_branches",
+            "view_adjustments"       => "all_branches",
+            "manage_adjustments"     => "all_branches",
+            "approve_adjustments"    => "all_branches",
+            "view_requests"          => "all_branches",
+            "pay_advances"           => "all_branches"
           }
         end
         u.update_column(:permission_role_id, role.id)

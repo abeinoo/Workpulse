@@ -14,7 +14,8 @@ RSpec.describe "Finance::DailyReconciliations#create — previous business day s
   let(:nov2)     { Date.new(2026, 11, 2) }
 
   def user_with(*perms)
-    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms)
+    role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: perms,
+                                            permission_scopes: perms.map(&:to_s).index_with { "all_branches" })
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 

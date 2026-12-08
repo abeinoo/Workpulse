@@ -24,7 +24,8 @@ RSpec.describe "Finance::Expenses payment type vs payment source (independent ax
   let(:role) do
     create(:permission_role, business: business,
            permissions: %w[view_expenses create_expenses approve_expenses record_expense_payments],
-           permission_scopes: { "view_expenses" => "business" })
+           permission_scopes: { "view_expenses" => "all_branches", "create_expenses" => "all_branches",
+                                "approve_expenses" => "all_branches", "record_expense_payments" => "all_branches" })
   end
   let(:creator) { create(:user, business: business, permission_role: role) }
 

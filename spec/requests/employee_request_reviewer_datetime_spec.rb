@@ -32,7 +32,7 @@ RSpec.describe "Punch correction review: single approved datetime input", type: 
            check_in_at: at(13, 19, 5), check_out_at: at(14, 0, 3), status: "present", worked_minutes: 298)
   end
 
-  before { branch.update_column(:branch_manager_id, manager.id) }
+  before { manage_branch!(manager, branch) }
 
   def correction(type, time, date:, traits: [])
     create(:employee_request, :punch_correction, *traits, user: employee, correction_type: type,

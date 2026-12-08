@@ -64,7 +64,7 @@ RSpec.describe "Stock transfer approval — Branch Warehouse scope", type: :requ
       no_shift = role_user(%i[view_stock_transfers approve_stock_transfers], scope: "branch_warehouse")
       expect(User.find(no_shift.id).inventory_warehouse_ids(:approve_stock_transfers)).to eq([])
 
-      nasr.update_column(:branch_manager_id, no_shift.id) # managing a branch grants nothing
+      manage_branch!(no_shift, nasr) # managing a branch grants nothing
       expect(User.find(no_shift.id).inventory_warehouse_ids(:approve_stock_transfers)).to eq([])
 
       create(:shift_assignment, user: no_shift, branch: nasr, effective_from: 2.months.ago.to_date, effective_to: 1.month.ago.to_date)

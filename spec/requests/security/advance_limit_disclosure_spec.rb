@@ -23,18 +23,18 @@ RSpec.describe "Advance limit disclosure", type: :request do
                               effective_from: 1.month.ago.to_date, effective_to: nil)
   end
 
-  APPROVER_SCOPES = { "view_requests" => "business", "approve_requests" => "business", "view_employees" => "business" }.freeze
+  APPROVER_SCOPES = { "view_requests" => "all_branches", "approve_requests" => "all_branches", "view_employees" => "all_branches" }.freeze
 
   def approver(*extra, scopes: {})
     api_user_with(business, :view_requests, :approve_requests, :view_employees, *extra, scopes: APPROVER_SCOPES.merge(scopes))
   end
 
   # May view the employee's salary: view_payroll, business scope.
-  def payroll_approver = approver(:view_payroll, scopes: { "view_payroll" => "business" })
+  def payroll_approver = approver(:view_payroll, scopes: { "view_payroll" => "all_branches" })
 
   # view_payroll, but its (hierarchy-default) scope is another branch.
   def outside_payroll_approver
-    approver(:view_payroll).tap { |u| create(:branch, business: business).update_column(:branch_manager_id, u.id) }
+    approver(:view_payroll).tap { |u| manage_branch!(u, create(:branch, business: business)) }
   end
 
   def salary_views = AuditLog.where(action: "view_salary")
@@ -115,7 +115,7 @@ RSpec.describe "Advance limit disclosure", type: :request do
     end
 
     it "as a branch manager (hierarchy-default scope) for an employee of their branch" do
-      manager = approver(:view_payroll).tap { |u| branch_a.update_column(:branch_manager_id, u.id) }
+      manager = approver(:view_payroll).tap { |u| manage_branch!(u, branch_a) }
       sign_in manager
       expect { submit_advance(for_user: employee, amount: 3000) }.to change { advances_for(employee).count }.by(1)
     end

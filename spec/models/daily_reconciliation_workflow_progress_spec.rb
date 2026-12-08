@@ -11,7 +11,7 @@ RSpec.describe DailyReconciliation, "#workflow_progress" do
     role = business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}",
       permissions: perms,
-      permission_scopes: perms.index_with { "business_wide" }
+      permission_scopes: perms.index_with { "all_branches" }
     )
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
@@ -112,7 +112,7 @@ RSpec.describe DailyReconciliation, "#workflow_progress" do
       depositor.update_column(
         :permission_role_id,
         business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: %w[create_till_deposit close_till_session],
-                                          permission_scopes: { "create_till_deposit" => "business_wide", "close_till_session" => "business_wide" }).id
+                                          permission_scopes: { "create_till_deposit" => "all_branches", "close_till_session" => "all_branches" }).id
       )
 
       result = dr.workflow_progress(depositor)

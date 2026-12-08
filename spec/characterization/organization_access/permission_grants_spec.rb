@@ -99,39 +99,21 @@ RSpec.describe "Characterization: PermissionGrants decisions", type: :model do
     end
   end
 
-  describe ".scope_rank" do
-    it "ranks self < branch < area < business" do
-      expect(%w[self branch area business].map { |s| grants.scope_rank(s) }).to eq([ 0, 1, 2, 3 ])
-    end
-
-    it "ranks a blank scope (hierarchy default) as area" do
-      expect([ nil, "" ].map { |s| grants.scope_rank(s) }).to eq([ 2, 2 ])
-    end
-
-    it "normalizes legacy scope names before ranking" do
-      expect(%w[self_only branch_only business_wide].map { |s| grants.scope_rank(s) }).to eq([ 0, 1, 3 ])
-    end
-
-    it "ranks an unknown value as area" do
-      expect(grants.scope_rank("galaxy")).to eq(2)
-    end
-  end
-
   describe ".overbroad_scopes" do
-    let(:actor) { user_with(%w[view_attendance view_employees manage_roles], scopes: { "view_attendance" => "branch", "view_employees" => "business" }) }
+    let(:actor) { user_with(%w[view_attendance view_employees manage_roles], scopes: { "view_attendance" => "selected_branches", "view_employees" => "all_branches" }) }
 
     it "reports scopable permissions granted broader than the actor's own scope" do
-      role = role_with(%w[view_attendance], scopes: { "view_attendance" => "business" })
+      role = role_with(%w[view_attendance], scopes: { "view_attendance" => "all_branches" })
       expect(grants.overbroad_scopes(actor, role)).to eq(%w[view_attendance])
     end
 
     it "accepts equal or narrower scopes" do
-      expect(grants.overbroad_scopes(actor, role_with(%w[view_attendance], scopes: { "view_attendance" => "branch" }))).to eq([])
+      expect(grants.overbroad_scopes(actor, role_with(%w[view_attendance], scopes: { "view_attendance" => "selected_branches" }))).to eq([])
       expect(grants.overbroad_scopes(actor, role_with(%w[view_employees], scopes: { "view_employees" => "self" }))).to eq([])
     end
 
-    it "treats a blank role scope as area — broader than a branch-scoped actor" do
-      expect(grants.overbroad_scopes(actor, role_with(%w[view_attendance]))).to eq(%w[view_attendance])
+    it "treats a role's empty Selected Branches list as no branch — never broader (2026-12-06)" do
+      expect(grants.overbroad_scopes(actor, role_with(%w[view_attendance], scopes: { "view_attendance" => "selected_branches" }))).to eq([])
     end
 
     it "never reports non-scopable permissions" do
@@ -139,21 +121,21 @@ RSpec.describe "Characterization: PermissionGrants decisions", type: :model do
     end
 
     it "is empty for the owner and for no role" do
-      role = role_with(%w[view_attendance], scopes: { "view_attendance" => "business" })
+      role = role_with(%w[view_attendance], scopes: { "view_attendance" => "all_branches" })
       expect(grants.overbroad_scopes(owner, role)).to eq([])
       expect(grants.overbroad_scopes(actor, nil)).to eq([])
     end
   end
 
   describe ".manageable_role?" do
-    let(:actor) { user_with(%w[view_attendance view_shifts manage_roles], scopes: { "view_attendance" => "business" }) }
+    let(:actor) { user_with(%w[view_attendance view_shifts manage_roles], scopes: { "view_attendance" => "all_branches" }) }
 
     it "no role (nil) is always manageable" do
       expect(grants.manageable_role?(actor, nil)).to be(true)
     end
 
     it "a role within the actor's permissions and scopes is manageable" do
-      expect(grants.manageable_role?(actor, role_with(%w[view_attendance], scopes: { "view_attendance" => "branch" }))).to be(true)
+      expect(grants.manageable_role?(actor, role_with(%w[view_attendance], scopes: { "view_attendance" => "selected_branches" }))).to be(true)
     end
 
     it "a role holding a permission the actor lacks is not" do
@@ -161,8 +143,8 @@ RSpec.describe "Characterization: PermissionGrants decisions", type: :model do
     end
 
     it "a role granting a broader scope than the actor's is not" do
-      narrow = user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "branch" })
-      expect(grants.manageable_role?(narrow, role_with(%w[view_attendance], scopes: { "view_attendance" => "business" }))).to be(false)
+      narrow = user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "selected_branches" })
+      expect(grants.manageable_role?(narrow, role_with(%w[view_attendance], scopes: { "view_attendance" => "all_branches" }))).to be(false)
     end
 
     it "every role is manageable by the owner" do
@@ -171,7 +153,7 @@ RSpec.describe "Characterization: PermissionGrants decisions", type: :model do
   end
 
   describe ".can_change_role?" do
-    let(:actor)  { user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "business" }) }
+    let(:actor)  { user_with(%w[view_attendance manage_roles], scopes: { "view_attendance" => "all_branches" }) }
     let(:target) { create(:user, business: business) }
     let(:within) { role_with(%w[view_attendance]) }
     let(:above)  { role_with(%w[view_attendance view_payroll]) }

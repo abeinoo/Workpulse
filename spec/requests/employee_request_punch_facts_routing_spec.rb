@@ -33,7 +33,7 @@ RSpec.describe "Employee request punch facts routing", type: :request do
   end
 
   before do
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     allow(contract).to receive(:correction_facts).and_call_original
   end
 

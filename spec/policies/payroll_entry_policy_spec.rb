@@ -12,7 +12,7 @@ RSpec.describe PayrollEntryPolicy, type: :model do
   let(:shift) { create(:shift, :fixed_time, business: business) }
 
   before do
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     create(:shift_assignment, user: employee, branch: branch, shift: shift)
   end
 
@@ -157,7 +157,7 @@ RSpec.describe PayrollEntryPolicy, type: :model do
     end
 
     describe "area_manager scope" do
-      let(:area_branch) { create(:branch, business: business, area_manager: area_mgr) }
+      let(:area_branch) { create(:branch, business: business).tap { |b| manage_branch!(area_mgr, b) } }
 
       it "includes entries for employees in managed branches" do
         managed_emp = create(:user, business: business)
@@ -235,15 +235,16 @@ RSpec.describe PayrollEntryPolicy, type: :model do
         super_admin: super_admin, accountant: accountant, branch_manager: manager, area_manager: area_mgr,
         employee: employee,
         "view_payroll self":     role_user(%w[view_payroll], scopes: { "view_payroll" => "self" }),
-        "view_payroll branch":   role_user(%w[view_payroll], scopes: { "view_payroll" => "branch" }),
-        "view_payroll area":     role_user(%w[view_payroll], scopes: { "view_payroll" => "area" }),
-        "view_payroll business": role_user(%w[view_payroll], scopes: { "view_payroll" => "business" }),
+        "view_payroll branch":   role_user(%w[view_payroll], scopes: { "view_payroll" => "selected_branches" }),
+        "view_payroll area":     role_user(%w[view_payroll], scopes: { "view_payroll" => "selected_branches" }),
+        "view_payroll business": role_user(%w[view_payroll], scopes: { "view_payroll" => "all_branches" }),
         "view_payroll default":  role_user(%w[view_payroll])
       }
     end
 
     before do
-      create(:branch, business: business, area_manager: area_mgr).tap do |area_branch|
+      create(:branch, business: business).tap do |area_branch|
+        manage_branch!(area_mgr, area_branch)
         create(:shift_assignment, user: create(:user, business: business), branch: area_branch, shift: shift)
       end
       create(:shift_assignment, user: create(:user, business: business), branch: other_branch, shift: shift)

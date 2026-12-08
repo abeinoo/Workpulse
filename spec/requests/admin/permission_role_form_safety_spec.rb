@@ -107,7 +107,7 @@ RSpec.describe "Role Edit â€” bulk scope, safety and accessibility markup (P6.4â
       expect(snapshot).to include("new" => false, "name" => "Clerks")
       expect(snapshot["selections"]["create_goods_receipts"]).to eq([ alpha.id.to_s ])
       expect(snapshot["scopes"]["create_goods_receipts"]).to eq("selected_warehouses")
-      expect(snapshot["scopes"]["view_employees"]).to eq(PermissionRole.scope_options_for("view_employees").first) # the select's default
+      expect(snapshot["scopes"]["view_employees"]).to eq(role.reload.scope_for("view_employees")) # the stored value (no default, 2026-12-06)
       expect(doc.at_css("[data-testid='permission-form-errors']")).to be_nil
     end
 

@@ -13,7 +13,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
   let(:today)     { BusinessDay.current(context: business) }
   let(:shift)     { create(:shift, :fixed_time, business: business) }
   let(:manager)   { create(:user, :branch_manager, business: business, preferred_locale: "en") }
-  let(:own_branch)   { Branch.find_by!(branch_manager_id: manager.id) }
+  let(:own_branch)   { Branch.find_by!(name: "Test Branch #{manager.id}") }
   let(:other_branch) { create(:branch, business: business, name: "Faraway Branch") }
 
   def html = Nokogiri::HTML(response.body)
@@ -75,7 +75,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     it "are never shown to an attendance-only manager (former Home leak)" do
       role = business.permission_roles.create!(name: "Attendance only", permissions: %w[view_attendance])
       attendance_mgr = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
-      own_branch.update_column(:branch_manager_id, attendance_mgr.id)
+      manage_branch!(attendance_mgr, own_branch)
       adj = create(:payroll_adjustment, payroll_period: period, user: staff(own_branch, "Paid"), amount: 777)
       sign_in attendance_mgr
       get root_path
@@ -173,7 +173,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
 
       role = business.permission_roles.create!(name: "Watcher", permissions: %w[view_attendance])
       watcher = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
-      own_branch.update_column(:branch_manager_id, watcher.id)
+      manage_branch!(watcher, own_branch)
       sign_in watcher
       get root_path
       expect(response.body).to include("Punctual Staff")
@@ -203,7 +203,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(html.css("form[action='#{adjustment_path(adj)}'] input[name='_method'][value='delete']")).to be_present
 
       role = business.permission_roles.create!(name: "Approver", permissions: %w[view_adjustments approve_adjustments],
-                                               permission_scopes: { "view_adjustments" => "business" })
+                                               permission_scopes: { "view_adjustments" => "all_branches" })
       approver = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
       sign_in approver
       get root_path
@@ -270,7 +270,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
 
       role = business.permission_roles.create!(name: "View only", permissions: %w[view_attendance])
       viewer = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
-      own_branch.update_column(:branch_manager_id, viewer.id)
+      manage_branch!(viewer, own_branch)
       sign_in viewer
       get root_path
       card = html.css('[data-testid="workforce-who-here"] [data-testid="team-member"]').find { _1.text.include?("Present Staff") }
@@ -316,7 +316,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       staff(own_branch, "Cake").update!(date_of_birth: today.change(year: 1990)) # a colleague's birthday
       me = staff(own_branch, "Me")
       me.update_column(:permission_role_id, manager.permission_role_id) # view_employees + view_attendance
-      own_branch.update_column(:branch_manager_id, me.id)
+      manage_branch!(me, own_branch)
       create(:payroll_entry, payroll_period: create(:payroll_period, :paid, business: business), user: me,
                              total_deductions: 350)
       sign_in me
@@ -350,7 +350,7 @@ RSpec.describe "Home dashboard consolidation", type: :request do
     it "counts only requests and adjustments as pending actions" do
       me = staff(own_branch, "Me")
       me.update_column(:permission_role_id, manager.permission_role_id)
-      own_branch.update_column(:branch_manager_id, me.id)
+      manage_branch!(me, own_branch)
       create(:payroll_period, business: business)                    # draft period
       create(:employee_request, user: staff(own_branch, "Asks"), business: business)
       sign_in me

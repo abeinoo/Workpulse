@@ -8,7 +8,7 @@ RSpec.describe "Finance::Expenses#cancel", type: :request do
 
   let(:employee_role) do
     create(:permission_role, business: business, permissions: %w[view_expenses create_expenses],
-           permission_scopes: { "view_expenses" => "business" })
+           permission_scopes: { "view_expenses" => "all_branches" })
   end
   let(:employee) { create(:user, business: business, permission_role: employee_role) }
   let(:other)    { create(:user, business: business, permission_role: employee_role) }

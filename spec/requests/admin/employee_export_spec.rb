@@ -15,7 +15,7 @@ RSpec.describe "Admin employee export", type: :request do
 
   def user_with(*permissions)
     role = business.permission_roles.create!(name: "R-#{SecureRandom.hex(3)}", permissions: permissions.map(&:to_s),
-                                              permission_scopes: { "view_employees" => "business", "view_payroll" => "business" })
+                                              permission_scopes: { "view_employees" => "all_branches", "view_payroll" => "all_branches" })
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 

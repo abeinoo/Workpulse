@@ -20,8 +20,8 @@ RSpec.describe "Laundry towel transfers and batches", type: :request do
   # actually configure this role via the scope dropdown.
   let(:laundry_staff) do
     user_with("view_towel_balances", "create_towel_transfers", "confirm_towel_receipt",
-              scopes: { "view_towel_balances" => "business", "create_towel_transfers" => "business",
-                       "confirm_towel_receipt" => "business" })
+              scopes: { "view_towel_balances" => "all_branches", "create_towel_transfers" => "all_branches",
+                       "confirm_towel_receipt" => "all_branches" })
   end
   let(:no_access_user) { create(:user, business: business) }
 
@@ -245,11 +245,11 @@ RSpec.describe "Laundry towel transfers and batches", type: :request do
     role = business.permission_roles.create!(
       name: "Branch Mgr #{SecureRandom.hex(3)}",
       permissions: %w[view_towel_balances create_towel_transfers confirm_towel_receipt],
-      permission_scopes: { "view_towel_balances" => "branch" }
+      permission_scopes: { "view_towel_balances" => "selected_branches" }
     )
     manager = create(:user, business: business)
     manager.update_column(:permission_role_id, role.id)
-    laundry_branch.update!(branch_manager_id: manager.id)
+    manage_branch!(manager, laundry_branch)
 
     own_transfer = business.towel_transfers.create!(
       source_branch: sales_branch, destination_branch: laundry_branch, towel_status: "dirty",

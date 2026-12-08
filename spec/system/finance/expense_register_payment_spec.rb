@@ -13,7 +13,7 @@ RSpec.describe "Finance::Expenses show page — register payment", type: :system
   let(:role) do
     create(:permission_role, business: business,
            permissions: %w[view_expenses create_expenses approve_expenses record_expense_payments],
-           permission_scopes: { "view_expenses" => "business" })
+           permission_scopes: { "view_expenses" => "all_branches" })
   end
   let(:payer)   { create(:user, business: business, permission_role: role) }
   let!(:account) { create(:custody_account, business: business, user: payer, name: "Payer Float") }

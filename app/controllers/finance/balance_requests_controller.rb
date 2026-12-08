@@ -132,7 +132,7 @@ class Finance::BalanceRequestsController < Finance::BaseController
 
   def load_options
     @hide_branch = hide_branch_selector?
-    @branches    = @hide_branch ? [] : assignable_branches
+    @branches    = @hide_branch ? [] : assignable_branches(:view_employee_balances)
   end
 
   def request_params

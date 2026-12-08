@@ -21,10 +21,7 @@ class CustodyAccountPolicy < ApplicationPolicy
         return base.where(user_id: user.id)
       end
 
-      return base if user.owner?
-
-      scope_type = user.scope_for(:view_employee_balances) || :default
-      filter_by_branch_scope(base, scope_type, own_column: :user_id)
+      filter_by_branch_scope(base, :view_employee_balances, own_column: :user_id)
     end
   end
 

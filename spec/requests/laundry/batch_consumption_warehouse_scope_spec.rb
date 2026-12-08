@@ -44,7 +44,7 @@ RSpec.describe "Laundry batch consumption — own laundry warehouse only", type:
   # column, as no form can), and its view_inventory reaches every warehouse.
   def legacy_laundry_user
     role = inventory_role!(business, name: "Legacy laundry #{SecureRandom.hex(2)}", permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_towel_balances],
-                                     permission_scopes: { "view_towel_balances" => "business" })
+                                     permission_scopes: { "view_towel_balances" => "all_branches" })
     role.update_columns(permissions: %w[view_products view_suppliers view_warehouses view_goods_receipts view_purchase_requests view_stock_adjustments view_stock_count_reports view_stock_transfers view_stock_valuation view_towel_balances manage_laundry_batches record_batch_consumption complete_laundry_batches],
                         permission_scopes: role.permission_scopes.merge("manage_laundry_batches" => "business",
                                                                         "record_batch_consumption" => "selected_warehouses"))

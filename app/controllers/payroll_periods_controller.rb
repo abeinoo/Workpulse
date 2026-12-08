@@ -24,7 +24,7 @@ class PayrollPeriodsController < ApplicationController
 
         # Per-period totals over the entries the viewer may see (view_payroll
         # scope — PayrollEntryPolicy::Scope), never the whole business.
-        @payroll_scope_limited = !(current_user.owner? || current_user.scope_for(:view_payroll) == "business")
+        @payroll_scope_limited = !current_user.all_branches_access?(:view_payroll)
         period_ids = @periods.pluck(:id)
         if period_ids.any?
           visible            = policy_scope(PayrollEntry).where(payroll_period_id: period_ids).group(:payroll_period_id)
@@ -46,11 +46,14 @@ class PayrollPeriodsController < ApplicationController
       Payroll::EntryViewAudit.record(actor: current_user, entries: @my_entries.values, source: "my_payslips")
     end
 
+    # Periods with a pending review slot this user may act on (their
+    # complete_branch_review branch scope).
     if current_user.can?(:view_payroll)
-      @pending_review_period_ids = PayrollPeriodBranchReview
-        .where(branch_id: current_user.managed_branch_ids, status: :pending)
-        .where(payroll_period_id: @periods.select(:id))
-        .pluck(:payroll_period_id).to_set
+      reviewable = PayrollPeriodBranchReview.reviewable_branch_ids(current_user)
+      pending    = PayrollPeriodBranchReview.where(status: :pending, payroll_period_id: @periods.select(:id))
+      pending    = pending.where(branch_id: reviewable) unless reviewable == :all
+      pending    = pending.where.not(branch_id: nil) unless PayrollPeriodBranchReview.central_reviewer?(current_user)
+      @pending_review_period_ids = pending.pluck(:payroll_period_id).to_set
     end
   end
 
@@ -143,7 +146,7 @@ class PayrollPeriodsController < ApplicationController
     # permissions that imply business-wide payroll responsibility.
     if current_user.can?(:finalize_payroll) || current_user.can?(:pay_payroll)
       @all_branch_reviews = @period.payroll_period_branch_reviews
-                                   .includes(:reviewer, branch: :branch_manager)
+                                   .includes(:reviewer, :branch)
                                    .order("branches.name")
     end
 
@@ -513,22 +516,9 @@ class PayrollPeriodsController < ApplicationController
   # review, plus the central slot for a business-level reviewer.
   def reviewable_reviews(period)
     reviews = period.payroll_period_branch_reviews
-    scope   = reviews.where(branch_id: reviewable_branch_ids_for(current_user))
+    ids     = PayrollPeriodBranchReview.reviewable_branch_ids(current_user)
+    scope   = ids == :all ? reviews.where.not(branch_id: nil) : reviews.where(branch_id: ids)
     policy(period).complete_central_review? ? scope.or(reviews.central) : scope
-  end
-
-  # Branches a user is allowed to complete reviews for. Honors the configured
-  # `complete_branch_review` data scope:
-  #   - business: every branch in the business
-  #   - branch / area / default: structural relationships
-  #     (branches where the user is branch_manager_id or area_manager_id).
-  def reviewable_branch_ids_for(user)
-    case user.scope_for(:complete_branch_review)
-    when "business"
-      user.business.branches.pluck(:id)
-    else
-      (user.managed_branch_ids + user.area_managed_branch_ids).uniq
-    end
   end
 
   def build_index_summary(scope)

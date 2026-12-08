@@ -20,20 +20,14 @@ class Performance::BaseController < ApplicationController
   end
 
   # Active employees the current user may act on, for observation/review pickers.
-  # Owners and business-scoped users see everyone; otherwise the managed set.
+  # The branch scope of the first held permission among create_observations /
+  # view_notes / view_performance_dashboard decides (All Branches and the owner:
+  # everyone), plus the user themselves.
   def selectable_employees
     base = current_user.business.users.active
-    configured = current_user.scope_for(:create_observations) ||
-                 current_user.scope_for(:view_notes)          ||
-                 current_user.scope_for(:view_performance_dashboard)
-
-    if current_user.owner? || configured == "business"
-      base.order(:first_name, :last_name)
-    else
-      ids = EmployeeScope.new(current_user).relation.select(:id)
-      base.where(id: ids).or(base.where(id: current_user.id))
-          .order(:first_name, :last_name)
-    end
+    ids  = EmployeeScope.new(current_user)
+                        .for_permissions(:create_observations, :view_notes, :view_performance_dashboard).select(:id)
+    base.where(id: ids).or(base.where(id: current_user.id)).order(:first_name, :last_name)
   end
   helper_method :selectable_employees
 end

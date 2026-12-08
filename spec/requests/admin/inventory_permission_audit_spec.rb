@@ -70,7 +70,7 @@ RSpec.describe "Inventory role permission audit", type: :request do
     expect do
       save(name: "Clerks (renamed)", permissions: role.permissions - %w[view_employees], scopes: role.permission_scopes,
            warehouses: { "view_goods_receipts" => [ main.id ], "create_goods_receipts" => [ main.id ] })
-    end.not_to(change { AuditLog.where(auditable: role).count })
+    end.not_to(change { AuditLog.where(auditable: role, action: %w[inventory_permissions_update warehouse_scopes_update]).count })
     expect(role.reload.name).to eq("Clerks (renamed)")
   end
 

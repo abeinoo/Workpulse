@@ -23,8 +23,9 @@ module Dashboard
       new(manager, branch_scope: branch_scope).call
     end
 
-    # branch_scope: optional array of branch ids to analyse. When omitted, falls
-    # back to the branches this user is the area manager of (legacy behaviour).
+    # branch_scope: the branch ids to analyse — the caller's resolved branch
+    # access (DashboardController#accessible_branch_ids). Omitted means none:
+    # there are no area-manager assignments to fall back to (2026-12-06).
     # The dashboard passes the user's full accessible-branch scope so that
     # business-wide permission holders see every branch.
     def initialize(manager, branch_scope: nil)
@@ -50,8 +51,8 @@ module Dashboard
 
     def managed_branches
       @managed_branches ||= begin
-        relation = @branch_scope ? Branch.where(id: @branch_scope) : Branch.where(area_manager: manager)
-        relation.includes(:branch_manager).active.order(:name).to_a
+        relation = Branch.where(id: Array(@branch_scope), business_id: manager.business_id)
+        relation.active.order(:name).to_a
       end
     end
 

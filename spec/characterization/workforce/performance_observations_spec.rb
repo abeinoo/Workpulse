@@ -16,7 +16,7 @@ RSpec.describe "Characterization: performance observations", type: :request do
   let(:emp_b)      { create(:user, business: business, department: department) }
   let(:observer) do
     api_user_with(business, :view_notes, :create_observations,
-                  scopes: { "view_notes" => "business", "create_observations" => "business" })
+                  scopes: { "view_notes" => "all_branches", "create_observations" => "all_branches" })
   end
 
   before do
@@ -41,8 +41,8 @@ RSpec.describe "Characterization: performance observations", type: :request do
     it "a branch-scoped viewer sees only observations of employees in their managed branch" do
       in_a = observation(employee: emp_a, by: owner)
       observation(employee: emp_b, by: owner)
-      branch_viewer = api_user_with(business, :view_notes, scopes: { "view_notes" => "branch" })
-      branch_a.update!(branch_manager: branch_viewer)
+      branch_viewer = api_user_with(business, :view_notes, scopes: { "view_notes" => "selected_branches" })
+      manage_branch!(branch_viewer, branch_a)
       expect(visible_to(branch_viewer)).to contain_exactly(in_a)
     end
 
@@ -78,7 +78,7 @@ RSpec.describe "Characterization: performance observations", type: :request do
     end
 
     it "is refused without create_observations" do
-      sign_in api_user_with(business, :view_notes, scopes: { "view_notes" => "business" })
+      sign_in api_user_with(business, :view_notes, scopes: { "view_notes" => "all_branches" })
       expect {
         post performance_observations_path, params: { performance_observation: {
           employee_id: emp_a.id, evaluation_criterion_id: criterion.id, observation_date: Date.current, observation_type: "positive"
@@ -108,7 +108,7 @@ RSpec.describe "Characterization: performance observations", type: :request do
 
     it "another user with create_observations can neither update nor delete it" do
       colleague = api_user_with(business, :view_notes, :create_observations,
-                                scopes: { "view_notes" => "business", "create_observations" => "business" })
+                                scopes: { "view_notes" => "all_branches", "create_observations" => "all_branches" })
       sign_in colleague
       patch performance_observation_path(mine), params: { performance_observation: { note: "Hijacked" } }
       expect(response).to redirect_to(root_path)

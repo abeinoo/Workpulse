@@ -46,13 +46,10 @@ RSpec.describe "Payroll analytics scope", type: :request do
     create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
   end
 
-  # Manages Alpha, area-manages Bravo and Charlie.
-  def manager(scope:, extra: [])
-    analyst(scope: scope, extra: extra).tap do |u|
-      alpha.update_column(:branch_manager_id, u.id)
-      bravo.update_column(:area_manager_id, u.id)
-      charlie.update_column(:area_manager_id, u.id)
-    end
+  # 2026-12-06: a view_payroll Selected Branches scope over the given branches
+  # (the former "branch" = Alpha, "area" = Bravo + Charlie fixtures).
+  def manager(branches:, extra: [])
+    analyst(scope: "selected_branches", extra: extra).tap { |u| manage_branch!(u, *branches) }
   end
 
   def overtime_alert(branch) = I18n.t("recommendations.high_branch_overtime.title", branch: branch.name)
@@ -67,30 +64,32 @@ RSpec.describe "Payroll analytics scope", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it "branch scope: Alpha only — totals, trend, branch breakdown, top earners, recommendations" do
-      sign_in manager(scope: "branch")
+    it "Selected Branches (Alpha): Alpha only — totals, trend, branch breakdown, top earners, recommendations" do
+      sign_in manager(branches: [ alpha ])
       dashboard
 
       body_has(ALPHA, alpha.name, scope_note)
       body_lacks(BRAVO, CHARLIE, SUMS, bravo.name, charlie.name, overtime_alert(charlie))
     end
 
-    it "area scope: Bravo and Charlie, not the managed Alpha" do
-      sign_in manager(scope: "area")
+    it "Selected Branches (Bravo, Charlie): those two, not Alpha" do
+      sign_in manager(branches: [ bravo, charlie ])
       dashboard
 
       body_has("6,667", BRAVO, CHARLIE, bravo.name, charlie.name, overtime_alert(charlie), scope_note)
       body_lacks(ALPHA, "7,778", alpha.name)
     end
 
-    it "default scope (none configured): managed + area-managed branches" do
-      sign_in manager(scope: nil)
+    it "a retired scope value (the old hierarchy default) shows no branch at all — never a fallback" do
+      user = analyst(scope: "self")
+      user.permission_role.update_column(:permission_scopes, { "view_payroll" => "branch" })
+      sign_in user
       dashboard
-      body_has("7,778", alpha.name, bravo.name, charlie.name)
+      body_lacks(ALPHA, BRAVO, CHARLIE, alpha.name, bravo.name, charlie.name)
     end
 
     it "explicit business scope: everything, no scope note" do
-      sign_in analyst(scope: "business")
+      sign_in analyst(scope: "all_branches")
       dashboard
 
       body_has("7,778", ALPHA, BRAVO, CHARLIE, alpha.name, bravo.name, charlie.name, overtime_alert(charlie))
@@ -107,7 +106,7 @@ RSpec.describe "Payroll analytics scope", type: :request do
     end
 
     it "a branch_id parameter does not widen it" do
-      sign_in manager(scope: "branch")
+      sign_in manager(branches: [ alpha ])
       dashboard(branch_id: charlie.id, business_id: business.id)
       body_lacks(CHARLIE, SUMS, charlie.name)
     end
@@ -117,7 +116,7 @@ RSpec.describe "Payroll analytics scope", type: :request do
       get payroll_dashboard_path
       expect(response).to redirect_to(root_path)
 
-      broken = analyst(scope: "business")
+      broken = analyst(scope: "all_branches")
       broken.permission_role.update_column(:permissions, %w[view_payroll_analytics])
       sign_in broken
       get payroll_dashboard_path
@@ -138,22 +137,22 @@ RSpec.describe "Payroll analytics scope", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it "branch scope: the period's totals cover Alpha only" do
-      sign_in manager(scope: "branch")
+    it "Selected Branches (Alpha): the period's totals cover Alpha only" do
+      sign_in manager(branches: [ alpha ])
       period_list
       body_has(ALPHA, scope_note)
       body_lacks(BRAVO, CHARLIE, SUMS)
     end
 
-    it "area scope: Bravo + Charlie" do
-      sign_in manager(scope: "area")
+    it "Selected Branches (Bravo, Charlie): Bravo + Charlie" do
+      sign_in manager(branches: [ bravo, charlie ])
       period_list
       body_has("6,667")
       body_lacks(ALPHA, "7,778")
     end
 
     it "business scope and the owner: the whole period" do
-      sign_in analyst(scope: "business")
+      sign_in analyst(scope: "all_branches")
       period_list
       body_has("7,778")
       body_lacks(scope_note)

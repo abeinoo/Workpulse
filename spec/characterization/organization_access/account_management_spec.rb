@@ -6,7 +6,7 @@ require "rails_helper"
 RSpec.describe "Characterization: Organization & Access accounts", type: :request do
   let(:business) { create(:business) }
   let!(:owner)   { create(:user, :owner, business: business) }
-  let(:hr)       { api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "business" }) }
+  let(:hr)       { api_user_with(business, :view_employees, :manage_employees, scopes: { "manage_employees" => "all_branches" }) }
   let(:employee) { create(:user, business: business) }
 
   describe "self password change (/profile/password)" do

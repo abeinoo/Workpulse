@@ -297,19 +297,12 @@ class AttendanceRecordsController < ApplicationController
   def resolve_filter_user(user_id)
     return nil unless current_user.can?(:view_attendance)
 
-    configured = current_user.scope_for(:view_attendance)
-    if configured == "business"
-      current_user.business.users.find_by(id: user_id)
-    else
-      # Default: use EmployeeScope which honours managed_employees + branch hierarchy.
-      EmployeeScope.new(current_user).relation.find_by(id: user_id) ||
-        (current_user.id == user_id.to_i ? current_user : nil)
-    end
+    # The view_attendance branch scope (EmployeeScope), plus the user themselves.
+    EmployeeScope.new(current_user).for_permission(:view_attendance).find_by(id: user_id) ||
+      (current_user.id == user_id.to_i ? current_user : nil)
   end
 
-  # Employees the current user may create attendance for. Honours the configured
-  # data scope on manage_attendance (business_wide → all business users; otherwise
-  # the managed-employee / branch hierarchy via EmployeeScope).
+  # Employees the current user may create attendance for: see #manageable_employees.
   # Grid rows arrive under attendance_record_rows with dynamic JS-generated keys.
   # Whitelist only the permitted fields per row (mirrors BulkAdjustments#bulk_params).
   def bulk_rows_params
@@ -344,13 +337,11 @@ class AttendanceRecordsController < ApplicationController
   def visible_branches
     return Branch.none unless current_user.can?(:view_attendance)
 
-    configured = current_user.scope_for(:view_attendance)
-    if configured == "business"
-      current_user.business.branches.active.order(:name)
-    else
-      branch_ids = current_user.managed_branch_ids + current_user.area_managed_branch_ids
-      branch_ids.any? ? Branch.where(id: branch_ids).active.order(:name) : current_user.business.branches.active.order(:name)
-    end
+    # The active branches of the view_attendance branch scope — never a
+    # fallback to every branch (an unresolvable scope offers none).
+    grant    = current_user.branch_access(:view_attendance)
+    branches = current_user.business.branches.active.order(:name)
+    grant.all? ? branches : branches.where(id: grant.branch_ids)
   end
 
   def record_params

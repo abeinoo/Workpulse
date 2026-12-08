@@ -221,7 +221,7 @@ RSpec.describe PayrollPeriodPolicy, type: :model do
       under_review = create(:payroll_period, :under_review, business: business,
                             period_year: 2025, period_month: 2)
       create(:payroll_period_branch_review, payroll_period: under_review,
-             branch: Branch.find_by!(branch_manager_id: manager.id), reviewer: manager)
+             branch: Branch.find_by!(name: "Test Branch #{manager.id}"), reviewer: manager)
       scope = described_class::Scope.new(manager, PayrollPeriod).resolve
       expect(scope).to     include(under_review)
       expect(scope).not_to include(other_period)

@@ -9,8 +9,8 @@ RSpec.describe "Characterization: performance reviews", type: :request do
   let!(:owner)     { create(:user, :owner, business: business) }
   let(:department) { create(:department, business: business) }
   let(:employee)   { create(:user, business: business, department: department) }
-  let(:manager)    { api_user_with(business, :view_monthly_reviews, :manage_reviews, scopes: { "view_monthly_reviews" => "business" }) }
-  let(:finalizer)  { api_user_with(business, :view_monthly_reviews, :manage_reviews, :finalize_reviews, scopes: { "view_monthly_reviews" => "business" }) }
+  let(:manager)    { api_user_with(business, :view_monthly_reviews, :manage_reviews, scopes: { "view_monthly_reviews" => "all_branches" }) }
+  let(:finalizer)  { api_user_with(business, :view_monthly_reviews, :manage_reviews, :finalize_reviews, scopes: { "view_monthly_reviews" => "all_branches" }) }
 
   def review(status: "draft", month: 1, for_employee: employee)
     create(:performance_review, business: business, department: department, employee: for_employee,
@@ -125,8 +125,8 @@ RSpec.describe "Characterization: performance reviews", type: :request do
 
     it "a branch-scoped reviewer sees only reviews of employees in their managed branch" do
       in_a = review(for_employee: emp_a); in_b = review(for_employee: emp_b, month: 2)
-      branch_reviewer = api_user_with(business, :view_monthly_reviews, scopes: { "view_monthly_reviews" => "branch" })
-      branch_a.update!(branch_manager: branch_reviewer)
+      branch_reviewer = api_user_with(business, :view_monthly_reviews, scopes: { "view_monthly_reviews" => "selected_branches" })
+      manage_branch!(branch_reviewer, branch_a)
       expect(visible_to(branch_reviewer)).to contain_exactly(in_a)
       expect(visible_to(branch_reviewer)).not_to include(in_b)
     end

@@ -31,41 +31,47 @@ RSpec.describe "Organization & Access scopes route membership through the contra
     double("membership provider", current_member_ids: member_ids, current_branch_ids: branch_ids)
   end
 
+  # 2026-12-06: the manager reaches branch_a through a Selected Branches scope
+  # (branch access comes only from Permission Role branch scopes).
   before do
-    branch_a.update!(branch_manager: manager)
+    role = create(:permission_role, business: business, permissions: %w[view_employees],
+                                    permission_scopes: { "view_employees" => "selected_branches" })
+    manager.update_column(:permission_role_id, role.id)
+    manage_branch!(manager, branch_a)
     assign(assigned, branch_a)
   end
+
+  def members(user) = EmployeeScope.new(User.find(user.id)).for_permission(:view_employees)
 
   describe "EmployeeScope" do
     it "takes its members from the contract, not from shift assignments" do
       provider = provider_returning(member_ids: User.where(id: planted.id).select(:id))
 
-      with_provider(provider) do
-        expect(EmployeeScope.new(manager).relation).to contain_exactly(planted)
-        expect(EmployeeScope.new(manager).for_scope("branch")).to contain_exactly(planted)
-      end
-      expect(provider).to have_received(:current_member_ids).with([ branch_a.id ]).twice
+      with_provider(provider) { expect(members(manager)).to contain_exactly(planted) }
+      expect(provider).to have_received(:current_member_ids).with([ branch_a.id ])
     end
 
     it "keeps business isolation on top of the contract's ids (EmployeeScope.base)" do
       outsider = create(:user, business: create(:business))
       provider = provider_returning(member_ids: User.where(id: [ planted.id, outsider.id ]).select(:id))
 
-      with_provider(provider) { expect(EmployeeScope.new(manager).relation).to contain_exactly(planted) }
+      with_provider(provider) { expect(members(manager)).to contain_exactly(planted) }
     end
 
-    it "asks nothing of the contract for a business scope or with no branches to resolve" do
+    it "asks nothing of the contract for an All Branches scope or with no branches to resolve" do
       provider = provider_returning
+      wide = create(:user, business: business, permission_role: create(:permission_role, business: business,
+                    permissions: %w[view_employees], permission_scopes: { "view_employees" => "all_branches" }))
 
       with_provider(provider) do
-        EmployeeScope.new(manager).for_scope("business").to_a
-        EmployeeScope.new(staff).relation.to_a # manages nothing
+        members(wide).to_a
+        members(staff).to_a # no role: no branch
       end
       expect(provider).not_to have_received(:current_member_ids)
     end
 
     it "with the registered Workforce provider: same members and the same IN (subquery) SQL as before" do
-      relation = EmployeeScope.new(manager).relation
+      relation = members(manager)
 
       expect(relation).to contain_exactly(assigned)
       expect(relation.to_sql).to include('IN (SELECT "shift_assignments"."user_id" FROM "shift_assignments"')
@@ -73,50 +79,24 @@ RSpec.describe "Organization & Access scopes route membership through the contra
   end
 
   describe "BranchScope" do
-    def shift_scope(scope) = BranchScope.new(staff, include_shift_assignments: true).for_scope(scope)
-
-    it "takes the user's membership branches from the contract when include_shift_assignments is on" do
+    it "never consults the membership contract: Current Shift Branch is the effective shift branch (User#effective_branch_on)" do
+      role = create(:permission_role, business: business, permissions: %w[view_expenses],
+                                      permission_scopes: { "view_expenses" => "current_shift_branch" })
+      staff.update_column(:permission_role_id, role.id)
       assign(staff, branch_a)
       provider = provider_returning(branch_ids: [ branch_c.id ])
 
-      with_provider(provider) { expect(shift_scope("branch")).to eq([ branch_c.id ]) }
-      expect(provider).to have_received(:current_branch_ids).with(staff)
-    end
-
-    it "expands area scope from the contract's branches" do
-      regional = create(:user, business: business)
-      [ branch_b, branch_c ].each { |b| b.update!(area_manager: regional) }
-      provider = provider_returning(branch_ids: [ branch_c.id ])
-
-      with_provider(provider) { expect(shift_scope("area")).to contain_exactly(branch_b.id, branch_c.id) }
-    end
-
-    it "does not consult the contract when include_shift_assignments is off, or for self / business" do
-      provider = provider_returning(branch_ids: [ branch_c.id ])
-
-      with_provider(provider) do
-        expect(BranchScope.new(staff).for_scope("branch")).to eq([])
-        expect(shift_scope("self")).to eq([])
-        expect(shift_scope("business")).to contain_exactly(branch_a.id, branch_b.id, branch_c.id)
-      end
+      with_provider(provider) { expect(BranchScope.new(User.find(staff.id)).for_permission(:view_expenses)).to eq([ branch_a.id ]) }
       expect(provider).not_to have_received(:current_branch_ids)
-    end
-
-    it "with the registered Workforce provider: the same ids as the Workforce membership" do
-      assign(staff, branch_a)
-      create(:shift_assignment, :temporary_coverage, user: staff, branch: branch_b, shift: shift)
-
-      expect(shift_scope("branch")).to match_array(Workforce::MembershipProvider.current_branch_ids(staff))
-      expect(shift_scope("branch")).to contain_exactly(branch_a.id, branch_b.id)
     end
   end
 
   it "Organization & Access scope code names neither BranchMembership nor ShiftAssignment" do
-    %w[app/services/employee_scope.rb app/services/branch_scope.rb].each do |path|
+    %w[app/services/employee_scope.rb app/services/branch_scope.rb app/services/organization_access/branch_access.rb].each do |path|
       code = File.read(Rails.root.join(path)).each_line.reject { |line| line.lstrip.start_with?("#") }.join
-
       expect(code).not_to match(/\bBranchMembership\b|\bShiftAssignment\b|\.shift_assignments\b/), path
-      expect(code).to include("OrganizationAccess::MembershipProvider."), path
     end
+    employee_scope = File.read(Rails.root.join("app/services/employee_scope.rb"))
+    expect(employee_scope).to include("OrganizationAccess::MembershipProvider.current_member_ids(")
   end
 end

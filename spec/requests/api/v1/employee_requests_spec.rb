@@ -10,7 +10,7 @@ RSpec.describe "API V1 Employee Requests", type: :request do
   before do
     # Make `manager` the branch_manager of `branch` and assign the employee there
     # (shift-driven membership).
-    branch.update_column(:branch_manager_id, manager.id)
+    manage_branch!(manager, branch)
     create(:shift_assignment, user: employee, branch: branch, shift: shift)
   end
 

@@ -10,7 +10,7 @@ RSpec.describe "Daily Reconciliation: voided deposits and bank review", type: :r
     role = business.permission_roles.create!(
       name: "R-#{SecureRandom.hex(3)}",
       permissions: perms,
-      permission_scopes: perms.index_with { "business_wide" }
+      permission_scopes: perms.index_with { "all_branches" }
     )
     create(:user, business: business, preferred_locale: locale)
       .tap { |u| u.update_column(:permission_role_id, role.id) }

@@ -24,7 +24,7 @@ RSpec.describe Finance::PurchaseRequestAdvanceEffects do
   let(:plain)   { user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "create_purchase_requests") }
   let(:manager) do
     user_with(*inventory_viewer_permissions, "manage_purchase_request_advances", "view_employee_balances", "manage_employee_balances",
-              scopes: { "view_employee_balances" => "business" })
+              scopes: { "view_employee_balances" => "all_branches" })
   end
   let(:ahmed)  { purchaser_with_custody(business, first_name: "Ahmed", last_name: "Fathy", balance: 500) }
   let(:mona)   { purchaser_with_custody(business, first_name: "Mona", last_name: "Ali", balance: 200) }

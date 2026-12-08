@@ -10,7 +10,7 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
   let(:record)        { create(:attendance_record, branch: branch, user: employee) }
 
   before do
-    branch.update!(area_manager: area_manager, branch_manager: manager)
+    manage_branch!(area_manager, branch); manage_branch!(manager, branch)
   end
 
   subject { described_class }
@@ -206,13 +206,13 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
     describe "branch_only" do
       # The branch manager of `branch`. Branch membership for colleagues is
       # shift-driven (the attendance_record factory creates the active assignment).
-      let(:viewer)    { create(:user, business: business, permission_role: role_with_scope("branch_only")) }
+      let(:viewer)    { create(:user, business: business, permission_role: role_with_scope("selected_branches")) }
       let(:colleague) { create(:user, business: business) }
 
       let!(:viewer_record)    { create(:attendance_record, branch: branch, user: viewer) }
       let!(:colleague_record) { create(:attendance_record, branch: branch, user: colleague) }
 
-      before { branch.update_column(:branch_manager_id, viewer.id) }
+      before { manage_branch!(viewer, branch) }
 
       it "shows all branch colleagues including the current user" do
         scope = described_class::Scope.new(viewer, AttendanceRecord).resolve
@@ -233,7 +233,7 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
     # branch scope: the viewer (branch manager) sees colleagues assigned to their
     # branch and their own records, not people in other branches.
     describe "branch" do
-      let(:viewer)    { create(:user, business: business, permission_role: role_with_scope("branch")) }
+      let(:viewer)    { create(:user, business: business, permission_role: role_with_scope("selected_branches")) }
       let(:colleague) { create(:user, business: business) }
       let(:stranger)  { create(:user, business: business) }
       let(:other_branch) { create(:branch, business: business) }
@@ -242,7 +242,7 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
       let!(:colleague_record) { create(:attendance_record, branch: branch, user: colleague) }
       let!(:stranger_record)  { create(:attendance_record, branch: other_branch, user: stranger) }
 
-      before { branch.update_column(:branch_manager_id, viewer.id) }
+      before { manage_branch!(viewer, branch) }
 
       it "shows branch colleagues and the viewer's own records, not other branches" do
         scope = described_class::Scope.new(viewer, AttendanceRecord).resolve
@@ -252,7 +252,7 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
     end
 
     describe "business_wide" do
-      let(:viewer)  { create(:user, business: business, permission_role: role_with_scope("business_wide")) }
+      let(:viewer)  { create(:user, business: business, permission_role: role_with_scope("all_branches")) }
       let(:someone) { create(:user, business: business) }
 
       let!(:viewer_record)  { create(:attendance_record, branch: branch, user: viewer) }
@@ -266,7 +266,7 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
     end
 
     describe "self_only" do
-      let(:viewer)  { create(:user, business: business, permission_role: role_with_scope("self_only")) }
+      let(:viewer)  { create(:user, business: business, permission_role: role_with_scope("self")) }
       let(:someone) { create(:user, business: business) }
 
       let!(:viewer_record)  { create(:attendance_record, branch: branch, user: viewer) }

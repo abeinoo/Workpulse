@@ -15,8 +15,8 @@ RSpec.describe "Characterization: expense visibility and edit rules", type: :req
   let(:category) { create(:expense_category, business: business) }
   let(:manager) do
     api_user_with(business, :view_expenses, :create_expenses, :edit_expenses,
-                  scopes: { "view_expenses" => "branch", "create_expenses" => "branch", "edit_expenses" => "branch" })
-      .tap { |user| branch_a.update_column(:branch_manager_id, user.id) }
+                  scopes: { "view_expenses" => "selected_branches", "create_expenses" => "selected_branches", "edit_expenses" => "selected_branches" })
+      .tap { |user| manage_branch!(user, branch_a) }
   end
 
   let!(:expense_a) { create(:expense, business: business, branch: branch_a, expense_category: category, reference_number: "EXP-000101") }

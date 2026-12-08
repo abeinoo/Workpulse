@@ -1,11 +1,9 @@
-# Single source of truth for "which branch(es) does an employee belong to?" and
-# "who manages this employee?".
+# Single source of truth for "which branch(es) does an employee belong to?".
 #
 # Branch membership is derived EXCLUSIVELY from active ShiftAssignments — there is
-# no separate membership table. Management hierarchy is inferred through the
-# employee's branch:
-#
-#   Employee → active ShiftAssignment → Branch → branch_manager_id / area_manager_id
+# no separate membership table. (Who may see an employee is decided by the
+# viewer's Permission Role branch scopes — OrganizationAccess::BranchAccess —
+# never by a management assignment on the branch.)
 #
 # Current-day screens use #current_branch_ids / #current_member_ids (active today).
 # Payroll and historical reports must use the period-aware ShiftAssignment helpers
@@ -27,6 +25,21 @@ module BranchMembership
     ShiftAssignment.user_ids_for_branches(branch_ids)
   end
 
+  # Every shift assignment the user has ever held at a branch — past, current
+  # and future, ended or not, regular or temporary coverage — as plain data:
+  # [{ branch_id:, effective_from:, effective_to: }] (effective_to nil = open),
+  # ordered by branch, then start date. Branch-less (floating) assignments are
+  # skipped. Read-only, no business filtering (callers intersect with their
+  # own business). Used ONLY by the legacy branch-scope report
+  # (OrganizationAccess::LegacyBranchScopeMigration) to reproduce the retired
+  # "own shift days" reconciliation rule, which matched branch AND date.
+  def assignment_branch_history(user)
+    ShiftAssignment.where(user_id: user.id).where.not(branch_id: nil)
+                   .order(:branch_id, :effective_from, :id)
+                   .pluck(:branch_id, :effective_from, :effective_to)
+                   .map { |branch_id, from, to| { branch_id: branch_id, effective_from: from, effective_to: to } }
+  end
+
   # True when the branch still has an assignment in effect on or after `on` —
   # current or upcoming, i.e. not ended before `on` (effective_to is inclusive).
   # An ended assignment is history and does not count.
@@ -34,17 +47,5 @@ module BranchMembership
     ShiftAssignment.where(branch_id: branch_id)
                    .where("effective_to IS NULL OR effective_to >= ?", on)
                    .exists?
-  end
-
-  # The managers of `user`, inferred through the branches they are currently
-  # assigned to: each branch's branch_manager_id + area_manager_id. Returns a
-  # de-duplicated array of User ids, excluding the user themselves.
-  def manager_ids(user)
-    branch_ids = current_branch_ids(user)
-    return [] if branch_ids.empty?
-
-    Branch.where(id: branch_ids)
-          .pluck(:branch_manager_id, :area_manager_id)
-          .flatten.compact.uniq - [ user.id ]
   end
 end

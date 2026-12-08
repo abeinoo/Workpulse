@@ -52,7 +52,7 @@ RSpec.describe "Soft-deleted attendance records (HTTP)", type: :request do
     let(:manager) do
       role = create(:permission_role, business: business, permissions: %w[view_requests approve_requests])
       create(:user, business: business, permission_role: role, preferred_locale: "ar").tap do |m|
-        branch.update_column(:branch_manager_id, m.id)
+        manage_branch!(m, branch)
       end
     end
 

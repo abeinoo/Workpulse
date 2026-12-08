@@ -9,8 +9,8 @@ RSpec.describe Employee::AttendanceRequirementChanger do
     create(:user, business: business,
                   permission_role: create(:permission_role, business: business,
                                                             permissions: %w[view_employees manage_employees],
-                                                            permission_scopes: { "view_employees" => "business",
-                                                                                 "manage_employees" => "business" }))
+                                                            permission_scopes: { "view_employees" => "all_branches",
+                                                                                 "manage_employees" => "all_branches" }))
   end
   let(:employee) { create(:user, business: business) }
   let(:today)    { Date.new(2026, 11, 15) }

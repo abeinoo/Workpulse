@@ -17,7 +17,7 @@ RSpec.describe "Security: expense tag business isolation", type: :request do
   let!(:foreign_tag) { ExpenseTag.create!(business: other, name: "Foreign tag") }
   let(:creator) do
     api_user_with(business, :view_expenses, :create_expenses,
-                  scopes: { "view_expenses" => "business", "create_expenses" => "business" })
+                  scopes: { "view_expenses" => "all_branches", "create_expenses" => "all_branches" })
   end
 
   def expense_params(tag_ids, **overrides)
