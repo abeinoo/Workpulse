@@ -90,6 +90,7 @@ here only so its stable ID and history are kept.
 | BUG-068 | A parent product's page (and its children list) crashes (500) whenever the parent has child products: the child stock totals nest SUM inside SUM | Inventory & Purchasing (products) | Medium (the page of every product family fails) | Confirmed (request spec; reproduced on `main`'s query) | **Resolved — obsolete** (Product Family removed; branch `chore/remove-product-level-stock-settings`, pending merge) | — |
 | BUG-069 | `common.yes` / `common.no` are missing in EN and AR: the unquoted YAML keys `yes:` / `no:` load as booleans, so every Yes/No badge shows a humanized missing-translation fallback (English "Yes" in the Arabic UI) | Shared (i18n) | Low | Confirmed (request spec) | **In Progress** (Phase 2, on PR #153's branch, not merged) | Phase 2 review |
 | BUG-075 | Payroll recommendations name employees and branches outside the viewer's scope (lateness, schedule-adjustment and missing-check-out signals are business-wide) and score every employee one query at a time | Attendance & Payroll (Payroll::RecommendationEngine; read by Reporting) | Medium (exposure limited to view_payroll + view_payroll_analytics holders) | Confirmed (code read) | **Open** — deferred (owner decision D4, 2026-12-02) | Separate task |
+| BUG-082 | Recurring expenses are judged due on the server's UTC calendar date, not each business's business day | Finance & Sales (recurring expenses) | Medium (an expense generated a day early or late around the business-day rollover; schedule attribution) | Confirmed (fixed-clock specs on the unchanged code, 2026-12-08) | **In Progress** — fix on `fix/bug-082-recurring-expense-business-day`, not merged | Review and merge |
 
 ---
 
@@ -2129,3 +2130,29 @@ here only so its stable ID and history are kept.
   copy carries a keep-in-sync note), and the note is not also folded under the amount there. Arabic is unchanged.
 * **Tests:** `expenses_index_responsive_spec.rb` (EN cards / AR table at 1024px, EN table at 1300px),
   `expenses_index_notes_spec.rb` (EN 1024px: the note shows once, in the card).
+
+## BUG-082 — Recurring expenses are judged due on the server's UTC calendar date, not each business's business day
+
+* **Source:** SaaS readiness audit (2026-12-08). **Discovered:** 2026-12-08. **Status:** **In Progress** — fix on
+  branch `fix/bug-082-recurring-expense-business-day` (not merged, not deployed).
+* **Domain / files:** Finance & Sales — `app/jobs/finance/generate_due_recurring_expenses_job.rb`
+  (`perform(on: Date.current)`), `app/services/finance/recurring_expense_generator.rb` (`next_run_on <= Date.current`).
+* **Observed (code + fixed-clock specs on `main` `1a16acc2`):** the daily job (06:30, `config/recurring.yml`) used one
+  date for every business — `Date.current`, the process zone (UTC; `config.time_zone` is not set) — and the generator
+  checked "due" against the same date. CLAUDE.md requires `BusinessDay.current(context: business)` (timezone +
+  `business_day_start_hour`). At 06:30 UTC a New York business (rollover 06:00) is still on the previous business
+  day, yet its template due "today" was generated; a Riyadh business with rollover 00:00 at 22:00 UTC is already on
+  the next business day, yet its template due that day was refused as `not_due` until the next run; a Riyadh
+  business with rollover 10:00 was generated at 09:30 local, before its business day began.
+* **Impact:** a pending expense dated (and scheduled) one business day early, or generated a day late; no duplicate —
+  the template row lock and the partial unique index `expenses(source_recurring_expense_id, expense_date)` already
+  make retries idempotent. Only relevant when a business's business day differs from the UTC date at run time.
+* **Fix:** the job processes each business that has an active template on its own `BusinessDay.current` (an explicit
+  `on:` still overrides it for every business); the generator's not-due check uses the template business's business
+  day. Per-template error isolation, catch-up cap, row lock and unique-index backstop unchanged; `force:` ("Generate
+  now") unchanged. No schema change.
+* **Regression tests:** `spec/jobs/finance/generate_due_recurring_expenses_job_spec.rb` (per-business business day:
+  New York vs Riyadh at one instant, UTC-behind case, `business_day_start_hour`, idempotent re-run) and
+  `spec/services/finance/recurring_expense_generator_spec.rb` (due / not due by business day). 5 of the 6 new
+  examples fail on the unchanged code; all pass with the fix.
+* **Review milestone:** review and merge; mark Resolved only once merged.
