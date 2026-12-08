@@ -1,0 +1,214 @@
+# Tenant ownership registry — every table of db/schema.rb, classified.
+#
+# Enforced by spec/architecture/tenant_ownership_registry_spec.rb (checker:
+# script/architecture/tenant_ownership.rb). Human guide and rules:
+# docs/architecture/tenant-ownership.md.
+#
+# This registry records HOW a row reaches its tenant (Business). It is a
+# classification and a schema-shape check only. It does NOT prove that every
+# query is scoped, and it is NOT database-level isolation (no RLS, no
+# composite same-business constraints are implied).
+#
+# Categories (a table appears in exactly one):
+#   tenant_root     — the tenant itself.
+#   direct          — has its own NOT NULL business_id with a FK to businesses.
+#   direct_nullable — has business_id, but the column is nullable (reason required).
+#   indirect        — no business_id; reaches its tenant through a parent row:
+#                       via: <fk column>, parent: <table>   (FK must exist)
+#                     or, for polymorphic parents:
+#                       polymorphic: <association name>     (reason required)
+#                     nullable_reason is required when the via column is nullable.
+#   global          — platform-owned, intentionally shared by every business
+#                     (reason required). None exist today.
+#   infrastructure  — framework / system storage, not business data (reason required).
+
+tenant_root:
+  - businesses
+
+direct:
+  - attendance_import_logs
+  - audit_logs
+  - balance_requests
+  - bank_disputes
+  - bank_statement_transactions
+  - bank_statements
+  - biometric_devices
+  - biometric_punch_logs
+  - branch_revenues
+  - branches
+  - brands
+  - custody_accounts
+  - custody_transactions
+  - daily_reconciliations
+  - departments
+  - employee_attendance_requirements
+  - employee_data_requests
+  - employee_insurance_profiles
+  - employee_obligations
+  - evaluation_templates
+  - expense_categories
+  - expense_tags
+  - expense_types
+  - expenses
+  - financial_adjustments
+  - goods_receipts
+  - holidays
+  - inventory_access_scopes
+  - inventory_average_cost_changes
+  - inventory_movements
+  - inventory_packaging_entries
+  - inventory_unit_conversions
+  - job_titles
+  - laundry_batches
+  - laundry_standard_cost_rates
+  - payment_methods
+  - payroll_adjustment_edits
+  - payroll_adjustments
+  - payroll_periods
+  - pending_audit_event_attempts
+  - pending_audit_events
+  - performance_observations
+  - performance_reviews
+  - permission_role_branch_scopes
+  - permission_role_warehouse_scopes
+  - permission_roles
+  - pos_import_ignored_rows
+  - pos_imports
+  - pos_terminals
+  - pos_transactions
+  - product_barcodes
+  - product_categories
+  - product_images
+  - product_packaging_levels
+  - product_warehouse_settings
+  - products
+  - purchase_request_advances
+  - purchase_requests
+  - recurring_expenses
+  - remaining_deposit_balances
+  - salary_payment_holds
+  - salary_payment_withholdings
+  - sales_imports
+  - sales_transactions
+  - services
+  - shift_rule_profiles
+  - shift_templates
+  - shifts
+  - stock_adjustments
+  - stock_count_submissions
+  - stock_counts
+  - stock_issue_import_batches
+  - stock_issues
+  - stock_transfer_receipts
+  - stock_transfer_resolutions
+  - stock_transfers
+  - suppliers
+  - towel_adjustments
+  - towel_ledger_entries
+  - towel_transfers
+  - towel_types
+  - warehouse_branch_supplies
+  - warehouses
+
+direct_nullable:
+  users:
+    reason: >-
+      users.business_id is nullable in the database (legacy column definition); every account belongs to exactly one
+      business (owner decision D-1, 2026-12-08) and the model requires it (User `validates :business, presence: true`).
+      A NOT NULL constraint needs a reviewed migration.
+
+indirect:
+  # Organization & Access / Workforce — owned through the account (users).
+  advances:                      { via: user_id, parent: users }
+  attendance_records:            { via: user_id, parent: users }
+  employee_requests:             { via: user_id, parent: users }
+  salary_profiles:               { via: user_id, parent: users }
+  shift_assignments:             { via: user_id, parent: users }
+  user_audit_logs:               { via: target_user_id, parent: users }
+  payroll_audit_logs:            { via: actor_id, parent: users }
+  notifications:                 { via: user_id, parent: users }          # legacy, unused (module-boundaries §20.1)
+  warehouse_assignments:         { via: user_id, parent: users }          # retired employee warehouse access, history only
+
+  attendance_adjustments:        { via: attendance_record_id, parent: attendance_records }
+  employee_data_request_events:  { via: employee_data_request_id, parent: employee_data_requests }
+  employee_data_request_revisions: { via: employee_data_request_id, parent: employee_data_requests }
+  evaluation_criteria:           { via: evaluation_template_id, parent: evaluation_templates }
+  performance_review_scores:     { via: performance_review_id, parent: performance_reviews }
+  shift_template_entries:        { via: shift_template_id, parent: shift_templates }
+  penalty_rules:                 { via: shift_id, parent: shifts }
+  obligation_deductions:         { via: employee_obligation_id, parent: employee_obligations }
+  obligation_postponements:      { via: employee_obligation_id, parent: employee_obligations }
+
+  # Attendance & Payroll — owned through the payroll period.
+  payroll_entries:               { via: payroll_period_id, parent: payroll_periods }
+  payroll_line_items:            { via: payroll_entry_id, parent: payroll_entries }
+  payroll_period_branch_reviews: { via: payroll_period_id, parent: payroll_periods }
+  payroll_snapshots:             { via: payroll_period_id, parent: payroll_periods }
+
+  # Finance & Sales — owned through the Daily Reconciliation aggregate and other documents.
+  deposit_responsibility_transfers: { via: daily_reconciliation_id, parent: daily_reconciliations }
+  employee_reconciliation_summaries: { via: daily_reconciliation_id, parent: daily_reconciliations }
+  employee_reconciliation_summary_amounts: { via: employee_reconciliation_summary_id, parent: employee_reconciliation_summaries }
+  till_deposits:                 { via: daily_reconciliation_id, parent: daily_reconciliations }
+  till_handovers:                { via: daily_reconciliation_id, parent: daily_reconciliations }
+  till_handover_amounts:         { via: till_handover_id, parent: till_handovers }
+  till_refunds:                  { via: daily_reconciliation_id, parent: daily_reconciliations }
+  till_sessions:                 { via: daily_reconciliation_id, parent: daily_reconciliations }
+  till_session_amounts:          { via: daily_reconciliation_id, parent: daily_reconciliations }
+  deposit_matches:               { via: till_deposit_id, parent: till_deposits }
+  remaining_deposit_balance_transactions: { via: remaining_deposit_balance_id, parent: remaining_deposit_balances }
+  expense_allocations:           { via: expense_id, parent: expenses }
+  expense_taggings:              { via: expense_id, parent: expenses }
+  recurring_expense_allocations: { via: recurring_expense_id, parent: recurring_expenses }
+  durable_audit_receipts:        { via: audit_log_id, parent: audit_logs }
+  financial_settlements:
+    polymorphic: settleable
+    reason: >-
+      A settlement belongs to the document it settles (settleable_type / settleable_id, both NOT NULL). There is no
+      FK for a polymorphic parent, so the database cannot check the parent's business; services resolve the
+      settleable inside the actor's business.
+
+  # Inventory & Purchasing — document lines owned through their document.
+  goods_receipt_items:           { via: goods_receipt_id, parent: goods_receipts }
+  purchase_request_items:        { via: purchase_request_id, parent: purchase_requests }
+  stock_adjustment_items:        { via: stock_adjustment_id, parent: stock_adjustments }
+  stock_count_items:             { via: stock_count_id, parent: stock_counts }
+  stock_issue_items:             { via: stock_issue_id, parent: stock_issues }
+  stock_issue_import_rows:       { via: batch_id, parent: stock_issue_import_batches }
+  stock_transfer_items:          { via: stock_transfer_id, parent: stock_transfers }
+  stock_transfer_receipt_lines:  { via: stock_transfer_receipt_id, parent: stock_transfer_receipts }
+  towel_transfer_items:          { via: towel_transfer_id, parent: towel_transfers }
+  laundry_batch_consumptions:    { via: inventory_movement_id, parent: inventory_movements }
+  inventory_access_scope_branches: { via: inventory_access_scope_id, parent: inventory_access_scopes }   # retired, history only
+  inventory_unit_conversion_lines: { via: inventory_unit_conversion_id, parent: inventory_unit_conversions } # retired, history only
+  product_variants:              { via: product_id, parent: products }   # legacy, unused (module-boundaries §20.1)
+
+  # Files — tenant ownership lives on the attachment, not on the blob.
+  active_storage_attachments:
+    polymorphic: record
+    reason: >-
+      Active Storage attaches a blob to a tenant record through record_type / record_id (both NOT NULL); the
+      attachment belongs to that record's business. No FK is possible for a polymorphic parent.
+
+global: {}
+
+infrastructure:
+  active_storage_blobs:
+    reason: >-
+      File metadata and storage key (random). Tenant ownership is held by active_storage_attachments.record, not by
+      the blob; a blob has no tenant column. Serving files must go through an authorized record, never a blob id.
+  active_storage_variant_records:
+    reason: Derived image variants of a blob (same ownership rule as active_storage_blobs).
+  solid_cable_messages:              { reason: Solid Cable pub/sub transport (no Turbo / Action Cable broadcasts exist today). }
+  solid_cache_entries:               { reason: Solid Cache store; tenant-relevant keys must include the business id. }
+  solid_queue_blocked_executions:    { reason: Solid Queue job state. }
+  solid_queue_claimed_executions:    { reason: Solid Queue job state. }
+  solid_queue_failed_executions:     { reason: Solid Queue job state. }
+  solid_queue_jobs:                  { reason: Solid Queue job queue; job arguments may carry tenant ids, the table does not. }
+  solid_queue_pauses:                { reason: Solid Queue job state. }
+  solid_queue_processes:             { reason: Solid Queue worker registry. }
+  solid_queue_ready_executions:      { reason: Solid Queue job state. }
+  solid_queue_recurring_executions:  { reason: Solid Queue job state. }
+  solid_queue_recurring_tasks:       { reason: Solid Queue recurring schedule (config/recurring.yml). }
+  solid_queue_scheduled_executions:  { reason: Solid Queue job state. }
+  solid_queue_semaphores:            { reason: Solid Queue concurrency control. }
