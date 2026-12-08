@@ -154,8 +154,14 @@ components:
         phone_number: { type: [string, "null"] }
         role: { type: string, enum: [owner, staff] }
         permissions: { type: array, items: { type: string } }
-        manages_area: { type: boolean }
-        manages_branch: { type: boolean }
+        manages_area:
+          type: boolean
+          deprecated: true
+          description: Always false since 2026-12-06 (PR #204 removed branch / area manager assignments; branch access comes only from Permission Role branch scopes). Kept for existing clients.
+        manages_branch:
+          type: boolean
+          deprecated: true
+          description: Always false since 2026-12-06 (PR #204). Kept for existing clients.
         business_id: { type: integer }
         self_service:
           type: object
