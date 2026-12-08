@@ -8,7 +8,7 @@ configuration, migration, ownership or backup setting has changed, and no rollou
 **Design:** `docs/architecture/database-roles-least-privilege.md` (PR #218 and its follow-up)
 **Related:** `docs/adr_platform_admin_identity.md` (D-2 §6.4, §10.1), `docs/durable_audit_operations.md` §5
 
-> **Approval of this architecture does not authorize implementation.** Every rollout phase (design §7, P0–P7) and
+> **Approval of this architecture does not authorize implementation.** Every rollout phase (design §7: P0, P1, P2, S1, R, P3–P8) and
 > every operational step — role creation, credential changes, ownership transfer, deployment changes, backups,
 > restores, rehearsals — needs its own explicit approval.
 
@@ -163,9 +163,13 @@ The live Production role attributes, the live deployment path and the PostgreSQL
 ### DB-7 — Defer additional hardening of existing business audit tables (Approved)
 
 - **Outcome:** `audit_logs`, `payroll_audit_logs`, `user_audit_logs`, `pending_audit_events`,
-  `pending_audit_event_attempts` and `durable_audit_receipts` keep their current grants and behaviour in the role
-  migration. They get the same DML grants as other business tables.
-  - **Not done now:** revoking `DELETE`; adding `TRUNCATE` triggers.
+  `pending_audit_event_attempts` and `durable_audit_receipts` get **no additional hardening** in the role migration.
+  - **Existing grants (today):** the runtime connects as their owner and as a superuser, so it has every right on
+    them.
+  - **Approved new runtime grants (after P5):** exactly what every business table gets — `SELECT, INSERT, UPDATE,
+    DELETE`; no `TRUNCATE`, no DDL, not owner.
+  - **Unchanged:** their triggers, constraints and write paths.
+  - **Not done now:** revoking `DELETE` or `UPDATE`; adding `TRUNCATE` triggers.
 - **Rationale:** each of those tables has legitimate write paths (for example `pending_audit_events` resolution
   updates). Tightening needs a separate review of every write path.
 - **Security implications:**
@@ -188,7 +192,10 @@ The live Production role attributes, the live deployment path and the PostgreSQL
   credentials.
 - **Implementation consequences:** runtime code (an initializer or boot check). **Not added now**; Stage 1 and Stage 2
   are each separate implementation approvals. Development, test and CI keep a superuser and are excluded from Stage 2.
-- **Dependencies:** Stage 2 after P5 and a stabilization period.
+  - **Stage 1 ships as its own application release (design phase S1), not in the repository-only P1.** Once deployed
+    it also runs in Production, where it logs a warning on every boot until the credential switch (P5).
+  - **Stage 2 is design phase P8.**
+- **Dependencies:** Stage 1 after DB-2 is closed; Stage 2 after P5–P6 and a stabilization period.
 
 ### DB-9 — `work_pulse` operator-held, local-only (Approved)
 
@@ -229,4 +236,5 @@ The live Production role attributes, the live deployment path and the PostgreSQL
   - append-only;
   - no application update or delete path;
   - fail-closed, with the audit row committed before protected support data is returned.
-- Each rollout phase P0–P7 needs its own approval. **P0 and every Production phase wait for DB-2.**
+- Each rollout phase (P0, P1, P2, S1, R, P3–P8) needs its own approval. **Every Production phase, and the backup for
+  R, waits for DB-2** (closed by P0).

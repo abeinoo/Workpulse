@@ -225,9 +225,12 @@ R3.1 changes no roles, credentials, Docker users or production configuration.
 **Status (2026-12-08):** that role model is now **approved architecture**
 (`docs/adr_database_roles.md`, `docs/architecture/database-roles-least-privilege.md`)
 but **not implemented** — this section still describes the live configuration.
-Under DB-7, the tables in §1 keep their current grants and triggers in the role
-migration; revoking `DELETE` or adding `TRUNCATE` triggers is deferred to a
-separate decision. The Production deployment path and database host (DB-2) are
+Under DB-7, the tables in §1 get no additional hardening: their triggers,
+constraints and write paths stay as they are. Their privileges change only as
+every business table's do — today the runtime owns them as a superuser; after
+the switch it has the approved runtime grants (`SELECT`, `INSERT`, `UPDATE`,
+`DELETE`; no `TRUNCATE`, no DDL, not owner). Revoking `DELETE` or adding
+`TRUNCATE` triggers is deferred to a separate decision. The Production deployment path and database host (DB-2) are
 still unverified.
 
 ## 6. Monitoring
