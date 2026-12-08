@@ -23,7 +23,7 @@ here only so its stable ID and history are kept.
 | ID | Title | Domain | Priority | Evidence | Status | Review milestone |
 |---|---|---|---|---|---|---|
 | BUG-001 | Laundry branch consumption report shows every branch when no branch is chosen | Inventory & Purchasing (Laundry) | **High — critical (unauthorized access)** | Confirmed | **Resolved** (`3139cf4`, was Escalated) | — |
-| BUG-002 | Concurrent check-outs on one attendance record: last commit wins | Attendance & Payroll | Medium | Confirmed (reasoning) | **In Progress** — row lock in the punch path merged (`5ecf3e60`, PR #107, merge `090851f8`); the registered two-connection regression example does not exist yet (reconciled 2026-12-08) | Add the regression example |
+| BUG-002 | Concurrent check-outs on one attendance record: last commit wins | Attendance & Payroll | Medium | Confirmed (reasoning) | **In Progress** — row lock in the punch path merged (`5ecf3e60`, PR #107, merge `090851f8`); the registered two-connection regression example is in PR #212, not merged (reconciled 2026-12-08) | Merge PR #212, then Resolved |
 | BUG-003 | Audit failures inside a transaction are swallowed | Shared (`AuditLoggable`) | Medium (low likelihood) | Confirmed (real PostgreSQL failure, `audit_loggable_spec.rb`) | In Progress (`7437e29` + caller migration `382caa9` merged to `main` in PR #84, `3ab5277`; 4 owner decisions open) | Owner decisions |
 | BUG-004 | Manual-entry / CSV attendance check the payroll lock without a row lock | Attendance & Payroll | Low | Suspected | Deferred | After Pilot 12 |
 | BUG-005 | Permission payroll effect reads the open period without a lock | Attendance & Payroll | Low | Suspected | Deferred | After Pilot 12 |
@@ -126,9 +126,9 @@ here only so its stable ID and history are kept.
   was Deferred). The device punch path now row-locks the record before applying the punch —
   `AttendanceRecord.active.lock.find_or_initialize_by` in `app/services/attendance/punch_service.rb` (commit
   `5ecf3e60`, PR #107, merge `090851f8`, 2026-11-03; the code comment cites BUG-002) — and the mobile check-out locks
-  it too (`record.lock!`, `app/services/attendance/check_out_service.rb`). **Not verified:** the two-connection
-  regression example below was never written, so the registered scenario has no test; Resolved only once it exists
-  and passes.
+  it too (`record.lock!`, `app/services/attendance/check_out_service.rb`). The two-connection regression example
+  below did not exist on `main`; it is added by PR #212 (not merged) and fails with the lock removed (the earlier
+  punch overwrites the later check-out) and passes with it. Resolved once PR #212 is merged.
 * **Domain / files:** Attendance & Payroll — `app/services/attendance/punch_service.rb` (`#process`,
   `#perform_check_out`).
 * **Observed:** two device punches for an *existing* record both read the old state and both update it; there is no
@@ -143,7 +143,7 @@ here only so its stable ID and history are kept.
   lock order period `FOR SHARE` → employee lock → record → log.
 * **Regression tests:** two-connection example in `spec/services/attendance/punch_period_lock_spec.rb` — two check-outs
   of one record, the later time wins, one `check_out` log.
-* **Review milestone:** add the two-connection regression example; Resolved once it passes.
+* **Review milestone:** merge PR #212; mark Resolved once merged.
 
 ## BUG-003 — Audit failures inside a transaction are swallowed
 
