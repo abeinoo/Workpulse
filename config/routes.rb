@@ -1,8 +1,17 @@
 Rails.application.routes.draw do
   devise_for :users, controllers: {
-    sessions:      "users/sessions",
-    registrations: "users/registrations"
-  }, skip: [ :passwords ]
+    sessions: "users/sessions"
+  }, skip: [ :passwords, :registrations ]
+
+  # Self-service registration is sign-up only (activating a pre-created account
+  # by its mobile number). Devise's account edit / update / destroy / cancel
+  # routes are not drawn: account fields change only through
+  # OrganizationAccess::Accounts and deletion only through
+  # OrganizationAccess::DeleteUser (BUG-051).
+  devise_scope :user do
+    get  "users/sign_up", to: "users/registrations#new",    as: :new_user_registration
+    post "users",         to: "users/registrations#create", as: :user_registration
+  end
 
   # ── API (mobile app) ──────────────────────────────────────────────────────
   namespace :api do
