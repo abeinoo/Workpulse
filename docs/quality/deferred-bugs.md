@@ -23,7 +23,7 @@ here only so its stable ID and history are kept.
 | ID | Title | Domain | Priority | Evidence | Status | Review milestone |
 |---|---|---|---|---|---|---|
 | BUG-001 | Laundry branch consumption report shows every branch when no branch is chosen | Inventory & Purchasing (Laundry) | **High — critical (unauthorized access)** | Confirmed | **Resolved** (`3139cf4`, was Escalated) | — |
-| BUG-002 | Concurrent check-outs on one attendance record: last commit wins | Attendance & Payroll | Medium | Confirmed (reasoning) | **In Progress** — row lock in the punch path merged (`5ecf3e60`, PR #107, merge `090851f8`); the registered two-connection regression example is in PR #212, not merged (reconciled 2026-12-08) | Merge PR #212, then Resolved |
+| BUG-002 | Concurrent check-outs on one attendance record: last commit wins | Attendance & Payroll | Medium | Confirmed (reasoning) | **Resolved** — row lock in the punch path (`5ecf3e60`, PR #107, merge `090851f8`); two-connection regression example `88a1ef28` (PR #212, merge `e5493c33`, 2026-12-08) | — |
 | BUG-003 | Audit failures inside a transaction are swallowed | Shared (`AuditLoggable`) | Medium (low likelihood) | Confirmed (real PostgreSQL failure, `audit_loggable_spec.rb`) | In Progress (`7437e29` + caller migration `382caa9` merged to `main` in PR #84, `3ab5277`; 4 owner decisions open) | Owner decisions |
 | BUG-004 | Manual-entry / CSV attendance check the payroll lock without a row lock | Attendance & Payroll | Low | Suspected | Deferred | After Pilot 12 |
 | BUG-005 | Permission payroll effect reads the open period without a lock | Attendance & Payroll | Low | Suspected | Deferred | After Pilot 12 |
@@ -70,7 +70,7 @@ here only so its stable ID and history are kept.
 | BUG-048 | Advances on a Purchase Request with several line suppliers are not attributed to a supplier | Inventory & Purchasing / Finance & Sales (purchase request advances) | Low (no money is lost or double-counted; attribution only) | Improvement (owner decision 2026-11-13) | Open | Product decision, before advances are used on multi-supplier requests at scale |
 | BUG-049 | Company cash / bank funding of a responsible employee's custody has no company-side ledger entry | Finance & Sales (custody ledger, purchase request advance funding) | Medium (accounting completeness; no money is double-counted) | Known limitation (owner decision 2026-11-13: defer a Cash / Bank Account ledger) | Open | Before company cash / bank balances are reported from WorkPulse |
 | BUG-050 | Goods Receipts list loads each receipt's lines to show its total | Inventory & Purchasing (goods receipts list) | Low (performance only; one query per listed receipt) | Performance (found in the 2026-11-14 engineering audit; owner decision: separate task) | Open | Before the receipts list is paginated beyond its current page size or slows |
-| BUG-051 | Devise self-service account routes (`/users/edit`, `PATCH`/`PUT /users`, `DELETE /users`) are live and bypass Organization & Access | Organization & Access (authentication) | Medium (a signed-in user can change their own email / password or delete their own account without the admin rules or an audit entry) | Confirmed (routes and code reading, 2026-11-15); impact not reproduced | **In Progress** — reproduced 2026-12-08 (self-delete and unaudited password change); fix in PR #207, not merged | Review and merge PR #207 |
+| BUG-051 | Devise self-service account routes (`/users/edit`, `PATCH`/`PUT /users`, `DELETE /users`) are live and bypass Organization & Access | Organization & Access (authentication) | Medium (a signed-in user can change their own email / password or delete their own account without the admin rules or an audit entry) | Confirmed (routes and code reading, 2026-11-15); impact not reproduced | **Resolved** by `57d8e82c` (PR #207, merge `bde20c95`, 2026-12-08); reproduced before the fix (self-delete and unaudited password change). Not deployed | — |
 | BUG-052 | A bulk shortage settlement into custody cannot be reversed | Finance & Sales (Remaining Deposit Balance, custody ledger) | Medium (an erroneous settlement — wrong recipient, wrong days — cannot be corrected inside WorkPulse; no money is lost or double-counted) | Known limitation (owner decision 2026-11-15: no reversal in the bulk-settlement change) | Open | Before bulk custody settlement is used routinely, or at the first erroneous settlement |
 | BUG-053 | Dispute reserve / release and shortage reassignment write a Remaining Deposit Balance without the shortage lock | Finance & Sales (Remaining Deposit Balance, Bank Disputes) | Medium (a race with a settlement, write-off or bulk custody settlement of the same balance could overwrite its remaining amount / status with a stale value) | Suspected (code reading 2026-11-15; not reproduced) | Open | Next Bank Dispute or Remaining Deposit Balance change |
 | BUG-054 | Bulk-settle index specs fail from 16 Nov 2026 (fixed DR dates fall out of the 14-business-day index window) | Test suite (Finance & Sales, Daily Reconciliation index) | Medium (CI `test` job red on `main` and every branch from 2026-11-16) | Confirmed (CI run 43827866157; reproduced with a fixed clock) | **Resolved** (fixed in the PR that adds this entry) | — |
@@ -90,7 +90,7 @@ here only so its stable ID and history are kept.
 | BUG-068 | A parent product's page (and its children list) crashes (500) whenever the parent has child products: the child stock totals nest SUM inside SUM | Inventory & Purchasing (products) | Medium (the page of every product family fails) | Confirmed (request spec; reproduced on `main`'s query) | **Resolved — obsolete** (Product Family removed; branch `chore/remove-product-level-stock-settings`, pending merge) | — |
 | BUG-069 | `common.yes` / `common.no` are missing in EN and AR: the unquoted YAML keys `yes:` / `no:` load as booleans, so every Yes/No badge shows a humanized missing-translation fallback (English "Yes" in the Arabic UI) | Shared (i18n) | Low | Confirmed (request spec) | **In Progress** (Phase 2, on PR #153's branch, not merged) | Phase 2 review |
 | BUG-075 | Payroll recommendations name employees and branches outside the viewer's scope (lateness, schedule-adjustment and missing-check-out signals are business-wide) and score every employee one query at a time | Attendance & Payroll (Payroll::RecommendationEngine; read by Reporting) | Medium (exposure limited to view_payroll + view_payroll_analytics holders) | Confirmed (code read) | **Open** — deferred (owner decision D4, 2026-12-02) | Separate task |
-| BUG-082 | Recurring expenses are judged due on the server's UTC calendar date, not each business's business day | Finance & Sales (recurring expenses) | Medium (an expense generated a day early or late around the business-day rollover; schedule attribution) | Confirmed (fixed-clock specs on the unchanged code, 2026-12-08) | **In Progress** — fix on `fix/bug-082-recurring-expense-business-day`, not merged | Review and merge |
+| BUG-082 | Recurring expenses are judged due on the server's UTC calendar date, not each business's business day | Finance & Sales (recurring expenses) | Medium (an expense generated a day early or late around the business-day rollover; schedule attribution) | Confirmed (fixed-clock specs on the unchanged code, 2026-12-08) | **Resolved** by `4b253db2` (PR #209, merge `62835ac4`, 2026-12-08). Not deployed | — |
 
 ---
 
@@ -123,13 +123,13 @@ here only so its stable ID and history are kept.
 
 ## BUG-002 — Concurrent check-outs on one attendance record: last commit wins
 
-* **Source:** §35 residual risk. **Discovered:** 2026-10-20. **Status:** **In Progress** (reconciled 2026-12-08,
-  was Deferred). The device punch path now row-locks the record before applying the punch —
+* **Source:** §35 residual risk. **Discovered:** 2026-10-20. **Status:** **Resolved** (2026-12-08: PR #212
+  merged, merge `e5493c33`; was In Progress, earlier Deferred). The device punch path now row-locks the record before applying the punch —
   `AttendanceRecord.active.lock.find_or_initialize_by` in `app/services/attendance/punch_service.rb` (commit
   `5ecf3e60`, PR #107, merge `090851f8`, 2026-11-03; the code comment cites BUG-002) — and the mobile check-out locks
   it too (`record.lock!`, `app/services/attendance/check_out_service.rb`). The two-connection regression example
-  below did not exist on `main`; it is added by PR #212 (not merged) and fails with the lock removed (the earlier
-  punch overwrites the later check-out) and passes with it. Resolved once PR #212 is merged.
+  below was added by PR #212 (commit `88a1ef28`, merge `e5493c33`); it fails with the lock removed (the earlier
+  punch overwrites the later check-out) and passes with it.
 * **Domain / files:** Attendance & Payroll — `app/services/attendance/punch_service.rb` (`#process`,
   `#perform_check_out`).
 * **Observed:** two device punches for an *existing* record both read the old state and both update it; there is no
@@ -144,7 +144,7 @@ here only so its stable ID and history are kept.
   lock order period `FOR SHARE` → employee lock → record → log.
 * **Regression tests:** two-connection example in `spec/services/attendance/punch_period_lock_spec.rb` — two check-outs
   of one record, the later time wins, one `check_out` log.
-* **Review milestone:** merge PR #212; mark Resolved once merged.
+* **Review milestone:** none — Resolved 2026-12-08.
 
 ## BUG-003 — Audit failures inside a transaction are swallowed
 
@@ -1706,14 +1706,15 @@ here only so its stable ID and history are kept.
 ## BUG-051 — Devise self-service account routes (`/users/edit`, `PATCH`/`PUT /users`, `DELETE /users`) are live and bypass Organization & Access
 
 * **Source:** Phase 1 audit of the self-service registration change (OA-S6 reversal), 2026-11-15. **Discovered:**
-  2026-11-15. **Status:** **In Progress** (reconciled 2026-12-08; was Open — out of scope for the 2026-11-15 change
+  2026-11-15. **Status:** **Resolved** (2026-12-08: PR #207 merged, merge
+  `bde20c95`, not deployed; reconciled earlier the same day to In Progress; was Open — out of scope for the 2026-11-15 change
   by owner decision). **Reproduced on `main` `1a16acc2` (2026-12-08, request spec):** `DELETE /users` deleted a
   signed-in employee's own row and signed them out with no audit entry; `PATCH /users` with the current password
   changed the password (303) with no audit entry — the email in the same request was **not** applied; `GET
   /users/edit` 200; `GET /users/cancel` 302. Fix (recommended fix below) on branch
-  `fix/bug-051-devise-self-service-routes`, PR #207 — **not merged**: only `GET /users/sign_up` and `POST /users` are
+  `fix/bug-051-devise-self-service-routes`, PR #207 (commit `57d8e82c`, merge `bde20c95`): only `GET /users/sign_up` and `POST /users` are
   routed, the generator `edit.html.erb` is deleted, regression spec
-  `spec/requests/security/devise_self_service_routes_spec.rb`. Resolved only once merged.
+  `spec/requests/security/devise_self_service_routes_spec.rb`.
 * **Domain / files:** Organization & Access — `config/routes.rb` (`devise_for :users`, `registrations:
   "users/registrations"`, only `:passwords` skipped); `Users::RegistrationsController` inherits Devise's `edit`,
   `update`, `destroy` and `cancel`; `app/views/users/registrations/edit.html.erb` (the unstyled Devise generator view
@@ -1740,7 +1741,7 @@ here only so its stable ID and history are kept.
   wanted later, build it as an Organization & Access service with an audit entry.
 * **Regression tests:** `GET /users/edit`, `PATCH /users`, `PUT /users`, `DELETE /users` → not routable (or 404) for a
   signed-in user; sign-up (`GET /users/sign_up`, `POST /users`) and sign-in keep working.
-* **Review milestone:** review and merge of PR #207; mark Resolved only once merged.
+* **Review milestone:** none — Resolved 2026-12-08 (takes effect in Production on the next deploy).
 
 ## BUG-052 — A bulk shortage settlement into custody cannot be reversed
 
@@ -2166,8 +2167,8 @@ here only so its stable ID and history are kept.
 
 ## BUG-082 — Recurring expenses are judged due on the server's UTC calendar date, not each business's business day
 
-* **Source:** SaaS readiness audit (2026-12-08). **Discovered:** 2026-12-08. **Status:** **In Progress** — fix on
-  branch `fix/bug-082-recurring-expense-business-day` (not merged, not deployed).
+* **Source:** SaaS readiness audit (2026-12-08). **Discovered:** 2026-12-08. **Status:** **Resolved** — fix
+  `4b253db2` on `fix/bug-082-recurring-expense-business-day` (PR #209, merge `62835ac4`, 2026-12-08; not deployed).
 * **Domain / files:** Finance & Sales — `app/jobs/finance/generate_due_recurring_expenses_job.rb`
   (`perform(on: Date.current)`), `app/services/finance/recurring_expense_generator.rb` (`next_run_on <= Date.current`).
 * **Observed (code + fixed-clock specs on `main` `1a16acc2`):** the daily job (06:30, `config/recurring.yml`) used one
@@ -2188,4 +2189,4 @@ here only so its stable ID and history are kept.
   New York vs Riyadh at one instant, UTC-behind case, `business_day_start_hour`, idempotent re-run) and
   `spec/services/finance/recurring_expense_generator_spec.rb` (due / not due by business day). 5 of the 6 new
   examples fail on the unchanged code; all pass with the fix.
-* **Review milestone:** review and merge; mark Resolved only once merged.
+* **Review milestone:** none — Resolved 2026-12-08 (takes effect in Production on the next deploy).
