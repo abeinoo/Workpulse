@@ -51,7 +51,12 @@ RSpec.shared_context "otp two connections" do
           .tap { |t| (@otp_threads ||= []) << t }
   end
 
-  def value_of(thread) = thread.join(10)&.value || raise("operation did not finish")
+  # A thread's value, which may legitimately be false or nil.
+  def value_of(thread)
+    raise "operation did not finish" unless thread.join(10)
+
+    thread.value
+  end
 
   # Starts all blocks together (a shared gate) and returns their values.
   def race(*blocks)
