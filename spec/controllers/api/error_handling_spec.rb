@@ -34,6 +34,9 @@ RSpec.describe Api::ErrorHandling, type: :controller do
       def boom      = raise("secret internal detail")
       def ok        = render_api_success({ a: 1 }, meta: { k: "v" })
 
+      # Envelope plumbing only — authorization is covered by authorization_enforcement_spec.rb.
+      skip_api_authorization_check :ok, reason: "spec: error/response envelope plumbing only"
+
       def invalid
         record = User.new
         record.validate
@@ -120,6 +123,8 @@ RSpec.describe Api::ErrorHandling, type: :controller do
       def param     = params.require(:thing)
       def boom      = raise("legacy boom")
       def ok        = render_success({ a: 1 })
+
+      skip_api_authorization_check :ok, reason: "spec: error/response envelope plumbing only"
     end
 
     include_context "raising actions"
