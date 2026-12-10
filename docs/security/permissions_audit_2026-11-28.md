@@ -62,6 +62,9 @@ Root cause: every gate is an OR that also admits the broader permissions.
 - A user with `view_employees` and without `view_attendance` gets attendance
   data. Branch scoping applies. No web screen uses this service. No spec covers
   this endpoint.
+- **Status (2026-12-10):** registered as BUG-083; fix gates the report on
+  `view_attendance` via `AttendanceRecordPolicy#summary_report?` (branch
+  `fix/api-attendance-report-view-attendance`, not merged).
 
 ### F3 — `export_reports` is enforced nowhere
 - No export endpoint checks it: 27 `send_data` calls in 18 controllers (inventory, finance,
