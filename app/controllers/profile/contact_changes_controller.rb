@@ -14,7 +14,7 @@ class Profile::ContactChangesController < ApplicationController
 
   def new
     @kind = User::CONTACT_KINDS.include?(params[:kind]) ? params[:kind] : "phone_number"
-    return redirect_to(profile_contacts_path, alert: t("otp.errors.unavailable")) unless flow_enabled?
+    redirect_to(profile_contacts_path, alert: t("otp.errors.unavailable")) unless flow_enabled?
   end
 
   def create
