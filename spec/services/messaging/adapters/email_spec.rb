@@ -6,11 +6,11 @@ RSpec.describe Messaging::Adapters::Email do
   end
 
   it "delivers synchronously through ActionMailer (nothing enqueued)" do
+    enqueued = -> { ActiveJob::Base.queue_adapter.enqueued_jobs.size }
     expect {
       result = described_class.deliver(channel: "email", destination: "a@example.com", message: message)
       expect(result).to be_sent
-    }.to change { ActionMailer::Base.deliveries.size }.by(1)
-    expect(ActiveJob::Base.queue_adapter.enqueued_jobs).to be_empty
+    }.to change { ActionMailer::Base.deliveries.size }.by(1).and(change(&enqueued).by(0))
 
     mail = ActionMailer::Base.deliveries.last
     expect(mail.to).to eq([ "a@example.com" ])
