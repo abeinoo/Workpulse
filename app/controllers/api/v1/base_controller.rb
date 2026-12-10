@@ -32,10 +32,6 @@ module Api
       def current_business
         current_user&.business
       end
-
-      def require_manager!
-        render_unauthorized unless current_user.can?(:manage_employees) || current_user.can?(:view_employees)
-      end
     end
   end
 end
