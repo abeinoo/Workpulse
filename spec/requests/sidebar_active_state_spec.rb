@@ -198,7 +198,7 @@ RSpec.describe "Main navigation — Menu structure and active state", type: :req
 
     it "puts each page in its module, in order, with Attendance & Performance nested in Employees" do
       get menu_section_path(:employees)
-      expect(group_hrefs("main")).to eq([ admin_users_path, employee_data_requests_path,
+      expect(group_hrefs("main")).to eq([ admin_users_path, employee_data_requests_path, admin_registration_requests_path,
                                           admin_employee_obligations_path, payroll_periods_path,
                                           adjustments_path, employee_requests_path ])
       expect(group_hrefs("attendance")).to eq([ attendance_records_path, shift_assignments_path, admin_shifts_path,
