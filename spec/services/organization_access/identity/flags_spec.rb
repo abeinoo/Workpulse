@@ -1,0 +1,52 @@
+require "rails_helper"
+
+RSpec.describe OrganizationAccess::Identity::Flags do
+  let(:business) { create(:business) }
+  let(:owner) { create(:user, :owner, business: business) }
+
+  it "keeps every flow off globally (config/otp.yml)" do
+    raw = YAML.load_file(Rails.root.join("config/otp.yml"), aliases: true)
+    expect(raw.dig("shared", "flows").values).to all(be(false))
+    %w[development test production].each { |env| expect(raw.dig(env, "flows")).to be_nil }
+    described_class::FLOWS.each { |flow| expect(described_class.enabled?(flow, business: business)).to be(false) }
+  end
+
+  it "enables a flow per business through the audited override" do
+    described_class.set!(business: business, flow: :contact_verification, value: true, actor: owner)
+    expect(described_class.enabled?(:contact_verification, business: business.reload)).to be(true)
+    expect(described_class.enabled?(:contact_verification, business: create(:business))).to be(false)
+    expect(AuditLog.where(action: "otp_flow_changed", auditable: business).count).to eq(1)
+  end
+
+  it "requires an owner of that business as actor" do
+    staff = create(:user, business: business)
+    expect { described_class.set!(business: business, flow: :registration, value: true, actor: staff) }
+      .to raise_error(ArgumentError)
+    other_owner = create(:user, :owner)
+    expect { described_class.set!(business: business, flow: :registration, value: true, actor: other_owner) }
+      .to raise_error(ArgumentError)
+  end
+
+  it "is not effective without a live channel (D1)" do
+    enable_otp_flow(business, :password_recovery)
+    allow(Messaging).to receive(:live?).and_return(false)
+    expect(described_class.enabled?(:password_recovery, business: business)).to be(false)
+  end
+
+  it "survives an ordinary settings save and cannot be forged through one" do
+    enable_otp_flow(business, :registration)
+    stale = Business.find(business.id)
+    stale.update!(timezone: "Africa/Cairo")
+    expect(business.reload.otp_flow_overrides).to eq("registration" => true)
+
+    forged = Business.find(business.id)
+    forged.settings = (forged.settings || {}).merge("otp_flows" => { "contact_change" => true })
+    forged.save!
+    expect(business.reload.otp_flow_overrides).to eq("registration" => true)
+  end
+
+  it "drops otp_flows from a brand-new business's settings" do
+    created = create(:business, settings: { "otp_flows" => { "registration" => true } })
+    expect(created.reload.otp_flow_overrides).to eq({})
+  end
+end

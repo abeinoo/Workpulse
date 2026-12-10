@@ -48,11 +48,11 @@
     <dl class="data-list">
       <div class="data-list__item">
         <dt class="data-list__label"><%= t("admin.users.phone") %></dt>
-        <dd class="data-list__value"><%= @user.phone_number.presence || "—" %></dd>
+        <dd class="data-list__value"><%= @user.phone_number.presence || "—" %> <%= contact_trust_badge(@user, :phone_number) %></dd>
       </div>
       <div class="data-list__item">
         <dt class="data-list__label"><%= t("admin.users.email") %></dt>
-        <dd class="data-list__value"><%= @user.email.presence || "—" %></dd>
+        <dd class="data-list__value"><%= @user.email.presence || "—" %> <%= contact_trust_badge(@user, :email) %></dd>
       </div>
       <% if @user.address.present? %>
         <div class="data-list__item">

@@ -42,6 +42,14 @@
               class: "form-control #{'is-error' if @business.errors[:timezone].any?}" %>
         <p class="form-hint"><%= t("admin.settings.timezone_hint") %></p>
       </div>
+      <div class="form-group">
+        <%= f.label :phone_country, t("admin.settings.phone_country_label"), class: "form-label" %>
+        <%= f.select :phone_country,
+              Phonelib.phone_data.sort.map { |code, data| ["#{code} (+#{data[:country_code]})", code] },
+              { include_blank: t("admin.settings.phone_country_blank") },
+              class: "form-control #{'is-error' if @business.errors[:phone_country].any?}" %>
+        <p class="form-hint"><%= t("admin.settings.phone_country_hint") %></p>
+      </div>
     </div>
 
     <div class="divider"></div>

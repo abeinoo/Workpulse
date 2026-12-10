@@ -1,0 +1,20 @@
+# OTP flows (docs/architecture/otp_verification_architecture.md §16, TQ-5).
+#
+# Global defaults — ALL OFF. A business may override a flow in
+# Business#settings["otp_flows"] (bin/rails "otp:flow[<business_id>,<flow>,on|off]").
+# A flow is effective only when it is on for the business AND a live Messaging
+# channel it can use exists (config/messaging.yml). No business is switched to
+# OTP implicitly.
+#
+# captcha.threshold — OTP start requests per IP per hour before a CAPTCHA is required (D10).
+# captcha.provider  — not chosen yet; while blank, requests above the threshold get HTTP 429 (TQ-10).
+shared:
+  flows:
+    password_recovery: false
+    account_activation: false
+    registration: false
+    contact_verification: false
+    contact_change: false
+  captcha:
+    threshold: 10
+    provider:

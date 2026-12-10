@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -364,7 +364,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_110000) do
     t.boolean "variant_system_enabled", default: true, null: false
     t.string "barcode_prefix"
     t.integer "barcode_next_number", default: 1, null: false
+    t.string "phone_country", limit: 2
     t.index ["owner_id"], name: "index_businesses_on_owner_id"
+    t.check_constraint "phone_country IS NULL OR phone_country::text ~ '^[A-Z]{2}$'::text", name: "businesses_phone_country_format"
   end
 
   create_table "custody_accounts", force: :cascade do |t|
@@ -2991,6 +2993,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_110000) do
     t.text "address"
     t.boolean "requires_shift_assignment", default: true, null: false
     t.date "employment_ended_on"
+    t.string "phone_number_status"
+    t.string "email_status"
+    t.datetime "phone_number_verified_at"
+    t.datetime "email_verified_at"
     t.index "business_id, lower((employee_code)::text)", name: "index_users_on_business_id_and_lower_employee_code", unique: true, where: "((employee_code IS NOT NULL) AND ((employee_code)::text <> ''::text))"
     t.index ["business_id", "department"], name: "index_users_on_business_id_and_department"
     t.index ["business_id"], name: "index_users_on_business_id"
@@ -3000,6 +3006,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_110000) do
     t.index ["permission_role_id"], name: "index_users_on_permission_role_id"
     t.index ["phone_number"], name: "index_users_on_phone_number", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
+    t.check_constraint "email_status IS NULL OR (email_status::text = ANY (ARRAY['legacy'::character varying, 'unverified'::character varying, 'verified'::character varying]::text[]))", name: "users_email_status_check"
+    t.check_constraint "phone_number_status IS NULL OR (phone_number_status::text = ANY (ARRAY['legacy'::character varying, 'unverified'::character varying, 'verified'::character varying]::text[]))", name: "users_phone_number_status_check"
   end
 
   create_table "verification_challenges", force: :cascade do |t|

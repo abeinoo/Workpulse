@@ -96,6 +96,13 @@ module Verification
     challenge && handle_for(challenge)
   end
 
+  # Whether a challenge of this purpose was issued to this subject (callers
+  # refuse to act on another subject's challenge).
+  def issued_to?(public_id:, purpose:, subject:)
+    Challenge.exists?(public_id: public_id.to_s, purpose: purpose.to_s,
+                      subject_type: subject.class.polymorphic_name, subject_id: subject.id)
+  end
+
   def digest_destination(canonical) = Messaging.destination_digest(canonical)
 
   def kind_of(channel) = CHANNEL_KINDS.fetch(channel.to_s)

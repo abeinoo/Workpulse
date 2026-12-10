@@ -1,0 +1,17 @@
+<% content_for :title, t("profile.contacts.verify_title") %>
+
+<div class="form-page">
+  <%= link_to profile_contacts_path, class: "back-link" do %>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    <%= t("forms.back") %>
+  <% end %>
+
+  <div style="margin-bottom: var(--space-4);">
+    <h1 style="font-size: var(--text-2xl); font-weight: 700; color: var(--text-1);"><%= t("profile.contacts.verify_title") %></h1>
+  </div>
+
+  <%= render "users/shared/otp_code_form", handle: @handle,
+        confirm_url: confirm_profile_contacts_path, resend_url: resend_profile_contacts_path,
+        channels: OrganizationAccess::Identity::Destination.channels_for_kind(Verification.kind_of(@handle.channel))
+                    .select { |c| Messaging.live?(c) } %>
+</div>
