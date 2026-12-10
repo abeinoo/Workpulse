@@ -36,7 +36,8 @@ ApplicationController (web)
     ├── includes Api::StandardResponses render_api_success / render_api_error / …
     ├── includes Api::ErrorHandling     legacy by default; standard_api_contract!
     ├── includes Api::Pagination        paginate / paginate_if_requested
-    └── includes Api::RequestContext    request_id + actor ids → structured log
+    ├── includes Api::RequestContext    request_id + actor ids → structured log
+    └── includes Api::AuthorizationEnforcement  fail-closed Pundit check (§9)
 ActionController::API
 └── Api::V1::BiometricBaseController  device realm — device token
 ```
@@ -200,7 +201,25 @@ Reuse the existing Pundit policies and scopes — **no permission redesign**.
    `current_user.business` (or `device.business`). An id in params that
    selects a related record (e.g. the employee an adjustment is for) must be
    resolved through a scoped relation (`policy_scope(User).find(id)`) before use.
-4. Every new endpoint needs a cross-business spec (business A user → business B
+4. **The safety net is enforced** (`Api::AuthorizationEnforcement`, on every
+   `Api::V1::BaseController` action). A response that would be **2xx** must
+   have gone through Pundit: `authorize` **or** `policy_scope` for GET/HEAD,
+   `authorize` for every other method (a scope used to *load* a record never
+   authorizes a write). Otherwise the rendered body — including a file
+   download — is discarded, the client gets `500 internal_error` and the miss
+   is reported via `Rails.error` (`AuthorizationNotVerified`). 4xx/5xx
+   responses are not checked.
+   Actions protected by something other than a policy are exempted
+   explicitly, with a reason:
+   `skip_api_authorization_check :today, reason: "self-service: current_user's own record only"`.
+   The exemptions are pinned in
+   `spec/requests/api/v1/authorization_enforcement_spec.rb` (currently:
+   `sessions#create/destroy`, `attendance#check_in/check_out/today`,
+   `reports/attendance#summary`), which also proves every routed API action
+   sits in the staff realm or the device realm, and that no API controller
+   calls `skip_authorization` / `skip_policy_scope`. A new exemption is a
+   reviewed change, never a way to silence a failure.
+5. Every new endpoint needs a cross-business spec (business A user → business B
    record → 404, and B's rows never appear in A's lists) and a
    permission-denied spec.
 

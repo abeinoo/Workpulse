@@ -1,0 +1,91 @@
+require "rails_helper"
+
+# Register for the API authorization safety net (Api::AuthorizationEnforcement).
+#
+# * Every routed /api action runs behind a known authentication realm: the
+#   staff realm (Api::V1::BaseController → Devise + Pundit + the safety net) or
+#   the device realm (Api::V1::BiometricBaseController → device token).
+# * The actions exempted from the Pundit check are pinned here with their
+#   reason. Adding, removing or rewording an exemption is a reviewed change:
+#   update this list in the same commit.
+# * The net cannot be switched off from inside an API controller.
+RSpec.describe "API authorization enforcement register" do
+  let(:expected_exemptions) do
+    {
+      "api/v1/attendance#check_in"     => "self-service: acts only on current_user's own attendance; branch from their own current shift assignment",
+      "api/v1/attendance#check_out"    => "self-service: acts only on current_user's own attendance; branch from their own current shift assignment",
+      "api/v1/attendance#today"        => "self-service: acts only on current_user's own attendance; branch from their own current shift assignment",
+      "api/v1/me/contact_verifications#create"  => "self-service: verifies current_user's own stored contact only; no record access",
+      "api/v1/me/contact_verifications#resend"  => "self-service: verifies current_user's own stored contact only; no record access",
+      "api/v1/me/contact_verifications#confirm" => "self-service: verifies current_user's own stored contact only; no record access",
+      "api/v1/reports/attendance#summary" => "permission gate require_manager! + BranchAccess branch scope (no policy; F2 open)",
+      "api/v1/sessions#create"         => "authentication flow: signs the caller's own session in or out; no record access",
+      "api/v1/sessions#destroy"        => "authentication flow: signs the caller's own session in or out; no record access"
+    }
+  end
+
+  # Device-token endpoints: no Devise user, no Pundit (docs/api/authentication.md §2).
+  let(:device_realm_actions) { %w[api/v1/punches#create] }
+
+  let(:api_routes) do
+    Rails.application.routes.routes.filter_map do |route|
+      controller = route.defaults[:controller]
+      action     = route.defaults[:action]
+      next unless controller&.start_with?("api/") && action
+
+      [ controller, action, "#{controller.camelize}Controller".constantize ]
+    end.uniq
+  end
+
+  it "routes every API action through the staff realm (with the safety net) or the device realm" do
+    stray = api_routes.filter_map do |controller, action, klass|
+      key = "#{controller}##{action}"
+      if device_realm_actions.include?(key)
+        next if klass < Api::V1::BiometricBaseController
+
+        "#{key} is listed as device realm but is not a BiometricBaseController"
+      else
+        next if klass < Api::V1::BaseController && klass.include?(Api::AuthorizationEnforcement)
+
+        "#{key} (#{klass}) is outside Api::V1::BaseController"
+      end
+    end
+
+    expect(stray).to be_empty, stray.join("\n")
+  end
+
+  it "pins every exemption from the Pundit check, with its reason" do
+    actual = api_routes.each_with_object({}) do |(controller, action, klass), found|
+      next unless klass.respond_to?(:api_authorization_exemptions)
+
+      reason = klass.api_authorization_exemptions[action]
+      found["#{controller}##{action}"] = reason if reason
+    end
+
+    expect(actual).to eq(expected_exemptions)
+  end
+
+  it "has no exemption naming an action that is not routed (stale entry)" do
+    routed = api_routes.map { |controller, action, _| "#{controller}##{action}" }
+    declared = api_routes.map(&:last).uniq.flat_map do |klass|
+      next [] unless klass.respond_to?(:api_authorization_exemptions)
+
+      klass.api_authorization_exemptions.keys.map { |action| "#{klass.controller_path}##{action}" }
+    end
+
+    expect(declared - routed).to be_empty
+  end
+
+  it "never bypasses the net from an API controller" do
+    bypasses = Dir[Rails.root.join("app/controllers/api/**/*.rb")].flat_map do |path|
+      File.readlines(path).each_with_index.filter_map do |line, index|
+        code = line.sub(/#.*/, "")
+        next unless code.match?(/\b(skip_authorization|skip_policy_scope|verify_api_authorization)\b/)
+
+        "#{path.delete_prefix("#{Rails.root}/")}:#{index + 1}: #{line.strip}"
+      end
+    end
+
+    expect(bypasses).to be_empty, "API controllers must not switch off authorization checks:\n#{bypasses.join("\n")}"
+  end
+end
