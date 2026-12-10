@@ -39,7 +39,8 @@ module Verification
     channel = channel.to_s
     raise ArgumentError, "unknown verification purpose" unless Challenge::PURPOSES.include?(purpose)
     return failure(:invalid_destination) unless CHANNEL_KINDS.key?(channel) && kind_matches?(channel, destination)
-    return failure(:invalid_destination) unless Messaging.deliverable?(channel, destination)
+    # A decoy is never delivered, so only its shape matters.
+    return failure(:invalid_destination) unless decoy || Messaging.deliverable?(channel, destination)
     return failure(:channel_unavailable) unless Messaging.available?(channel)
 
     challenge = create_challenge(purpose, channel, destination.to_s, locale, subject, business_id, decoy)
@@ -207,7 +208,9 @@ module Verification
       local, domain = value.split("@", 2)
       "#{local[0]}•••@#{domain}"
     else
-      "#{value[0, 3]}#{'•' * [ value.length - 5, 3 ].max}#{value[-2..]}"
+      # Fixed mask + last two digits only: identical whether the number was
+      # typed nationally or internationally (real vs decoy parity).
+      "••••••#{value.gsub(/\D/, '')[-2..]}"
     end
   end
 
