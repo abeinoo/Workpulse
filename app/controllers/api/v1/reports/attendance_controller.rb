@@ -8,6 +8,11 @@ module Api
         SCOPE_PERMISSIONS = %i[view_attendance view_employees].freeze
 
         before_action :require_manager!
+        # Gated by require_manager! + BranchAccess, not a policy. Known gap: the
+        # gate admits view_employees without view_attendance (permissions audit
+        # 2026-11-28 F2) — fixing it is a separate, approved change.
+        skip_api_authorization_check :summary,
+                                     reason: "permission gate require_manager! + BranchAccess branch scope (no policy; F2 open)"
 
         def summary
           branch     = resolve_branch

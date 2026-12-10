@@ -26,17 +26,24 @@ module Api
     end
 
     def render_api_error(code, message: nil, details: [], legacy_errors: nil)
+      render json: api_error_body(code, message: message, details: details, legacy_errors: legacy_errors),
+             status: Api::Errors::STATUS_BY_CODE.fetch(code.to_sym)
+    end
+
+    # The standard error envelope as a Hash (render_api_error renders it; code
+    # that must replace an already-rendered response writes it directly).
+    def api_error_body(code, message: nil, details: [], legacy_errors: nil)
       code    = code.to_sym
-      status  = Api::Errors::STATUS_BY_CODE.fetch(code)
+      Api::Errors::STATUS_BY_CODE.fetch(code) # unknown codes fail loudly
       message = message.presence || I18n.t("api.errors.#{code}")
 
-      render json: {
+      {
         success:    false,
         error:      { code: code.to_s, message: message, details: details },
         request_id: request.request_id,
         message:    message,
         errors:     legacy_errors || details.map { |d| d[:message] }.compact
-      }, status: status
+      }
     end
 
     # 422 validation_failed from an ActiveModel errors collection.
