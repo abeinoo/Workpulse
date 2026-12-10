@@ -2,6 +2,8 @@ module Api
   module V1
     class SessionsController < BaseController
       skip_before_action :authenticate_user!, only: [:create]
+      skip_api_authorization_check :create, :destroy,
+                                   reason: "authentication flow: signs the caller's own session in or out; no record access"
 
       # Brute-force protection (docs/api/conventions.md → "Rate limiting").
       # Per login identifier (hashed, so no email/phone lands in cache keys) and
