@@ -49,3 +49,9 @@ production:
     class: Verification::RetentionJob
     queue: background
     schedule: every day at 3:30am
+
+  # OTP self-registration: D14 30-day expiry and D15 12-month redaction.
+  registration_housekeeping:
+    class: OrganizationAccess::RegistrationHousekeepingJob
+    queue: background
+    schedule: every day at 3:45am

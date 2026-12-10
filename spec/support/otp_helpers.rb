@@ -26,3 +26,27 @@ end
 RSpec.configure do |config|
   config.include OtpFlagHelpers
 end
+
+# Self-registration fixtures (OTP P6).
+module OtpRegistrationHelpers
+  def registration_business(**attrs)
+    business = create(:business, phone_country: "EG", **attrs)
+    enable_otp_flow(business, :registration, :account_activation)
+  end
+
+  def registration_reviewer(business, *extra, scope: "all_branches")
+    perms = %w[view_employee_requests view_all_employee_requests approve_employee_requests reject_employee_requests] + extra.map(&:to_s)
+    role = create(:permission_role, business: business, permissions: perms,
+                                    permission_scopes: { "view_all_employee_requests" => scope })
+    create(:user, business: business, permission_role: role)
+  end
+
+  def registration_link_for(business, actor: nil)
+    actor ||= create(:user, :owner, business: business)
+    OrganizationAccess::Identity::RegistrationLinks.new.rotate!(actor: actor).record
+  end
+end
+
+RSpec.configure do |config|
+  config.include OtpRegistrationHelpers
+end

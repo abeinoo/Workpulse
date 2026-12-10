@@ -37,6 +37,7 @@ direct:
   - branch_revenues
   - branches
   - brands
+  - business_registration_links
   - custody_accounts
   - custody_transactions
   - daily_reconciliations
@@ -85,6 +86,7 @@ direct:
   - purchase_request_advances
   - purchase_requests
   - recurring_expenses
+  - registration_requests
   - remaining_deposit_balances
   - salary_payment_holds
   - salary_payment_withholdings

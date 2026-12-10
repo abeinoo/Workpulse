@@ -1,0 +1,28 @@
+# Self-registration review (OTP TQ-3): reuses the onboarding permission codes
+# (D4) with the all-branches rule — a registration request has no submitter
+# account and (with business-level links, D3) no branch, so only reviewers whose
+# scope covers every branch may see or decide it. The owner passes through
+# can? / all_branches_for?. Only view_all_employee_requests is branch-scopable,
+# so it carries the all-branches requirement; approve / reject additionally
+# need their own permission codes.
+class RegistrationRequestPolicy < ApplicationPolicy
+  def index?   = reviewer?
+  def show?    = reviewer? && same_business?
+  def approve? = show? && can?(:approve_employee_requests)
+  def reject?  = show? && can?(:reject_employee_requests)
+
+  # Registration link / QR management: who may approve may invite applicants.
+  def manage_links? = reviewer? && can?(:approve_employee_requests)
+
+  class Scope < Scope
+    def resolve
+      return scope.none unless RegistrationRequestPolicy.new(user, RegistrationRequest).index?
+
+      scope.where(business_id: user.business_id)
+    end
+  end
+
+  private
+
+  def reviewer? = can?(:view_all_employee_requests) && all_branches_for?(:view_all_employee_requests)
+end

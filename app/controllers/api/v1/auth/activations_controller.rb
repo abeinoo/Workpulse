@@ -23,7 +23,7 @@ module Api
 
         def create
           unless OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, captcha_token: params[:captcha_token])
-            return render_otp_failure(OrganizationAccess::Identity::ActivationFlow::Result.new(ok: false, error: :captcha_required, retry_after: 3600))
+            return render_otp_error(:captcha_required, retry_after: 3600)
           end
 
           result = flow.start(identifier: params.require(:identifier), channel: params.require(:channel), locale: I18n.locale)

@@ -1,0 +1,29 @@
+<% content_for :title, t("registration.page_title") %>
+<%= render layout: "users/shared/otp_auth_shell", locals: { title: t("registration.title", business: @link.business.name), subtitle: t("registration.subtitle") } do %>
+  <%= form_with url: join_path, method: :post, class: "auth-form", data: { turbo: false } do |f| %>
+    <div class="form-group">
+      <%= f.label :first_name, t("registration.fields.first_name"), class: "form-label" %>
+      <%= f.text_field :first_name, value: @form["first_name"], required: true, maxlength: 100, autocomplete: "given-name", class: "form-control" %>
+    </div>
+    <div class="form-group">
+      <%= f.label :last_name, t("registration.fields.last_name"), class: "form-label" %>
+      <%= f.text_field :last_name, value: @form["last_name"], required: true, maxlength: 100, autocomplete: "family-name", class: "form-control" %>
+    </div>
+    <div class="form-group">
+      <%= f.label :identifier, t("auth.fields.login"), class: "form-label" %>
+      <%= f.text_field :identifier, value: @form["identifier"], required: true, autocomplete: "username", class: "form-control", dir: "ltr",
+            placeholder: t("auth.fields.login_placeholder") %>
+      <p class="form-hint"><%= t("registration.fields.identifier_hint") %></p>
+    </div>
+    <fieldset class="form-group">
+      <legend class="form-label"><%= t("otp.form.channel_label") %></legend>
+      <% %w[sms whatsapp email].each_with_index do |channel, index| %>
+        <label class="form-check" style="display: inline-flex; gap: var(--space-1); margin-inline-end: var(--space-3);">
+          <%= f.radio_button :channel, channel, checked: index.zero? %>
+          <%= t("otp.channels.#{channel}") %>
+        </label>
+      <% end %>
+    </fieldset>
+    <%= f.submit t("registration.submit"), class: "btn btn-primary btn-lg btn-block" %>
+  <% end %>
+<% end %>

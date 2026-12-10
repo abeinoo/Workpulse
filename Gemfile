@@ -21,6 +21,8 @@ gem "jbuilder"
 gem "devise"
 gem "pundit"
 gem "phonelib"
+# Server-side QR codes for business registration links (OTP TQ-7)
+gem "rqrcode", "~> 3.1"
 gem "csv"
 
 # Read Excel spreadsheets (.xlsx, .xls) for bank statement imports

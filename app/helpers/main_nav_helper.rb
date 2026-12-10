@@ -97,6 +97,9 @@ module MainNavHelper
         # shown with any Employee Add Request permission.
         (nav_link(:employee_data_requests, t("nav.employee_data_requests"), employee_data_requests_path,
                   controller_name == "employee_data_requests", testid: "nav-employee-data-requests") if policy(EmployeeDataRequest).index?),
+        # OTP self-registration requests (D4: a separate workflow, same Employees group).
+        (nav_link(:employee_data_requests, t("nav.registration_requests"), admin_registration_requests_path,
+                  request.path.start_with?("/admin/registration_"), testid: "nav-registration-requests") if policy(RegistrationRequest).index?),
         (nav_link(:employee_obligations, t("nav.employee_obligations"), admin_employee_obligations_path,
                   request.path.start_with?("/admin/employee_obligations")) if current_user.can?(:manage_obligations)),
         (nav_link(:payroll, t("nav.payroll"), payroll_periods_path, payroll_active) if current_user.can?(:view_payroll)),
