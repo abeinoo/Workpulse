@@ -61,7 +61,8 @@ RSpec.describe "Attendance & Performance workspace navigation", type: :request d
       expect(response).to have_http_status(:not_found)
     end
 
-    EMPLOYEE_LINKS = %i[admin_users_path employee_data_requests_path admin_employee_obligations_path
+    EMPLOYEE_LINKS = %i[admin_users_path employee_data_requests_path admin_registration_requests_path
+                        admin_employee_obligations_path
                         payroll_periods_path adjustments_path employee_requests_path].freeze
     ALL_NESTED     = (ATTENDANCE_PRIMARY + ATTENDANCE_MORE + PERFORMANCE_PRIMARY + PERFORMANCE_MORE).freeze
 
