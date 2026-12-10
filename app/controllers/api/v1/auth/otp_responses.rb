@@ -32,6 +32,8 @@ module Api
                                                       details: [ { code: "otp.#{result.error}" } ])
         end
 
+        # grant_invalid / password_invalid come from the activation and
+        # recovery completion steps.
         def otp_message(result)
           I18n.t("otp.errors.#{result.error}", seconds: result.retry_after, default: I18n.t("otp.errors.invalid"))
         end

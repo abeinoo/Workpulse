@@ -63,6 +63,11 @@ module Messaging
     Config.destination_allowed?(channel.to_s, destination)
   end
 
+  # Delivery attempts (sent or failed) to a destination in a category since `since`.
+  def recent_attempts(destination:, category:, since:)
+    Delivery.attempts_to(destination_digest: destination_digest(destination), category: category, since: since)
+  end
+
   # The one destination digest (HMAC-SHA256, app-secret-derived key). Callers
   # compare and count destinations through it; plain values are never stored.
   def destination_digest(value)

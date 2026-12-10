@@ -13,11 +13,28 @@ Rails.application.routes.draw do
     post "users",         to: "users/registrations#create", as: :user_registration
   end
 
+  # OTP account activation (flag account_activation; anonymous, session-held state).
+  scope "users", module: "users", as: "users" do
+    resource :activation, only: %i[new create] do
+      get   :verify
+      post  :confirm
+      post  :resend
+      get   :password
+      patch :complete
+    end
+  end
+
   # ── API (mobile app) ──────────────────────────────────────────────────────
   namespace :api do
     namespace :v1 do
       post   "auth/login",  to: "sessions#create"
       delete "auth/logout", to: "sessions#destroy"
+
+      # OTP account activation (public; flag account_activation).
+      post "auth/activation",          to: "auth/activations#create"
+      post "auth/activation/resend",   to: "auth/activations#resend"
+      post "auth/activation/verify",   to: "auth/activations#verify"
+      post "auth/activation/complete", to: "auth/activations#complete"
 
       # OTP contact verification of the signed-in user (flag contact_verification).
       post "me/contact_verifications",         to: "me/contact_verifications#create"
@@ -90,6 +107,8 @@ Rails.application.routes.draw do
 
   # ── Super Admin ───────────────────────────────────────────────────────────
   namespace :admin do
+    # OTP activation invite for a pending employee (D5; flag account_activation).
+    post "users/:user_id/activation_invite", to: "activation_invites#create", as: :user_activation_invite
     root to: "dashboard#index"
 
     resource :settings, only: [ :show, :update ]

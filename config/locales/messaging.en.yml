@@ -11,3 +11,11 @@ en:
         email:
           subject: "Your Work Pulse verification code"
           body: "Your Work Pulse verification code is %{code}.\n\nIt is valid for %{minutes} minutes. If you did not request it, you can ignore this message. Never share this code with anyone."
+      activation_invite:
+        sms:
+          body: "%{business} invited you to Work Pulse. Activate your account: %{url}"
+        whatsapp:
+          body: "%{business} invited you to Work Pulse. Activate your account here: %{url}"
+        email:
+          subject: "Activate your Work Pulse account"
+          body: "%{business} invited you to Work Pulse.\n\nActivate your account here: %{url}\n\nYou will receive a one-time code to confirm it is you."
