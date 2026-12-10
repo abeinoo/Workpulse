@@ -5,6 +5,8 @@ module Api
     class RegistrationLinksController < BaseController
       standard_api_contract!
       skip_before_action :authenticate_user!
+      skip_api_authorization_check :resolve,
+                                   reason: "public self-registration: resolves a link capability to its business display name only"
 
       rate_limit to: 30, within: 15.minutes, only: :resolve, name: "api-registration-link-ip",
                  with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore

@@ -9,6 +9,8 @@ module Api
       include Api::V1::Auth::OtpResponses
 
       skip_before_action :authenticate_user!
+      skip_api_authorization_check :create, :resend, :verify,
+                                   reason: "public self-registration: anonymous submission through a link capability; no record access"
 
       PURPOSE = OrganizationAccess::Identity::RegistrationSubmission::PURPOSE
 
