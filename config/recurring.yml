@@ -30,3 +30,10 @@ production:
     class: Audit::PendingEventSweepJob
     queue: background
     schedule: every 5 minutes
+
+  # API token retention (PR #223 §7.7, T-6): expired tokens, grace replays,
+  # IP erasure after 90 days, session rows after 1 year.
+  api_token_retention:
+    class: OrganizationAccess::ApiTokenRetentionJob
+    queue: background
+    schedule: every day at 4:00am

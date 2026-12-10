@@ -7,5 +7,7 @@ Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
   # Personal identifiers: API/web login identifier (email or phone), phone
   # numbers, national ID numbers, and credentials sent as params.
-  :login, :phone, :identity_card, :national_id, :authorization
+  :login, :phone, :identity_card, :national_id, :authorization,
+  # API token sign-in: the client's install id (token values are covered by :token).
+  :install_id
 ]

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -54,6 +54,61 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
     t.index ["employee_request_id"], name: "index_advances_on_employee_request_id", unique: true
     t.index ["user_id", "status"], name: "index_advances_on_user_id_and_status"
     t.index ["user_id"], name: "index_advances_on_user_id"
+  end
+
+  create_table "api_access_tokens", force: :cascade do |t|
+    t.bigint "api_session_id", null: false
+    t.bigint "business_id", null: false
+    t.string "token_digest", limit: 64, null: false
+    t.integer "digest_version", limit: 2, default: 1, null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.index ["api_session_id"], name: "index_api_access_tokens_on_api_session_id"
+    t.index ["expires_at"], name: "index_api_access_tokens_on_expires_at"
+    t.index ["token_digest"], name: "index_api_access_tokens_on_token_digest", unique: true
+  end
+
+  create_table "api_refresh_tokens", force: :cascade do |t|
+    t.bigint "api_session_id", null: false
+    t.bigint "business_id", null: false
+    t.string "token_digest", limit: 64, null: false
+    t.integer "digest_version", limit: 2, default: 1, null: false
+    t.integer "generation", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "used_at"
+    t.bigint "replaced_by_id"
+    t.text "replay_payload"
+    t.datetime "created_at", null: false
+    t.index ["api_session_id", "generation"], name: "index_api_refresh_tokens_on_api_session_id_and_generation", unique: true
+    t.index ["token_digest"], name: "index_api_refresh_tokens_on_token_digest", unique: true
+    t.index ["used_at"], name: "index_api_refresh_tokens_pending_replay_cleanup", where: "(replay_payload IS NOT NULL)"
+  end
+
+  create_table "api_sessions", force: :cascade do |t|
+    t.uuid "public_id", null: false
+    t.bigint "business_id", null: false
+    t.bigint "user_id", null: false
+    t.string "credential_fingerprint", null: false
+    t.string "device_name", limit: 100
+    t.string "device_platform", default: "other", null: false
+    t.string "app_version", limit: 32
+    t.string "client_install_digest"
+    t.datetime "last_used_at"
+    t.inet "last_used_ip"
+    t.datetime "absolute_expires_at", null: false
+    t.datetime "idle_expires_at", null: false
+    t.datetime "revoked_at"
+    t.string "revoked_reason"
+    t.bigint "revoked_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id", "user_id"], name: "index_api_sessions_on_business_id_and_user_id"
+    t.index ["public_id"], name: "index_api_sessions_on_public_id", unique: true
+    t.index ["user_id", "client_install_digest"], name: "index_api_sessions_one_live_per_install", unique: true, where: "((revoked_at IS NULL) AND (client_install_digest IS NOT NULL))"
+    t.index ["user_id", "revoked_at"], name: "index_api_sessions_on_user_id_and_revoked_at"
+    t.check_constraint "(revoked_at IS NULL) = (revoked_reason IS NULL)", name: "api_sessions_revocation_pair"
+    t.check_constraint "device_platform::text = ANY (ARRAY['ios'::character varying, 'android'::character varying, 'web'::character varying, 'other'::character varying]::text[])", name: "api_sessions_device_platform_check"
+    t.check_constraint "revoked_reason IS NULL OR (revoked_reason::text = ANY (ARRAY['logout'::character varying, 'logout_all'::character varying, 'admin_revoked'::character varying, 'refresh_reuse'::character varying, 'password_changed'::character varying, 'deactivated'::character varying, 'deleted'::character varying, 'session_limit'::character varying, 'replaced_by_login'::character varying]::text[]))", name: "api_sessions_revoked_reason_check"
   end
 
   create_table "attendance_adjustments", force: :cascade do |t|
@@ -3020,6 +3075,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "advances", "employee_requests"
   add_foreign_key "advances", "users"
+  add_foreign_key "api_access_tokens", "api_sessions", on_delete: :cascade
+  add_foreign_key "api_access_tokens", "businesses"
+  add_foreign_key "api_refresh_tokens", "api_refresh_tokens", column: "replaced_by_id"
+  add_foreign_key "api_refresh_tokens", "api_sessions", on_delete: :cascade
+  add_foreign_key "api_refresh_tokens", "businesses"
+  add_foreign_key "api_sessions", "businesses"
+  add_foreign_key "api_sessions", "users", column: "revoked_by_id", on_delete: :nullify
+  add_foreign_key "api_sessions", "users", on_delete: :cascade
   add_foreign_key "attendance_adjustments", "attendance_records"
   add_foreign_key "attendance_adjustments", "users", column: "adjusted_by_id"
   add_foreign_key "attendance_import_logs", "businesses"

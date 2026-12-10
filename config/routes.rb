@@ -19,6 +19,14 @@ Rails.application.routes.draw do
       post   "auth/login",  to: "sessions#create"
       delete "auth/logout", to: "sessions#destroy"
 
+      # API token authentication (PR #223; T-1…T-7). The cookie login above is unchanged (T-7).
+      post   "auth/tokens",          to: "auth/tokens#create"
+      post   "auth/tokens/refresh",  to: "auth/tokens#refresh"
+      delete "auth/tokens/current",  to: "auth/tokens#destroy"
+      get    "auth/sessions",        to: "auth/sessions#index"
+      delete "auth/sessions",        to: "auth/sessions#destroy_all"
+      delete "auth/sessions/:id",    to: "auth/sessions#destroy"
+
       # Only actions the API serves are routed (BUG-047; spec/routing/api_routes_resolve_spec.rb).
       # There is no users, businesses or branches API — only the nested salary profiles.
       resources :users, only: [] do

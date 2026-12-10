@@ -81,7 +81,8 @@ module OrganizationAccess
       same_business!(actor, user)
       refuse!("the owner's account status cannot change") if user.owner?
 
-      user.update!(active: !user.active?)
+      user.api_revocation_actor = actor
+      user.with_lock { user.update!(active: !user.active?) }
       user.active?
     end
 

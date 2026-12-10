@@ -130,6 +130,14 @@ class User < ApplicationRecord
   # takes is held until COMMIT — see #assign_employee_code.
   before_create :assign_employee_code, if: :generate_employee_code?
 
+  # API token sessions (PR #223 §8): a password change (any path — the hash
+  # changes) or a deactivation revokes every API session of the account in the
+  # saving transaction. Tokens would fail anyway (credential fingerprint /
+  # active_for_authentication?); this keeps "my devices" and admin views true.
+  # Callers may name the acting administrator for the audit entry.
+  attr_accessor :api_revocation_actor
+  after_save :revoke_api_sessions_on_account_change, unless: :previously_new_record?
+
   # Arbitrary, app-wide namespace key for the employee_code advisory lock, so it
   # never clashes with locks taken elsewhere. Paired with business_id below.
   EMPLOYEE_CODE_LOCK_NAMESPACE = 0x4543
@@ -305,6 +313,14 @@ class User < ApplicationRecord
     return ids if ids.is_a?(Array)
 
     raise ArgumentError, "WarehouseAccessProvider returned #{ids.inspect} for the #{scope} scope of #{permission}"
+  end
+
+  def revoke_api_sessions_on_account_change
+    reason = :deactivated if saved_change_to_active? && !active?
+    reason ||= :password_changed if saved_change_to_encrypted_password?
+    return unless reason
+
+    OrganizationAccess::ApiTokens::Revoker.revoke_all!(user_id: id, reason: reason, actor: api_revocation_actor || self)
   end
 
   def generate_employee_code?

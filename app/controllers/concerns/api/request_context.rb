@@ -25,7 +25,9 @@ module Api
     # Overridden by the device-authenticated base controller.
     def api_log_actor
       user = request.env["warden"]&.user(scope: :user, run_callbacks: false)
-      { user_id: user&.id, business_id: user&.business_id }
+      session = request.env["workpulse.api_session"]
+      { user_id: user&.id, business_id: user&.business_id,
+        api_session_id: session&.public_id, auth_realm: (session ? "token" : (user ? "cookie" : nil)) }
     end
   end
 end

@@ -40,6 +40,12 @@ components:
       in: cookie
       name: _work_pulse_session
       description: Devise session cookie set by POST /api/v1/auth/login (same session as the web app).
+    bearerAccessToken:
+      type: http
+      scheme: bearer
+      description: >-
+        API access token (wpa_…, 15 minutes) from POST /api/v1/auth/tokens. Works on every staff /api/v1 endpoint and
+        wins over a cookie on the same request; an invalid token is 401 and never falls back to the cookie.
     deviceToken:
       type: http
       scheme: bearer
@@ -412,6 +418,86 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/v1/auth/tokens:
+    post:
+      tags: [Authentication]
+      summary: Token sign-in — issues a 15-minute access token and a single-use refresh token (T-1)
+      security: []
+      description: >-
+        Same credential check, single failure answer and rate limits as /auth/login. No cookie is set. Responses are
+        never cached. At most 10 live sessions per user (the least recently used is revoked, T-3); a sign-in on the
+        same install replaces that install's session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login, password]
+              properties:
+                login: { type: string }
+                password: { type: string }
+                device:
+                  type: object
+                  properties:
+                    name: { type: string }
+                    platform: { type: string, enum: [ios, android, web, other] }
+                    app_version: { type: string }
+                    install_id: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/tokens/refresh:
+    post:
+      tags: [Authentication]
+      summary: Rotate the refresh token (single use; a retry within 10 s returns the same result, later reuse revokes the device session — T-2)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/tokens/current:
+    delete:
+      tags: [Authentication]
+      summary: Log out this device (access token)
+      security: [{ bearerAccessToken: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/sessions:
+    get:
+      tags: [Authentication]
+      summary: My live API sessions (devices)
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      tags: [Authentication]
+      summary: Revoke all my API sessions
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/sessions/{id}:
+    delete:
+      tags: [Authentication]
+      summary: Revoke one of my API sessions (its public id; another user's is 404)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
 
   /api/v1/attendance/check_in:
     post:

@@ -112,13 +112,16 @@ module ArchitectureTools
 
       # Organization & Access (§4).
       [ %r{\Aapp/models/organization_access/}, OA ],
-      [ %r{\Aapp/models/(business|branch|user|user_audit_log)\.rb\z}, OA ],
+      [ %r{\Aapp/models/(business|branch|user|user_audit_log|api_session|api_access_token|api_refresh_token)\.rb\z}, OA ],
       [ %r{\Aapp/services/(organization_access|users|approvals)/}, OA ],
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
       [ %r{\Aapp/controllers/(users|profile)/}, OA ],
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords)_controller\.rb\z}, OA ],
-      [ %r{\Aapp/controllers/api/v1/sessions_controller\.rb\z}, OA ],
+      [ %r{\Aapp/controllers/api/v1/(sessions_controller|login_payload)\.rb\z}, OA ],
+      # OTP identity endpoints and API token authentication (PR #223).
+      [ %r{\Aapp/controllers/api/v1/(auth|me)/}, OA ],
+      [ %r{\Aapp/jobs/organization_access/}, OA ],
       [ %r{\Aapp/views/(users|profile)/}, OA ],
       [ %r{\Aapp/views/admin/(branches|settings|permission_roles|user_passwords)/}, OA ],
       [ %r{\Aapp/policies/(branch|permission_role)_policy\.rb\z}, OA ],
@@ -174,7 +177,8 @@ module ArchitectureTools
     # Top-level models (app/models/*.rb) → owner, from module-boundaries.md §10
     # (constants, not files: a model file maps through its constant).
     MODEL_OWNERS = {
-      OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope],
+      OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope ApiSession ApiAccessToken
+               ApiRefreshToken],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest
                EvaluationTemplate EvaluationCriterion PerformanceReview PerformanceReviewScore PerformanceObservation
@@ -207,6 +211,7 @@ module ArchitectureTools
       # Organization & Access
       "OrganizationAccess::" => OA, "Approvals::" => OA, "Users::" => OA,
       "EmployeeScope" => OA, "BranchScope" => OA,
+      "Api::V1::Auth::" => OA, "Api::V1::LoginPayload" => OA,
       # Workforce
       "Workforce::" => WF, "Requests::" => WF, "Shifts::" => WF, "Scheduling::" => WF,
       "EmployeeDataRequests::" => WF, "Performance::" => WF, "Employee::" => WF, "BranchMembership" => WF,
@@ -264,7 +269,7 @@ module ArchitectureTools
                     constants: /\A(ShiftAssignment|PosTerminal)(::|\z)/,
                     reason: "branch staff list and the terminal section composed into the branch form",
                     guard: "organization_access_membership_boundary_spec.rb, finance_sales_pos_terminal_boundary_spec.rb (D-P12-6)"),
-      Exception.new(id: "X-OA-LOGIN-PAYLOAD", owner: OA, files: %r{\Aapp/controllers/api/v1/sessions_controller\.rb\z},
+      Exception.new(id: "X-OA-LOGIN-PAYLOAD", owner: OA, files: %r{\Aapp/controllers/api/v1/(sessions_controller|login_payload)\.rb\z},
                     constants: /\AShiftAssignment(::|\z)/,
                     reason: "API login payload checkin_branch_ids (mixed OA / WF / AP session payload, module-boundaries.md §17)",
                     guard: "organization_access_membership_boundary_spec.rb"),
@@ -278,6 +283,10 @@ module ArchitectureTools
                     constants: /\A(EmployeeScope|BranchScope)\z/,
                     reason: "the Pundit mechanism delegates visibility to the Organization & Access scope rules (§16, §18 rule 11)",
                     guard: "organization_access_membership_boundary_spec.rb; the security suites"),
+      Exception.new(id: "X-INFRA-API-TOKEN", owner: INFRA, files: %r{\Aapp/controllers/api/v1/base_controller\.rb\z},
+                    constants: /\AOrganizationAccess::ApiTokens(::|\z)/,
+                    reason: "the staff API realm authenticates Bearer access tokens through the Organization & Access token service (PR #223, T-1…T-7)",
+                    guard: "spec/requests/api/v1/token_authentication_spec.rb; this inventory (constant set)"),
       Exception.new(id: "X-SK-CURRENCY", owner: SHARED, files: %r{\Aapp/helpers/application_helper\.rb\z},
                     constants: /\ABusiness::CURRENCIES\z/,
                     reason: "format_currency reads the business currency table (Shared Kernel money formatting, §15)",
