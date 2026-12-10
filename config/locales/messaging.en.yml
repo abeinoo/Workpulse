@@ -1,0 +1,13 @@
+en:
+  # Message templates rendered by Messaging::Templates (messaging.templates.<template>.<channel>).
+  # Never put a secret in a subject line.
+  messaging:
+    templates:
+      verification_code:
+        sms:
+          body: "Work Pulse code: %{code}. Valid for %{minutes} minutes. Never share it with anyone."
+        whatsapp:
+          body: "Your Work Pulse verification code is %{code}. It is valid for %{minutes} minutes. Never share it with anyone."
+        email:
+          subject: "Your Work Pulse verification code"
+          body: "Your Work Pulse verification code is %{code}.\n\nIt is valid for %{minutes} minutes. If you did not request it, you can ignore this message. Never share this code with anyone."

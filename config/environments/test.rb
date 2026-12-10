@@ -39,6 +39,13 @@ Rails.application.configure do
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "example.com" }
 
+  # Active Record encryption (OTP TQ-6) with fixed, test-only keys. Every other
+  # environment reads its keys from Rails credentials (active_record_encryption.*);
+  # they are never committed.
+  config.active_record.encryption.primary_key = "test-only-primary-key-otp-0000000000000000"
+  config.active_record.encryption.deterministic_key = "test-only-deterministic-key-otp-00000000000"
+  config.active_record.encryption.key_derivation_salt = "test-only-key-derivation-salt-otp-000000000"
+
   # Print deprecation notices to the stderr.
   config.active_support.deprecation = :stderr
 

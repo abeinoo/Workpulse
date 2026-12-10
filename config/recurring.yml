@@ -37,3 +37,15 @@ production:
     class: Messaging::RetentionJob
     queue: background
     schedule: every day at 3:15am
+
+  # OTP: expire open verification challenges past their 30-minute lifetime.
+  expire_verification_challenges:
+    class: Verification::ExpiryJob
+    queue: background
+    schedule: every 10 minutes
+
+  # OTP D15: delete verification challenges older than 12 months.
+  verification_retention:
+    class: Verification::RetentionJob
+    queue: background
+    schedule: every day at 3:30am
