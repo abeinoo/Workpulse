@@ -5,6 +5,8 @@ RSpec.describe Api::Pagination, type: :controller do
 
   controller(Api::V1::BaseController) do
     standard_api_contract!
+    # Pagination plumbing only — authorization is covered by authorization_enforcement_spec.rb.
+    skip_api_authorization_check :always, :optional, reason: "spec: pagination plumbing only"
 
     def always
       records, pagination = paginate(scoped_users)

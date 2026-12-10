@@ -7,6 +7,9 @@ module Api
         standard_api_contract!
         include Api::V1::Auth::OtpResponses
 
+        skip_api_authorization_check :create, :resend, :confirm,
+                                     reason: "self-service: verifies current_user's own stored contact only; no record access"
+
         PURPOSE = OrganizationAccess::Identity::ContactVerification::PURPOSE
 
         rate_limit to: 10, within: 1.hour, only: %i[create resend], name: "api-contact-verification-start",
