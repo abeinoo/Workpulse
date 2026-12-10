@@ -59,6 +59,11 @@ class UserPolicy < ApplicationPolicy
     # Changing the login identifiers of a user the actor does not cover (the
     # owner, or a higher-privileged administrator) would hand over the account.
     attributes -= LOGIN_ATTRIBUTES      if !own_record? && record.persisted? && !OrganizationAccess::PermissionGrants.covers?(user, record)
+    # OTP D12: once the business uses the self-service contact change flow,
+    # one's own phone / email change only through it (current password +
+    # one-time code to the new value + notice to the old one).
+    attributes -= LOGIN_ATTRIBUTES      if own_record? && record.persisted? &&
+                                           OrganizationAccess::Identity::Flags.enabled?(:contact_change, business: user.business)
     attributes
   end
 

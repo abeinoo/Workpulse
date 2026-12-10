@@ -50,6 +50,11 @@ Rails.application.routes.draw do
       post "auth/activation/verify",   to: "auth/activations#verify"
       post "auth/activation/complete", to: "auth/activations#complete"
 
+      # OTP self-service contact change (flag contact_change).
+      post "me/contact_changes",         to: "me/contact_changes#create"
+      post "me/contact_changes/resend",  to: "me/contact_changes#resend"
+      post "me/contact_changes/confirm", to: "me/contact_changes#confirm"
+
       # OTP contact verification of the signed-in user (flag contact_verification).
       post "me/contact_verifications",         to: "me/contact_verifications#create"
       post "me/contact_verifications/resend",  to: "me/contact_verifications#resend"
@@ -363,6 +368,12 @@ Rails.application.routes.draw do
     # OTP contact verification (signed in; flag contact_verification).
     resource :contacts, only: [ :show ] do
       post :start
+      get  :verify
+      post :confirm
+      post :resend
+    end
+    # OTP self-service contact change (flag contact_change; D12).
+    resource :contact_change, only: [ :new, :create ] do
       get  :verify
       post :confirm
       post :resend

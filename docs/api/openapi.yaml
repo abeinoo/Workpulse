@@ -585,6 +585,69 @@ paths:
         "200": { $ref: "#/components/responses/StandardOk" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/contact_changes:
+    post:
+      tags: [Authentication]
+      summary: Start a self-service contact change — current password + one-time code to the NEW value (D12)
+      description: >-
+        A wrong password, an unchanged value and a value already used by any account all answer the same
+        422 otp.change_refused (no existence signal, Q-F2). The old value keeps working until confirm; the old
+        contact is notified after the change. Rate limited per user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, new_value, current_password, channel]
+              properties:
+                kind: { type: string, enum: [phone_number, email] }
+                new_value: { type: string }
+                current_password: { type: string }
+                channel: { type: string, enum: [sms, whatsapp, email] }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/contact_changes/resend:
+    post:
+      tags: [Authentication]
+      summary: Resend the contact-change code, optionally switching channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+                channel: { type: string, enum: [sms, whatsapp, email] }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/contact_changes/confirm:
+    post:
+      tags: [Authentication]
+      summary: Confirm the code — stores the new value as verified and notifies the old contact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token, otp_code]
+              properties:
+                challenge_token: { type: string }
+                otp_code: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_verifications:
     post:
       tags: [Authentication]

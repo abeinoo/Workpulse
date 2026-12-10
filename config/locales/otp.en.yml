@@ -71,6 +71,26 @@ en:
       unverified: "Added or changed without a verification code. It cannot be used to recover an account until it is verified."
       verified: "Confirmed with a one-time code."
   profile:
+    contact_change:
+      page_title: "Change contact — WorkPulse"
+      title:
+        phone_number: "Change your phone number"
+        email: "Change your email"
+      subtitle: "Confirm with your password. We send a one-time code to the new value; your current one keeps working until you confirm, and it is told about the change."
+      new_value:
+        phone_number: "New phone number"
+        email: "New email"
+      submit: "Send code"
+      verify_title: "Confirm the new contact"
+      verify_hint: "Enter the code we sent to the new value."
+      link:
+        phone_number: "Change phone number"
+        email: "Change email"
+      changed:
+        phone_number: "Your phone number was changed and verified."
+        email: "Your email was changed and verified."
+      errors:
+        change_refused: "We could not change this contact. Check your password and the new value, or ask your administrator."
     contacts:
       page_title: "My contact details — WorkPulse"
       title: "My contact details"
