@@ -1,0 +1,63 @@
+# Messaging channels (docs/architecture/otp_verification_architecture.md §4.2, §8).
+#
+# adapter                   fake (development/test only; never live outside test) | email
+#                           (provider adapters for sms / whatsapp are added with P8)
+# enabled                   the channel may deliver at all
+# live                      set ONLY after a successful delivery smoke test with a real adapter;
+#                           OTP flows can be switched on only for live channels
+# daily_budget              delivery attempts per UTC day before the circuit breaker opens
+# failure_threshold         consecutive provider failures before the breaker opens
+# failure_cooldown_seconds  automatic reset after a failure trip
+# allowed_countries         ISO 3166-1 alpha-2 allow-list for phone channels (required to be live)
+# sender                    email From address (email channel)
+#
+# Provider secrets belong in Rails credentials (messaging.<provider>.*), never here.
+shared:
+  channels:
+    sms:
+      adapter: fake
+      enabled: false
+      live: false
+      daily_budget: 1000
+      failure_threshold: 5
+      failure_cooldown_seconds: 300
+      allowed_countries: []
+    whatsapp:
+      adapter: fake
+      enabled: false
+      live: false
+      daily_budget: 1000
+      failure_threshold: 5
+      failure_cooldown_seconds: 300
+      allowed_countries: []
+    email:
+      adapter: fake
+      enabled: false
+      live: false
+      daily_budget: 2000
+      failure_threshold: 5
+      failure_cooldown_seconds: 300
+      sender:
+
+development:
+  channels:
+    sms:
+      enabled: true
+    whatsapp:
+      enabled: true
+    email:
+      enabled: true
+
+test:
+  channels:
+    sms:
+      enabled: true
+      live: true
+      allowed_countries: [EG, SA, AE]
+    whatsapp:
+      enabled: true
+      live: true
+      allowed_countries: [EG, SA, AE]
+    email:
+      enabled: true
+      live: true

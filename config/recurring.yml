@@ -30,3 +30,10 @@ production:
     class: Audit::PendingEventSweepJob
     queue: background
     schedule: every 5 minutes
+
+  # OTP D15: delete messaging delivery log rows older than 12 months.
+  # Needs a Solid Queue supervisor restart.
+  messaging_retention:
+    class: Messaging::RetentionJob
+    queue: background
+    schedule: every day at 3:15am

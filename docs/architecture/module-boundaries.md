@@ -625,6 +625,7 @@ Extremely small: primitives and contracts only. **No business models or business
 | File storage | Active Storage → Cloudflare R2 |
 | Import/export plumbing | `roo`/CSV readers, `caxlsx`, Grover PDF renderers (parsing/mapping rules stay in domains) |
 | Notifications | None active (legacy table, §20); future infrastructure, never a business domain |
+| Messaging (OTP P1) | `Messaging` — provider-independent channel delivery (SMS / WhatsApp / email adapters; Fake in development and test, no logging adapter), templates from locale files, append-only `messaging_deliveries`, per-channel circuit breaker (`messaging_channel_states`, `bin/rails messaging:status` / `messaging:reset`). Knows no domain model and no OTP vocabulary (`messaging_boundary_spec.rb`; `docs/architecture/otp_verification_architecture.md`) |
 | External integrations | No outbound HTTP; inbound device punches and imported files |
 | i18n / RTL | `config/locales/*` |
 | UI shell | Layouts, sidebar/workspaces, shared partials, Stimulus |

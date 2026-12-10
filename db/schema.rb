@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -1144,6 +1144,40 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
     t.index ["created_by_id"], name: "index_laundry_standard_cost_rates_on_created_by_id"
     t.index ["towel_type_id", "effective_from"], name: "idx_on_towel_type_id_effective_from"
     t.index ["towel_type_id"], name: "index_laundry_standard_cost_rates_on_towel_type_id"
+  end
+
+  create_table "messaging_channel_states", force: :cascade do |t|
+    t.string "channel", null: false
+    t.string "state", default: "closed", null: false
+    t.string "reason"
+    t.datetime "opened_at"
+    t.datetime "reopen_at"
+    t.integer "consecutive_failures", default: 0, null: false
+    t.date "budget_waived_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["channel"], name: "index_messaging_channel_states_on_channel", unique: true
+    t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "messaging_channel_states_channel_check"
+    t.check_constraint "reason IS NULL OR (reason::text = ANY (ARRAY['daily_budget'::character varying, 'provider_failures'::character varying, 'manual'::character varying]::text[]))", name: "messaging_channel_states_reason_check"
+    t.check_constraint "state::text = ANY (ARRAY['closed'::character varying, 'open'::character varying]::text[])", name: "messaging_channel_states_state_check"
+  end
+
+  create_table "messaging_deliveries", force: :cascade do |t|
+    t.string "channel", null: false
+    t.string "category", null: false
+    t.string "template", null: false
+    t.string "destination_digest", null: false
+    t.string "provider", null: false
+    t.string "status", null: false
+    t.string "error_code"
+    t.bigint "business_id"
+    t.datetime "created_at", null: false
+    t.index ["business_id"], name: "index_messaging_deliveries_on_business_id"
+    t.index ["channel", "created_at"], name: "index_messaging_deliveries_on_channel_and_created_at"
+    t.index ["created_at"], name: "index_messaging_deliveries_on_created_at"
+    t.index ["destination_digest", "category", "created_at"], name: "index_messaging_deliveries_on_destination_category_created"
+    t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "messaging_deliveries_channel_check"
+    t.check_constraint "status::text = ANY (ARRAY['sent'::character varying, 'failed'::character varying, 'skipped'::character varying]::text[])", name: "messaging_deliveries_status_check"
   end
 
   create_table "notifications", force: :cascade do |t|
@@ -3194,6 +3228,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_110000) do
   add_foreign_key "laundry_standard_cost_rates", "businesses"
   add_foreign_key "laundry_standard_cost_rates", "towel_types"
   add_foreign_key "laundry_standard_cost_rates", "users", column: "created_by_id"
+  add_foreign_key "messaging_deliveries", "businesses"
   add_foreign_key "notifications", "users"
   add_foreign_key "obligation_deductions", "employee_obligations"
   add_foreign_key "obligation_deductions", "payroll_periods"
