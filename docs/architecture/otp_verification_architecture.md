@@ -170,9 +170,10 @@ replaces them (justification in §18). Every table is in `docs/architecture/tena
 | `code_digest` NULL | `HMAC-SHA256(key("verification/code/v1"), public_id ‖ purpose ‖ code)`. NULL until generated, and reset on every resend (D8) |
 | `code_issued_at`, `code_expires_at` | **Validity applies per code** (TQ-4) |
 | `attempts_count` NOT NULL 0 | CHECK 0…5, counted across resends |
+| (hard lifetime) | A challenge ends 30 minutes after creation (all cooldowns plus the longest validity fit inside); `Verification::ExpiryJob` expires it and clears the destination |
 | `resends_count` NOT NULL 0 | CHECK 0…3, includes channel switches (D8) |
 | `last_sent_at` NOT NULL | Base for the resend cooldown |
-| `status` NOT NULL | `pending`, `verified`, `consumed`, `expired`, `locked`, `cancelled`, `undeliverable` (CHECK) |
+| `status` NOT NULL | `pending`, `verified`, `consumed`, `expired`, `locked`, `cancelled` (CHECK). A permanent delivery failure clears the code instead of ending the challenge, so the user can resend or switch channel |
 | `cancel_reason` NULL | `deactivated`, `contact_changed`, `superseded`, `password_changed` |
 | `decoy` NOT NULL false | |
 | `verified_at`, `consumed_at`, timestamps | |
@@ -486,15 +487,20 @@ A challenge that a cancellation missed, for example after a raw SQL write, still
    - checks the silent destination caps;
    - generates the code, writes `code_digest`, `code_issued_at` and `code_expires_at`, and commits.
 3. The job then calls `Messaging.deliver` with the code held in a local variable only.
-4. On a transient failure the job clears `code_digest` (under the lock) and retries while the challenge is valid. Each
-   retry generates a new code. On a permanent failure the challenge becomes `undeliverable`.
+4. On a transient failure the job clears `code_digest` (under the lock) and retries twice (10 s, 30 s) while the
+   challenge is valid. Each retry generates a new code. On a permanent failure the code is cleared and the user can
+   resend or switch channel.
 
 **Leakage rules:**
 
 - Job arguments carry ids only.
 - Email is sent with `deliver_now` inside the job, with logging silenced.
 - Adapters never put the body or a full destination in exceptions or logs.
-- The parameter is named `otp_code`, and `:code` is added to `filter_parameters`.
+- The parameter is named `otp_code` (filtered by `:otp`), and a bare `code` parameter is filtered by exact name
+  (`/\Acode\z/i`). A partial `:code` match would also hide `employee_code` and change model `#inspect` output.
+- Codes typed with Arabic-Indic or Eastern Arabic-Indic digits are accepted.
+- Phone hints show a fixed mask and the last two digits only (`••••••78`), so a real challenge and a decoy built from a
+  national-format number look the same.
 - Response bodies never contain a code.
 - Audit metadata carries masked hints and public ids only.
 
@@ -623,6 +629,23 @@ The table count stays at five new tables (`verification_challenges`, `messaging_
 `messaging_channel_states`, `registration_requests`, `business_registration_links`), plus four `users` columns and
 `businesses.phone_country`.
 
-## 19. Implementation status
+## 19. Implementation notes (found while implementing)
 
-See the decision register's "Implementation status" section, which is kept current per phase.
+- **Decoys for undeliverable eligible accounts.** An eligible account whose stored contact cannot be delivered to
+  (no `phone_country`, country not allowed) also gets a decoy, so deliverability never reveals that the account
+  exists. Decoys are checked for shape only.
+- **Self-registration needs both flows.** `registration` is effective only together with `account_activation`
+  (approved applicants activate with a code).
+- **Policy.** Only `view_all_employee_requests` is branch-scopable, so it carries the All Branches requirement;
+  approve / reject need `approve_employee_requests` / `reject_employee_requests` on top (TQ-3).
+- **Authorization net (#221, merged 2026-12-10).** Every public or self-service OTP API action is exempted with a
+  reason and pinned in `spec/requests/api/v1/authorization_enforcement_spec.rb`.
+- **Flags.** `Business#settings["otp_flows"]` is written only by `Identity::Flags.set!` (an owner of that business,
+  row lock, audited) and is protected from every other settings save. Operators use `bin/rails "otp:flow[…]"` and
+  `otp:status`.
+- **Signed-in API tokens.** API clients carry challenges as signed, purpose-scoped `challenge_token`s (30 minutes);
+  the self-registration token also carries the registrant's names between start and verify.
+
+## 20. Implementation status
+
+See `docs/architecture/otp_decision_register.md` §5.

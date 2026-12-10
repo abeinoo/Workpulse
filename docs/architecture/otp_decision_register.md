@@ -69,21 +69,35 @@ the OTP flows.
 These decisions authorize the design. They do not authorize disabling cookie authentication, and they do not authorize
 merging PR #223.
 
-## 5. Implementation status
+## 5. Implementation status (2026-12-10)
 
-| Phase | Scope | Status |
-|---|---|---|
-| P0 | Architecture document, ADR, this register | Done (this PR) |
-| P0.5 | Web login rate limiting (TQ-12) | See the PR list in the delivery report |
-| P1 | Messaging infrastructure | See the PR list in the delivery report |
-| P2 | Verification engine | See the PR list in the delivery report |
-| P3 | Contact trust, `phone_country`, invalidation, contact verification | See the PR list in the delivery report |
-| P4 | Password recovery | **Blocked by TQ-11 until PR #51 is merged** |
-| P5 | Activation and invites | See the PR list in the delivery report |
-| P6 | Self-registration | See the PR list in the delivery report |
-| P7 | Contact change | See the PR list in the delivery report |
-| P8 | Live provider, rollout | Needs a provider choice and credentials (D11) |
-| Token authentication | T1–T6 slices of PR #223 | See the delivery report |
+All PRs are open and **not merged**. Migrations were run only on a disposable test database. Every flow is **off**
+until a live channel exists and an owner enables it for a business.
+
+| Phase | Scope | PR | Status |
+|---|---|---|---|
+| P0 | Architecture document, ADR, this register | #224 | Ready for review |
+| P0.5 | Web login rate limiting (TQ-12) | #225 | Ready for review |
+| P1 | Messaging infrastructure (migration `20261210100000`) | #226 | Ready for review |
+| P2 | Verification engine (migration `20261210110000`) | #227 (stacked on #226) | Ready for review |
+| P3 | Contact trust, `phone_country`, D16 invalidation, contact verification (migration `20261210120000`) | #228 (on #227) | Ready for review |
+| P4 | Password recovery | — | **Blocked by TQ-11: phonelib PR #51 is not merged** |
+| P5 | Activation and activation invites | #229 (on #228) | Ready for review |
+| P6 | Self-registration (migration `20261210130000`, `rqrcode`) | #230 (on #229) | Ready for review |
+| P7 | Self-service contact change | #231 (on #230) | Ready for review |
+| P8 | Live provider, rollout | — | Needs a provider choice and credentials (D11) |
+| Token authentication | T1–T5 (migration `20261210140000`) | #232 (on `main`) | Ready for review; T6 (CSRF enforcement) waits for T-7 |
+
+**Required before any flow is enabled:**
+
+- Active Record encryption keys in the Development / Production credentials: `active_record_encryption.primary_key`,
+  `deterministic_key`, `key_derivation_salt` (`bin/rails db:encryption:init`).
+- A real delivery adapter and its credentials (`messaging.<provider>.*`), a country allow-list per phone channel,
+  `live: true` in `config/messaging.yml` after a smoke test.
+- An email sender (`channels.email.sender`) and production SMTP / API delivery settings.
+- WhatsApp authentication templates approved by the provider.
+- A Solid Queue supervisor restart for the new recurring jobs.
+- The approved migrations run on each environment, with explicit approval.
 
 ## 6. Deferred items
 
