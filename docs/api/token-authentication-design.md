@@ -1,8 +1,8 @@
 # API Token Authentication — Lifecycle and Security Design
 
-**Status:** Proposed design, submitted for owner review and decision-making only (2026-12-10). **It does not
-authorize implementation.** Nothing here is implemented. No migration file exists, and none will be written until
-this design and the decisions in §16 are approved.
+**Status:** **Approved** (owner, 2026-12-10) — decisions T-1…T-7 are recorded in §16. Slices T1–T5 are implemented
+in PR #232 (not merged); T6 (CSRF enforcement for cookie-authenticated API writes) waits for the mobile migration
+(T-7). Implementation notes and the one deviation from this design are in §17.
 **Approved direction (owner, 2026-12-10):** hashed, database-stored, revocable access tokens with rotating refresh
 tokens, integrated with Devise so `authenticate_user!` / `current_user` keep working unchanged.
 **Audience:** the owner (decisions in §16) and backend developers implementing the slices in §15.
@@ -479,14 +479,35 @@ header.
 | **T5** | Retention job + "my devices" / admin revoke UI (web) | T3 |
 | **T6** | Staged CSRF enforcement for cookie-authenticated API writes | clients migrated to tokens |
 
-## 16. Decisions for the owner
+## 16. Decisions (approved by the owner, 2026-12-10)
 
-| ID | Decision | Recommendation |
-|---|---|---|
-| **T-1** | Lifetimes | access 15 min · idle 30 days · absolute 90 days |
-| **T-2** | Refresh reuse handling | **strict**: any reuse revokes the family (§6.4). Alternative: a 10-second grace window in which re-presenting the just-used token returns 409 without revoking. It reduces false sign-outs on flaky networks, but lets a fast thief race the owner, and the client still cannot recover the lost token pair. |
-| **T-3** | Live sessions per user | 10; oldest-used is revoked on the 11th sign-in |
-| **T-4** | Who may revoke another user's sessions | the existing `UserPolicy#reset_password?` rule (no new permission) |
-| **T-5** | Per-session request ceiling | 600 / min, observe-only first (log, no 429) for two weeks |
-| **T-6** | Retention of ended `api_sessions` (contains IP) | 1 year, then delete; null `last_used_ip` after 90 days |
-| **T-7** | Should the existing cookie login (`/auth/login`) eventually be retired for mobile? | keep it until T6 is enforced and the mobile app ships token auth; then decide |
+| ID | Decision |
+|---|---|
+| **T-1** | Access token 15 minutes · idle timeout 30 days · absolute lifetime 90 days |
+| **T-2** | Refresh-token rotation. Retrying the **old** refresh token within a **10-second grace period** is accepted and returns **the same previous result** (the same new token pair). Reuse after the grace period revokes the **whole device session** (that token family) without affecting the user's other devices. |
+| **T-3** | At most 10 live sessions per user; the 11th sign-in revokes the least recently used session |
+| **T-4** | Revoking another user's sessions uses the existing `UserPolicy#reset_password?` authority — no new permission and no parallel password-reset invalidation system (sessions are bound to the password hash, §4) |
+| **T-5** | 600 requests / minute per session, log-only at first. Tighter limits for expensive or sensitive operations are set only after usage data has been reviewed |
+| **T-6** | Ended session records are kept 1 year; their IP address is erased after 90 days |
+| **T-7** | Keep the existing cookie login until CSRF protection for cookie-authenticated API writes is enforced (T6) **and** the mobile app uses tokens; only then decide on retiring it |
+
+These decisions authorize the design and its implementation slices; they do not authorize disabling cookie
+authentication or merging.
+
+## 17. Implementation notes (PR #232)
+
+- **T-2 grace replay.** Returning the same result requires the server to reproduce the pair it issued. The refresh
+  that marks a token used stores the issued pair **Active-Record-encrypted** (`api_refresh_tokens.replay_payload`).
+  It is returned for a retry of the same token within 10 seconds, cleared at the next rotation or reuse, and purged
+  by the retention job after a minute. A retry after 10 seconds is reuse (§6.4).
+- **Authentication hook (deviation).** Instead of a Warden strategy, `Api::V1::BaseController` authenticates
+  `Bearer wpa_…` in a prepended `before_action` with `warden.set_user(user, store: false)`. The properties of §6.2
+  and §7.3 hold — `/api/v1` only, nothing written to the cookie session, `authenticate_user!` / `current_user`
+  unchanged, an invalid Bearer token is 401 and never falls back to the cookie. In addition, a valid token always wins
+  over a cookie on the same request, which a Warden strategy would not guarantee (Warden serves a session user before
+  running strategies). The dependency gate records this as the classified exception `X-INFRA-API-TOKEN`.
+- **Account-change hooks (§8).** A `User` after-save hook revokes every session on any password change or
+  deactivation (so future paths, such as OTP recovery, are covered without a new hook); callers name the acting
+  administrator for the audit entry. `DeleteUser` revokes before `destroy`.
+- **Credentials.** The grace payload needs `active_record_encryption.*` keys in the Development / Production
+  credentials (`bin/rails db:encryption:init`); tests use fixed test-only keys.
