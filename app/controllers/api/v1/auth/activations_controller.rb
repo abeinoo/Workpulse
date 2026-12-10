@@ -10,6 +10,8 @@ module Api
         include OtpResponses
 
         skip_before_action :authenticate_user!
+        skip_api_authorization_check :create, :resend, :verify, :complete,
+                                     reason: "authentication flow: anonymous one-time-code account activation; no record access before the proof"
 
         PURPOSE = OrganizationAccess::Identity::ActivationFlow::PURPOSE
 
