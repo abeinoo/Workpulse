@@ -3,6 +3,8 @@ module Api
     # Handles employee-facing check-in / check-out actions.
     class AttendanceController < BaseController
       before_action :require_mobile_attendance_allowed!, only: [:check_in, :check_out]
+      skip_api_authorization_check :check_in, :check_out, :today,
+                                   reason: "self-service: acts only on current_user's own attendance; branch from their own current shift assignment"
 
       def check_in
         branch = find_checkin_branch
