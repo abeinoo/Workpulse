@@ -15,7 +15,9 @@ module OrganizationAccess
         raise ArgumentError, "unknown OTP flow" unless FLOWS.include?(flow)
         return false if business.nil?
 
-        switched_on?(flow, business) && live_channels.any?
+        # M5: never without Active Record encryption (challenges store their
+        # destination encrypted) and never without a live channel (D1).
+        switched_on?(flow, business) && EncryptionReadiness.ready? && live_channels.any?
       end
 
       def switched_on?(flow, business)
