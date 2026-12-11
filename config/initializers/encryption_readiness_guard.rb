@@ -6,6 +6,8 @@ Rails.application.config.after_initialize do
 
   features = []
   features << "API tokens (config/api_tokens.yml)" if OrganizationAccess::ApiTokens.configured_on?
+  flags = OrganizationAccess::Identity::Flags
+  features << "OTP flows (config/otp.yml)" if flags::FLOWS.any? { |flow| flags.global(flow) }
   next if features.empty? || EncryptionReadiness.ready?
 
   raise "Active Record encryption is not configured (missing: #{EncryptionReadiness.missing.join(', ')}) " \
