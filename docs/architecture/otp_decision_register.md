@@ -69,6 +69,22 @@ the OTP flows.
 These decisions authorize the design. They do not authorize disabling cookie authentication, and they do not authorize
 merging PR #223.
 
+## 4b. Pre-merge audit remediation (owner-approved, 2026-12-11)
+
+| ID | Decision | Implemented in |
+|---|---|---|
+| H1 | Real and decoy challenges supersede identically (solution A): any pending challenge of the purpose with the same destination digest or the same supersede key is cancelled; anonymous starts pass the typed identifier's lookup key for both paths; one pending challenge per (purpose, destination) and per (purpose, key), decoys included; decoys enqueue the (no-op) delivery job too | #227, #229 |
+| H2 | BUG-083 (#222 merged into a stale branch) re-landed from `a3537c98` | #233 |
+| M2 | Token grace payload cleared on late reads and swept every minute | #232 |
+| M3 | Administrative revocation of one API device session under `UserPolicy#reset_password?`, audited | #232 |
+| M4 | Migrations separated from web boot: `bin/migrate` explicit step; production server refuses to boot with pending migrations | #234 |
+| M5 | Encryption readiness (`EncryptionReadiness`); OTP flows and API tokens require it; API tokens behind `config/api_tokens.yml` (off) | #227, #228, #232 |
+| M6 | `main` protection: PR required, required CI checks, reviewer approval, no force pushes, no deletion | repository settings |
+| M7 | CAPTCHA by distinct identifiers per IP and starts per identifier (shared branch IPs), fail closed; configurable | #229, #230 |
+| L2 | The limited availability signal only for reviewers who may approve or reject | #230 |
+| T6 | API session IP erased 90 days after collection | #232 |
+| other | Destination caps under a per-destination advisory lock; `Messaging.available?` requires a live channel; savepoint for duplicate registration inserts; canonical host for invite / approval / QR links; platform guard pins Verification callers | #226–#230 |
+
 ## 5. Implementation status (2026-12-10)
 
 All PRs are open and **not merged**. Migrations were run only on a disposable test database. Every flow is **off**
