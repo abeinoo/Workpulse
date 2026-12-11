@@ -27,3 +27,11 @@ en:
         email:
           subject: "Your Work Pulse registration was approved"
           body: "%{business} approved your registration.\n\nActivate your account here: %{url}\n\nYou will receive a one-time code to confirm it is you."
+      contact_changed_notice:
+        sms:
+          body: "Your Work Pulse %{kind} was just changed. If this was not you, contact your administrator immediately."
+        whatsapp:
+          body: "Your Work Pulse %{kind} was just changed. If this was not you, contact your administrator immediately."
+        email:
+          subject: "Your Work Pulse %{kind} was changed"
+          body: "Your Work Pulse %{kind} was just changed.\n\nIf this was you, no action is needed. If it was not you, contact your administrator immediately."

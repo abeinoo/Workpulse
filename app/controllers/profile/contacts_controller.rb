@@ -14,6 +14,7 @@ class Profile::ContactsController < ApplicationController
   def show
     @user = current_user
     @verification_enabled = OrganizationAccess::Identity::Flags.enabled?(:contact_verification, business: @user.business)
+    @change_enabled = OrganizationAccess::Identity::Flags.enabled?(:contact_change, business: @user.business)
   end
 
   def start

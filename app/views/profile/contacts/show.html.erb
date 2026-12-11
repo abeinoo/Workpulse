@@ -23,6 +23,9 @@
             <% if status %>
               <p class="form-hint"><%= t("contact_trust.hints.#{status}") %></p>
             <% end %>
+            <% if @change_enabled %>
+              <%= link_to t("profile.contact_change.link.#{kind}"), new_profile_contact_change_path(kind: kind), class: "btn btn-ghost btn-sm" %>
+            <% end %>
             <% if @verification_enabled && status && status != "verified" %>
               <div class="form-actions" style="flex-wrap: wrap;">
                 <% OrganizationAccess::Identity::Flags.channels_for(kind == "email" ? :email : :phone).each do |channel| %>

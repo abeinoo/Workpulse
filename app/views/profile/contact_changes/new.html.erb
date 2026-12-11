@@ -1,0 +1,38 @@
+<% content_for :title, t("profile.contact_change.page_title") %>
+<div class="form-page">
+  <%= link_to profile_contacts_path, class: "back-link" do %>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    <%= t("forms.back") %>
+  <% end %>
+  <div style="margin-bottom: var(--space-4);">
+    <h1 style="font-size: var(--text-2xl); font-weight: 700; color: var(--text-1);"><%= t("profile.contact_change.title.#{@kind}") %></h1>
+    <p style="color: var(--text-2); margin-top: var(--space-1);"><%= t("profile.contact_change.subtitle") %></p>
+  </div>
+  <%= form_with url: profile_contact_change_path, method: :post, class: "form-card", data: { turbo: false } do |f| %>
+    <%= f.hidden_field :kind, value: @kind %>
+    <div class="form-grid">
+      <div class="form-group form-group--full">
+        <%= f.label :new_value, t("profile.contact_change.new_value.#{@kind}"), class: "form-label form-label--required" %>
+        <%= f.text_field :new_value, value: @new_value, required: true, dir: "ltr", class: "form-control",
+              autocomplete: (@kind == "email" ? "email" : "tel") %>
+      </div>
+      <div class="form-group form-group--full">
+        <%= f.label :current_password, t("profile.password.current_password"), class: "form-label form-label--required" %>
+        <%= f.password_field :current_password, required: true, autocomplete: "current-password", class: "form-control" %>
+      </div>
+      <fieldset class="form-group form-group--full">
+        <legend class="form-label"><%= t("otp.form.channel_label") %></legend>
+        <% OrganizationAccess::Identity::Destination.channels_for_kind(@kind == "email" ? :email : :phone).each_with_index do |channel, index| %>
+          <label class="form-check" style="display: inline-flex; gap: var(--space-1); margin-inline-end: var(--space-3);">
+            <%= f.radio_button :channel, channel, checked: index.zero? %>
+            <%= t("otp.channels.#{channel}") %>
+          </label>
+        <% end %>
+      </fieldset>
+    </div>
+    <div class="form-actions">
+      <%= f.submit t("profile.contact_change.submit"), class: "btn btn-primary" %>
+      <%= link_to t("forms.cancel"), profile_contacts_path, class: "btn btn-ghost" %>
+    </div>
+  <% end %>
+</div>
