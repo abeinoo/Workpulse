@@ -19,9 +19,12 @@ RSpec.describe Verification::DeliverCodeJob do
     expect(job[:queue]).to eq("otp")
   end
 
-  it "is never enqueued for a decoy" do
+  it "is enqueued for a decoy too (same write path, audit L4) but never delivers" do
     Verification.issue(purpose: "password_recovery", channel: "sms", destination: phone, locale: "en", decoy: true)
-    expect(enqueued_jobs.select { |j| j[:job] == described_class }).to be_empty
+    expect(enqueued_jobs.select { |j| j[:job] == described_class }.size).to eq(1)
+    perform_enqueued_jobs
+    expect(Messaging::Adapters::Fake.inbox).to be_empty
+    expect(Messaging::Delivery.count).to eq(0)
   end
 
   it "generates the code at delivery time and stores only its digest" do

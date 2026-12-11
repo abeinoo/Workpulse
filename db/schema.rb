@@ -3007,6 +3007,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_110000) do
     t.string "purpose", null: false
     t.string "channel", null: false
     t.string "destination_digest", null: false
+    t.string "supersede_key_digest", null: false
     t.text "destination"
     t.string "destination_hint", null: false
     t.string "subject_type"
@@ -3029,7 +3030,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_110000) do
     t.index ["business_id"], name: "index_verification_challenges_on_business_id"
     t.index ["created_at"], name: "index_verification_challenges_on_created_at"
     t.index ["public_id"], name: "index_verification_challenges_on_public_id", unique: true
-    t.index ["purpose", "destination_digest"], name: "index_verification_challenges_one_pending_per_destination", unique: true, where: "(((status)::text = 'pending'::text) AND (decoy = false))"
+    t.index ["purpose", "destination_digest"], name: "index_verification_challenges_one_pending_per_destination", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["purpose", "supersede_key_digest"], name: "index_verification_challenges_one_pending_per_supersede_key", unique: true, where: "((status)::text = 'pending'::text)"
     t.index ["status", "created_at"], name: "index_verification_challenges_on_status_and_created_at"
     t.index ["subject_type", "subject_id", "status"], name: "index_verification_challenges_on_subject_and_status"
     t.check_constraint "attempts_count >= 0 AND attempts_count <= 5", name: "verification_challenges_attempts_check"

@@ -4,7 +4,8 @@ RSpec.describe "Verification housekeeping jobs" do
   def challenge(created_at:, status: "pending")
     travel_to(created_at) do
       Verification::Challenge.create!(public_id: SecureRandom.uuid, purpose: "password_recovery", channel: "sms",
-                                      destination_digest: SecureRandom.hex, destination: "+201012345678",
+                                      destination_digest: SecureRandom.hex, supersede_key_digest: SecureRandom.hex,
+                                      destination: "+201012345678",
                                       destination_hint: "+20••78", locale: "en", last_sent_at: Time.current,
                                       status: status)
     end
