@@ -6,6 +6,9 @@
 # canonical destination is stored Active-Record-encrypted (TQ-6) only while the
 # challenge can still deliver, and cleared at every terminal state.
 # business_id is nullable: anonymous flows have no business yet, decoys never do.
+# supersede_key_digest: what a repeated issue supersedes (the caller's lookup
+# key — e.g. the typed identifier — or the destination); identical for real
+# and decoy challenges (audit H1).
 #
 # Additive only. Retention: 12 months (D15, Verification::RetentionJob).
 class CreateVerificationChallenges < ActiveRecord::Migration[8.1]
@@ -15,6 +18,7 @@ class CreateVerificationChallenges < ActiveRecord::Migration[8.1]
       t.string   :purpose,            null: false
       t.string   :channel,            null: false
       t.string   :destination_digest, null: false
+      t.string   :supersede_key_digest, null: false
       t.text     :destination
       t.string   :destination_hint,   null: false
       t.string   :subject_type
@@ -36,9 +40,15 @@ class CreateVerificationChallenges < ActiveRecord::Migration[8.1]
     end
     add_foreign_key :verification_challenges, :businesses
     add_index :verification_challenges, :public_id, unique: true
+    # One pending challenge per purpose and destination, and per purpose and
+    # supersede key — for real AND decoy challenges alike (audit H1: a new issue
+    # supersedes the previous one identically on both paths).
     add_index :verification_challenges, [ :purpose, :destination_digest ], unique: true,
-              where: "status = 'pending' AND decoy = false",
+              where: "status = 'pending'",
               name: "index_verification_challenges_one_pending_per_destination"
+    add_index :verification_challenges, [ :purpose, :supersede_key_digest ], unique: true,
+              where: "status = 'pending'",
+              name: "index_verification_challenges_one_pending_per_supersede_key"
     add_index :verification_challenges, [ :subject_type, :subject_id, :status ],
               name: "index_verification_challenges_on_subject_and_status"
     add_index :verification_challenges, [ :status, :created_at ]

@@ -34,15 +34,21 @@ module Verification
 
   module_function
 
-  def issue(purpose:, channel:, destination:, locale:, subject: nil, business_id: nil, decoy: false)
+  # supersede_key: what a later issue for the same purpose supersedes (callers
+  # pass the account-independent lookup key, e.g. the typed identifier); the
+  # destination is always a supersede key too. Real and decoy challenges follow
+  # exactly the same rule (audit H1).
+  def issue(purpose:, channel:, destination:, locale:, subject: nil, business_id: nil, decoy: false, supersede_key: nil)
     purpose = purpose.to_s
     channel = channel.to_s
     raise ArgumentError, "unknown verification purpose" unless Challenge::PURPOSES.include?(purpose)
+    return failure(:channel_unavailable) unless EncryptionReadiness.ready?
     return failure(:invalid_destination) unless CHANNEL_KINDS.key?(channel) && kind_matches?(channel, destination)
     return failure(:invalid_destination) unless Messaging.deliverable?(channel, destination)
     return failure(:channel_unavailable) unless Messaging.available?(channel)
 
-    challenge = create_challenge(purpose, channel, destination.to_s, locale, subject, business_id, decoy)
+    challenge = create_challenge(purpose, channel, destination.to_s, locale, subject, business_id, decoy,
+                                 supersede_key.presence || destination.to_s)
     enqueue_delivery(challenge)
     success(handle_for(challenge))
   end
@@ -109,18 +115,22 @@ module Verification
 
   # ── internals ─────────────────────────────────────────────────────────────
 
-  def create_challenge(purpose, channel, destination, locale, subject, business_id, decoy)
+  def create_challenge(purpose, channel, destination, locale, subject, business_id, decoy, supersede_key)
     digest = Messaging.destination_digest(destination)
+    key_digest = Messaging.destination_digest("supersede:#{supersede_key}")
     now    = Time.current
     attempts = 0
     begin
       Challenge.transaction do
-        unless decoy
-          Challenge.where(purpose: purpose, destination_digest: digest, status: "pending", decoy: false)
-                   .update_all(status: "cancelled", cancel_reason: "superseded", destination: nil, updated_at: now)
-        end
+        # Identical for real and decoy challenges (audit H1): any pending
+        # challenge of this purpose with the same destination or supersede key
+        # is superseded, so an older handle behaves the same on both paths.
+        Challenge.where(purpose: purpose, status: "pending")
+                 .where("destination_digest = ? OR supersede_key_digest = ?", digest, key_digest)
+                 .update_all(status: "cancelled", cancel_reason: "superseded", destination: nil, updated_at: now)
         Challenge.create!(
           public_id: SecureRandom.uuid, purpose: purpose, channel: channel, destination_digest: digest,
+          supersede_key_digest: key_digest,
           destination: decoy ? nil : destination, destination_hint: hint(destination),
           subject: decoy ? nil : subject, business_id: decoy ? nil : business_id,
           locale: locale.to_s.presence || I18n.default_locale.to_s,
@@ -192,8 +202,10 @@ module Verification
     digits.match?(/\A\d{#{Policy::CODE_LENGTH}}\z/o) ? digits : nil
   end
 
+  # Decoys are enqueued too (the job does nothing for them), so real and decoy
+  # issues perform the same writes (audit L4) without artificial delays.
   def enqueue_delivery(challenge)
-    DeliverCodeJob.perform_later(challenge.id) unless challenge.decoy
+    DeliverCodeJob.perform_later(challenge.id)
   end
 
   def kind_matches?(channel, destination)

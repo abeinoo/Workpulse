@@ -94,6 +94,7 @@ module ArchitectureTools
       [ %r{\Aapp/models/concerns/}, INFRA ],
       [ %r{\Aapp/models/(application_record|audit_log)\.rb\z}, INFRA ],
       [ %r{\Aapp/lib/api/}, INFRA ],
+      [ %r{\Aapp/lib/encryption_readiness\.rb\z}, INFRA ], # Active Record encryption readiness (M5)
       [ %r{\Aapp/controllers/concerns/}, INFRA ],
       [ %r{\Aapp/controllers/application_controller\.rb\z}, INFRA ],
       [ %r{\Aapp/controllers/api/v1/base_controller\.rb\z}, INFRA ],
@@ -242,7 +243,7 @@ module ArchitectureTools
       "ApplicationMailer" => INFRA, "ApiResponder" => INFRA, "Api::" => INFRA, "Audit::" => INFRA,
       "AuditFailuresController" => INFRA, "PendingAuditEventPolicy" => INFRA, "AuditFailuresHelper" => INFRA,
       "Messaging" => INFRA, "Messaging::" => INFRA,
-      "Verification" => INFRA, "Verification::" => INFRA
+      "Verification" => INFRA, "Verification::" => INFRA, "EncryptionReadiness" => INFRA
     }.freeze
 
     # Policies whose owner is not the owner of the model named in their prefix.
