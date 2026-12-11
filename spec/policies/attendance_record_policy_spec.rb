@@ -22,6 +22,40 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
     it "permits employee"      do expect(subject).to permit(employee,     AttendanceRecord) end
   end
 
+  # F2 (permissions audit 2026-11-28): the attendance summary report needs
+  # view_attendance; employee-management permissions alone never admit it.
+  describe "summary_report? (class-level report gate)" do
+    def user_with(*permissions)
+      perms = permissions.map(&:to_s)
+      role  = business.permission_roles.create!(
+        name: "Report role #{SecureRandom.hex(3)}", permissions: perms,
+        permission_scopes: (perms & PermissionRole::SCOPABLE_PERMISSIONS).index_with { PermissionRole::SELECTED_BRANCHES }
+      )
+      create(:user, business: business, permission_role: role)
+    end
+
+    it "permits a view_attendance holder" do
+      expect(described_class.new(user_with(:view_attendance), AttendanceRecord).summary_report?).to be(true)
+    end
+
+    it "permits the owner" do
+      owner = create(:user, :owner, business: business)
+      expect(described_class.new(owner, AttendanceRecord).summary_report?).to be(true)
+    end
+
+    it "denies view_employees alone" do
+      expect(described_class.new(user_with(:view_employees), AttendanceRecord).summary_report?).to be(false)
+    end
+
+    it "denies manage_employees (with its view_employees dependency) alone" do
+      expect(described_class.new(user_with(:view_employees, :manage_employees), AttendanceRecord).summary_report?).to be(false)
+    end
+
+    it "denies a plain employee" do
+      expect(described_class.new(employee, AttendanceRecord).summary_report?).to be(false)
+    end
+  end
+
   describe "show?" do
     it "permits super_admin" do
       expect(subject).to permit(super_admin, record)

@@ -118,6 +118,7 @@ en:
       subtitle: "Sign in to your account to continue"
       page_title: "Sign in — WorkPulse"
       submit: "Sign in"
+      rate_limited: "Too many sign-in attempts. Please wait a few minutes and try again."
     register:
       title: "Create your account"
       subtitle: "Enter the mobile number your administrator registered for you, then choose a password"
