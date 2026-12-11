@@ -1,0 +1,65 @@
+<% content_for :title, "#{t('registration.review.show_title')} — WorkPulse" %>
+<% record_policy = policy(@request_record) %>
+<div class="admin-page">
+  <%= link_to t("forms.back"), admin_registration_requests_path, class: "back-link" %>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title"><%= @request_record.full_name.presence || t("registration.review.redacted") %></h1>
+      <p class="page-subtitle"><span class="badge"><%= t("registration.statuses.#{@request_record.status}") %></span></p>
+    </div>
+  </div>
+
+  <div class="form-card">
+    <dl class="data-list">
+      <div class="data-list__item">
+        <dt class="data-list__label"><%= t("registration.fields.contact") %></dt>
+        <dd class="data-list__value"><span dir="ltr"><%= @request_record.contact || "—" %></span>
+          <span class="badge badge-success badge-xs"><%= t("registration.review.contact_verified", channel: t("otp.channels.#{@request_record.verified_channel}")) %></span></dd>
+      </div>
+      <div class="data-list__item">
+        <dt class="data-list__label"><%= t("registration.fields.submitted_at") %></dt>
+        <dd class="data-list__value"><%= l(@request_record.created_at, format: :long) %></dd>
+      </div>
+      <% if @request_record.pending_review? %>
+        <div class="data-list__item">
+          <dt class="data-list__label"><%= t("registration.fields.expires_at") %></dt>
+          <dd class="data-list__value"><%= l(@request_record.expires_at, format: :long) %></dd>
+        </div>
+      <% end %>
+      <% if @request_record.reviewed_at %>
+        <div class="data-list__item">
+          <dt class="data-list__label"><%= t("registration.fields.reviewed") %></dt>
+          <dd class="data-list__value"><%= @request_record.reviewed_by&.full_name %> · <%= l(@request_record.reviewed_at, format: :long) %></dd>
+        </div>
+      <% end %>
+      <% if @request_record.decision_note.present? %>
+        <div class="data-list__item">
+          <dt class="data-list__label"><%= t("registration.fields.decision_note") %></dt>
+          <dd class="data-list__value"><%= @request_record.decision_note %></dd>
+        </div>
+      <% end %>
+    </dl>
+
+    <% if @request_record.open? %>
+      <% if @may_decide && @identifier_available == false %>
+        <%# Q-F2: the limited availability signal — nothing about who or where. %>
+        <div class="alert alert-warning" role="alert"><%= t("registration.review.errors.identifier_unavailable") %></div>
+      <% end %>
+      <div class="form-actions" style="flex-wrap: wrap;">
+        <% if record_policy.approve? && @identifier_available %>
+          <%= button_to t("registration.review.approve"), approve_admin_registration_request_path(@request_record), method: :post,
+                class: "btn btn-primary", form: { data: { turbo_confirm: t("registration.review.approve_confirm") } } %>
+        <% end %>
+      </div>
+      <% if record_policy.reject? %>
+        <%= form_with url: reject_admin_registration_request_path(@request_record), method: :post, class: "form-card", style: "margin-top: var(--space-3);" do |f| %>
+          <div class="form-group form-group--full">
+            <%= f.label :decision_note, t("registration.fields.decision_note"), class: "form-label form-label--required" %>
+            <%= f.text_area :decision_note, required: true, rows: 3, class: "form-control" %>
+          </div>
+          <%= f.submit t("registration.review.reject"), class: "btn btn-danger" %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+</div>

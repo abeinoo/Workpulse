@@ -8,7 +8,11 @@ module Api
       module OtpResponses
         extend ActiveSupport::Concern
 
+        Failure = Data.define(:error, :retry_after)
+
         private
+
+        def render_otp_error(error, retry_after: nil) = render_otp_failure(Failure.new(error: error, retry_after: retry_after))
 
         def render_otp_handle(handle, purpose:, status: :accepted)
           render_api_success({

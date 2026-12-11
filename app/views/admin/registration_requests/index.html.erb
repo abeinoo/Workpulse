@@ -1,0 +1,55 @@
+<% content_for :title, "#{t('registration.review.index_title')} — WorkPulse" %>
+<div class="admin-page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title"><%= t("registration.review.index_title") %></h1>
+      <p class="page-subtitle"><%= t("registration.review.index_subtitle") %></p>
+    </div>
+    <% if policy(RegistrationRequest).manage_links? %>
+      <%= link_to t("registration.links.title"), admin_registration_link_path, class: "btn btn-primary" %>
+    <% end %>
+  </div>
+
+  <% pending = @status_counts["pending_review"].to_i %>
+  <% if pending.positive? && @status != "pending_review" %>
+    <%= link_to admin_registration_requests_path(status: "pending_review"), class: "alert alert-warning" do %>
+      <strong><%= t("registration.review.pending_alert", count: pending) %></strong>
+    <% end %>
+  <% end %>
+
+  <div class="stats-grid">
+    <% [ [ "pending_review", "warning" ], [ "approved", "success" ], [ "rejected", "danger" ], [ "expired", "neutral" ] ].each do |status, tone| %>
+      <%= link_to admin_registration_requests_path(status: status), class: "stat-card stat-card--#{tone}" do %>
+        <p class="stat-card__label"><%= t("registration.statuses.#{status}") %></p>
+        <p class="stat-card__value"><%= @status_counts[status].to_i %></p>
+      <% end %>
+    <% end %>
+  </div>
+
+  <% if @requests.empty? %>
+    <div class="empty-state"><p><%= t("registration.review.empty") %></p></div>
+  <% else %>
+    <div class="table-wrap table-wrap--cards">
+      <table class="table">
+        <thead>
+          <tr>
+            <th><%= t("registration.fields.name") %></th>
+            <th><%= t("registration.fields.contact") %></th>
+            <th><%= t("registration.fields.submitted_at") %></th>
+            <th><%= t("registration.fields.status") %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @requests.each do |request_record| %>
+            <tr>
+              <td><%= link_to(request_record.full_name.presence || "—", admin_registration_request_path(request_record)) %></td>
+              <td dir="ltr"><%= request_record.contact || "—" %></td>
+              <td><%= l(request_record.created_at, format: :short) %></td>
+              <td><span class="badge"><%= t("registration.statuses.#{request_record.status}") %></span></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</div>

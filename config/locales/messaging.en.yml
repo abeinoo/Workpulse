@@ -19,3 +19,11 @@ en:
         email:
           subject: "Activate your Work Pulse account"
           body: "%{business} invited you to Work Pulse.\n\nActivate your account here: %{url}\n\nYou will receive a one-time code to confirm it is you."
+      registration_approved:
+        sms:
+          body: "%{business} approved your Work Pulse registration. Activate your account: %{url}"
+        whatsapp:
+          body: "%{business} approved your Work Pulse registration. Activate your account here: %{url}"
+        email:
+          subject: "Your Work Pulse registration was approved"
+          body: "%{business} approved your registration.\n\nActivate your account here: %{url}\n\nYou will receive a one-time code to confirm it is you."

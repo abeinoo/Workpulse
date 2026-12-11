@@ -13,6 +13,14 @@ Rails.application.routes.draw do
     post "users",         to: "users/registrations#create", as: :user_registration
   end
 
+  # OTP self-registration through a business link / QR (flag registration).
+  get  "join",           to: "users/registration_requests#show",      as: :join
+  post "join",           to: "users/registration_requests#create"
+  get  "join/verify",    to: "users/registration_requests#verify",    as: :verify_join
+  post "join/confirm",   to: "users/registration_requests#confirm",   as: :confirm_join
+  post "join/resend",    to: "users/registration_requests#resend",    as: :resend_join
+  get  "join/submitted", to: "users/registration_requests#submitted", as: :join_submitted
+
   # OTP account activation (flag account_activation; anonymous, session-held state).
   scope "users", module: "users", as: "users" do
     resource :activation, only: %i[new create] do
@@ -29,6 +37,12 @@ Rails.application.routes.draw do
     namespace :v1 do
       post   "auth/login",  to: "sessions#create"
       delete "auth/logout", to: "sessions#destroy"
+
+      # OTP self-registration (public; flag registration).
+      post "registration_links/resolve",      to: "registration_links#resolve"
+      post "registration_requests",           to: "registration_requests#create"
+      post "registration_requests/resend",    to: "registration_requests#resend"
+      post "registration_requests/verify",    to: "registration_requests#verify"
 
       # OTP account activation (public; flag account_activation).
       post "auth/activation",          to: "auth/activations#create"
@@ -107,6 +121,17 @@ Rails.application.routes.draw do
 
   # ── Super Admin ───────────────────────────────────────────────────────────
   namespace :admin do
+    # OTP self-registration review and link / QR management (D3, D4, TQ-3).
+    resources :registration_requests, only: %i[index show] do
+      member do
+        post :approve
+        post :reject
+      end
+    end
+    resource :registration_link, only: %i[show] do
+      post :rotate
+      post :revoke
+    end
     # OTP activation invite for a pending employee (D5; flag account_activation).
     post "users/:user_id/activation_invite", to: "activation_invites#create", as: :user_activation_invite
     root to: "dashboard#index"

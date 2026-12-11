@@ -104,7 +104,8 @@ RSpec.describe "Global layout navigation", type: :request do
     it "lists the Employees links beside an Employees page, with the active one marked" do
       get payroll_periods_path
       expect(doc.at_css(".ws.ws--employees")).to be_present
-      expect(ws_rail_own_hrefs).to eq([ admin_users_path, employee_data_requests_path, admin_employee_obligations_path,
+      expect(ws_rail_own_hrefs).to eq([ admin_users_path, employee_data_requests_path, admin_registration_requests_path,
+                                        admin_employee_obligations_path,
                                         payroll_periods_path, adjustments_path, employee_requests_path ])
       # Attendance & Shifts and Performance follow as nested groups, collapsed
       # while the page is outside them.

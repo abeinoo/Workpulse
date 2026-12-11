@@ -118,8 +118,9 @@ module ArchitectureTools
 
       # Organization & Access (§4).
       [ %r{\Aapp/models/organization_access/}, OA ],
-      [ %r{\Aapp/models/(business|branch|user|user_audit_log)\.rb\z}, OA ],
+      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request)\.rb\z}, OA ],
       [ %r{\Aapp/services/(organization_access|users|approvals)/}, OA ],
+      [ %r{\Aapp/jobs/organization_access/}, OA ],
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
       [ %r{\Aapp/controllers/(users|profile)/}, OA ],
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
@@ -129,7 +130,11 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/api/v1/(auth|me)/}, OA ],
       [ %r{\Aapp/views/(users|profile)/}, OA ],
       [ %r{\Aapp/views/admin/(branches|settings|permission_roles|user_passwords)/}, OA ],
-      [ %r{\Aapp/policies/(branch|permission_role)_policy\.rb\z}, OA ],
+      [ %r{\Aapp/policies/(branch|permission_role|registration_request)_policy\.rb\z}, OA ],
+      # OTP self-registration (P6): public /join, admin review and link management.
+      [ %r{\Aapp/controllers/admin/registration_(requests|links)_controller\.rb\z}, OA ],
+      [ %r{\Aapp/views/admin/registration_(requests|links)/}, OA ],
+      [ %r{\Aapp/controllers/api/v1/registration_(links|requests)_controller\.rb\z}, OA ],
       [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
       [ %r{\Aapp/helpers/contact_trust_helper\.rb\z}, OA ], # OTP contact trust badges (TQ-1)
 
@@ -183,7 +188,8 @@ module ArchitectureTools
     # Top-level models (app/models/*.rb) → owner, from module-boundaries.md §10
     # (constants, not files: a model file maps through its constant).
     MODEL_OWNERS = {
-      OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope],
+      OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope BusinessRegistrationLink
+               RegistrationRequest],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest
                EvaluationTemplate EvaluationCriterion PerformanceReview PerformanceReviewScore PerformanceObservation

@@ -9,6 +9,8 @@ module OrganizationAccess
 
       def activation_url = helpers.new_users_activation_url(**options)
 
+      def join_url(token) = helpers.join_url(registration_token: token, **options)
+
       def options
         configured = (Rails.application.config.action_mailer.default_url_options || {}).symbolize_keys
         raise ArgumentError, "configure action_mailer.default_url_options (APP_HOST)" if configured[:host].blank?

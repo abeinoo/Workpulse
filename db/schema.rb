@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -340,6 +340,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_120000) do
     t.datetime "updated_at", null: false
     t.index "business_id, lower((name)::text)", name: "index_brands_on_business_id_and_lower_name", unique: true
     t.index ["business_id"], name: "index_brands_on_business_id"
+  end
+
+  create_table "business_registration_links", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "branch_id"
+    t.string "token_digest", null: false
+    t.text "token", null: false
+    t.bigint "created_by_id", null: false
+    t.bigint "revoked_by_id"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["branch_id"], name: "index_business_registration_links_on_branch_id"
+    t.index ["business_id"], name: "index_business_registration_links_on_business_id"
+    t.index ["business_id"], name: "index_business_registration_links_one_active_per_business", unique: true, where: "((revoked_at IS NULL) AND (branch_id IS NULL))"
+    t.index ["created_by_id"], name: "index_business_registration_links_on_created_by_id"
+    t.index ["revoked_by_id"], name: "index_business_registration_links_on_revoked_by_id"
+    t.index ["token_digest"], name: "index_business_registration_links_on_token_digest", unique: true
+    t.check_constraint "(revoked_at IS NULL) = (revoked_by_id IS NULL)", name: "business_registration_links_revocation_pair"
   end
 
   create_table "businesses", force: :cascade do |t|
@@ -1969,6 +1988,41 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_120000) do
     t.index ["expense_type_id"], name: "index_recurring_expenses_on_expense_type_id"
   end
 
+  create_table "registration_requests", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "registration_link_id", null: false
+    t.string "status", default: "pending_review", null: false
+    t.string "first_name"
+    t.string "last_name"
+    t.string "phone_number"
+    t.string "email"
+    t.string "contact_digest"
+    t.string "verified_channel", null: false
+    t.datetime "contact_verified_at", null: false
+    t.string "submitted_ip_digest"
+    t.bigint "reviewed_by_id"
+    t.datetime "reviewed_at"
+    t.text "decision_note"
+    t.bigint "user_id"
+    t.datetime "expires_at", null: false
+    t.datetime "redacted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id", "contact_digest", "reviewed_at"], name: "index_registration_requests_on_reapply_lookup"
+    t.index ["business_id", "contact_digest"], name: "index_registration_requests_one_open_per_contact", unique: true, where: "((status)::text = 'pending_review'::text)"
+    t.index ["business_id", "status", "created_at"], name: "idx_on_business_id_status_created_at_e1016f1bc1"
+    t.index ["registration_link_id"], name: "index_registration_requests_on_registration_link_id"
+    t.index ["reviewed_by_id"], name: "index_registration_requests_on_reviewed_by_id"
+    t.index ["status", "expires_at"], name: "index_registration_requests_on_status_and_expires_at"
+    t.index ["user_id"], name: "index_registration_requests_on_user_id"
+    t.check_constraint "redacted_at IS NOT NULL OR first_name IS NOT NULL AND last_name IS NOT NULL AND contact_digest IS NOT NULL", name: "registration_requests_unredacted_complete"
+    t.check_constraint "redacted_at IS NOT NULL OR phone_number IS NOT NULL OR email IS NOT NULL", name: "registration_requests_contact_present"
+    t.check_constraint "status::text <> 'approved'::text OR user_id IS NOT NULL AND reviewed_by_id IS NOT NULL", name: "registration_requests_approved_has_user"
+    t.check_constraint "status::text <> 'rejected'::text OR redacted_at IS NOT NULL OR reviewed_by_id IS NOT NULL AND decision_note IS NOT NULL", name: "registration_requests_rejected_has_note"
+    t.check_constraint "status::text = ANY (ARRAY['pending_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'expired'::character varying]::text[])", name: "registration_requests_status_check"
+    t.check_constraint "verified_channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "registration_requests_channel_check"
+  end
+
   create_table "remaining_deposit_balance_transactions", force: :cascade do |t|
     t.bigint "remaining_deposit_balance_id", null: false
     t.string "transaction_type", null: false
@@ -3141,6 +3195,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_120000) do
   add_foreign_key "branch_revenues", "users", column: "created_by_id"
   add_foreign_key "branches", "businesses"
   add_foreign_key "brands", "businesses"
+  add_foreign_key "business_registration_links", "branches"
+  add_foreign_key "business_registration_links", "businesses"
+  add_foreign_key "business_registration_links", "users", column: "created_by_id"
+  add_foreign_key "business_registration_links", "users", column: "revoked_by_id"
   add_foreign_key "businesses", "users", column: "owner_id"
   add_foreign_key "custody_accounts", "branches"
   add_foreign_key "custody_accounts", "businesses"
@@ -3398,6 +3456,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_120000) do
   add_foreign_key "recurring_expenses", "expense_categories"
   add_foreign_key "recurring_expenses", "expense_types"
   add_foreign_key "recurring_expenses", "users", column: "created_by_id"
+  add_foreign_key "registration_requests", "business_registration_links", column: "registration_link_id"
+  add_foreign_key "registration_requests", "businesses"
+  add_foreign_key "registration_requests", "users"
+  add_foreign_key "registration_requests", "users", column: "reviewed_by_id"
   add_foreign_key "remaining_deposit_balance_transactions", "bank_disputes"
   add_foreign_key "remaining_deposit_balance_transactions", "custody_transactions"
   add_foreign_key "remaining_deposit_balance_transactions", "payment_methods"

@@ -418,6 +418,90 @@ paths:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
 
+  /api/v1/registration_links/resolve:
+    post:
+      tags: [Authentication]
+      summary: Resolve a registration link token to the business display name (OTP self-registration)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [registration_token]
+              properties:
+                registration_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/registration_requests:
+    post:
+      tags: [Authentication]
+      summary: Start a self-registration — send a one-time code to the registrant's phone or email
+      security: []
+      description: >-
+        The business comes only from the link. 404 for a revoked / unknown link; 422 otp.unavailable while the
+        business's registration flow is off. CAPTCHA threshold and rate limits as for activation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [registration_token, first_name, last_name, channel]
+              properties:
+                registration_token: { type: string }
+                first_name: { type: string }
+                last_name: { type: string }
+                phone_number: { type: string }
+                email: { type: string }
+                channel: { type: string, enum: [sms, whatsapp, email] }
+                captcha_token: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/registration_requests/resend:
+    post:
+      tags: [Authentication]
+      summary: Resend the registration code, optionally switching channel
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+                channel: { type: string, enum: [sms, whatsapp, email] }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/registration_requests/verify:
+    post:
+      tags: [Authentication]
+      summary: Verify the code and submit the request — always 202 {status:"submitted"} (D7)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token, otp_code]
+              properties:
+                challenge_token: { type: string }
+                otp_code: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/StandardOk" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation:
     post:
       tags: [Authentication]
