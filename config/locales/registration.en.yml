@@ -66,6 +66,7 @@ en:
       none: "There is no active registration link."
       rotated: "A new registration link is active. The previous one no longer works."
       revoked: "The registration link was revoked."
+      encryption_unavailable: "Registration links cannot be created until encryption is configured for this installation. Ask your system administrator."
       unavailable: "Self-registration is not enabled for this business yet. The link can be prepared, but requests cannot be sent until it is enabled."
   nav:
     registration_requests: "Registration Requests"
