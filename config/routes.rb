@@ -19,6 +19,11 @@ Rails.application.routes.draw do
       post   "auth/login",  to: "sessions#create"
       delete "auth/logout", to: "sessions#destroy"
 
+      # OTP contact verification of the signed-in user (flag contact_verification).
+      post "me/contact_verifications",         to: "me/contact_verifications#create"
+      post "me/contact_verifications/resend",  to: "me/contact_verifications#resend"
+      post "me/contact_verifications/confirm", to: "me/contact_verifications#confirm"
+
       # Only actions the API serves are routed (BUG-047; spec/routing/api_routes_resolve_spec.rb).
       # There is no users, businesses or branches API — only the nested salary profiles.
       resources :users, only: [] do
@@ -311,6 +316,13 @@ Rails.application.routes.draw do
   # ── Profile (employee self-service) ───────────────────────────────────────
   namespace :profile do
     resource :password, only: [ :edit, :update ]
+    # OTP contact verification (signed in; flag contact_verification).
+    resource :contacts, only: [ :show ] do
+      post :start
+      get  :verify
+      post :confirm
+      post :resend
+    end
   end
 
   # ── Till (cashier workflow) ───────────────────────────────────────────────

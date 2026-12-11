@@ -81,7 +81,10 @@ module OrganizationAccess
       same_business!(actor, user)
       refuse!("the owner's account status cannot change") if user.owner?
 
-      user.update!(active: !user.active?)
+      # Row lock: serializes with OTP grant completion (D16) — a deactivation
+      # either waits for an activation / recovery in flight or makes it fail
+      # its re-check. The User after_save hook cancels open challenges.
+      user.with_lock { user.update!(active: !user.active?) }
       user.active?
     end
 

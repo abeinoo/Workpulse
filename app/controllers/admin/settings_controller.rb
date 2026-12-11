@@ -29,7 +29,7 @@ class Admin::SettingsController < Admin::BaseController
 
   def settings_params
     params.require(:business).permit(
-      :timezone, :working_days_per_month, :business_day_start_hour,
+      :timezone, :phone_country, :working_days_per_month, :business_day_start_hour,
       :default_locale, :currency, :max_salary_advance_percentage,
       :overtime_grace_minutes,
       :attendance_suspicious_duration_hours, :attendance_critical_duration_hours,

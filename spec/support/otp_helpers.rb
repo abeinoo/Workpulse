@@ -13,3 +13,16 @@ end
 RSpec.configure do |config|
   config.include OtpHelpers
 end
+
+# Switches an OTP flow on for one business (the per-business override).
+module OtpFlagHelpers
+  def enable_otp_flow(business, *flows)
+    flows.each { |flow| business.assign_otp_flow_override(flow, true) }
+    business.save!
+    business
+  end
+end
+
+RSpec.configure do |config|
+  config.include OtpFlagHelpers
+end

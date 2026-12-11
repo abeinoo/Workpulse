@@ -93,6 +93,10 @@ class Business < ApplicationRecord
   after_save    :finish_workflow_settings_write
 
   validates :name,                presence: true
+  # OTP D13: the country used to read national-format phone numbers. Optional,
+  # no default — while blank only international (+…) numbers can receive codes.
+  normalizes :phone_country, with: ->(value) { value.to_s.strip.upcase.presence }
+  validate  :phone_country_recognized
   validates :timezone,            presence: true
   validate  :timezone_recognized
   validate  :attendance_duration_thresholds_ordered
@@ -254,6 +258,23 @@ class Business < ApplicationRecord
 
   def quick_issue_enabled? = (settings || {})[QUICK_ISSUE_ENABLED_SETTING] != false
 
+  # OTP flow overrides (TQ-5): { flow => true | false }, written only through
+  # OrganizationAccess::Identity::Flags.set! (row lock + audit), protected from
+  # every other settings save like the Stock Issue workflow settings.
+  OTP_FLOWS_SETTING = "otp_flows".freeze
+
+  def otp_flow_overrides
+    value = (settings || {})[OTP_FLOWS_SETTING]
+    value.is_a?(Hash) ? value.slice(*OrganizationAccess::Identity::Flags::FLOWS) : {}
+  end
+
+  def assign_otp_flow_override(flow, value)
+    @otp_flows_write = true
+    overrides = otp_flow_overrides
+    value.nil? ? overrides.delete(flow.to_s) : overrides[flow.to_s] = (value == true)
+    self.settings = (settings || {}).merge(OTP_FLOWS_SETTING => overrides)
+  end
+
   # For OrganizationAccess::StockIssueWorkflowSettings only: stage the values
   # for the next save (which that service performs under the business row lock).
   def assign_stock_issue_workflow_settings(self_approval:, quick_issue_enabled:)
@@ -281,19 +302,24 @@ def merge_settings_onto_stored
       stored.key?(key) ? merged[key] = stored[key] : merged.delete(key)
     end
   end
+  unless @otp_flows_write
+    stored.key?(OTP_FLOWS_SETTING) ? merged[OTP_FLOWS_SETTING] = stored[OTP_FLOWS_SETTING] : merged.delete(OTP_FLOWS_SETTING)
+  end
   self.settings = merged
 end
 
 # A new business never starts with Stock Issue workflow settings except
 # through their audited service.
 def drop_unauthorized_workflow_settings
-  return if settings.blank? || @stock_issue_workflow_write
+  return if settings.blank?
 
-  self.settings = settings.except(*STOCK_ISSUE_WORKFLOW_SETTINGS)
+  self.settings = settings.except(*STOCK_ISSUE_WORKFLOW_SETTINGS) unless @stock_issue_workflow_write
+  self.settings = settings.except(OTP_FLOWS_SETTING) unless @otp_flows_write
 end
 
 def finish_workflow_settings_write
   @stock_issue_workflow_write = false
+  @otp_flows_write = false
 end
 
 def attendance_setting(key)
@@ -305,6 +331,12 @@ def attendance_duration_thresholds_ordered
 
   errors.add(:attendance_critical_duration_hours, :greater_than,
              count: attendance_suspicious_duration_hours)
+end
+
+def phone_country_recognized
+  return if phone_country.blank?
+
+  errors.add(:phone_country, :inclusion) unless Phonelib.phone_data.key?(phone_country)
 end
 
 def timezone_recognized

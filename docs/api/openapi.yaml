@@ -375,6 +375,11 @@ components:
     StandardFailure:
       description: Standard error envelope (see error.code).
       content: { application/json: { schema: { $ref: "#/components/schemas/StandardError" } } }
+    OtpChallenge:
+      description: >-
+        One-time code requested (standard envelope). data — challenge_token (signed, purpose-scoped, 30 min),
+        channel, destination_hint (masked), expires_at, resend_available_at, resends_remaining. Never a code.
+      content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
 
 paths:
   /api/v1/auth/login:
@@ -412,6 +417,67 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/v1/me/contact_verifications:
+    post:
+      tags: [Authentication]
+      summary: Send a one-time code to the current user's stored phone or email (OTP contact verification)
+      description: >-
+        Standard envelope. 202 with a signed challenge_token (never a code). Off unless the business has the
+        contact_verification flow on and a live channel exists (422 otp.unavailable). Rate limited per user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, channel]
+              properties:
+                kind: { type: string, enum: [phone_number, email] }
+                channel: { type: string, enum: [sms, whatsapp, email] }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/contact_verifications/resend:
+    post:
+      tags: [Authentication]
+      summary: Resend the code, optionally switching channel (counts as a resend; 60/120/300 s cooldowns, max 3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+                channel: { type: string, enum: [sms, whatsapp, email] }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/contact_verifications/confirm:
+    post:
+      tags: [Authentication]
+      summary: Verify the code; marks that contact verified
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token, otp_code]
+              properties:
+                challenge_token: { type: string }
+                otp_code: { type: string, description: 6 digits. }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
 
   /api/v1/attendance/check_in:
     post:

@@ -125,10 +125,13 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/sessions_controller\.rb\z}, OA ],
+      # OTP identity endpoints (activation, recovery, contact verification / change, registration).
+      [ %r{\Aapp/controllers/api/v1/(auth|me)/}, OA ],
       [ %r{\Aapp/views/(users|profile)/}, OA ],
       [ %r{\Aapp/views/admin/(branches|settings|permission_roles|user_passwords)/}, OA ],
       [ %r{\Aapp/policies/(branch|permission_role)_policy\.rb\z}, OA ],
       [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
+      [ %r{\Aapp/helpers/contact_trust_helper\.rb\z}, OA ], # OTP contact trust badges (TQ-1)
 
       # Attendance & Payroll (§6) — before Workforce, for services/employee/performance_scorer.rb (§10.1).
       [ %r{\Aapp/services/employee/performance_scorer\.rb\z}, AP ],
@@ -212,7 +215,8 @@ module ArchitectureTools
     CONSTANT_OWNERS = {
       # Organization & Access
       "OrganizationAccess::" => OA, "Approvals::" => OA, "Users::" => OA,
-      "EmployeeScope" => OA, "BranchScope" => OA,
+      "EmployeeScope" => OA, "BranchScope" => OA, "ContactTrustHelper" => OA,
+      "Api::V1::Auth::" => OA, "Api::V1::Me::" => OA,
       # Workforce
       "Workforce::" => WF, "Requests::" => WF, "Shifts::" => WF, "Scheduling::" => WF,
       "EmployeeDataRequests::" => WF, "Performance::" => WF, "Employee::" => WF, "BranchMembership" => WF,
