@@ -2,19 +2,14 @@ module Api
   module V1
     module Reports
       class AttendanceController < BaseController
-        # Branch visibility for this report follows the caller's configured data
-        # scope, most specific first (mirrors ShiftAssignmentsController's
-        # scope resolution for employee pickers).
-        SCOPE_PERMISSIONS = %i[view_attendance view_employees].freeze
-
-        before_action :require_manager!
-        # Gated by require_manager! + BranchAccess, not a policy. Known gap: the
-        # gate admits view_employees without view_attendance (permissions audit
-        # 2026-11-28 F2) — fixing it is a separate, approved change.
-        skip_api_authorization_check :summary,
-                                     reason: "permission gate require_manager! + BranchAccess branch scope (no policy; F2 open)"
+        # Who may see the report: AttendanceRecordPolicy#summary_report?
+        # (view_attendance). Which branches it covers: that permission's own
+        # branch scope (OrganizationAccess::BranchAccess).
+        SCOPE_PERMISSIONS = %i[view_attendance].freeze
 
         def summary
+          authorize AttendanceRecord, :summary_report?
+
           branch     = resolve_branch
           start_date = Date.parse(params[:start_date])
           end_date   = Date.parse(params[:end_date])
@@ -46,8 +41,8 @@ module Api
         end
 
         # nil when the caller reaches every branch (owner, or an All Branches
-        # scope) — they keep the business-wide report. Otherwise the branch ids
-        # of the first held SCOPE_PERMISSIONS permission's branch scope
+        # view_attendance scope) — they keep the business-wide report. Otherwise
+        # the branch ids of the view_attendance branch scope
         # (OrganizationAccess::BranchAccess); [] when unresolvable.
         def authorized_branch_ids
           return @authorized_branch_ids if defined?(@authorized_branch_ids)

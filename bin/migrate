@@ -1,0 +1,44 @@
+#!/bin/bash -e
+# Explicit database migration step (owner decision M4, 2026-12-11).
+#
+# The ONLY place deployment changes the database schema. It never runs on its
+# own: not on container start, not on web-server boot. Run it deliberately,
+# after reviewing the pending migrations and with owner approval:
+#
+#   docker compose run --rm web ./bin/migrate            # shows pending, asks to confirm
+#   docker compose run --rm web ./bin/migrate --yes      # non-interactive (approved run)
+#
+# Order of a deploy: build image → bin/migrate (approved) → start / replace web.
+set -o pipefail
+
+echo "== Database: $(./bin/rails runner 'print ActiveRecord::Base.connection.current_database' 2>/dev/null || echo '(not reachable or not created yet)')"
+echo "== Pending migrations:"
+./bin/rails db:migrate:status 2>/dev/null | grep -E '^\s+down' || echo "   none (or database not created yet)"
+
+if [ "$1" != "--yes" ]; then
+  read -r -p "Apply these changes now? Type 'migrate' to continue: " answer
+  [ "$answer" == "migrate" ] || { echo "Aborted — nothing changed."; exit 1; }
+fi
+
+echo "== Running db:prepare (create if missing, load schema on an empty database, migrate)"
+./bin/rails db:prepare
+
+# solid_cache / solid_queue / solid_cable tables live in the same database but
+# are defined in separate schema files; load them if not yet present.
+./bin/rails runner "
+  missing = %w[solid_cache_entries solid_queue_jobs solid_cable_messages].reject do |t|
+    ActiveRecord::Base.connection.table_exists?(t)
+  end
+  if missing.any?
+    puts 'Loading solid_ schemas...'
+    require 'active_record/tasks/database_tasks'
+    %w[cache queue cable].each do |db|
+      ActiveRecord::Base.configurations.find_db_config(db)&.tap do |cfg|
+        ActiveRecord::Tasks::DatabaseTasks.load_schema(cfg)
+      end
+    end
+    puts 'solid_ schemas loaded.'
+  end
+"
+echo "== Done. Migration status:"
+./bin/rails db:migrate:status | tail -5
