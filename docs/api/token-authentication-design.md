@@ -497,9 +497,12 @@ authentication or merging.
 ## 17. Implementation notes (PR #232)
 
 - **T-2 grace replay.** Returning the same result requires the server to reproduce the pair it issued. The refresh
-  that marks a token used stores the issued pair **Active-Record-encrypted** (`api_refresh_tokens.replay_payload`).
-  It is returned for a retry of the same token within 10 seconds, cleared at the next rotation or reuse, and purged
-  by the retention job after a minute. A retry after 10 seconds is reuse (§6.4).
+  that marks a token used stores the issued pair **Active-Record-encrypted** (`api_refresh_tokens.replay_payload`). It
+  is returned for a retry of the same token within 10 seconds. Because it contains the session's live refresh token, it
+  must not outlive that window (pre-merge audit M2): it is cleared (a) at the next rotation of the session, (b) on any
+  reuse, (c) when the same token is presented after the window, and (d) by `OrganizationAccess::ApiTokenReplaySweepJob`,
+  which runs **every minute** (`config/recurring.yml`) and clears every payload whose window has passed. The worst-case
+  lifetime at rest is therefore about one minute plus queue latency, not the daily retention job's cadence.
 - **Authentication hook (deviation).** Instead of a Warden strategy, `Api::V1::BaseController` authenticates
   `Bearer wpa_…` in a prepended `before_action` with `warden.set_user(user, store: false)`. The properties of §6.2
   and §7.3 hold — `/api/v1` only, nothing written to the cookie session, `authenticate_user!` / `current_user`
@@ -509,5 +512,13 @@ authentication or merging.
 - **Account-change hooks (§8).** A `User` after-save hook revokes every session on any password change or
   deactivation (so future paths, such as OTP recovery, are covered without a new hook); callers name the acting
   administrator for the audit entry. `DeleteUser` revokes before `destroy`.
-- **Credentials.** The grace payload needs `active_record_encryption.*` keys in the Development / Production
-  credentials (`bin/rails db:encryption:init`); tests use fixed test-only keys.
+- **Activation and credentials (audit M5).** Token authentication ships **off**: `config/api_tokens.yml`
+  `enabled: false` outside test. Until an operator enables it *and* `active_record_encryption.*` keys exist in the
+  credentials (`bin/rails db:encryption:init`), the token endpoints answer 404 and Bearer tokens are refused; a
+  production process refuses to boot with tokens enabled but keys missing (names only, never values). Tests use fixed
+  test-only keys.
+- **Administrative revocation (T-4, audit M3).** The employee page lists the employee's live API devices to whoever
+  may reset that employee's password (`UserPolicy#reset_password?`) and signs out one selected session
+  (`admin_revoked`, audited with the actor and the session's public id). No token or digest is ever displayed.
+- **IP retention (T-6).** An IP is erased 90 days after it was **collected** (`last_used_at`, written together with
+  `last_used_ip`), whether or not the session is still live; ended session rows are deleted one year after they end.
