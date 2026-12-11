@@ -7,8 +7,10 @@ class Users::ActivationsController < Users::OtpFlowController
   rate_limit to: 5, within: 15.minutes, only: :create, name: "activation-identifier",
              by: :identifier_rate_limit_key, with: -> { render_new_with(t("otp.errors.rate_limited"), :too_many_requests) },
              store: Api::RateLimitStore
-  rate_limit to: 20, within: 15.minutes, only: :create, name: "activation-ip",
-             with: -> { render_new_with(t("otp.errors.rate_limited"), :too_many_requests) }, store: Api::RateLimitStore
+  # Volumetric ceiling only; a shared branch IP is governed by the CAPTCHA gate (M7).
+  rate_limit to: OrganizationAccess::Identity::Flags.ip_requests_per_hour, within: 1.hour, only: :create,
+             name: "activation-ip", with: -> { render_new_with(t("otp.errors.rate_limited"), :too_many_requests) },
+             store: Api::RateLimitStore
   rate_limit to: 30, within: 15.minutes, only: %i[confirm resend complete], name: "activation-steps-ip",
              with: -> { redirect_to new_users_activation_path, alert: t("otp.errors.rate_limited") }, store: Api::RateLimitStore
 

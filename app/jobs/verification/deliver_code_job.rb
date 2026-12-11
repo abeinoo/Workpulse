@@ -18,14 +18,19 @@ module Verification
       challenge, code = prepare(challenge_id)
       return unless code
 
-      result = Messaging.deliver(
-        channel: challenge.channel, destination: challenge.destination, template: TEMPLATE, category: CATEGORY,
-        locale: challenge.locale, business_id: challenge.business_id,
-        variables: { code: code, minutes: (Policy.validity(challenge.channel) / 60).to_i }
-      )
-      digest = challenge.code_digest
+      result = with_destination_lock(challenge.destination_digest) do
+        next :capped if destination_capped?(challenge)
+
+        Messaging.deliver(
+          channel: challenge.channel, destination: challenge.destination, template: TEMPLATE, category: CATEGORY,
+          locale: challenge.locale, business_id: challenge.business_id,
+          variables: { code: code, minutes: (Policy.validity(challenge.channel) / 60).to_i }
+        )
+      end
       code = nil # rubocop:disable Lint/UselessAssignment -- drop the reference as early as possible
-      handle_failure(challenge_id, digest, attempt) unless result.sent?
+      return clear_code(challenge_id, challenge.code_digest) if result == :capped
+
+      handle_failure(challenge_id, challenge.code_digest, attempt) unless result.sent?
     end
 
     private
@@ -34,7 +39,6 @@ module Verification
       Challenge.transaction do
         challenge = Challenge.lock.find_by(id: challenge_id)
         next [ nil, nil ] unless deliverable?(challenge)
-        next [ nil, nil ] if destination_capped?(challenge)
 
         code = Codes.generate
         now  = Time.current
@@ -47,6 +51,27 @@ module Verification
     def deliverable?(challenge)
       challenge.present? && challenge.pending? && !challenge.decoy && challenge.code_digest.nil? &&
         challenge.destination.present? && !challenge.lifetime_over?
+    end
+
+    # One sender at a time per destination (session advisory lock): the cap
+    # check and the delivery row Messaging records happen under the same lock,
+    # so concurrent jobs — across purposes, resends and workers — can never
+    # exceed the D17 caps (audit: cap race). Held only for this destination,
+    # never across other destinations or channels.
+    LOCK_NAMESPACE = 0x4F54 # "OT"
+
+    def with_destination_lock(digest)
+      connection = Challenge.connection
+      key = "hashtext(#{connection.quote(digest)})"
+      connection.execute("SELECT pg_advisory_lock(#{LOCK_NAMESPACE}, #{key})")
+      yield
+    ensure
+      connection&.execute("SELECT pg_advisory_unlock(#{LOCK_NAMESPACE}, #{key})") if key
+    end
+
+    # Capped: the generated code was never sent, so it must not stay valid.
+    def clear_code(challenge_id, digest)
+      Challenge.where(id: challenge_id, code_digest: digest).update_all(code_digest: nil, code_issued_at: nil)
     end
 
     # Silent: counted on the destination across all challenges, so the answer

@@ -6,8 +6,17 @@
 # channel it can use exists (config/messaging.yml). No business is switched to
 # OTP implicitly.
 #
-# captcha.threshold — OTP start requests per IP per hour before a CAPTCHA is required (D10).
-# captcha.provider  — not chosen yet; while blank, requests above the threshold get HTTP 429 (TQ-10).
+# Abuse controls on the anonymous OTP starts (activation, registration) — D10, TQ-10, audit M7.
+# A salon branch shares ONE internet address, so an IP alone never decides:
+#   captcha.distinct_identifiers_per_ip_per_hour — different phone numbers / emails typed from one IP per hour
+#       before a CAPTCHA is required. Staff behind one branch IP each type their OWN identifier (repeats count
+#       once); a sweep across many identifiers from one IP crosses it. Size it above the largest branch's
+#       expected sign-ups in one hour.
+#   captcha.starts_per_identifier_per_hour — starts for ONE identifier from any IP per hour before a CAPTCHA
+#       is required (one destination attacked from many IPs).
+#   captcha.provider — not chosen yet; while blank, a request that needs a CAPTCHA gets HTTP 429 (fail closed).
+#   ip_requests_per_hour — volumetric ceiling per IP for the start endpoints (bots), well above any branch.
+# Per IP + identifier (5 / 15 min) and the silent per-destination delivery caps (5 / hour, 10 / day) still apply.
 shared:
   flows:
     password_recovery: false
@@ -16,5 +25,7 @@ shared:
     contact_verification: false
     contact_change: false
   captcha:
-    threshold: 10
+    distinct_identifiers_per_ip_per_hour: 30
+    starts_per_identifier_per_hour: 10
     provider:
+  ip_requests_per_hour: 120

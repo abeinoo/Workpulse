@@ -46,9 +46,11 @@ module Messaging
     result
   end
 
-  # Enabled and not tripped: a caller may offer this channel right now.
+  # Live and not tripped: a caller may offer this channel right now. A channel
+  # that is merely enabled (e.g. the Fake adapter in development) is never
+  # available, so no flow can run on a non-live adapter (audit L12).
   def available?(channel)
-    Config.channel(channel.to_s).enabled? && CircuitBreaker.allow?(channel.to_s)
+    live?(channel) && CircuitBreaker.allow?(channel.to_s)
   end
 
   # Enabled, explicitly marked live and backed by an adapter that reaches a real

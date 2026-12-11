@@ -20,8 +20,11 @@ class Users::OtpFlowController < ApplicationController
   end
 
   def captcha_allowed?
-    OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, captcha_token: params[:captcha_token])
+    OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, identifier: captcha_identifier,
+                                                 captcha_token: params[:captcha_token])
   end
+
+  def captcha_identifier = params[:identifier].to_s
 
   def otp_error_message(result)
     t("otp.errors.#{result.error}", seconds: result.retry_after, default: t("otp.errors.invalid"))
