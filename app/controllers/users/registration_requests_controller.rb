@@ -10,7 +10,9 @@ class Users::RegistrationRequestsController < Users::OtpFlowController
   rate_limit to: 5, within: 15.minutes, only: :create, name: "registration-request-identifier",
              by: :identifier_rate_limit_key, with: -> { render_form_with(t("otp.errors.rate_limited"), :too_many_requests) },
              store: Api::RateLimitStore
-  rate_limit to: 20, within: 15.minutes, only: :create, name: "registration-request-ip",
+  # Volumetric ceiling only; a shared branch IP is governed by the CAPTCHA gate (M7).
+  rate_limit to: OrganizationAccess::Identity::Flags.ip_requests_per_hour, within: 1.hour, only: :create,
+             name: "registration-request-ip",
              with: -> { render_form_with(t("otp.errors.rate_limited"), :too_many_requests) }, store: Api::RateLimitStore
   rate_limit to: 30, within: 15.minutes, only: %i[confirm resend], name: "registration-request-steps-ip",
              with: -> { redirect_to join_path, alert: t("otp.errors.rate_limited") }, store: Api::RateLimitStore

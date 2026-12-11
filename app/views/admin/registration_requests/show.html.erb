@@ -41,7 +41,7 @@
     </dl>
 
     <% if @request_record.open? %>
-      <% unless @identifier_available %>
+      <% if @may_decide && @identifier_available == false %>
         <%# Q-F2: the limited availability signal — nothing about who or where. %>
         <div class="alert alert-warning" role="alert"><%= t("registration.review.errors.identifier_unavailable") %></div>
       <% end %>

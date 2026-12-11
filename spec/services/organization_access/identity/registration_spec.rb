@@ -88,6 +88,31 @@ RSpec.describe "OTP self-registration services" do
         .to eq(:link_invalid)
     end
 
+    it "keeps the surrounding transaction alive when a concurrent duplicate wins the insert (savepoint, audit L1)" do
+      handle = perform_enqueued_jobs do
+        submission.start(link: link, first_name: "A", last_name: "B", identifier: "01012345678", channel: "sms").record
+      end
+      # A real PostgreSQL unique violation: the "concurrent" identical request
+      # lands after the duplicate check, just before this submission's insert
+      # savepoint opens.
+      allow(RegistrationRequest).to receive(:transaction).and_wrap_original do |original, *args, **options, &block|
+        if options[:requires_new]
+          RegistrationRequest.insert!({ business_id: link.business_id, registration_link_id: link.id,
+                                        status: "pending_review", first_name: "Other", last_name: "Racer",
+                                        phone_number: "+201012345678",
+                                        contact_digest: Verification.digest_destination("+201012345678"),
+                                        verified_channel: "sms", contact_verified_at: Time.current,
+                                        expires_at: 30.days.from_now, created_at: Time.current, updated_at: Time.current })
+        end
+        original.call(*args, **options, &block)
+      end
+      result = submission.verify(link: link, public_id: handle.public_id, otp_code: otp_code_sent_to("+201012345678"),
+                                 first_name: "A", last_name: "B")
+      expect(result.record).to eq(:submitted)
+      expect(RegistrationRequest.where(status: "pending_review").pluck(:first_name)).to eq([ "Other" ])
+      expect(Verification::Challenge.find_by(public_id: handle.public_id).status).to eq("consumed")
+    end
+
     it "creates nothing when the link is revoked between the code and the confirmation" do
       handle = perform_enqueued_jobs do
         submission.start(link: link, first_name: "A", last_name: "B", identifier: "01012345678", channel: "sms").record
