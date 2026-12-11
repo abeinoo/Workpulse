@@ -35,7 +35,9 @@ module OrganizationAccess
 
       def global(flow) = config.dig(:flows, flow.to_sym) == true
 
-      def captcha_threshold = Integer(config.dig(:captcha, :threshold) || 10)
+      def captcha_distinct_identifiers_per_ip = Integer(config.dig(:captcha, :distinct_identifiers_per_ip_per_hour))
+      def captcha_starts_per_identifier = Integer(config.dig(:captcha, :starts_per_identifier_per_hour))
+      def ip_requests_per_hour = Integer(config[:ip_requests_per_hour])
 
       def captcha_provider = config.dig(:captcha, :provider).presence
 

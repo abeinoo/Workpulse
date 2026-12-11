@@ -18,13 +18,15 @@ module Api
         rate_limit to: 5, within: 15.minutes, only: :create, name: "api-activation-identifier",
                    by: :identifier_rate_limit_key, with: -> { render_rate_limited(retry_after: 15.minutes) },
                    store: Api::RateLimitStore
-        rate_limit to: 20, within: 15.minutes, only: :create, name: "api-activation-ip",
-                   with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore
+        rate_limit to: OrganizationAccess::Identity::Flags.ip_requests_per_hour, within: 1.hour, only: :create,
+                   name: "api-activation-ip", with: -> { render_rate_limited(retry_after: 1.hour) },
+                   store: Api::RateLimitStore
         rate_limit to: 30, within: 15.minutes, only: %i[verify resend complete], name: "api-activation-steps-ip",
                    with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore
 
         def create
-          unless OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, captcha_token: params[:captcha_token])
+          unless OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, identifier: params[:identifier].to_s,
+                                                              captcha_token: params[:captcha_token])
             return render_otp_failure(OrganizationAccess::Identity::ActivationFlow::Result.new(ok: false, error: :captcha_required, retry_after: 3600))
           end
 

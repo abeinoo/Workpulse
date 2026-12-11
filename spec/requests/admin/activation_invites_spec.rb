@@ -16,6 +16,15 @@ RSpec.describe "Admin activation invite (OTP D5)", type: :request do
     expect(Messaging::Adapters::Fake.last_to("+201012345678")).to be_present
   end
 
+  it "builds the link from the configured host, never the request Host header (audit L5)" do
+    sign_in owner
+    post admin_user_activation_invite_path(pending), params: { kind: "phone_number", channel: "sms" },
+                                                     headers: { "Host" => "evil.example.net" }
+    body = Messaging::Adapters::Fake.last_to("+201012345678").body
+    expect(body).to include("http://example.com/users/activation/new")
+    expect(body).not_to include("evil.example.net")
+  end
+
   it "refuses an employee of another business" do
     sign_in owner
     foreign = create(:user, :unregistered, phone_number: "01099999999")

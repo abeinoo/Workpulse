@@ -21,17 +21,30 @@ module OrganizationAccess
         return failure(:invalid_channel) unless Destination.channels_for_kind(kind).include?(channel)
         return failure(:channel_unavailable) unless Messaging.available?(channel)
 
+        # The same account-independent supersede key for real and decoy
+        # challenges (audit H1): a repeated start for the same typed identifier,
+        # in any format, supersedes the previous challenge identically.
+        key = lookup_key(typed)
         if account
           destination = Destination.canonical(account.public_send(AccountLookup.matched_kind(typed)), business: account.business)
           if destination
             real = Verification.issue(purpose: purpose, channel: channel, destination: destination, locale: locale,
-                                      subject: account, business_id: account.business_id)
+                                      subject: account, business_id: account.business_id, supersede_key: key)
             return wrap(real) unless real.error == :invalid_destination
           end
         end
 
         wrap Verification.issue(purpose: purpose, channel: channel, destination: decoy_destination(typed, kind),
-                                locale: locale, decoy: true)
+                                locale: locale, decoy: true, supersede_key: key)
+      end
+
+      # What was typed, reduced to the identity a person means: a phone in any
+      # equivalent format (PhoneNumber.comparison_key) or a lower-cased email.
+      def lookup_key(identifier)
+        typed = identifier.to_s.strip
+        return "email:#{typed.downcase}" if typed.include?("@")
+
+        "phone:#{PhoneNumber.comparison_key(typed) || typed.gsub(/\D/, '')}"
       end
 
       # Shape checks that depend only on what was typed.
