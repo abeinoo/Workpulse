@@ -646,6 +646,53 @@ The table count stays at five new tables (`verification_challenges`, `messaging_
 - **Signed-in API tokens.** API clients carry challenges as signed, purpose-scoped `challenge_token`s (30 minutes);
   the self-registration token also carries the registrant's names between start and verify.
 
-## 20. Implementation status
+## 20. Pre-merge audit remediation (2026-12-11) — behaviour as merged
+
+- **Supersede parity (H1).** Every issue cancels any pending challenge of the same purpose with the same destination
+  digest **or** the same supersede key — for real and decoy challenges alike. Anonymous starts pass the typed
+  identifier's lookup key (`PhoneNumber.comparison_key` / lower-cased email) on both paths, so a repeated start in any
+  format supersedes identically. One pending challenge per (purpose, destination) and per (purpose, key), decoys
+  included. Decoys enqueue the (no-op) delivery job too, so both paths perform the same writes; no artificial delays.
+- **Destination caps.** The cap check and the delivery record run under a per-destination advisory lock, so
+  concurrent jobs across purposes, resends and workers can never exceed 5 / hour and 10 / day.
+- **Live channels only.** `Messaging.available?` requires a live channel (operator flag + live-capable adapter +
+  country allow-list); an enabled Fake adapter never carries a flow.
+- **Encryption readiness (M5).** `EncryptionReadiness` (names only, never values). `Verification.issue` and
+  `Identity::Flags.enabled?` require it; a production boot is refused when an OTP flow is switched on globally (or API
+  tokens are enabled) without `active_record_encryption.*` keys.
+- **Shared branch IPs (M7).** The CAPTCHA gate counts distinct identifiers per IP per hour (staff behind one branch IP
+  each type their own; repeats count once) and starts per identifier from any IP per hour; above either threshold a
+  CAPTCHA is required and, with no provider configured, the request gets 429 (fail closed). The per-IP request limit is
+  a configurable volumetric ceiling. Thresholds: `config/otp.yml`.
+- **Availability signal (L2).** Only reviewers who may approve or reject receive the limited "cannot be used" signal.
+- **Canonical host (L5).** Invite, approval and registration-link / QR URLs use `action_mailer.default_url_options`
+  (`APP_HOST` in production), never the request Host.
+- **Registration insert savepoint (L1).** A concurrent identical submission no longer rolls back the surrounding
+  transaction.
+- **Platform guard.** `otp_identity_boundary_spec` pins every caller of the Verification API to the Organization &
+  Access identity surfaces.
+
+## 21. Operations
+
+**Recurring jobs (`config/recurring.yml`, all on the `background` queue; picked up when the web container — which runs
+Solid Queue in Puma — is replaced):**
+
+| Entry | Job | Schedule |
+|---|---|---|
+| `messaging_retention` | `Messaging::RetentionJob` (12 months) | daily 03:15 |
+| `expire_verification_challenges` | `Verification::ExpiryJob` (30-minute lifetime) | every 10 minutes |
+| `verification_retention` | `Verification::RetentionJob` (12 months) | daily 03:30 |
+| `registration_housekeeping` | `OrganizationAccess::RegistrationHousekeepingJob` (30-day expiry, 12-month redaction) | daily 03:45 |
+| `api_token_retention` | `OrganizationAccess::ApiTokenRetentionJob` (tokens, IP 90 days from collection, sessions 1 year) | daily 04:00 |
+| `api_token_replay_sweep` | `OrganizationAccess::ApiTokenReplaySweepJob` (grace payloads past 10 s) | every minute |
+
+**Code delivery.** `Verification::DeliverCodeJob` runs on the `otp` queue, served today by the single `"*"` worker
+(3 threads × `JOB_CONCURRENCY`). Before a live provider is enabled, add a dedicated worker for `otp` in
+`config/queue.yml` so long payroll / import jobs cannot delay codes (a supervisor restart applies it).
+
+**Deploying (since #234).** Containers never migrate. Order: build → review the pending migrations' SQL and impact →
+owner-approved `bin/migrate` → replace web. A production web server refuses to boot while migrations are pending.
+
+## 22. Implementation status
 
 See `docs/architecture/otp_decision_register.md` §5.

@@ -85,35 +85,40 @@ merging PR #223.
 | T6 | API session IP erased 90 days after collection | #232 |
 | other | Destination caps under a per-destination advisory lock; `Messaging.available?` requires a live channel; savepoint for duplicate registration inserts; canonical host for invite / approval / QR links; platform guard pins Verification callers | #226–#230 |
 
-## 5. Implementation status (2026-12-10)
+## 5. Implementation status (2026-12-11)
 
-All PRs are open and **not merged**. Migrations were run only on a disposable test database. Every flow is **off**
-until a live channel exists and an owner enables it for a business.
+Implemented, tested and **merged** to `main`; **not deployed** (no migration has been run on Development or
+Production) and **not enabled** (every OTP flow and API token authentication is off).
 
-| Phase | Scope | PR | Status |
+| Phase | Scope | PR (merge commit) | State |
 |---|---|---|---|
-| P0 | Architecture document, ADR, this register | #224 | Ready for review |
-| P0.5 | Web login rate limiting (TQ-12) | #225 | Ready for review |
-| P1 | Messaging infrastructure (migration `20261210100000`) | #226 | Ready for review |
-| P2 | Verification engine (migration `20261210110000`) | #227 (stacked on #226) | Ready for review |
-| P3 | Contact trust, `phone_country`, D16 invalidation, contact verification (migration `20261210120000`) | #228 (on #227) | Ready for review |
-| P4 | Password recovery | — | **Blocked by TQ-11: phonelib PR #51 is not merged** |
-| P5 | Activation and activation invites | #229 (on #228) | Ready for review |
-| P6 | Self-registration (migration `20261210130000`, `rqrcode`) | #230 (on #229) | Ready for review |
-| P7 | Self-service contact change | #231 (on #230) | Ready for review |
+| P0 | Architecture document, ADR, register | #224 (`7276bc17`) | Merged |
+| P0.5 | Web login rate limiting (TQ-12) | #225 (`3bff07e1`) | Merged |
+| P1 | Messaging (migration `20261210100000`) | #226 (`cd7b15e7`) | Merged; not deployed |
+| P2 | Verification engine incl. H1 fix (migration `20261210110000`) | #227 (`39b6c4ac`) | Merged; not deployed |
+| P3 | Contact trust, `phone_country`, D16, contact verification (migration `20261210120000`) | #228 (`8bcd8f51`) | Merged; not deployed; flow off |
+| P4 | Password recovery | — | **Blocked: TQ-11 (phonelib PR #51 not merged)** |
+| P5 | Activation, invites, shared-IP CAPTCHA | #229 (`b90beea7`) | Merged; flow off |
+| P6 | Self-registration (migration `20261210130000`) | #230 (`eeb75d90`) | Merged; flow off |
+| P7 | Contact change | #231 (`224b9a15`) | Merged; flow off |
 | P8 | Live provider, rollout | — | Needs a provider choice and credentials (D11) |
-| Token authentication | T1–T5 (migration `20261210140000`) | #232 (on `main`) | Ready for review; T6 (CSRF enforcement) waits for T-7 |
+| Token auth | T-1…T-7 incl. M2, M3, M5, T6 (migration `20261210140000`) | #232 (`1a33580f`) | Merged; disabled (`config/api_tokens.yml`) |
+| Token design | Design doc | #223 (`026fed01`) | Merged |
+| BUG-083 | Re-land of #222 | #233 (`f363545c`) | Merged; not deployed |
+| M4 | Migrations separated from web boot | #234 (`d958eeab`) | Merged |
 
-**Required before any flow is enabled:**
+**Before anything is enabled:**
 
-- Active Record encryption keys in the Development / Production credentials: `active_record_encryption.primary_key`,
-  `deterministic_key`, `key_derivation_salt` (`bin/rails db:encryption:init`).
-- A real delivery adapter and its credentials (`messaging.<provider>.*`), a country allow-list per phone channel,
-  `live: true` in `config/messaging.yml` after a smoke test.
-- An email sender (`channels.email.sender`) and production SMTP / API delivery settings.
-- WhatsApp authentication templates approved by the provider.
-- A Solid Queue supervisor restart for the new recurring jobs.
-- The approved migrations run on each environment, with explicit approval.
+- Owner-approved `bin/migrate` per environment for the five migrations (the `users` backfill is one full-table
+  UPDATE; plan a low-traffic window).
+- `active_record_encryption.{primary_key,deterministic_key,key_derivation_salt}` in the credentials
+  (`bin/rails db:encryption:init`); without them the readiness checks keep OTP and tokens off.
+- A real SMS / WhatsApp adapter and credentials, per-channel country allow-lists, `live: true` after a smoke test;
+  an email sender and production delivery settings; WhatsApp templates approved by the provider.
+- A dedicated `otp` worker (§21 of the design).
+- CAPTCHA provider (optional; without it the thresholds fail closed with 429).
+- Per-business rollout: `bin/rails "otp:flow[business_id,flow,on,owner_id]"`; API tokens: `enabled: true` in
+  `config/api_tokens.yml` for the environment, after the mobile client is ready.
 
 ## 6. Deferred items
 
