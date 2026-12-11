@@ -15,7 +15,9 @@ module OrganizationAccess
         raise ArgumentError, "unknown OTP flow" unless FLOWS.include?(flow)
         return false if business.nil?
 
-        switched_on?(flow, business) && live_channels.any?
+        # M5: never without Active Record encryption (challenges store their
+        # destination encrypted) and never without a live channel (D1).
+        switched_on?(flow, business) && EncryptionReadiness.ready? && live_channels.any?
       end
 
       def switched_on?(flow, business)
@@ -33,7 +35,9 @@ module OrganizationAccess
 
       def global(flow) = config.dig(:flows, flow.to_sym) == true
 
-      def captcha_threshold = Integer(config.dig(:captcha, :threshold) || 10)
+      def captcha_distinct_identifiers_per_ip = Integer(config.dig(:captcha, :distinct_identifiers_per_ip_per_hour))
+      def captcha_starts_per_identifier = Integer(config.dig(:captcha, :starts_per_identifier_per_hour))
+      def ip_requests_per_hour = Integer(config[:ip_requests_per_hour])
 
       def captcha_provider = config.dig(:captcha, :provider).presence
 

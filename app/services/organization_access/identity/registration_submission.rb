@@ -68,6 +68,15 @@ module OrganizationAccess
         email = Destination.kind_of(destination) == :email
         now = Time.current
         scope.pending_review.where("expires_at <= ?", now).update_all(status: "expired", updated_at: now)
+        # Savepoint (audit L1): a concurrent identical submission's unique
+        # violation rolls back only this insert, not the surrounding
+        # transaction (the proof consumption stays committed).
+        RegistrationRequest.transaction(requires_new: true) { create_request!(link, destination, digest, email, proof, first_name, last_name, ip_address, now) }
+      rescue ActiveRecord::RecordNotUnique
+        nil # a concurrent identical submission won; the answer is the same
+      end
+
+      def create_request!(link, destination, digest, email, proof, first_name, last_name, ip_address, now)
         RegistrationRequest.create!(
           business_id: link.business_id, registration_link: link, status: "pending_review",
           first_name: first_name.to_s.strip, last_name: last_name.to_s.strip,
@@ -76,8 +85,6 @@ module OrganizationAccess
           submitted_ip_digest: ip_address.presence && Digest::SHA256.hexdigest(ip_address.to_s),
           expires_at: now + RegistrationRequest::OPEN_TTL
         )
-      rescue ActiveRecord::RecordNotUnique
-        nil # a concurrent identical submission won; the answer is the same
       end
 
       def valid_name?(value) = value.to_s.strip.length.between?(1, NAME_MAX)

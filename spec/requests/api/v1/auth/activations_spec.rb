@@ -49,6 +49,25 @@ RSpec.describe "API OTP account activation", type: :request do
     expect(json.dig("error", "code")).to eq("validation_failed")
   end
 
+  it "gives an older challenge token the same answers for real and unknown identifiers (audit H1)" do
+    outcomes = %w[+201012345678 +201099999999].map do |identifier|
+      start(identifier)
+      older = json.dig("data", "challenge_token")
+      start(identifier)
+      travel(2.minutes) do
+        post "/api/v1/auth/activation/resend", params: { challenge_token: older }, as: :json
+        resend = [ response.status, json.dig("error", "details", 0, "code") ]
+        verifies = Array.new(5) do
+          post "/api/v1/auth/activation/verify", params: { challenge_token: older, otp_code: "123456" }, as: :json
+          [ response.status, json.dig("error", "details", 0, "code") ]
+        end
+        [ resend, verifies ]
+      end
+    end
+    expect(outcomes.first).to eq([ [ 422, "otp.not_found" ], [ [ 422, "otp.invalid" ] ] * 5 ])
+    expect(outcomes.last).to eq(outcomes.first)
+  end
+
   it "refuses a challenge token issued for another purpose" do
     other = OrganizationAccess::Identity::ChallengeToken.generate(SecureRandom.uuid, purpose: "contact_verification")
     post "/api/v1/auth/activation/verify", params: { challenge_token: other, otp_code: "123456" }, as: :json

@@ -35,6 +35,42 @@ RSpec.describe "Admin self-registration review and links", type: :request do
     expect(request_record.reload.status).to eq("pending_review")
   end
 
+  describe "limited availability signal permission matrix (Q-F2, audit L2)" do
+    before do
+      create(:user, business: create(:business, name: "Secret Salon"), first_name: "Hidden", phone_number: "01012345678")
+    end
+
+    def reviewer_with(*perms)
+      role = create(:permission_role, business: business, permissions: %w[view_employee_requests view_all_employee_requests] + perms,
+                                      permission_scopes: { "view_all_employee_requests" => "all_branches" })
+      create(:user, business: business, permission_role: role)
+    end
+
+    def signal_shown?
+      response.body.include?(I18n.t("registration.review.errors.identifier_unavailable"))
+    end
+
+    it "is shown to a reviewer who may approve" do
+      sign_in reviewer_with("approve_employee_requests")
+      get admin_registration_request_path(request_record)
+      expect(signal_shown?).to be(true)
+    end
+
+    it "is shown to a reviewer who may reject" do
+      sign_in reviewer_with("reject_employee_requests")
+      get admin_registration_request_path(request_record)
+      expect(signal_shown?).to be(true)
+    end
+
+    it "is never shown to a view-only reviewer" do
+      sign_in reviewer_with
+      get admin_registration_request_path(request_record)
+      expect(response).to have_http_status(:ok)
+      expect(signal_shown?).to be(false)
+      expect(response.body).not_to include("Secret Salon", "Hidden")
+    end
+  end
+
   it "refuses reviewers without an All Branches scope or the decision permission" do
     sign_in registration_reviewer(business, scope: "selected_branches")
     get admin_registration_requests_path
@@ -59,6 +95,17 @@ RSpec.describe "Admin self-registration review and links", type: :request do
     post reject_admin_registration_request_path(request_record), params: { decision_note: "No vacancy" }
     expect(response).to redirect_to(admin_registration_requests_path)
     expect(request_record.reload.status).to eq("rejected")
+  end
+
+  it "builds the link, QR and approval notice from the configured host, never the request Host (audit L5)" do
+    sign_in owner
+    get admin_registration_link_path, headers: { "Host" => "evil.example.net" }
+    expect(response.body).to include("http://example.com/join?registration_token=")
+    expect(response.body).not_to include("evil.example.net/join")
+    post approve_admin_registration_request_path(request_record), headers: { "Host" => "evil.example.net" }
+    notice = Messaging::Adapters::Fake.last_to("+201012345678").body
+    expect(notice).to include("http://example.com/users/activation/new")
+    expect(notice).not_to include("evil.example.net")
   end
 
   it "shows the link and QR code and rotates them" do

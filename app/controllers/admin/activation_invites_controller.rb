@@ -11,7 +11,7 @@ class Admin::ActivationInvitesController < Admin::BaseController
 
     result = OrganizationAccess::Identity::ActivationInvite.new.call(
       actor: current_user, user_id: user.id, kind: params[:kind], channel: params[:channel],
-      activation_url: new_users_activation_url
+      activation_url: OrganizationAccess::Identity::PublicUrls.activation_url
     )
     if result.ok?
       redirect_to admin_user_path(user), notice: t("otp.invite.sent")

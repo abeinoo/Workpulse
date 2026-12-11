@@ -16,15 +16,18 @@ class Admin::RegistrationRequestsController < ApplicationController
   def show
     @request_record = policy_scope(RegistrationRequest).find(params[:id])
     authorize @request_record
-    @identifier_available = @request_record.open? &&
-                            OrganizationAccess::Identity::RegistrationReview.identifier_available?(@request_record)
+    # Q-F2 / audit L2: the limited availability signal is computed — and so
+    # can be rendered — only for reviewers who may decide (approve or reject);
+    # view-only reviewers never receive it in any representation.
+    @may_decide = policy(@request_record).approve? || policy(@request_record).reject?
+    @identifier_available = (OrganizationAccess::Identity::RegistrationReview.identifier_available?(@request_record) if @may_decide && @request_record.open?)
   end
 
   def approve
     request_record = policy_scope(RegistrationRequest).find(params[:id])
     authorize request_record, :approve?
     result = OrganizationAccess::Identity::RegistrationReview.new.approve(
-      actor: current_user, request_id: request_record.id, activation_url: new_users_activation_url
+      actor: current_user, request_id: request_record.id, activation_url: OrganizationAccess::Identity::PublicUrls.activation_url
     )
     if result.ok?
       redirect_to admin_registration_request_path(request_record), notice: t("registration.review.approved")

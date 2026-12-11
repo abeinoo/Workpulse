@@ -17,19 +17,21 @@ module Api
       rate_limit to: 5, within: 15.minutes, only: :create, name: "api-registration-identifier",
                  by: :identifier_rate_limit_key, with: -> { render_rate_limited(retry_after: 15.minutes) },
                  store: Api::RateLimitStore
-      rate_limit to: 20, within: 15.minutes, only: :create, name: "api-registration-ip",
-                 with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore
+      rate_limit to: OrganizationAccess::Identity::Flags.ip_requests_per_hour, within: 1.hour, only: :create,
+                 name: "api-registration-ip", with: -> { render_rate_limited(retry_after: 1.hour) },
+                 store: Api::RateLimitStore
       rate_limit to: 30, within: 15.minutes, only: %i[verify resend], name: "api-registration-steps-ip",
                  with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore
 
       def create
         link = BusinessRegistrationLink.resolve(params.require(:registration_token))
         return render_api_error(:not_found) if link.nil?
-        unless OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, captcha_token: params[:captcha_token])
+        identifier = params[:phone_number].presence || params[:email].presence || params[:identifier].to_s
+        unless OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, identifier: identifier,
+                                                            captcha_token: params[:captcha_token])
           return render_otp_error(:captcha_required, retry_after: 3600)
         end
 
-        identifier = params[:phone_number].presence || params[:email].presence || params[:identifier].to_s
         result = submission.start(link: link, first_name: params.require(:first_name), last_name: params.require(:last_name),
                                   identifier: identifier, channel: params.require(:channel), locale: I18n.locale)
         return render_otp_failure(result) unless result.ok?
