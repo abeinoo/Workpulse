@@ -214,8 +214,8 @@ Reuse the existing Pundit policies and scopes — **no permission redesign**.
    `skip_api_authorization_check :today, reason: "self-service: current_user's own record only"`.
    The exemptions are pinned in
    `spec/requests/api/v1/authorization_enforcement_spec.rb` (currently:
-   `sessions#create/destroy`, `attendance#check_in/check_out/today`,
-   `reports/attendance#summary`), which also proves every routed API action
+   `sessions#create/destroy`, `attendance#check_in/check_out/today`), which
+   also proves every routed API action
    sits in the staff realm or the device realm, and that no API controller
    calls `skip_authorization` / `skip_policy_scope`. A new exemption is a
    reviewed change, never a way to silence a failure.
