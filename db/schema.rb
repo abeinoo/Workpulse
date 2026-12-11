@@ -397,6 +397,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.index ["business_id"], name: "index_brands_on_business_id"
   end
 
+  create_table "business_registration_links", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "branch_id"
+    t.string "token_digest", null: false
+    t.text "token", null: false
+    t.bigint "created_by_id", null: false
+    t.bigint "revoked_by_id"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["branch_id"], name: "index_business_registration_links_on_branch_id"
+    t.index ["business_id"], name: "index_business_registration_links_on_business_id"
+    t.index ["business_id"], name: "index_business_registration_links_one_active_per_business", unique: true, where: "((revoked_at IS NULL) AND (branch_id IS NULL))"
+    t.index ["created_by_id"], name: "index_business_registration_links_on_created_by_id"
+    t.index ["revoked_by_id"], name: "index_business_registration_links_on_revoked_by_id"
+    t.index ["token_digest"], name: "index_business_registration_links_on_token_digest", unique: true
+    t.check_constraint "(revoked_at IS NULL) = (revoked_by_id IS NULL)", name: "business_registration_links_revocation_pair"
+  end
+
   create_table "businesses", force: :cascade do |t|
     t.boolean "active", default: true, null: false
     t.integer "business_day_start_hour", default: 6, null: false
@@ -419,7 +438,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.boolean "variant_system_enabled", default: true, null: false
     t.string "barcode_prefix"
     t.integer "barcode_next_number", default: 1, null: false
+    t.string "phone_country", limit: 2
     t.index ["owner_id"], name: "index_businesses_on_owner_id"
+    t.check_constraint "phone_country IS NULL OR phone_country::text ~ '^[A-Z]{2}$'::text", name: "businesses_phone_country_format"
   end
 
   create_table "custody_accounts", force: :cascade do |t|
@@ -1199,6 +1220,40 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.index ["created_by_id"], name: "index_laundry_standard_cost_rates_on_created_by_id"
     t.index ["towel_type_id", "effective_from"], name: "idx_on_towel_type_id_effective_from"
     t.index ["towel_type_id"], name: "index_laundry_standard_cost_rates_on_towel_type_id"
+  end
+
+  create_table "messaging_channel_states", force: :cascade do |t|
+    t.string "channel", null: false
+    t.string "state", default: "closed", null: false
+    t.string "reason"
+    t.datetime "opened_at"
+    t.datetime "reopen_at"
+    t.integer "consecutive_failures", default: 0, null: false
+    t.date "budget_waived_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["channel"], name: "index_messaging_channel_states_on_channel", unique: true
+    t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "messaging_channel_states_channel_check"
+    t.check_constraint "reason IS NULL OR (reason::text = ANY (ARRAY['daily_budget'::character varying, 'provider_failures'::character varying, 'manual'::character varying]::text[]))", name: "messaging_channel_states_reason_check"
+    t.check_constraint "state::text = ANY (ARRAY['closed'::character varying, 'open'::character varying]::text[])", name: "messaging_channel_states_state_check"
+  end
+
+  create_table "messaging_deliveries", force: :cascade do |t|
+    t.string "channel", null: false
+    t.string "category", null: false
+    t.string "template", null: false
+    t.string "destination_digest", null: false
+    t.string "provider", null: false
+    t.string "status", null: false
+    t.string "error_code"
+    t.bigint "business_id"
+    t.datetime "created_at", null: false
+    t.index ["business_id"], name: "index_messaging_deliveries_on_business_id"
+    t.index ["channel", "created_at"], name: "index_messaging_deliveries_on_channel_and_created_at"
+    t.index ["created_at"], name: "index_messaging_deliveries_on_created_at"
+    t.index ["destination_digest", "category", "created_at"], name: "index_messaging_deliveries_on_destination_category_created"
+    t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "messaging_deliveries_channel_check"
+    t.check_constraint "status::text = ANY (ARRAY['sent'::character varying, 'failed'::character varying, 'skipped'::character varying]::text[])", name: "messaging_deliveries_status_check"
   end
 
   create_table "notifications", force: :cascade do |t|
@@ -1986,6 +2041,41 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.index ["created_by_id"], name: "index_recurring_expenses_on_created_by_id"
     t.index ["expense_category_id"], name: "index_recurring_expenses_on_expense_category_id"
     t.index ["expense_type_id"], name: "index_recurring_expenses_on_expense_type_id"
+  end
+
+  create_table "registration_requests", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "registration_link_id", null: false
+    t.string "status", default: "pending_review", null: false
+    t.string "first_name"
+    t.string "last_name"
+    t.string "phone_number"
+    t.string "email"
+    t.string "contact_digest"
+    t.string "verified_channel", null: false
+    t.datetime "contact_verified_at", null: false
+    t.string "submitted_ip_digest"
+    t.bigint "reviewed_by_id"
+    t.datetime "reviewed_at"
+    t.text "decision_note"
+    t.bigint "user_id"
+    t.datetime "expires_at", null: false
+    t.datetime "redacted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id", "contact_digest", "reviewed_at"], name: "index_registration_requests_on_reapply_lookup"
+    t.index ["business_id", "contact_digest"], name: "index_registration_requests_one_open_per_contact", unique: true, where: "((status)::text = 'pending_review'::text)"
+    t.index ["business_id", "status", "created_at"], name: "idx_on_business_id_status_created_at_e1016f1bc1"
+    t.index ["registration_link_id"], name: "index_registration_requests_on_registration_link_id"
+    t.index ["reviewed_by_id"], name: "index_registration_requests_on_reviewed_by_id"
+    t.index ["status", "expires_at"], name: "index_registration_requests_on_status_and_expires_at"
+    t.index ["user_id"], name: "index_registration_requests_on_user_id"
+    t.check_constraint "redacted_at IS NOT NULL OR first_name IS NOT NULL AND last_name IS NOT NULL AND contact_digest IS NOT NULL", name: "registration_requests_unredacted_complete"
+    t.check_constraint "redacted_at IS NOT NULL OR phone_number IS NOT NULL OR email IS NOT NULL", name: "registration_requests_contact_present"
+    t.check_constraint "status::text <> 'approved'::text OR user_id IS NOT NULL AND reviewed_by_id IS NOT NULL", name: "registration_requests_approved_has_user"
+    t.check_constraint "status::text <> 'rejected'::text OR redacted_at IS NOT NULL OR reviewed_by_id IS NOT NULL AND decision_note IS NOT NULL", name: "registration_requests_rejected_has_note"
+    t.check_constraint "status::text = ANY (ARRAY['pending_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'expired'::character varying]::text[])", name: "registration_requests_status_check"
+    t.check_constraint "verified_channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "registration_requests_channel_check"
   end
 
   create_table "remaining_deposit_balance_transactions", force: :cascade do |t|
@@ -3012,6 +3102,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.text "address"
     t.boolean "requires_shift_assignment", default: true, null: false
     t.date "employment_ended_on"
+    t.string "phone_number_status"
+    t.string "email_status"
+    t.datetime "phone_number_verified_at"
+    t.datetime "email_verified_at"
     t.index "business_id, lower((employee_code)::text)", name: "index_users_on_business_id_and_lower_employee_code", unique: true, where: "((employee_code IS NOT NULL) AND ((employee_code)::text <> ''::text))"
     t.index ["business_id", "department"], name: "index_users_on_business_id_and_department"
     t.index ["business_id"], name: "index_users_on_business_id"
@@ -3021,6 +3115,48 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.index ["permission_role_id"], name: "index_users_on_permission_role_id"
     t.index ["phone_number"], name: "index_users_on_phone_number", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
+    t.check_constraint "email_status IS NULL OR (email_status::text = ANY (ARRAY['legacy'::character varying, 'unverified'::character varying, 'verified'::character varying]::text[]))", name: "users_email_status_check"
+    t.check_constraint "phone_number_status IS NULL OR (phone_number_status::text = ANY (ARRAY['legacy'::character varying, 'unverified'::character varying, 'verified'::character varying]::text[]))", name: "users_phone_number_status_check"
+  end
+
+  create_table "verification_challenges", force: :cascade do |t|
+    t.uuid "public_id", null: false
+    t.string "purpose", null: false
+    t.string "channel", null: false
+    t.string "destination_digest", null: false
+    t.string "supersede_key_digest", null: false
+    t.text "destination"
+    t.string "destination_hint", null: false
+    t.string "subject_type"
+    t.bigint "subject_id"
+    t.bigint "business_id"
+    t.string "locale", default: "en", null: false
+    t.string "code_digest"
+    t.datetime "code_issued_at"
+    t.datetime "code_expires_at"
+    t.integer "attempts_count", default: 0, null: false
+    t.integer "resends_count", default: 0, null: false
+    t.datetime "last_sent_at", null: false
+    t.string "status", default: "pending", null: false
+    t.string "cancel_reason"
+    t.boolean "decoy", default: false, null: false
+    t.datetime "verified_at"
+    t.datetime "consumed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_verification_challenges_on_business_id"
+    t.index ["created_at"], name: "index_verification_challenges_on_created_at"
+    t.index ["public_id"], name: "index_verification_challenges_on_public_id", unique: true
+    t.index ["purpose", "destination_digest"], name: "index_verification_challenges_one_pending_per_destination", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["purpose", "supersede_key_digest"], name: "index_verification_challenges_one_pending_per_supersede_key", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["status", "created_at"], name: "index_verification_challenges_on_status_and_created_at"
+    t.index ["subject_type", "subject_id", "status"], name: "index_verification_challenges_on_subject_and_status"
+    t.check_constraint "attempts_count >= 0 AND attempts_count <= 5", name: "verification_challenges_attempts_check"
+    t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "verification_challenges_channel_check"
+    t.check_constraint "decoy = false OR destination IS NULL AND subject_id IS NULL", name: "verification_challenges_decoy_check"
+    t.check_constraint "purpose::text = ANY (ARRAY['account_activation'::character varying, 'password_recovery'::character varying, 'contact_verification'::character varying, 'contact_change'::character varying, 'registration'::character varying]::text[])", name: "verification_challenges_purpose_check"
+    t.check_constraint "resends_count >= 0 AND resends_count <= 3", name: "verification_challenges_resends_check"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'verified'::character varying, 'consumed'::character varying, 'expired'::character varying, 'locked'::character varying, 'cancelled'::character varying]::text[])", name: "verification_challenges_status_check"
   end
 
   create_table "warehouse_assignments", force: :cascade do |t|
@@ -3122,6 +3258,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
   add_foreign_key "branch_revenues", "users", column: "created_by_id"
   add_foreign_key "branches", "businesses"
   add_foreign_key "brands", "businesses"
+  add_foreign_key "business_registration_links", "branches"
+  add_foreign_key "business_registration_links", "businesses"
+  add_foreign_key "business_registration_links", "users", column: "created_by_id"
+  add_foreign_key "business_registration_links", "users", column: "revoked_by_id"
   add_foreign_key "businesses", "users", column: "owner_id"
   add_foreign_key "custody_accounts", "branches"
   add_foreign_key "custody_accounts", "businesses"
@@ -3257,6 +3397,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
   add_foreign_key "laundry_standard_cost_rates", "businesses"
   add_foreign_key "laundry_standard_cost_rates", "towel_types"
   add_foreign_key "laundry_standard_cost_rates", "users", column: "created_by_id"
+  add_foreign_key "messaging_deliveries", "businesses"
   add_foreign_key "notifications", "users"
   add_foreign_key "obligation_deductions", "employee_obligations"
   add_foreign_key "obligation_deductions", "payroll_periods"
@@ -3378,6 +3519,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
   add_foreign_key "recurring_expenses", "expense_categories"
   add_foreign_key "recurring_expenses", "expense_types"
   add_foreign_key "recurring_expenses", "users", column: "created_by_id"
+  add_foreign_key "registration_requests", "business_registration_links", column: "registration_link_id"
+  add_foreign_key "registration_requests", "businesses"
+  add_foreign_key "registration_requests", "users"
+  add_foreign_key "registration_requests", "users", column: "reviewed_by_id"
   add_foreign_key "remaining_deposit_balance_transactions", "bank_disputes"
   add_foreign_key "remaining_deposit_balance_transactions", "custody_transactions"
   add_foreign_key "remaining_deposit_balance_transactions", "payment_methods"
@@ -3544,6 +3689,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
   add_foreign_key "users", "businesses"
   add_foreign_key "users", "departments"
   add_foreign_key "users", "permission_roles", on_delete: :nullify
+  add_foreign_key "verification_challenges", "businesses"
   add_foreign_key "warehouse_assignments", "users"
   add_foreign_key "warehouse_assignments", "warehouses"
   add_foreign_key "warehouse_branch_supplies", "branches"

@@ -1,0 +1,4 @@
+<% content_for :title, t("otp.activation.page_title") %>
+<%= render layout: "users/shared/otp_auth_shell", locals: { title: t("otp.activation.title"), subtitle: t("otp.activation.subtitle") } do %>
+  <%= render "users/shared/otp_identifier_form", url: users_activation_path, submit_label: t("otp.activation.submit"), identifier: @identifier %>
+<% end %>

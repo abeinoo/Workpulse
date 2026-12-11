@@ -13,11 +13,52 @@ Rails.application.routes.draw do
     post "users",         to: "users/registrations#create", as: :user_registration
   end
 
+  # OTP self-registration through a business link / QR (flag registration).
+  get  "join",           to: "users/registration_requests#show",      as: :join
+  post "join",           to: "users/registration_requests#create"
+  get  "join/verify",    to: "users/registration_requests#verify",    as: :verify_join
+  post "join/confirm",   to: "users/registration_requests#confirm",   as: :confirm_join
+  post "join/resend",    to: "users/registration_requests#resend",    as: :resend_join
+  get  "join/submitted", to: "users/registration_requests#submitted", as: :join_submitted
+
+  # OTP account activation (flag account_activation; anonymous, session-held state).
+  scope "users", module: "users", as: "users" do
+    resource :activation, only: %i[new create] do
+      get   :verify
+      post  :confirm
+      post  :resend
+      get   :password
+      patch :complete
+    end
+  end
+
   # ── API (mobile app) ──────────────────────────────────────────────────────
   namespace :api do
     namespace :v1 do
       post   "auth/login",  to: "sessions#create"
       delete "auth/logout", to: "sessions#destroy"
+
+      # OTP self-registration (public; flag registration).
+      post "registration_links/resolve",      to: "registration_links#resolve"
+      post "registration_requests",           to: "registration_requests#create"
+      post "registration_requests/resend",    to: "registration_requests#resend"
+      post "registration_requests/verify",    to: "registration_requests#verify"
+
+      # OTP account activation (public; flag account_activation).
+      post "auth/activation",          to: "auth/activations#create"
+      post "auth/activation/resend",   to: "auth/activations#resend"
+      post "auth/activation/verify",   to: "auth/activations#verify"
+      post "auth/activation/complete", to: "auth/activations#complete"
+
+      # OTP self-service contact change (flag contact_change).
+      post "me/contact_changes",         to: "me/contact_changes#create"
+      post "me/contact_changes/resend",  to: "me/contact_changes#resend"
+      post "me/contact_changes/confirm", to: "me/contact_changes#confirm"
+
+      # OTP contact verification of the signed-in user (flag contact_verification).
+      post "me/contact_verifications",         to: "me/contact_verifications#create"
+      post "me/contact_verifications/resend",  to: "me/contact_verifications#resend"
+      post "me/contact_verifications/confirm", to: "me/contact_verifications#confirm"
 
       # API token authentication (PR #223; T-1…T-7). The cookie login above is unchanged (T-7).
       post   "auth/tokens",          to: "auth/tokens#create"
@@ -93,6 +134,19 @@ Rails.application.routes.draw do
 
   # ── Super Admin ───────────────────────────────────────────────────────────
   namespace :admin do
+    # OTP self-registration review and link / QR management (D3, D4, TQ-3).
+    resources :registration_requests, only: %i[index show] do
+      member do
+        post :approve
+        post :reject
+      end
+    end
+    resource :registration_link, only: %i[show] do
+      post :rotate
+      post :revoke
+    end
+    # OTP activation invite for a pending employee (D5; flag account_activation).
+    post "users/:user_id/activation_invite", to: "activation_invites#create", as: :user_activation_invite
     root to: "dashboard#index"
 
     resource :settings, only: [ :show, :update ]
@@ -321,6 +375,19 @@ Rails.application.routes.draw do
   # ── Profile (employee self-service) ───────────────────────────────────────
   namespace :profile do
     resource :password, only: [ :edit, :update ]
+    # OTP contact verification (signed in; flag contact_verification).
+    resource :contacts, only: [ :show ] do
+      post :start
+      get  :verify
+      post :confirm
+      post :resend
+    end
+    # OTP self-service contact change (flag contact_change; D12).
+    resource :contact_change, only: [ :new, :create ] do
+      get  :verify
+      post :confirm
+      post :resend
+    end
   end
 
   # ── Till (cashier workflow) ───────────────────────────────────────────────

@@ -130,6 +130,22 @@ class User < ApplicationRecord
   # takes is held until COMMIT — see #assign_employee_code.
   before_create :assign_employee_code, if: :generate_employee_code?
 
+  # Contact trust (OTP TQ-1, D2, D12; docs/architecture/otp_verification_architecture.md §6).
+  # Each login contact carries legacy | unverified | verified. Changing a
+  # contact always makes it unverified (or NULL when removed) — only the
+  # Organization & Access identity workflows mark a contact verified, after a
+  # successful one-time code on that exact value (Identity::ContactTrust).
+  CONTACT_KINDS = %w[phone_number email].freeze
+  CONTACT_STATES = %w[legacy unverified verified].freeze
+  RECOVERABLE_CONTACT_STATES = %w[legacy verified].freeze
+
+  before_save :reset_changed_contact_trust
+
+  # D16: deactivation or a contact change invalidates every outstanding
+  # one-time-code challenge of the account, in the saving transaction (grants
+  # are bound to these columns and invalidate themselves).
+  after_save :invalidate_verification_challenges, unless: :previously_new_record?
+
   # API token sessions (PR #223 §8): a password change (any path — the hash
   # changes) or a deactivation revokes every API session of the account in the
   # saving transaction. Tokens would fail anyway (credential fingerprint /
@@ -182,6 +198,50 @@ class User < ApplicationRecord
 
   def full_name
     "#{first_name} #{last_name}".strip
+  end
+
+  # The trust state of a login contact: nil when the contact is blank;
+  # "unverified" for a value without a recorded state (written outside the model).
+  def contact_status(kind)
+    kind = kind.to_s
+    raise ArgumentError, "unknown contact kind" unless CONTACT_KINDS.include?(kind)
+    return nil if public_send(kind).blank?
+
+    public_send("#{kind}_status").presence || "unverified"
+  end
+
+  def contact_verified?(kind) = contact_status(kind) == "verified"
+
+  # D2: only a legacy (pre-OTP) or verified contact may recover an account.
+  def contact_recoverable?(kind) = RECOVERABLE_CONTACT_STATES.include?(contact_status(kind))
+
+  # Pending registration: an account an administrator created without a
+  # password (activated by the employee; see Users::RegistrationService).
+  def pending_activation? = encrypted_password.blank?
+
+  # For OrganizationAccess::Identity only: stage a contact value that a
+  # one-time code has just proved (contact change), so this save stores it as
+  # verified instead of unverified.
+  def assign_verified_contact(kind, value, at: Time.current)
+    kind = kind.to_s
+    raise ArgumentError, "unknown contact kind" unless CONTACT_KINDS.include?(kind)
+
+    @verified_contact_write = kind
+    self[kind] = value
+    self["#{kind}_status"] = "verified"
+    self["#{kind}_verified_at"] = at
+  end
+
+  # One-time grants (OTP §5.8): purpose-bound, 10 minutes, and bound to the
+  # password hash, account status and contacts — so completing the grant (which
+  # sets a password), a password change, deactivation or a contact change makes
+  # every outstanding grant invalid at once (single use, D16).
+  generates_token_for :password_recovery, expires_in: 10.minutes do
+    [ encrypted_password.to_s, active, phone_number.to_s, email.to_s ]
+  end
+
+  generates_token_for :account_activation, expires_in: 10.minutes do
+    [ encrypted_password.to_s, active, phone_number.to_s, email.to_s ]
   end
 
   PROFILE_COMPLETION_FIELDS = [
@@ -321,6 +381,25 @@ class User < ApplicationRecord
     return unless reason
 
     OrganizationAccess::ApiTokens::Revoker.revoke_all!(user_id: id, reason: reason, actor: api_revocation_actor || self)
+  end
+
+  def reset_changed_contact_trust
+    CONTACT_KINDS.each do |kind|
+      next unless will_save_change_to_attribute?(kind)
+      next if @verified_contact_write == kind
+
+      self["#{kind}_status"]      = public_send(kind).blank? ? nil : "unverified"
+      self["#{kind}_verified_at"] = nil
+    end
+    @verified_contact_write = nil
+  end
+
+  def invalidate_verification_challenges
+    if saved_change_to_active? && !active?
+      Verification.cancel_for_subject!(self, reason: :deactivated)
+    elsif CONTACT_KINDS.any? { |kind| saved_change_to_attribute?(kind) }
+      Verification.cancel_for_subject!(self, reason: :contact_changed)
+    end
   end
 
   def generate_employee_code?

@@ -1,0 +1,46 @@
+<% content_for :title, t("profile.contacts.page_title") %>
+
+<div class="form-page">
+  <%= link_to root_path, class: "back-link" do %>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    <%= t("forms.back") %>
+  <% end %>
+
+  <div style="margin-bottom: var(--space-4);">
+    <h1 style="font-size: var(--text-2xl); font-weight: 700; color: var(--text-1);"><%= t("profile.contacts.title") %></h1>
+    <p style="color: var(--text-2); margin-top: var(--space-1);"><%= t("profile.contacts.subtitle") %></p>
+  </div>
+
+  <div class="form-card">
+    <dl class="data-list">
+      <% User::CONTACT_KINDS.each do |kind| %>
+        <div class="data-list__item">
+          <dt class="data-list__label"><%= t("profile.contacts.labels.#{kind}") %></dt>
+          <dd class="data-list__value">
+            <span dir="ltr"><%= @user.public_send(kind).presence || t("profile.contacts.not_set") %></span>
+            <%= contact_trust_badge(@user, kind) %>
+            <% status = @user.contact_status(kind) %>
+            <% if status %>
+              <p class="form-hint"><%= t("contact_trust.hints.#{status}") %></p>
+            <% end %>
+            <% if @change_enabled %>
+              <%= link_to t("profile.contact_change.link.#{kind}"), new_profile_contact_change_path(kind: kind), class: "btn btn-ghost btn-sm" %>
+            <% end %>
+            <% if @verification_enabled && status && status != "verified" %>
+              <div class="form-actions" style="flex-wrap: wrap;">
+                <% OrganizationAccess::Identity::Flags.channels_for(kind == "email" ? :email : :phone).each do |channel| %>
+                  <%= button_to t("profile.contacts.verify_via", channel: t("otp.channels.#{channel}")),
+                        start_profile_contacts_path, params: { kind: kind, channel: channel }, method: :post,
+                        class: "btn btn-primary", form: { data: { turbo: false } } %>
+                <% end %>
+              </div>
+            <% end %>
+          </dd>
+        </div>
+      <% end %>
+    </dl>
+    <% unless @verification_enabled %>
+      <p class="form-hint"><%= t("profile.contacts.verification_unavailable") %></p>
+    <% end %>
+  </div>
+</div>

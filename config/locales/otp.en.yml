@@ -1,0 +1,113 @@
+en:
+  otp:
+    code_sent_generic: "If the details match an account that can use this, we sent it a verification code."
+    code_resent_generic: "If a code can be sent, we sent a new one."
+    activation:
+      page_title: "Activate your account — WorkPulse"
+      title: "Activate your account"
+      subtitle: "Enter the phone number or email your administrator registered for you. We will send you a one-time code."
+      submit: "Send code"
+      verify_title: "Enter your code"
+      password_title: "Choose your password"
+      password_subtitle: "Your contact is confirmed. Choose a password to finish."
+      complete: "Activate and sign in"
+      completed: "Your account is active. Welcome!"
+      grant_invalid: "This activation step has expired. Please start again."
+      link: "Activate with a one-time code"
+    invite:
+      button: "Send activation invite"
+      via: "Send by %{channel} to the %{kind}"
+      sent: "Activation invite sent."
+      errors:
+        unavailable: "Code activation is not enabled for this business."
+        not_pending: "This employee has already activated their account or is inactive."
+        invalid_kind: "This employee has no such contact."
+        undeliverable: "This contact cannot receive messages. Check the number or set the business phone country."
+        invalid_channel: "Choose a delivery method that matches the contact."
+        daily_limit: "This employee already received 3 invites today."
+        delivery_failed: "The invite could not be delivered. Try again later or use another method."
+    code_sent: "We sent a verification code to %{hint}."
+    code_resent: "We sent a new verification code to %{hint}."
+    channels:
+      sms: "SMS"
+      whatsapp: "WhatsApp"
+      email: "Email"
+    form:
+      channel_label: "Send the code by"
+      channel_hint: "SMS and WhatsApp go to a phone number, Email to an email address."
+      sent_to: "Enter the code we sent by %{channel} to %{hint}."
+      code_label: "Verification code"
+      code_hint: "The 6-digit code. Never share it with anyone."
+      submit: "Verify"
+      resend: "Send a new code"
+      resend_via: "Send a new code by %{channel}"
+      resend_hint:
+        one: "You can request 1 more code."
+        other: "You can request %{count} more codes."
+    errors:
+      invalid: "That code is not valid. Check it and try again."
+      expired: "This code has expired. Request a new code."
+      locked: "Too many incorrect attempts. Start again to get a new code."
+      not_found: "This verification is no longer active. Please start again."
+      cooldown: "Please wait %{seconds} seconds before requesting another code."
+      resend_limit: "You have requested the maximum number of codes. Please start again later."
+      channel_unavailable: "This delivery method is not available right now. Try another one or try again later."
+      invalid_destination: "We cannot send a code to this phone number or email address."
+      invalid_channel: "Choose a delivery method that matches your phone number or email."
+      unavailable: "This option is not available yet."
+      invalid_kind: "Choose your phone number or your email."
+      blank_contact: "Add this contact first."
+      already_verified: "This contact is already verified."
+      undeliverable: "We cannot send a code to this contact. Ask your administrator to check the number, or to set the business phone country."
+      rate_limited: "Too many requests. Please wait a while and try again."
+      captcha_required: "Too many requests from your network. Please try again later."
+      grant_invalid: "This step has expired. Please start again."
+  contact_trust:
+    legacy: "Not yet verified"
+    unverified: "Unverified"
+    verified: "Verified"
+    hints:
+      legacy: "Saved before verification was available. It can be used to recover your account; verify it to confirm it."
+      unverified: "Added or changed without a verification code. It cannot be used to recover an account until it is verified."
+      verified: "Confirmed with a one-time code."
+  profile:
+    contact_change:
+      page_title: "Change contact — WorkPulse"
+      title:
+        phone_number: "Change your phone number"
+        email: "Change your email"
+      subtitle: "Confirm with your password. We send a one-time code to the new value; your current one keeps working until you confirm, and it is told about the change."
+      new_value:
+        phone_number: "New phone number"
+        email: "New email"
+      submit: "Send code"
+      verify_title: "Confirm the new contact"
+      verify_hint: "Enter the code we sent to the new value."
+      link:
+        phone_number: "Change phone number"
+        email: "Change email"
+      changed:
+        phone_number: "Your phone number was changed and verified."
+        email: "Your email was changed and verified."
+      errors:
+        change_refused: "We could not change this contact. Check your password and the new value, or ask your administrator."
+    contacts:
+      page_title: "My contact details — WorkPulse"
+      title: "My contact details"
+      subtitle: "Your sign-in phone number and email, and whether each one is verified."
+      labels:
+        phone_number: "Phone number"
+        email: "Email"
+      not_set: "Not set"
+      verify_via: "Verify by %{channel}"
+      verify_title: "Verify your contact"
+      verification_unavailable: "Contact verification is not available yet."
+      verified:
+        phone_number: "Your phone number is verified."
+        email: "Your email is verified."
+  admin:
+    settings:
+      phone_country_label: "Phone country"
+      phone_country_blank: "Not set"
+      phone_country_hint: "Used to read phone numbers written without a country code (for example 01…) when sending verification codes. While not set, codes can only be sent to numbers that start with +."
+

@@ -1,0 +1,3 @@
+<% content_for :title, t("registration.page_title") %>
+<%= render layout: "users/shared/otp_auth_shell", locals: { title: t("registration.invalid_link_title"), subtitle: t("registration.invalid_link_body") } do %>
+<% end %>

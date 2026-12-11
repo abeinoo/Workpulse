@@ -110,23 +110,34 @@ module ArchitectureTools
       [ %r{\Aapp/(services|jobs)/audit/}, INFRA ],
       [ %r{\Aapp/(controllers/audit_failures_controller|policies/pending_audit_event_policy|helpers/audit_failures_helper)\.rb\z}, INFRA ],
       [ %r{\Aapp/views/audit_failures/}, INFRA ],
+      # Messaging (OTP P1): provider-independent delivery, no domain or OTP vocabulary
+      # (docs/architecture/otp_verification_architecture.md §3; messaging_boundary_spec.rb).
+      [ %r{\Aapp/(services|models|jobs|mailers)/messaging(/|\.rb\z)}, INFRA ],
+      # Verification (OTP P2): one-time-code challenges; no domain constant (verification_boundary_spec.rb).
+      [ %r{\Aapp/(services|models|jobs)/verification(/|\.rb\z)}, INFRA ],
 
       # Organization & Access (§4).
       [ %r{\Aapp/models/organization_access/}, OA ],
-      [ %r{\Aapp/models/(business|branch|user|user_audit_log|api_session|api_access_token|api_refresh_token)\.rb\z}, OA ],
+      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|api_session|api_access_token|api_refresh_token)\.rb\z}, OA ],
       [ %r{\Aapp/services/(organization_access|users|approvals)/}, OA ],
+      [ %r{\Aapp/jobs/organization_access/}, OA ],
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
       [ %r{\Aapp/controllers/(users|profile)/}, OA ],
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
-      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|api_sessions)_controller\.rb\z}, OA ],
+      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|activation_invites|api_sessions)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/(sessions_controller|login_payload)\.rb\z}, OA ],
-      # OTP identity endpoints and API token authentication (PR #223).
+      # OTP identity endpoints (activation, recovery, contact verification / change, registration)
+      # and API token authentication (PR #223).
       [ %r{\Aapp/controllers/api/v1/(auth|me)/}, OA ],
-      [ %r{\Aapp/jobs/organization_access/}, OA ],
       [ %r{\Aapp/views/(users|profile)/}, OA ],
       [ %r{\Aapp/views/admin/(branches|settings|permission_roles|user_passwords)/}, OA ],
-      [ %r{\Aapp/policies/(branch|permission_role)_policy\.rb\z}, OA ],
+      [ %r{\Aapp/policies/(branch|permission_role|registration_request)_policy\.rb\z}, OA ],
+      # OTP self-registration (P6): public /join, admin review and link management.
+      [ %r{\Aapp/controllers/admin/registration_(requests|links)_controller\.rb\z}, OA ],
+      [ %r{\Aapp/views/admin/registration_(requests|links)/}, OA ],
+      [ %r{\Aapp/controllers/api/v1/registration_(links|requests)_controller\.rb\z}, OA ],
       [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
+      [ %r{\Aapp/helpers/contact_trust_helper\.rb\z}, OA ], # OTP contact trust badges (TQ-1)
 
       # Attendance & Payroll (§6) — before Workforce, for services/employee/performance_scorer.rb (§10.1).
       [ %r{\Aapp/services/employee/performance_scorer\.rb\z}, AP ],
@@ -178,8 +189,8 @@ module ArchitectureTools
     # Top-level models (app/models/*.rb) → owner, from module-boundaries.md §10
     # (constants, not files: a model file maps through its constant).
     MODEL_OWNERS = {
-      OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope ApiSession ApiAccessToken
-               ApiRefreshToken],
+      OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope BusinessRegistrationLink
+               RegistrationRequest ApiSession ApiAccessToken ApiRefreshToken],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest
                EvaluationTemplate EvaluationCriterion PerformanceReview PerformanceReviewScore PerformanceObservation
@@ -211,8 +222,8 @@ module ArchitectureTools
     CONSTANT_OWNERS = {
       # Organization & Access
       "OrganizationAccess::" => OA, "Approvals::" => OA, "Users::" => OA,
-      "EmployeeScope" => OA, "BranchScope" => OA,
-      "Api::V1::Auth::" => OA, "Api::V1::LoginPayload" => OA,
+      "EmployeeScope" => OA, "BranchScope" => OA, "ContactTrustHelper" => OA,
+      "Api::V1::Auth::" => OA, "Api::V1::Me::" => OA, "Api::V1::LoginPayload" => OA,
       # Workforce
       "Workforce::" => WF, "Requests::" => WF, "Shifts::" => WF, "Scheduling::" => WF,
       "EmployeeDataRequests::" => WF, "Performance::" => WF, "Employee::" => WF, "BranchMembership" => WF,
@@ -236,8 +247,10 @@ module ArchitectureTools
       "BusinessDay" => SHARED, "OvernightShift" => SHARED, "PhoneNumber" => OA, "Voidable" => SHARED, "ImmutableDocument" => SHARED,
       "AuditLoggable" => INFRA, "Attachable" => INFRA, "ApplicationPolicy" => INFRA, "ApplicationController" => INFRA,
       "ApplicationHelper" => INFRA, "WorkspaceHelper" => INFRA, "AttachmentHelper" => INFRA, "ApplicationJob" => INFRA,
-      "ApplicationMailer" => INFRA, "ApiResponder" => INFRA, "Api::" => INFRA, "Audit::" => INFRA, "EncryptionReadiness" => INFRA,
-      "AuditFailuresController" => INFRA, "PendingAuditEventPolicy" => INFRA, "AuditFailuresHelper" => INFRA
+      "ApplicationMailer" => INFRA, "ApiResponder" => INFRA, "Api::" => INFRA, "Audit::" => INFRA,
+      "AuditFailuresController" => INFRA, "PendingAuditEventPolicy" => INFRA, "AuditFailuresHelper" => INFRA,
+      "Messaging" => INFRA, "Messaging::" => INFRA,
+      "Verification" => INFRA, "Verification::" => INFRA, "EncryptionReadiness" => INFRA
     }.freeze
 
     # Policies whose owner is not the owner of the model named in their prefix.
@@ -541,7 +554,7 @@ module ArchitectureTools
       # db/migrate_pending_approval/20261127100000 once it is approved and applied.
       "inventory_access_scopes" => IP, "inventory_access_scope_branches" => IP, "warehouse_assignments" => IP
     }.freeze
-    INFRA_TABLE_PREFIXES = %w[solid_queue_ solid_cache_ solid_cable_ active_storage_ action_text_ action_mailbox_].freeze
+    INFRA_TABLE_PREFIXES = %w[solid_queue_ solid_cache_ solid_cable_ active_storage_ action_text_ action_mailbox_ messaging_ verification_].freeze
 
     TABLE_OWNERS = MODEL_OWNERS.to_h do |model, domain|
       table = defined?(ActiveSupport::Inflector) ? ActiveSupport::Inflector.tableize(model) : "#{model.downcase}s"

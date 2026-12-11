@@ -1,0 +1,6 @@
+<% content_for :title, t("otp.activation.page_title") %>
+<%= render layout: "users/shared/otp_auth_shell", locals: { title: t("otp.activation.verify_title"), subtitle: nil } do %>
+  <%= render "users/shared/otp_code_form", handle: @handle, confirm_url: confirm_users_activation_path,
+        resend_url: resend_users_activation_path,
+        channels: OrganizationAccess::Identity::Destination.channels_for_kind(Verification.kind_of(@handle.channel)) %>
+<% end %>
