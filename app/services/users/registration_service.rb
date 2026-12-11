@@ -59,8 +59,12 @@ module Users
       (probe.errors.full_messages_for(:password) + probe.errors.full_messages_for(:password_confirmation)).uniq
     end
 
+    # Once a business has switched to OTP activation (OTP D1 — possible only
+    # with a live delivery channel), its accounts are no longer claimable by
+    # phone number alone; the generic answer is unchanged.
     def eligible?(user)
-      user.present? && user.active? && user.encrypted_password.blank?
+      user.present? && user.active? && user.encrypted_password.blank? &&
+        !OrganizationAccess::Identity::Flags.enabled?(:account_activation, business: user.business)
     end
 
     # Locks the row and re-checks eligibility on committed state, so of two

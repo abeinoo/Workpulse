@@ -1,0 +1,18 @@
+<%# Auth-card shell for the anonymous OTP pages. Locals: title, subtitle; block = card body. %>
+<div class="auth-wrapper">
+  <div class="auth-logo">
+    <img src="<%= brand_icon_path %>" alt="<%= t("app_name") %>" class="auth-logo__icon" width="64" height="64">
+    <div class="auth-logo__wordmark"><%= brand_wordmark(work_class: "work", pulse_class: "pulse") %></div>
+  </div>
+  <div class="auth-lang">
+    <%= render "shared/language_switcher", variant: :auth, url: set_locale_path %>
+  </div>
+  <div class="auth-card">
+    <h1 class="auth-card__title"><%= title %></h1>
+    <% if subtitle.present? %><p class="auth-card__subtitle"><%= subtitle %></p><% end %>
+    <%= yield %>
+    <div class="auth-links">
+      <%= link_to t("auth.links.sign_in"), new_user_session_path %>
+    </div>
+  </div>
+</div>

@@ -1,5 +1,31 @@
 en:
   otp:
+    code_sent_generic: "If the details match an account that can use this, we sent it a verification code."
+    code_resent_generic: "If a code can be sent, we sent a new one."
+    activation:
+      page_title: "Activate your account — WorkPulse"
+      title: "Activate your account"
+      subtitle: "Enter the phone number or email your administrator registered for you. We will send you a one-time code."
+      submit: "Send code"
+      verify_title: "Enter your code"
+      password_title: "Choose your password"
+      password_subtitle: "Your contact is confirmed. Choose a password to finish."
+      complete: "Activate and sign in"
+      completed: "Your account is active. Welcome!"
+      grant_invalid: "This activation step has expired. Please start again."
+      link: "Activate with a one-time code"
+    invite:
+      button: "Send activation invite"
+      via: "Send by %{channel} to the %{kind}"
+      sent: "Activation invite sent."
+      errors:
+        unavailable: "Code activation is not enabled for this business."
+        not_pending: "This employee has already activated their account or is inactive."
+        invalid_kind: "This employee has no such contact."
+        undeliverable: "This contact cannot receive messages. Check the number or set the business phone country."
+        invalid_channel: "Choose a delivery method that matches the contact."
+        daily_limit: "This employee already received 3 invites today."
+        delivery_failed: "The invite could not be delivered. Try again later or use another method."
     code_sent: "We sent a verification code to %{hint}."
     code_resent: "We sent a new verification code to %{hint}."
     channels:
@@ -7,6 +33,8 @@ en:
       whatsapp: "WhatsApp"
       email: "Email"
     form:
+      channel_label: "Send the code by"
+      channel_hint: "SMS and WhatsApp go to a phone number, Email to an email address."
       sent_to: "Enter the code we sent by %{channel} to %{hint}."
       code_label: "Verification code"
       code_hint: "The 6-digit code. Never share it with anyone."
@@ -33,6 +61,7 @@ en:
       undeliverable: "We cannot send a code to this contact. Ask your administrator to check the number, or to set the business phone country."
       rate_limited: "Too many requests. Please wait a while and try again."
       captcha_required: "Too many requests from your network. Please try again later."
+      grant_invalid: "This step has expired. Please start again."
   contact_trust:
     legacy: "Not yet verified"
     unverified: "Unverified"

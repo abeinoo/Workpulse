@@ -51,6 +51,9 @@
 
     <div class="auth-links">
       <%= render "users/shared/links" %>
+      <% if OrganizationAccess::Identity::Flags.live_channels.any? %>
+        <%= link_to t("otp.activation.link"), new_users_activation_path %>
+      <% end %>
     </div>
   </div>
 

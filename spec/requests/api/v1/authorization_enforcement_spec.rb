@@ -12,6 +12,10 @@ require "rails_helper"
 RSpec.describe "API authorization enforcement register" do
   let(:expected_exemptions) do
     {
+      "api/v1/auth/activations#create"   => "authentication flow: anonymous one-time-code account activation; no record access before the proof",
+      "api/v1/auth/activations#resend"   => "authentication flow: anonymous one-time-code account activation; no record access before the proof",
+      "api/v1/auth/activations#verify"   => "authentication flow: anonymous one-time-code account activation; no record access before the proof",
+      "api/v1/auth/activations#complete" => "authentication flow: anonymous one-time-code account activation; no record access before the proof",
       "api/v1/attendance#check_in"     => "self-service: acts only on current_user's own attendance; branch from their own current shift assignment",
       "api/v1/attendance#check_out"    => "self-service: acts only on current_user's own attendance; branch from their own current shift assignment",
       "api/v1/attendance#today"        => "self-service: acts only on current_user's own attendance; branch from their own current shift assignment",

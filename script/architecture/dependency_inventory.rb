@@ -123,7 +123,7 @@ module ArchitectureTools
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
       [ %r{\Aapp/controllers/(users|profile)/}, OA ],
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
-      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords)_controller\.rb\z}, OA ],
+      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|activation_invites)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/sessions_controller\.rb\z}, OA ],
       # OTP identity endpoints (activation, recovery, contact verification / change, registration).
       [ %r{\Aapp/controllers/api/v1/(auth|me)/}, OA ],

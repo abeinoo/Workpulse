@@ -35,7 +35,7 @@ RSpec.describe Verification do
       code = otp_code_sent_to(phone)
       expect(code).to match(/\A\d{6}\z/)
       expect(result.record.to_h.values.map(&:to_s)).not_to include(code)
-      expect(result.record.destination_hint).to match(/\A\+20•{8}78\z/)
+      expect(result.record.destination_hint).to eq("••••••78")
       challenge = Verification::Challenge.last
       expect(challenge).to have_attributes(status: "pending", purpose: "password_recovery", channel: "sms",
                                            subject: user, decoy: false)

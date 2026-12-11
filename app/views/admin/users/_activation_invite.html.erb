@@ -1,0 +1,14 @@
+<%# OTP activation invite (D5): shown for a pending, active employee when the
+    business has code activation enabled and the viewer may edit the employee. %>
+<% if user.active? && policy(user).update? && OrganizationAccess::Identity::Flags.enabled?(:account_activation, business: user.business) %>
+  <div class="form-actions" style="margin-top: var(--space-2); flex-wrap: wrap;">
+    <% User::CONTACT_KINDS.each do |kind| %>
+      <% next if user.public_send(kind).blank? %>
+      <% OrganizationAccess::Identity::Flags.channels_for(kind == "email" ? :email : :phone).each do |channel| %>
+        <%= button_to t("otp.invite.via", channel: t("otp.channels.#{channel}"), kind: t("profile.contacts.labels.#{kind}")),
+              admin_user_activation_invite_path(user), params: { kind: kind, channel: channel }, method: :post,
+              class: "btn btn-ghost btn-sm", form: { data: { turbo: false } } %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
