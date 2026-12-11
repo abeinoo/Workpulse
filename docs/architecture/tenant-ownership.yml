@@ -111,6 +111,10 @@ direct:
   - warehouses
 
 direct_nullable:
+  messaging_deliveries:
+    reason: >-
+      Infrastructure delivery log (OTP P1). business_id is recorded when the sender knows the business and is NULL for
+      messages sent before any business is known (anonymous OTP flows). No body and no plain destination are stored.
   users:
     reason: >-
       users.business_id is nullable in the database (legacy column definition); every account belongs to exactly one
@@ -200,6 +204,7 @@ infrastructure:
   active_storage_variant_records:
     reason: Derived image variants of a blob (same ownership rule as active_storage_blobs).
   solid_cable_messages:              { reason: Solid Cable pub/sub transport (no Turbo / Action Cable broadcasts exist today). }
+  messaging_channel_states:          { reason: Messaging circuit-breaker state, one row per channel; no business data. }
   solid_cache_entries:               { reason: Solid Cache store; tenant-relevant keys must include the business id. }
   solid_queue_blocked_executions:    { reason: Solid Queue job state. }
   solid_queue_claimed_executions:    { reason: Solid Queue job state. }
