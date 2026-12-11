@@ -95,6 +95,20 @@ RSpec.describe Messaging do
     expect { deliver(category: "Bad Category!") }.to raise_error(ArgumentError)
   end
 
+  describe ".available?" do
+    it "requires a live channel, not merely an enabled one" do
+      allow(Messaging::Config).to receive(:channel).and_call_original
+      allow(Messaging::Config).to receive(:channel).with("sms").and_return(Messaging::Config.channel("sms").with(live_flag: false))
+      expect(described_class.available?("sms")).to be(false)
+      expect(described_class.available?("whatsapp")).to be(true)
+    end
+
+    it "is never true for the Fake adapter outside the test environment" do
+      allow(Rails.env).to receive(:test?).and_return(false)
+      expect(described_class.available?("sms")).to be(false)
+    end
+  end
+
   describe ".live?" do
     it "is true for the test channels (Fake is live-capable only in test)" do
       expect(described_class.live?("sms")).to be(true)
