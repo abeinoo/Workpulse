@@ -161,6 +161,8 @@
     </div>
   </div>
 
+  <%= render "admin/users/api_sessions", user: @user %>
+
   <%# Internal Administrative Notes — only visible to managers, not employees %>
   <% if @user.admin_notes.present? %>
     <div class="card" style="margin-top: var(--space-6);">

@@ -84,6 +84,7 @@ module OrganizationAccess
       # Row lock: serializes with OTP grant completion (D16) — a deactivation
       # either waits for an activation / recovery in flight or makes it fail
       # its re-check. The User after_save hook cancels open challenges.
+      user.api_revocation_actor = actor
       user.with_lock { user.update!(active: !user.active?) }
       user.active?
     end

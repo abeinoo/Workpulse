@@ -32,6 +32,24 @@ with the standard envelope instead of the Devise body:
 `401 { success: false, error: { code: "unauthenticated", … }, request_id, message, errors }`.
 The deactivated-user case still goes through Devise's failure app.
 
+## 1b. Staff realm — API access tokens (PR #223; T-1…T-7, 2026-12-10)
+
+Opt-in for new clients (React Native). The cookie realm above is unchanged and stays until CSRF is enforced and the
+mobile app has moved to tokens (T-7). Design: `docs/api/token-authentication-design.md`.
+
+| Aspect | Behaviour |
+|---|---|
+| Sign in | `POST /api/v1/auth/tokens` `{ login, password, device: { name, platform, app_version, install_id } }` → `201` (standard envelope, `Cache-Control: no-store`): `access_token` (`wpa_…`, 15 min), `refresh_token` (`wpr_…`), their expiries, `session.id` (public uuid), `user` (the `/auth/login` payload). Same credential check, failure answer and limits as `/auth/login`; no cookie. |
+| Use | `Authorization: Bearer wpa_…` on any staff `/api/v1` endpoint. The token wins over a cookie on the same request; an invalid or expired Bearer token is `401` and **never** falls back to the cookie. Web pages ignore tokens. |
+| Refresh | `POST /api/v1/auth/tokens/refresh { refresh_token }` → a new pair (rotation). Each refresh token works once. A retry of the same token within **10 seconds** returns the **same** pair (T-2); reuse after that revokes that device's session (only that one) and writes a durable security audit entry. |
+| Lifetimes | access 15 min · idle 30 days (extended on refresh) · absolute 90 days (T-1). |
+| Sessions | at most 10 live per user; the 11th sign-in revokes the least recently used (T-3). A sign-in on the same `install_id` replaces that install's session. |
+| Log out | `DELETE /api/v1/auth/tokens/current` (this device), `GET /api/v1/auth/sessions` (my devices), `DELETE /api/v1/auth/sessions/:id` (one of mine; another user's is 404), `DELETE /api/v1/auth/sessions` (all mine). |
+| Automatic revocation | any password change (both paths, and any future path — the session is bound to the password hash), deactivation, deletion. Revoking another user's sessions follows the existing `UserPolicy#reset_password?` authority (T-4). |
+| Request ceiling | 600 requests / minute per session, logged only (T-5). |
+| Storage | keyed HMAC digests only; plaintext tokens exist only in the issuing response (and, for the 10-second refresh grace window, AR-encrypted on the used refresh-token row). Ended sessions are kept 1 year; their IP is erased after 90 days (T-6). |
+| Client rules | keep tokens in iOS Keychain / Android Keystore; never log them; HTTPS only. |
+
 ## 2. Device realm — biometric device token
 
 Used only by `POST /api/v1/attendance/punch`.
@@ -50,17 +68,17 @@ Used only by `POST /api/v1/attendance/punch`.
   params to decide *whose* data is accessed. The business always comes from
   the authenticated principal (`current_user.business` / `device.business`);
   records are loaded through `policy_scope(...)` or `current_business.<assoc>`.
-* Do not add a new authentication mechanism in controllers. Token
-  authentication for React Native is a later phase (see below).
+* Do not add a new authentication mechanism in controllers. The token realm
+  (§1b) lives in `Api::V1::BaseController` and `OrganizationAccess::ApiTokens`.
 
 ## Known gaps (documented, not changed in this phase)
 
 1. **CSRF is skipped for cookie-authenticated API writes.** Planned: enforce CSRF
    for cookie-authenticated requests once mobile clients use bearer tokens
    (staged: log-only → browser requests → all cookie requests).
-2. **No token authentication** for React Native. Planned design: opaque,
-   DB-backed, hashed access + rotating refresh tokens via a Warden strategy,
-   so existing controllers keep using `authenticate_user!` / `current_user`.
+2. ~~No token authentication for React Native.~~ Implemented (§1b). Enforcing
+   CSRF for cookie-authenticated writes (slice T6) waits for the mobile
+   migration (T-7).
 3. **Unauthenticated responses use the Devise body**, not the API envelope, on
    legacy endpoints.
 4. **Device tokens are stored in plaintext.** Planned: store a digest.

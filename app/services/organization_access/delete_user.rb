@@ -30,6 +30,9 @@ module OrganizationAccess
       ActiveRecord::Base.transaction do
         user.lock!
         details = audit_details(user)
+        # API token sessions (PR #223 §8): revoked and audited before the rows
+        # cascade away with the user (rolled back with a refused deletion).
+        OrganizationAccess::ApiTokens::Revoker.revoke_all!(user_id: user.id, reason: :deleted, actor: @actor)
 
         unless user.destroy
           error = :has_history

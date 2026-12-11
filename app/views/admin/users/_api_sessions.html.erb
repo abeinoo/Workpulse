@@ -1,0 +1,38 @@
+<%# API device sessions of an employee (T-4, audit M3): visible to and
+    revocable by whoever may reset this employee's password. No token data. %>
+<% if OrganizationAccess::ApiTokens.enabled? && policy(user).reset_password? %>
+  <% sessions = ApiSession.live.where(user_id: user.id).order(last_used_at: :desc) %>
+  <div class="card" style="margin-top: var(--space-6);" data-testid="api-sessions">
+    <h2 class="section-title"><%= t("api_sessions.admin.title") %></h2>
+    <% if sessions.empty? %>
+      <p class="form-hint"><%= t("api_sessions.admin.none") %></p>
+    <% else %>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th><%= t("api_sessions.admin.device") %></th>
+              <th><%= t("api_sessions.admin.signed_in") %></th>
+              <th><%= t("api_sessions.admin.last_used") %></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% sessions.each do |session| %>
+              <tr>
+                <td><%= session.device_name.presence || t("api_sessions.admin.unnamed") %> · <%= session.device_platform %> <%= session.app_version %></td>
+                <td><%= l(session.created_at, format: :short) %></td>
+                <td><%= session.last_used_at ? l(session.last_used_at, format: :short) : "—" %></td>
+                <td>
+                  <%= button_to t("api_sessions.admin.revoke"), admin_user_api_session_path(user, session.public_id),
+                        method: :delete, class: "btn btn-danger btn-sm",
+                        form: { data: { turbo_confirm: t("api_sessions.admin.revoke_confirm") } } %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+  </div>
+<% end %>

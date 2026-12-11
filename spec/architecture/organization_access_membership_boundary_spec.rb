@@ -47,6 +47,7 @@ module ArchitectureSpecs
       app/controllers/{sessions,registrations,locale,preferences}_controller.rb
       app/controllers/profile/**/*.rb
       app/controllers/api/v1/sessions_controller.rb
+      app/controllers/api/v1/login_payload.rb
       app/policies/{branch,permission_role}_policy.rb
       app/views/admin/branches/**/*.erb
       app/views/admin/permission_roles/**/*.erb
@@ -87,10 +88,10 @@ module ArchitectureSpecs
                   /\A@shift_assignments = @branch\.shift_assignments\.current\z/,
                   /\Abranch_user_ids = ShiftAssignment\.user_ids_for_branches\(\[ @branch\.id \]\)\z/ ]
       },
-      "app/controllers/api/v1/sessions_controller.rb" => {
+      "app/controllers/api/v1/login_payload.rb" => {
         classes: "F",
         reason: "Login payload checkin_branch_ids — the documented mixed OA / WF / AP session payload " \
-                "(module-boundaries.md §17); API unchanged",
+                "(module-boundaries.md §17), shared by /auth/login and the token sign-in; API unchanged",
         shapes: [ /\Acheckin_branch_ids: ShiftAssignment\.current\z/ ]
       }
     }.freeze

@@ -12,6 +12,12 @@ require "rails_helper"
 RSpec.describe "API authorization enforcement register" do
   let(:expected_exemptions) do
     {
+      "api/v1/auth/sessions#destroy"     => "self-service: lists or revokes current_user's own API sessions only",
+      "api/v1/auth/sessions#destroy_all" => "self-service: lists or revokes current_user's own API sessions only",
+      "api/v1/auth/sessions#index"       => "self-service: lists or revokes current_user's own API sessions only",
+      "api/v1/auth/tokens#create"        => "authentication flow: issues, rotates or ends the caller's own API session; no record access",
+      "api/v1/auth/tokens#destroy"       => "authentication flow: issues, rotates or ends the caller's own API session; no record access",
+      "api/v1/auth/tokens#refresh"       => "authentication flow: issues, rotates or ends the caller's own API session; no record access",
       "api/v1/auth/activations#create"   => "authentication flow: anonymous one-time-code account activation; no record access before the proof",
       "api/v1/auth/activations#resend"   => "authentication flow: anonymous one-time-code account activation; no record access before the proof",
       "api/v1/auth/activations#verify"   => "authentication flow: anonymous one-time-code account activation; no record access before the proof",

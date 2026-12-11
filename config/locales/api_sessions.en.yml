@@ -1,0 +1,12 @@
+en:
+  api_sessions:
+    admin:
+      title: "API devices"
+      none: "No signed-in app devices."
+      device: "Device"
+      signed_in: "Signed in"
+      last_used: "Last used"
+      unnamed: "Unnamed device"
+      revoke: "Sign out device"
+      revoke_confirm: "Sign this device out of the app now?"
+      revoked: "The device was signed out."

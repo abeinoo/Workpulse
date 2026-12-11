@@ -8,6 +8,7 @@ class Admin::UserPasswordsController < Admin::BaseController
   def update
     authorize @user, :reset_password?
 
+    @user.api_revocation_actor = current_user
     if @user.update(password_params)
       UserAuditLog.create!(
         actor:       current_user,

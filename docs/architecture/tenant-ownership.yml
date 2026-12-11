@@ -26,6 +26,9 @@ tenant_root:
   - businesses
 
 direct:
+  - api_access_tokens
+  - api_refresh_tokens
+  - api_sessions
   - attendance_import_logs
   - audit_logs
   - balance_requests

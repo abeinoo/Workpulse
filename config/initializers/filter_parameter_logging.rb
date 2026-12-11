@@ -8,6 +8,8 @@ Rails.application.config.filter_parameters += [
   # Personal identifiers: API/web login identifier (email or phone), phone
   # numbers, national ID numbers, and credentials sent as params.
   :login, :phone, :identity_card, :national_id, :authorization,
+  # API token sign-in: the client's install id (token values are covered by :token).
+  :install_id,
   # One-time codes (OTP design §12): `otp_code` is already covered by :otp; a
   # bare `code` parameter is filtered by exact name (a partial :code would also
   # hide employee_code, country_code, … and change model #inspect output).

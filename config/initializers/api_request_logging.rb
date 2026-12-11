@@ -23,6 +23,8 @@ ActiveSupport::Notifications.subscribe("process_action.action_controller") do |e
     user_id:     payload[:user_id],
     business_id: payload[:business_id],
     device_id:   payload[:device_id],
+    api_session_id: payload[:api_session_id],
+    auth_realm:  payload[:auth_realm],
     error_class: exception&.first
   }.compact.to_json)
 end
