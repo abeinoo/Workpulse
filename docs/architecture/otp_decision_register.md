@@ -1,0 +1,128 @@
+# OTP & Authentication Decision Register
+
+Every decision below is **approved by the owner (2026-12-10)**. None is pending. Changing one needs a new owner
+decision.
+
+- Design: `docs/architecture/otp_verification_architecture.md` (§ numbers below refer to it)
+- ADR: `docs/adr_otp_verification.md`
+- Token design: `docs/api/token-authentication-design.md` (PR #223)
+
+## 1. Product decisions (OTP-D1…D17)
+
+| ID | Decision | Where it is applied |
+|---|---|---|
+| D1 | Replace the phone-only claim with OTP activation only after live SMS or WhatsApp delivery exists; feature flags; gradual per-business cutover | §9.1 cutover, §16 |
+| D2 | Existing accounts can recover through a stored (legacy) contact; a successful OTP verifies that contact; lost-contact recovery is administrator-reviewed; a new contact never proves ownership of an old account | §5.4, §6, §9.2 |
+| D3 | Business-specific, rotatable, revocable registration link and QR; branch links deferred | §5.7, §9.5 |
+| D4 | Reuse `review_employee_requests` / `approve_employee_requests`; registration is its own aggregate and workflow | §5.6, §9.5 |
+| D5 | An administrator sends the activation invite | §9.1 step 1 |
+| D6 | Forgot password on a passwordless pending account routes to activation | §9.2 step 1 |
+| D7 | Duplicate identifier: generic "submitted"; a reviewer cannot approve an unavailable identifier | §9.5 steps 3–4 |
+| D8 | A channel switch issues a new code and counts as a resend; previous codes become invalid | §4.1, §5.1, §7 |
+| D9 | Activation signs the user in; recovery returns to the login page | §9.1, §9.2 |
+| D10 | CAPTCHA after a configurable per-IP threshold; provider configurable | §8 |
+| D11 | Provider-independent adapters now; provider integration is separate work | §4.2, P8 |
+| D12 | Self-service change: current password + OTP to the new contact + notice to the old one; administrator changes stay unverified | §9.4, §10.2 |
+| D13 | `phone_country` belongs to Business | §5.5, §11 |
+| D14 | Reapply 7 days after rejection; pending requests expire after 30 days | §5.6, §9.5 |
+| D15 | Keep OTP and registration data 12 months, then delete or redact | §15 |
+| D16 | Deactivation or a contact change immediately invalidates challenges and grants | §5.8, §10 |
+| D17 | 6 digits; 5 min (SMS/WhatsApp) / 10 min (email); cooldowns 60/120/300 s; 5 attempts; 3 resends; 5/h and 10/day per destination; 10-minute grants; HMAC-SHA256; single use | §7 |
+
+## 2. Technical decisions (TQ-1…TQ-12)
+
+| ID | Decision | Where it is applied |
+|---|---|---|
+| TQ-1 | Contact trust states `legacy` / `unverified` / `verified`; existing contacts backfilled as `legacy`; administrator-edited or new contacts become `unverified` | §5.4, §6 |
+| TQ-2 | Registration states `pending_review`, `approved`, `rejected`, `expired` | §5.6 |
+| TQ-3 | Review visibility: owner, or `view_all_employee_requests` with an all-branches scope; approve needs `approve_employee_requests`, reject needs `reject_employee_requests` | §9.5 step 4 |
+| TQ-4 | Every resend issues a fresh code with a full validity window; attempts and resends are cumulative per challenge | §5.1, §7 |
+| TQ-5 | `config/otp.yml` global defaults, all off; per-business overrides in `Business#settings` | §16 |
+| TQ-6 | Active Record Encryption for stored destinations; keys in Rails credentials | §5.1, §5.7 |
+| TQ-7 | `rqrcode` for server-side QR codes | §5.7 |
+| TQ-8 | Notify applicants on approval only; no rejection message in v1 | §9.5 |
+| TQ-9 | Messaging circuit breaker: `Rails.error` alerts, operational status, policy-based automatic reset, manual re-enable | §5.3, §8 |
+| TQ-10 | CAPTCHA fails closed with HTTP 429 when required and no provider is configured | §8 |
+| TQ-11 | Phonelib PR #51 is a prerequisite of P4 (recovery) | §11 |
+| TQ-12 | Web login rate limiting first, preserving login behaviour | P0.5 |
+
+## 3. Security decision Q-F2 (cross-business identifier signal)
+
+**Approved:** authorized reviewers may receive only a limited availability signal ("this phone number or email cannot
+be used"). Another business's account, employee or activity details are never disclosed. Conflicting self-service
+contact changes are refused with a generic response. Global identifier uniqueness (D-1) is unchanged. Enforced by
+specs, see §9.4 and §9.5 of the design. This closes Q-F2 in `docs/security/identity_account_review_2026-12-08.md` for
+the OTP flows.
+
+## 4. API token authentication (T-1…T-7, from PR #223)
+
+| ID | Decision |
+|---|---|
+| T-1 | Access token 15 minutes; idle timeout 30 days; absolute lifetime 90 days |
+| T-2 | Refresh-token rotation. Retrying the old token within a 10-second grace period is accepted and returns the same previous result. Reuse after the grace period revokes the whole device session; other devices are not affected |
+| T-3 | At most 10 active sessions per user; the 11th sign-in revokes the least recently used session |
+| T-4 | Revoking another user's sessions reuses the existing `UserPolicy#reset_password?` rule; no new permission and no parallel password-reset invalidation system |
+| T-5 | 600 requests per minute per session, log-only at first; expensive and sensitive operations get separate, tighter limits, set only after usage data has been reviewed |
+| T-6 | Ended session records are kept for 1 year; IP addresses are erased after 90 days |
+| T-7 | Keep the existing web cookie authentication until CSRF protection is enforced and the mobile app uses tokens |
+
+These decisions authorize the design. They do not authorize disabling cookie authentication, and they do not authorize
+merging PR #223.
+
+## 4b. Pre-merge audit remediation (owner-approved, 2026-12-11)
+
+| ID | Decision | Implemented in |
+|---|---|---|
+| H1 | Real and decoy challenges supersede identically (solution A): any pending challenge of the purpose with the same destination digest or the same supersede key is cancelled; anonymous starts pass the typed identifier's lookup key for both paths; one pending challenge per (purpose, destination) and per (purpose, key), decoys included; decoys enqueue the (no-op) delivery job too | #227, #229 |
+| H2 | BUG-083 (#222 merged into a stale branch) re-landed from `a3537c98` | #233 |
+| M2 | Token grace payload cleared on late reads and swept every minute | #232 |
+| M3 | Administrative revocation of one API device session under `UserPolicy#reset_password?`, audited | #232 |
+| M4 | Migrations separated from web boot: `bin/migrate` explicit step; production server refuses to boot with pending migrations | #234 |
+| M5 | Encryption readiness (`EncryptionReadiness`); OTP flows and API tokens require it; API tokens behind `config/api_tokens.yml` (off) | #227, #228, #232 |
+| M6 | `main` protection: PR required, required CI checks, reviewer approval, no force pushes, no deletion | repository settings |
+| M7 | CAPTCHA by distinct identifiers per IP and starts per identifier (shared branch IPs), fail closed; configurable | #229, #230 |
+| L2 | The limited availability signal only for reviewers who may approve or reject | #230 |
+| T6 | API session IP erased 90 days after collection | #232 |
+| other | Destination caps under a per-destination advisory lock; `Messaging.available?` requires a live channel; savepoint for duplicate registration inserts; canonical host for invite / approval / QR links; platform guard pins Verification callers | #226–#230 |
+
+## 5. Implementation status (2026-12-10)
+
+All PRs are open and **not merged**. Migrations were run only on a disposable test database. Every flow is **off**
+until a live channel exists and an owner enables it for a business.
+
+| Phase | Scope | PR | Status |
+|---|---|---|---|
+| P0 | Architecture document, ADR, this register | #224 | Ready for review |
+| P0.5 | Web login rate limiting (TQ-12) | #225 | Ready for review |
+| P1 | Messaging infrastructure (migration `20261210100000`) | #226 | Ready for review |
+| P2 | Verification engine (migration `20261210110000`) | #227 (stacked on #226) | Ready for review |
+| P3 | Contact trust, `phone_country`, D16 invalidation, contact verification (migration `20261210120000`) | #228 (on #227) | Ready for review |
+| P4 | Password recovery | — | **Blocked by TQ-11: phonelib PR #51 is not merged** |
+| P5 | Activation and activation invites | #229 (on #228) | Ready for review |
+| P6 | Self-registration (migration `20261210130000`, `rqrcode`) | #230 (on #229) | Ready for review |
+| P7 | Self-service contact change | #231 (on #230) | Ready for review |
+| P8 | Live provider, rollout | — | Needs a provider choice and credentials (D11) |
+| Token authentication | T1–T5 (migration `20261210140000`) | #232 (on `main`) | Ready for review; T6 (CSRF enforcement) waits for T-7 |
+
+**Required before any flow is enabled:**
+
+- Active Record encryption keys in the Development / Production credentials: `active_record_encryption.primary_key`,
+  `deterministic_key`, `key_derivation_salt` (`bin/rails db:encryption:init`).
+- A real delivery adapter and its credentials (`messaging.<provider>.*`), a country allow-list per phone channel,
+  `live: true` in `config/messaging.yml` after a smoke test.
+- An email sender (`channels.email.sender`) and production SMTP / API delivery settings.
+- WhatsApp authentication templates approved by the provider.
+- A Solid Queue supervisor restart for the new recurring jobs.
+- The approved migrations run on each environment, with explicit approval.
+
+## 6. Deferred items
+
+| Item | Reason |
+|---|---|
+| Branch-specific registration links | D3 |
+| `changes_requested` / `withdrawn` registration states | TQ-2: the anonymous registrant has no way to return |
+| Formal assisted lost-contact recovery workflow | D2: administrator password reset + contact edit in v1 |
+| Rejection messages to applicants | TQ-8 |
+| Canonical (E.164) storage of existing phone numbers | Out of scope for v1; lookups stay tolerant |
+| CAPTCHA provider | D10: until one is configured the threshold fails closed (TQ-10) |
+| Provider adapters | D11 / P8 |
