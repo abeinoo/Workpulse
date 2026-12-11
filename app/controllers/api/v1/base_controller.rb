@@ -40,6 +40,8 @@ module Api
         token = bearer_access_token
         return if token.nil?
 
+        return render_invalid_api_token unless OrganizationAccess::ApiTokens.enabled?
+
         result = OrganizationAccess::ApiTokens::Authenticator.call(token: token, ip: request.remote_ip)
         return render_invalid_api_token if result.nil?
 

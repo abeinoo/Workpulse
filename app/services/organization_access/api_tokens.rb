@@ -11,14 +11,22 @@ module OrganizationAccess
     REFRESH_GRACE    = 10.seconds # T-2
     MAX_LIVE_SESSIONS = 10        # T-3
     REQUESTS_PER_MINUTE = 600     # T-5 (log-only)
-    SESSION_RETENTION = 1.year    # T-6
-    IP_RETENTION      = 90.days   # T-6
+    SESSION_RETENTION = 1.year    # T-6 — after the session ended
+    IP_RETENTION      = 90.days   # T-6 — from the moment the IP was collected
 
     DIGEST_VERSION = 1
 
     Pair = Data.define(:access_token, :access_token_expires_at, :refresh_token, :refresh_token_expires_at, :session)
 
     module_function
+
+    # Explicit activation (audit M5): on only when config/api_tokens.yml
+    # enables it AND Active Record encryption is configured (the refresh grace
+    # payload is encrypted). Otherwise token endpoints answer 404 and Bearer
+    # tokens are refused.
+    def enabled? = configured_on? && EncryptionReadiness.ready?
+
+    def configured_on? = Rails.application.config_for(:api_tokens)[:enabled] == true
 
     def generate(prefix) = "#{prefix}#{SecureRandom.urlsafe_base64(32)}"
 

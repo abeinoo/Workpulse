@@ -1,0 +1,13 @@
+# API token authentication (PR #223; T-1…T-7) — explicit activation (audit M5).
+#
+# enabled — OFF by default: deploying the code activates nothing. Token
+#   endpoints answer 404 and Bearer tokens are refused until an operator turns
+#   this on for the environment AND Active Record encryption keys are present
+#   in credentials (active_record_encryption.primary_key / deterministic_key /
+#   key_derivation_salt — `bin/rails db:encryption:init`). The cookie login is
+#   unaffected either way (T-7).
+shared:
+  enabled: false
+
+test:
+  enabled: true

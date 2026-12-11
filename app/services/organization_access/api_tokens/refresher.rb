@@ -59,6 +59,10 @@ module OrganizationAccess
           return Outcome.new(pair: deserialize(row.replay_payload, session), reuse: nil)
         end
 
+        # Past the grace window: the payload is never served again (audit M2);
+        # reuse below also clears every payload of the session.
+        row.update_columns(replay_payload: nil) if row.replay_payload.present?
+
         ApiSession.where(id: session.id, revoked_at: nil)
                   .update_all(revoked_at: now, revoked_reason: "refresh_reuse", updated_at: now)
         ApiRefreshToken.where(api_session_id: session.id).update_all(replay_payload: nil)

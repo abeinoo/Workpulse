@@ -94,6 +94,7 @@ module ArchitectureTools
       [ %r{\Aapp/models/concerns/}, INFRA ],
       [ %r{\Aapp/models/(application_record|audit_log)\.rb\z}, INFRA ],
       [ %r{\Aapp/lib/api/}, INFRA ],
+      [ %r{\Aapp/lib/encryption_readiness\.rb\z}, INFRA ], # Active Record encryption readiness (M5)
       [ %r{\Aapp/controllers/concerns/}, INFRA ],
       [ %r{\Aapp/controllers/application_controller\.rb\z}, INFRA ],
       [ %r{\Aapp/controllers/api/v1/base_controller\.rb\z}, INFRA ],
@@ -117,7 +118,7 @@ module ArchitectureTools
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
       [ %r{\Aapp/controllers/(users|profile)/}, OA ],
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
-      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords)_controller\.rb\z}, OA ],
+      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|api_sessions)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/(sessions_controller|login_payload)\.rb\z}, OA ],
       # OTP identity endpoints and API token authentication (PR #223).
       [ %r{\Aapp/controllers/api/v1/(auth|me)/}, OA ],
@@ -235,7 +236,7 @@ module ArchitectureTools
       "BusinessDay" => SHARED, "OvernightShift" => SHARED, "PhoneNumber" => OA, "Voidable" => SHARED, "ImmutableDocument" => SHARED,
       "AuditLoggable" => INFRA, "Attachable" => INFRA, "ApplicationPolicy" => INFRA, "ApplicationController" => INFRA,
       "ApplicationHelper" => INFRA, "WorkspaceHelper" => INFRA, "AttachmentHelper" => INFRA, "ApplicationJob" => INFRA,
-      "ApplicationMailer" => INFRA, "ApiResponder" => INFRA, "Api::" => INFRA, "Audit::" => INFRA,
+      "ApplicationMailer" => INFRA, "ApiResponder" => INFRA, "Api::" => INFRA, "Audit::" => INFRA, "EncryptionReadiness" => INFRA,
       "AuditFailuresController" => INFRA, "PendingAuditEventPolicy" => INFRA, "AuditFailuresHelper" => INFRA
     }.freeze
 

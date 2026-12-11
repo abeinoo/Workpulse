@@ -7,6 +7,9 @@ module Api
       class SessionsController < BaseController
         standard_api_contract!
 
+        # Inactive until explicitly enabled (audit M5): the endpoints do not exist.
+        before_action -> { render_api_error(:not_found) unless OrganizationAccess::ApiTokens.enabled? }
+
         skip_api_authorization_check :index, :destroy, :destroy_all,
                                      reason: "self-service: lists or revokes current_user's own API sessions only"
 

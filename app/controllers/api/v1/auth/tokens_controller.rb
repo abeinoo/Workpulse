@@ -7,6 +7,9 @@ module Api
       # one failure message, same limits).
       class TokensController < BaseController
         standard_api_contract!
+
+        # Inactive until explicitly enabled (audit M5): the endpoints do not exist.
+        before_action -> { render_api_error(:not_found) unless OrganizationAccess::ApiTokens.enabled? }
         include LoginPayload
 
         skip_before_action :authenticate_user!, only: %i[create refresh]

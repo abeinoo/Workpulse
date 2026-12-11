@@ -37,3 +37,9 @@ production:
     class: OrganizationAccess::ApiTokenRetentionJob
     queue: background
     schedule: every day at 4:00am
+
+  # T-2 / audit M2: clear refresh-token grace payloads past their 10-second window.
+  api_token_replay_sweep:
+    class: OrganizationAccess::ApiTokenReplaySweepJob
+    queue: background
+    schedule: every minute
