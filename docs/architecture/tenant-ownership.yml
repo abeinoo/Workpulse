@@ -111,6 +111,11 @@ direct:
   - warehouses
 
 direct_nullable:
+  verification_challenges:
+    reason: >-
+      Infrastructure one-time-code challenges (OTP P2). business_id is set when the business is known (signed-in
+      flows, registration links) and NULL for anonymous recovery / activation starts before an account is resolved
+      and for decoys. Callers scope reads by public_id + purpose; the subject (polymorphic) carries the tenant.
   messaging_deliveries:
     reason: >-
       Infrastructure delivery log (OTP P1). business_id is recorded when the sender knows the business and is NULL for

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -3002,6 +3002,46 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_100000) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
+  create_table "verification_challenges", force: :cascade do |t|
+    t.uuid "public_id", null: false
+    t.string "purpose", null: false
+    t.string "channel", null: false
+    t.string "destination_digest", null: false
+    t.string "supersede_key_digest", null: false
+    t.text "destination"
+    t.string "destination_hint", null: false
+    t.string "subject_type"
+    t.bigint "subject_id"
+    t.bigint "business_id"
+    t.string "locale", default: "en", null: false
+    t.string "code_digest"
+    t.datetime "code_issued_at"
+    t.datetime "code_expires_at"
+    t.integer "attempts_count", default: 0, null: false
+    t.integer "resends_count", default: 0, null: false
+    t.datetime "last_sent_at", null: false
+    t.string "status", default: "pending", null: false
+    t.string "cancel_reason"
+    t.boolean "decoy", default: false, null: false
+    t.datetime "verified_at"
+    t.datetime "consumed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_verification_challenges_on_business_id"
+    t.index ["created_at"], name: "index_verification_challenges_on_created_at"
+    t.index ["public_id"], name: "index_verification_challenges_on_public_id", unique: true
+    t.index ["purpose", "destination_digest"], name: "index_verification_challenges_one_pending_per_destination", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["purpose", "supersede_key_digest"], name: "index_verification_challenges_one_pending_per_supersede_key", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["status", "created_at"], name: "index_verification_challenges_on_status_and_created_at"
+    t.index ["subject_type", "subject_id", "status"], name: "index_verification_challenges_on_subject_and_status"
+    t.check_constraint "attempts_count >= 0 AND attempts_count <= 5", name: "verification_challenges_attempts_check"
+    t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "verification_challenges_channel_check"
+    t.check_constraint "decoy = false OR destination IS NULL AND subject_id IS NULL", name: "verification_challenges_decoy_check"
+    t.check_constraint "purpose::text = ANY (ARRAY['account_activation'::character varying, 'password_recovery'::character varying, 'contact_verification'::character varying, 'contact_change'::character varying, 'registration'::character varying]::text[])", name: "verification_challenges_purpose_check"
+    t.check_constraint "resends_count >= 0 AND resends_count <= 3", name: "verification_challenges_resends_check"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'verified'::character varying, 'consumed'::character varying, 'expired'::character varying, 'locked'::character varying, 'cancelled'::character varying]::text[])", name: "verification_challenges_status_check"
+  end
+
   create_table "warehouse_assignments", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "warehouse_id", null: false
@@ -3516,6 +3556,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_100000) do
   add_foreign_key "users", "businesses"
   add_foreign_key "users", "departments"
   add_foreign_key "users", "permission_roles", on_delete: :nullify
+  add_foreign_key "verification_challenges", "businesses"
   add_foreign_key "warehouse_assignments", "users"
   add_foreign_key "warehouse_assignments", "warehouses"
   add_foreign_key "warehouse_branch_supplies", "branches"

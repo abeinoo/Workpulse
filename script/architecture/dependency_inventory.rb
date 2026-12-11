@@ -94,6 +94,7 @@ module ArchitectureTools
       [ %r{\Aapp/models/concerns/}, INFRA ],
       [ %r{\Aapp/models/(application_record|audit_log)\.rb\z}, INFRA ],
       [ %r{\Aapp/lib/api/}, INFRA ],
+      [ %r{\Aapp/lib/encryption_readiness\.rb\z}, INFRA ], # Active Record encryption readiness (M5)
       [ %r{\Aapp/controllers/concerns/}, INFRA ],
       [ %r{\Aapp/controllers/application_controller\.rb\z}, INFRA ],
       [ %r{\Aapp/controllers/api/v1/base_controller\.rb\z}, INFRA ],
@@ -112,6 +113,8 @@ module ArchitectureTools
       # Messaging (OTP P1): provider-independent delivery, no domain or OTP vocabulary
       # (docs/architecture/otp_verification_architecture.md §3; messaging_boundary_spec.rb).
       [ %r{\Aapp/(services|models|jobs|mailers)/messaging(/|\.rb\z)}, INFRA ],
+      # Verification (OTP P2): one-time-code challenges; no domain constant (verification_boundary_spec.rb).
+      [ %r{\Aapp/(services|models|jobs)/verification(/|\.rb\z)}, INFRA ],
 
       # Organization & Access (§4).
       [ %r{\Aapp/models/organization_access/}, OA ],
@@ -235,7 +238,8 @@ module ArchitectureTools
       "ApplicationHelper" => INFRA, "WorkspaceHelper" => INFRA, "AttachmentHelper" => INFRA, "ApplicationJob" => INFRA,
       "ApplicationMailer" => INFRA, "ApiResponder" => INFRA, "Api::" => INFRA, "Audit::" => INFRA,
       "AuditFailuresController" => INFRA, "PendingAuditEventPolicy" => INFRA, "AuditFailuresHelper" => INFRA,
-      "Messaging" => INFRA, "Messaging::" => INFRA
+      "Messaging" => INFRA, "Messaging::" => INFRA,
+      "Verification" => INFRA, "Verification::" => INFRA, "EncryptionReadiness" => INFRA
     }.freeze
 
     # Policies whose owner is not the owner of the model named in their prefix.
@@ -535,7 +539,7 @@ module ArchitectureTools
       # db/migrate_pending_approval/20261127100000 once it is approved and applied.
       "inventory_access_scopes" => IP, "inventory_access_scope_branches" => IP, "warehouse_assignments" => IP
     }.freeze
-    INFRA_TABLE_PREFIXES = %w[solid_queue_ solid_cache_ solid_cable_ active_storage_ action_text_ action_mailbox_ messaging_].freeze
+    INFRA_TABLE_PREFIXES = %w[solid_queue_ solid_cache_ solid_cable_ active_storage_ action_text_ action_mailbox_ messaging_ verification_].freeze
 
     TABLE_OWNERS = MODEL_OWNERS.to_h do |model, domain|
       table = defined?(ActiveSupport::Inflector) ? ActiveSupport::Inflector.tableize(model) : "#{model.downcase}s"
