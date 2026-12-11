@@ -1481,14 +1481,15 @@ paths:
   /api/v1/reports/attendance:
     get:
       tags: [Reports]
-      summary: Attendance summary (view_employees or manage_employees)
-      description: "Limited to the caller's authorized branches (BranchScope, from the configured view_attendance → view_employees scope; default = branches they manage or area-manage). Owners and business-scoped users see the whole business. A branch_id outside that set → 404; business_id params are ignored."
+      summary: Attendance summary (view_attendance)
+      description: "Requires view_attendance (AttendanceRecordPolicy#summary_report?; view_employees / manage_employees alone → 403, BUG-083). Limited to the caller's view_attendance branch scope (OrganizationAccess::BranchAccess). Owners and All Branches scopes see the whole business. A branch_id outside that set → 404; business_id params are ignored."
       parameters:
         - { name: start_date, in: query, required: true, schema: { type: string, format: date } }
         - { name: end_date, in: query, required: true, schema: { type: string, format: date } }
         - { name: branch_id, in: query, schema: { type: integer } }
       responses:
         "200": { $ref: "#/components/responses/Ok" }
-        "401": { description: Not signed in or missing view/manage_employees (legacy envelope). }
+        "401": { description: Not signed in (Devise body). }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }

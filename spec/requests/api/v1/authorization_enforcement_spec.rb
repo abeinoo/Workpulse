@@ -35,7 +35,6 @@ RSpec.describe "API authorization enforcement register" do
       "api/v1/registration_requests#create"   => "public self-registration: anonymous submission through a link capability; no record access",
       "api/v1/registration_requests#resend"   => "public self-registration: anonymous submission through a link capability; no record access",
       "api/v1/registration_requests#verify"   => "public self-registration: anonymous submission through a link capability; no record access",
-      "api/v1/reports/attendance#summary" => "permission gate require_manager! + BranchAccess branch scope (no policy; F2 open)",
       "api/v1/sessions#create"         => "authentication flow: signs the caller's own session in or out; no record access",
       "api/v1/sessions#destroy"        => "authentication flow: signs the caller's own session in or out; no record access"
     }
