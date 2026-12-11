@@ -64,9 +64,7 @@ class AddContactTrustAndPhoneCountry < ActiveRecord::Migration[8.1]
       add_column :users, :email_status,             :string,   if_not_exists: true
       add_column :users, :phone_number_verified_at, :datetime, if_not_exists: true
       add_column :users, :email_verified_at,        :datetime, if_not_exists: true
-      USER_CHECKS.each do |name, expression|
-        add_check_constraint :users, expression, name: name, validate: false, if_not_exists: true
-      end
+      USER_CHECKS.each { |name, expression| add_check_constraint_once(:users, expression, name) }
     end
 
     %w[phone_number email].each { |contact| backfill(contact) }
@@ -74,7 +72,7 @@ class AddContactTrustAndPhoneCountry < ActiveRecord::Migration[8.1]
 
     with_lock_timeout do
       add_column :businesses, :phone_country, :string, limit: 2, if_not_exists: true
-      add_check_constraint :businesses, BUSINESS_CHECK, name: BUSINESS_CHECK_NAME, validate: false, if_not_exists: true
+      add_check_constraint_once(:businesses, BUSINESS_CHECK, BUSINESS_CHECK_NAME)
     end
     validate_check_constraint :businesses, name: BUSINESS_CHECK_NAME
   end
@@ -91,6 +89,17 @@ class AddContactTrustAndPhoneCountry < ActiveRecord::Migration[8.1]
   end
 
   private
+
+  # Adds the CHECK as NOT VALID unless a constraint of that NAME already exists.
+  # Not `if_not_exists: true`: Rails matches an existing constraint on every
+  # option given — including `validate: false` — so a constraint that is
+  # already validated would not match and would be added a second time (a
+  # re-run on a migrated schema failed with PG::DuplicateObject).
+  def add_check_constraint_once(table, expression, name)
+    return if check_constraint_exists?(table, name: name)
+
+    add_check_constraint table, expression, name: name, validate: false
+  end
 
   def backfill(contact)
     sql = self.class.backfill_batch_sql(contact)
