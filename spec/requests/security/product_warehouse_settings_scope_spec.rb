@@ -184,8 +184,13 @@ RSpec.describe "Product warehouse settings — warehouse and business scope", ty
       get edit_inventory_product_path(product)
       expect(response).to have_http_status(:ok)
       expect(response.body).not_to include("product_warehouse_settings_attributes")
-      expect(response.body).not_to include(%(value="#{setting_a.id}"))
-      expect(response.body).not_to include(%(value="#{setting_b.id}"))
+      # A setting row would render its hidden id input; match that input, not any
+      # element whose value happens to equal the id (other records' option
+      # values on the form made the bare `value="<id>"` check order-dependent).
+      [ setting_a, setting_b ].each do |setting|
+        expect(response.body).not_to match(/<input[^>]*name="[^"]*\[id\]"[^>]*value="#{setting.id}"/)
+        expect(response.body).not_to match(/<input[^>]*value="#{setting.id}"[^>]*name="[^"]*\[id\]"/)
+      end
       expect(response.body).not_to include("4321")
     end
   end
