@@ -19,16 +19,19 @@ class Users::SessionsController < Devise::SessionsController
 
   private
 
+  # Counters through the public cache API (Api::RateLimitStore → Rails.cache),
+  # not Rails' private ActionController::RateLimiting#rate_limiting.
   def throttle_sign_in_by_login
-    rate_limiting(to: 10, within: 5.minutes, by: :login_rate_limit_key,
-                  with: -> { render_sign_in_rate_limited }, store: Api::RateLimitStore,
-                  name: "web-login-identifier", scope: controller_path)
+    throttle_sign_in("web-login-identifier", to: 10, within: 5.minutes, key: login_rate_limit_key)
   end
 
   def throttle_sign_in_by_ip
-    rate_limiting(to: 60, within: 1.minute, by: -> { request.remote_ip },
-                  with: -> { render_sign_in_rate_limited }, store: Api::RateLimitStore,
-                  name: "web-login-ip", scope: controller_path)
+    throttle_sign_in("web-login-ip", to: 60, within: 1.minute, key: request.remote_ip)
+  end
+
+  def throttle_sign_in(name, to:, within:, key:)
+    count = Api::RateLimitStore.increment("rate-limit:#{controller_path}:#{name}:#{key}", 1, expires_in: within)
+    render_sign_in_rate_limited if count && count > to
   end
 
   def render_sign_in_rate_limited
