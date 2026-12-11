@@ -122,7 +122,14 @@ cd /home/deploy/work_pulse
 # Build the Rails image
 docker compose build
 
-# Start PostgreSQL first (wait for healthy), then Rails
+# Start PostgreSQL first and wait until it is healthy
+docker compose up -d db
+
+# Create the database and load the schema — an explicit, separate step
+# (containers never change the schema on start; owner decision M4)
+docker compose run --rm web ./bin/migrate
+
+# Start Rails
 docker compose up -d
 
 # Confirm both containers are running
@@ -132,10 +139,13 @@ docker compose ps
 docker compose logs -f web
 ```
 
-The first boot automatically runs `rails db:prepare`, which:
+`bin/migrate` lists the pending migrations, asks you to type `migrate`, then runs `rails db:prepare`, which:
 1. Creates the PostgreSQL database
 2. Loads the schema (all tables including solid_cache / solid_queue / solid_cable)
 3. Seeds if applicable
+
+Starting a container **never** runs migrations, and a production web server **refuses to boot** while migrations
+are pending (`config/initializers/pending_migration_boot_guard.rb`), so code never runs against an older schema.
 
 ---
 
@@ -212,7 +222,7 @@ docker compose exec web ./bin/rails console
 
 ### Run a one-off task
 ```bash
-docker compose exec web ./bin/rails db:migrate
+docker compose run --rm web ./bin/migrate   # explicit, confirmed (never automatic)
 docker compose exec web ./bin/rails runner "User.count"
 ```
 
@@ -227,7 +237,21 @@ docker compose exec db psql -U work_pulse -d work_pulse_production
 cd /home/deploy/work_pulse
 git pull                          # or rsync new code
 docker compose build web          # rebuild the Rails image
+
+# Only if the release contains migrations — after reviewing their SQL and impact,
+# and with explicit owner approval. Additive migrations may run while the old
+# version keeps serving; the new version will not boot until they are applied.
+docker compose run --rm web ./bin/migrate
+
 docker compose up -d --no-deps web  # zero-ish downtime rolling replace
+```
+
+Order of a deploy: **build → (approved) `bin/migrate` → replace web**. If you start the new web container first and
+migrations are pending, it exits with "Refusing to start: N pending database migration(s)" — run `bin/migrate`, then
+start it again. Replacing the web container also restarts the in-Puma Solid Queue supervisor, which picks up new
+`config/recurring.yml` entries.
+
+```bash
 ```
 
 ---

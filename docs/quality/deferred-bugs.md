@@ -91,6 +91,7 @@ here only so its stable ID and history are kept.
 | BUG-069 | `common.yes` / `common.no` are missing in EN and AR: the unquoted YAML keys `yes:` / `no:` load as booleans, so every Yes/No badge shows a humanized missing-translation fallback (English "Yes" in the Arabic UI) | Shared (i18n) | Low | Confirmed (request spec) | **In Progress** (Phase 2, on PR #153's branch, not merged) | Phase 2 review |
 | BUG-075 | Payroll recommendations name employees and branches outside the viewer's scope (lateness, schedule-adjustment and missing-check-out signals are business-wide) and score every employee one query at a time | Attendance & Payroll (Payroll::RecommendationEngine; read by Reporting) | Medium (exposure limited to view_payroll + view_payroll_analytics holders) | Confirmed (code read) | **Open** — deferred (owner decision D4, 2026-12-02) | Separate task |
 | BUG-082 | Recurring expenses are judged due on the server's UTC calendar date, not each business's business day | Finance & Sales (recurring expenses) | Medium (an expense generated a day early or late around the business-day rollover; schedule attribution) | Confirmed (fixed-clock specs on the unchanged code, 2026-12-08) | **Resolved** by `4b253db2` (PR #209, merge `62835ac4`, 2026-12-08). Not deployed | — |
+| BUG-083 | API attendance summary report admits `view_employees` / `manage_employees` holders without `view_attendance` | Attendance & Payroll (JSON API report) | High (unauthorized read of per-employee attendance; branch-scoped) | Confirmed (code read, permissions audit 2026-11-28 F2) | **In Progress** — re-landed on `fix/bug-083-reland` (PR #222 was merged into its stale stack branch after #221 had merged, so the fix never reached `main`; audit 2026-12-11 H2) | Re-land PR merge |
 
 ---
 
@@ -2190,3 +2191,33 @@ here only so its stable ID and history are kept.
   `spec/services/finance/recurring_expense_generator_spec.rb` (due / not due by business day). 5 of the 6 new
   examples fail on the unchanged code; all pass with the fix.
 * **Review milestone:** none — Resolved 2026-12-08 (takes effect in Production on the next deploy).
+
+## BUG-083 — API attendance summary report admits `view_employees` / `manage_employees` holders without `view_attendance`
+
+* **Source:** permissions audit 2026-11-28, finding F2 (`docs/security/permissions_audit_2026-11-28.md`); registered
+  2026-12-10 during the API Foundation work. **Discovered:** 2026-11-28. **Status:** **In Progress** — the original
+  fix (`a3537c98`, PR #222) was merged on 2026-12-10 into its stack base `feature/api-authorization-net` 11 seconds
+  after that branch had itself been merged into `main` (#221), so the fix never reached `main` (audit 2026-12-11,
+  finding H2). Re-landed unchanged with `git cherry-pick -x a3537c98` on `fix/bug-083-reland` (new PR); mark
+  Resolved when it merges. Not deployed.
+* **Domain / files:** Attendance & Payroll — `app/controllers/api/v1/reports/attendance_controller.rb`,
+  `Api::V1::BaseController#require_manager!`, `app/services/reports/attendance_summary.rb`.
+* **Observed (code):** `GET /api/v1/reports/attendance` was gated by `require_manager!`
+  (`manage_employees || view_employees`) and returned per-employee present / late / absent / early-leave / overtime
+  days and minutes. A user holding `view_employees` without `view_attendance` received attendance data for the
+  branches of their scope. Denials answered 401 instead of 403 (baseline D3).
+* **Expected:** attendance data requires `view_attendance`; branch coverage is that permission's own branch scope.
+* **Impact:** unauthorized read of attendance data within the caller's branch scope; no cross-business exposure
+  (business from `current_user`, branch resolved inside it).
+* **Fix:** `AttendanceRecordPolicy#summary_report?` (`can?(:view_attendance)`), called with
+  `authorize AttendanceRecord, :summary_report?` before any branch or date handling; branch scope resolved from
+  `view_attendance` only (it already decided first for every caller who now passes the gate);
+  `require_manager!` (no other caller) removed; the endpoint's exemption from the API authorization safety net
+  (PR #221) removed. Denials are now `403 Forbidden` (legacy envelope). No schema change.
+* **Regression tests:** `spec/requests/api/v1/reports/attendance_authorization_spec.rb` (403 for no role,
+  `view_employees` only, `manage_employees` only, and before branch resolution; 200 with `view_attendance` limited to
+  its own scope, never borrowing a wider `view_employees` scope; owner; invalid date 422; Devise 401),
+  `spec/policies/attendance_record_policy_spec.rb` (`summary_report?`), updated examples in
+  `spec/requests/api/v1/security/cross_business_authorization_spec.rb` and
+  `spec/requests/api/v1/characterization/payroll_spec.rb`.
+* **Review milestone:** mark Resolved after the fix PR merges.

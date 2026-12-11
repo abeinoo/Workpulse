@@ -225,16 +225,20 @@ RSpec.describe "API v1 security — cross-business authorization", type: :reques
       end
     end
 
-    it "a view_employees holder who manages no branch gets an empty report, not the business" do
-      staff = api_user_with(business_a, :view_employees)
+    it "a view_attendance holder with no branch in scope gets an empty report, not the business" do
+      staff = api_user_with(business_a, :view_attendance)
+      manage_branch!(staff) # Selected Branches scope with no branch selected
       report(staff)
       expect_legacy_success
       expect(reported_user_ids).to be_empty
     end
 
-    it "still requires view_employees or manage_employees (401, unchanged)" do
+    it "requires view_attendance (403 without it; F2 — view_employees alone no longer admits)" do
       report(own_employee)
-      expect_legacy_error(:unauthorized, message: "Not authorized")
+      expect_legacy_error(:forbidden, message: "Forbidden")
+
+      report(api_user_with(business_a, :view_employees))
+      expect_legacy_error(:forbidden, message: "Forbidden")
     end
   end
 end

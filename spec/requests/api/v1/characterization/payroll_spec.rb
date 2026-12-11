@@ -163,10 +163,12 @@ RSpec.describe "API v1 characterization — payroll & reports", type: :request d
       expect(response.media_type).to eq("text/csv")
     end
 
-    it "GET /reports/attendance returns 401 (not 403) without view/manage_employees" do
+    # F2 (permissions audit 2026-11-28): gated by AttendanceRecordPolicy#summary_report?
+    # (view_attendance) — was 401 "Not authorized" for missing view/manage_employees.
+    it "GET /reports/attendance returns 403 without view_attendance" do
       sign_in employee
       get "/api/v1/reports/attendance", params: { start_date: "2026-09-01", end_date: "2026-09-30" }, as: :json
-      expect_legacy_error(:unauthorized, message: "Not authorized")
+      expect_legacy_error(:forbidden, message: "Forbidden")
     end
 
     it "GET /reports/attendance returns 422 on an invalid date" do
@@ -192,7 +194,7 @@ RSpec.describe "API v1 characterization — payroll & reports", type: :request d
       # The attendance_record factory also creates the outsider's assignment to other_branch.
       create(:attendance_record, :checked_out, business: business, user: outsider, branch: other_branch,
              date: Date.new(2026, 9, 10), work_date: Date.new(2026, 9, 10))
-      manager = api_user_with(business, :view_employees)
+      manager = api_user_with(business, :view_attendance)
       manage_branch!(manager, branch)
 
       sign_in manager

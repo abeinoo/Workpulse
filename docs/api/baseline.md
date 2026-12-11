@@ -129,6 +129,11 @@ are kept as the historical baseline. D2 is resolved (BUG-047, 2026-11-13): `conf
 implemented API actions, guarded by `spec/routing/api_routes_resolve_spec.rb` and `spec/docs/openapi_spec.rb`.
 D3–D8 remain open.
 
+**Status update (2026-12-10, BUG-083 / permissions audit F2):** `GET /api/v1/reports/attendance` now requires
+`view_attendance` through `AttendanceRecordPolicy#summary_report?`; `view_employees` / `manage_employees` alone are
+refused with `403 Forbidden` (was `401 Not authorized`, i.e. D3 is fixed for this endpoint; the payroll report still
+answers 401). Branch coverage is the `view_attendance` branch scope only. `require_manager!` is removed.
+
 ## 5. Pre-existing failing specs (not caused by this phase)
 
 All 96 failures exist on unchanged `main`. None is caused or fixed by this phase.
