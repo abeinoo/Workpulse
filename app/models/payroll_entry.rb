@@ -25,6 +25,19 @@ class PayrollEntry < ApplicationRecord
   # how a payable base_salary was built: recalculations replace it while the
   # period is editable; once it is finalized or paid it never changes.
   validate :salary_breakdown_frozen_while_locked, on: :update, if: :salary_breakdown_changed?
+  # The money an entry pays is frozen once its period is finalized or paid: a
+  # correction is an adjustment in an open period, never a direct edit. Every
+  # payroll service already refuses locked periods; this is the backstop for
+  # any caller that does not (console, jobs, a future endpoint).
+  FROZEN_WHILE_LOCKED = %w[
+    base_salary net_salary salary_type working_days days_worked
+    total_bonuses total_deductions total_overtime already_paid_total
+    advances_deducted obligations_deducted
+    calculated_overtime_minutes calculated_overtime_pay approved_overtime_minutes approved_overtime_pay
+    overtime_override_mode insured employee_insurance_amount employer_insurance_amount
+    payroll_period_id user_id
+  ].freeze
+  validate :money_frozen_while_locked, on: :update
 
   delegate :branch_id, :period_label, :draft?, to: :payroll_period, prefix: false, allow_nil: true
 
@@ -217,5 +230,14 @@ class PayrollEntry < ApplicationRecord
 
   def salary_breakdown_frozen_while_locked
     errors.add(:salary_breakdown, :locked) if payroll_period&.locked?
+  end
+
+  # Checks the period as stored (payroll_period_id_was), so moving an entry out
+  # of a locked period is refused too.
+  def money_frozen_while_locked
+    return unless FROZEN_WHILE_LOCKED.any? { |attribute| attribute_changed?(attribute) }
+    return unless PayrollPeriod.where(id: payroll_period_id_was).first&.locked?
+
+    errors.add(:base, :period_locked)
   end
 end

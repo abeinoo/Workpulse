@@ -10,8 +10,15 @@ RSpec.describe "Advance/payroll period isolation" do
   let(:branch)   { create(:branch, business: business) }
   let(:user)     { create(:user, business: business) }
 
-  let(:august)    { create(:payroll_period, :finalized, business: business, period_year: 2026, period_month: 8, working_days: 22) }
+  # Finalized by #generate_august, after its entry is calculated — the order
+  # production follows (a finalized period's line items cannot be written).
+  let(:august)    { create(:payroll_period, business: business, period_year: 2026, period_month: 8, working_days: 22) }
   let(:september) { create(:payroll_period, business: business, period_year: 2026, period_month: 9, working_days: 22) }
+
+  def generate_august
+    Payroll::EntryCalculator.call(period: august, user: user, business: business)
+                            .tap { lock_payroll_period!(august, :finalized) }
+  end
 
   # 1 & 2. September payroll must use September's salary data, not August's —
   # proven by giving the employee two salary profiles and checking each
@@ -28,7 +35,7 @@ RSpec.describe "Advance/payroll period isolation" do
     end
 
     it "anchors August's entry to the salary profile effective in August, not September's later one" do
-      entry = Payroll::EntryCalculator.call(period: august, user: user, business: business)
+      entry = generate_august
       expect(entry.base_salary).to eq(5_000.0)
     end
 
@@ -96,7 +103,7 @@ RSpec.describe "Advance/payroll period isolation" do
     end
 
     it "is not deducted again in September" do
-      august_entry = Payroll::EntryCalculator.call(period: august, user: user, business: business)
+      august_entry = generate_august
       expect(august_entry.advances_deducted).to eq(2_307.0)
 
       september_entry = Payroll::EntryCalculator.call(period: september, user: user, business: business)
@@ -110,7 +117,7 @@ RSpec.describe "Advance/payroll period isolation" do
     # PayrollLineItem, not by the aggregate advances_deducted total) — so this
     # fails if a future change satisfies the total but leaves a stray row.
     it "leaves no advance_deduction PayrollLineItem tied to the September entry, while August's stays intact" do
-      august_entry    = Payroll::EntryCalculator.call(period: august, user: user, business: business)
+      august_entry    = generate_august
       september_entry = Payroll::EntryCalculator.call(period: september, user: user, business: business)
 
       september_rows = PayrollLineItem.where(payroll_entry: september_entry, item_type: "advance_deduction",
@@ -153,7 +160,7 @@ RSpec.describe "Advance/payroll period isolation" do
     it "produces the same limit result whether or not any payroll period has been generated" do
       before_result = Salary::AdvanceEligibilityCalculator.for(user: user)
 
-      Payroll::EntryCalculator.call(period: august, user: user, business: business)
+      generate_august
       Payroll::EntryCalculator.call(period: september, user: user, business: business)
 
       after_result = Salary::AdvanceEligibilityCalculator.for(user: user)
@@ -164,7 +171,7 @@ RSpec.describe "Advance/payroll period isolation" do
     end
 
     it "excludes the advance from outstanding once it belongs to a prior calendar month, regardless of which period deducted it" do
-      Payroll::EntryCalculator.call(period: august, user: user, business: business)
+      generate_august
 
       result = Salary::AdvanceEligibilityCalculator.for(user: user)
 

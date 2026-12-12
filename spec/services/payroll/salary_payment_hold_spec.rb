@@ -188,8 +188,12 @@ RSpec.describe "Salary Payment Hold" do
       Requests::Approver.pay(request: request, paid_by: accountant)
       advance = Advance.find_by!(user: ahmed)
       held_entry = entry(october, ahmed)
+      # The deduction is part of the period's calculation: recorded while it is
+      # open, then finalized (a finalized period's line items cannot be written).
+      october.update_column(:status, "under_review")
       held_entry.payroll_line_items.create!(item_type: "advance_deduction", amount: -1_000, source_type: "Advance",
                                             source_id: advance.id, description: "Advance", review_status: "approved")
+      lock_payroll_period!(october, :finalized)
       held_entry.update_columns(advances_deducted: 1_000, net_salary: 4_000)
       place_hold!
 
