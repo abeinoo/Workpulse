@@ -114,11 +114,35 @@ en:
 
   auth:
     sign_in:
-      title: "Welcome back"
+      title: "Welcome to Work Pulse"
       subtitle: "Sign in to your account to continue"
       page_title: "Sign in — WorkPulse"
       submit: "Sign in"
       rate_limited: "Too many sign-in attempts. Please wait a few minutes and try again."
+      identifier_subtitle: "Enter your mobile number or email to continue."
+      identifier_hint: "Use the mobile number or email your employer registered for you."
+      continue: "Continue"
+      invalid_identifier: "Enter a valid mobile number or email address."
+      password_title: "Enter your password"
+      password_subtitle: "Sign in to continue to Work Pulse."
+      continuing_as: "Signing in as"
+      change_identifier: "Change"
+      change_identifier_label: "Change mobile number or email"
+    new_to_work_pulse:
+      page_title: "Get started — WorkPulse"
+      title: "How would you like to use Work Pulse?"
+      subtitle: "There's no active Work Pulse account you can sign in to with this mobile number or email."
+      use_another: "Use a different mobile number or email"
+      join:
+        title: "Join an existing business"
+        description: "Work for a business that uses Work Pulse? Join your team there."
+        invitation: "Ask your employer for their Work Pulse invitation link or QR code, then open it to send a request to join."
+        approval: "An administrator of the business must approve your request before you can sign in."
+        set_up_account: "Already added by your employer? Set up your account"
+      create:
+        title: "Create a new business"
+        description: "Set up your business on Work Pulse."
+        contact_us: "Online business sign-up isn't available yet. Contact the Work Pulse team and we'll set up your business with you."
     register:
       title: "Create your account"
       subtitle: "Enter the mobile number your administrator registered for you, then choose a password"

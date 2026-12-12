@@ -2,7 +2,8 @@ require "rails_helper"
 
 # End-to-end self-service registration at /users/sign_up, the way a browser
 # does it: the employee's account is pre-created by an administrator (no
-# password), the employee opens the sign-up page from the sign-in page, enters
+# password), the employee reaches the sign-up page from the sign-in page's
+# "New to Work Pulse" screen (SEC-SIGNIN-1), enters
 # the registered mobile number and a password, and is signed in. No invitation
 # link (removed 2026-11-15; phone-only is an accepted risk, see OA-S6).
 RSpec.describe "Self-service registration (sign-up)", type: :request do
@@ -29,9 +30,12 @@ RSpec.describe "Self-service registration (sign-up)", type: :request do
   end
 
   describe "the sign-up page" do
+    # Two-step sign-in (SEC-SIGNIN-1): a pending account's number leads to the
+    # "New to Work Pulse" screen, which links to this page.
     it "is reached from the sign-in page and offers mobile number, password and confirmation" do
-      get new_user_session_path
-      create_account = html.css("a").find { |a| a.text.strip == I18n.t("auth.links.create_account") }
+      post identify_user_session_path, params: { identifier: "01012345678" }
+      follow_redirect!
+      create_account = html.css("a").find { |a| a.text.strip == I18n.t("auth.new_to_work_pulse.join.set_up_account") }
       get create_account["href"]
 
       expect(response).to have_http_status(:ok)
