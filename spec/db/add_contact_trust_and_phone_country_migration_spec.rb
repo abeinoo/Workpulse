@@ -88,6 +88,56 @@ RSpec.describe "AddContactTrustAndPhoneCountry migration (up / down / retry)" do
     expect(constraint_rows).to eq(CONSTRAINTS.sort.map { |name| [ name, true ] })
   end
 
+  describe "an existing constraint of the expected name" do
+    def definition(name)
+      conn.select_value("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = #{conn.quote(name)}")
+    end
+
+    # Pre-migration schema with the status columns already added (a partial run).
+    def partial_columns!
+      run(:down)
+      STATUS_COLUMNS.each { |c| conn.add_column :users, c, c.end_with?("_at") ? :datetime : :string }
+    end
+
+    it "is accepted when NOT VALID with the expected rule, written differently, and is validated by the run" do
+      users = seed_users
+      partial_columns!
+      # Same rule, another spelling — PostgreSQL normalizes both sides identically.
+      conn.execute(<<~SQL)
+        ALTER TABLE users ADD CONSTRAINT users_phone_number_status_check
+          CHECK (phone_number_status IS NULL OR phone_number_status = ANY (ARRAY['legacy', 'unverified', 'verified'])) NOT VALID
+      SQL
+      expect(conn.select_value("SELECT convalidated FROM pg_constraint WHERE conname = 'users_phone_number_status_check'")).to be(false)
+
+      run(:up)
+      expect(constraint_rows).to eq(CONSTRAINTS.sort.map { |name| [ name, true ] })
+      expect(statuses(users[:both])).to eq(%w[legacy legacy])
+    end
+
+    it "fails clearly on users when the same name enforces a different rule, and changes nothing" do
+      partial_columns!
+      conn.execute("ALTER TABLE users ADD CONSTRAINT users_email_status_check CHECK (email_status IS NULL OR email_status = 'legacy') NOT VALID")
+      before = definition("users_email_status_check")
+
+      expect { run(:up) }.to raise_error(AddContactTrustAndPhoneCountry::ConstraintMismatch) { |error|
+        expect(error.message).to include("users_email_status_check", "on users", "expected:", "actual:",
+                                          "'verified'", before.delete_suffix(" NOT VALID"))
+      }
+      expect(definition("users_email_status_check")).to eq(before)
+      expect(conn.select_value("SELECT count(*) FROM pg_constraint WHERE conname = 'users_email_status_check'")).to eq(1)
+      expect(conn.select_value("SHOW lock_timeout")).not_to eq(AddContactTrustAndPhoneCountry::LOCK_TIMEOUT)
+    end
+
+    it "fails clearly on businesses when the same name enforces a different rule" do
+      run(:down)
+      conn.add_column :businesses, :phone_country, :string, limit: 2
+      conn.execute("ALTER TABLE businesses ADD CONSTRAINT businesses_phone_country_format CHECK (phone_country IS NULL OR length(phone_country) = 2)")
+
+      expect { run(:up) }.to raise_error(AddContactTrustAndPhoneCountry::ConstraintMismatch, /businesses_phone_country_format on businesses/)
+      expect(definition("businesses_phone_country_format")).to include("length(")
+    end
+  end
+
   it "bounds every users / businesses column and constraint change with the 5 s lock_timeout, then restores it" do
     seen = []
     original = conn.select_value("SHOW lock_timeout")

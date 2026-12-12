@@ -76,4 +76,41 @@ RSpec.describe "AddContactTrustAndPhoneCountry backfill" do
   it "runs outside a DDL transaction so the users lock is never held across the backfill" do
     expect(AddContactTrustAndPhoneCountry.disable_ddl_transaction).to be(true)
   end
+
+  describe ".comparable (constraint definition equivalence)" do
+    def comparable(definition) = AddContactTrustAndPhoneCountry.comparable(definition)
+
+    # PostgreSQL's renderings of the same rule, as observed on PostgreSQL 14.
+    fresh    = "CHECK (((phone_number_status IS NULL) OR ((phone_number_status)::text = ANY ((ARRAY['legacy'::character varying, " \
+               "'unverified'::character varying, 'verified'::character varying])::text[]))))"
+    reloaded = "CHECK (((phone_number_status IS NULL) OR ((phone_number_status)::text = ANY (ARRAY[('legacy'::character varying)::text, " \
+               "('unverified'::character varying)::text, ('verified'::character varying)::text]))))"
+    any_text = "CHECK (((phone_number_status IS NULL) OR ((phone_number_status)::text = ANY (ARRAY['legacy'::text, " \
+               "'unverified'::text, 'verified'::text]))))"
+
+    it "treats PostgreSQL's renderings of the same rule as equal" do
+      expect([ reloaded, any_text ].map { comparable(it) }).to all(eq(comparable(fresh)))
+    end
+
+    it "keeps a different value list, column, operator or function distinct" do
+      [
+        fresh.sub(", 'verified'::character varying", ""),
+        fresh.sub("'legacy'", "'Legacy'"),
+        fresh.gsub("phone_number_status", "email_status"),
+        "CHECK (((phone_number_status IS NULL) OR ((phone_number_status)::text = 'legacy'::text)))",
+        "CHECK (((phone_number_status IS NULL) OR ((phone_number_status)::text <> ALL ((ARRAY['legacy'::character varying, " \
+        "'unverified'::character varying, 'verified'::character varying])::text[]))))"
+      ].each { expect(comparable(it)).not_to eq(comparable(fresh)) }
+
+      regex = "CHECK (((phone_country IS NULL) OR ((phone_country)::text ~ '^[A-Z]{2}$'::text)))"
+      expect(comparable("CHECK (((phone_country IS NULL) OR (length((phone_country)::text) = 2)))")).not_to eq(comparable(regex))
+      expect(comparable(regex.sub("{2}", "{3}"))).not_to eq(comparable(regex))
+    end
+
+    it "keeps string literals intact and never strips parentheses where grouping matters (AND / NOT)" do
+      expect(comparable("CHECK ((x)::text = 'AND (y)'::text)")).to eq("CHECKx='AND (y)'")
+      expect(comparable("CHECK ((a OR b) AND c)")).not_to eq(comparable("CHECK (a OR (b AND c))"))
+      expect(comparable("CHECK ((NOT a) OR b)")).not_to eq(comparable("CHECK (NOT (a OR b))"))
+    end
+  end
 end

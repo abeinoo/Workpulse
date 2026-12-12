@@ -44,6 +44,9 @@ class AddContactTrustAndPhoneCountry < ActiveRecord::Migration[8.1]
   BUSINESS_CHECK_NAME = "businesses_phone_country_format".freeze
   BUSINESS_CHECK      = "phone_country IS NULL OR phone_country ~ '^[A-Z]{2}$'".freeze
 
+  # Raised when a constraint of an expected name enforces a different rule.
+  class ConstraintMismatch < StandardError; end
+
   # One batch of the legacy backfill for a contact column (phone_number /
   # email): at most `limit` rows whose contact is present and whose status is
   # still NULL. Returns the number of rows updated; 0 when done.
@@ -56,6 +59,29 @@ class AddContactTrustAndPhoneCountry < ActiveRecord::Migration[8.1]
                      WHERE #{contact} IS NOT NULL AND #{contact} <> '' AND #{contact}_status IS NULL
                      ORDER BY id LIMIT #{Integer(limit)})
     SQL
+  end
+
+  # Character-type casts PostgreSQL inserts depending on how the same rule was
+  # written: `IN ('a')` on a varchar renders `(col)::text = ANY ((ARRAY['a'::character
+  # varying])::text[])`, a reloaded schema.rb `ARRAY[('a'::character varying)::text]`,
+  # a hand-written `= ANY (ARRAY['a'])` `ARRAY['a'::text]`. All compare text.
+  TEXT_CAST = /::(?:character varying|varchar|text|character|bpchar)(?:\(\d+\))?(?:\[\])?/i
+
+  # A PostgreSQL-rendered CHECK definition reduced to what it enforces: outside
+  # string literals, the character-type casts above, parentheses and whitespace
+  # are removed. Literals, operators, column names, functions and other casts are
+  # kept, so a different value list, operator or function never compares equal.
+  # Dropping parentheses is sound only while grouping cannot change the meaning
+  # (OR is associative); a definition containing AND or NOT is returned
+  # unchanged, so it matches only PostgreSQL's identical rendering (fail closed).
+  def self.comparable(definition)
+    parts = definition.split(/('(?:[^']|'')*')/)
+    code  = parts.each_with_index.reject { |_, index| index.odd? }.map(&:first).join(" ")
+    return definition if code.match?(/\b(?:AND|NOT)\b/i)
+
+    parts.each_with_index.map { |part, index|
+      index.odd? ? part : part.gsub(TEXT_CAST, "").delete("()").gsub(/\s+/, "")
+    }.join
   end
 
   def up
@@ -90,15 +116,54 @@ class AddContactTrustAndPhoneCountry < ActiveRecord::Migration[8.1]
 
   private
 
-  # Adds the CHECK as NOT VALID unless a constraint of that NAME already exists.
-  # Not `if_not_exists: true`: Rails matches an existing constraint on every
-  # option given — including `validate: false` — so a constraint that is
-  # already validated would not match and would be added a second time (a
-  # re-run on a migrated schema failed with PG::DuplicateObject).
+  # Adds the CHECK as NOT VALID unless it already exists. Not
+  # `if_not_exists: true`: Rails matches an existing constraint on every option
+  # given — including `validate: false` — so an already VALIDATED constraint
+  # would not match and would be added a second time (PG::DuplicateObject).
+  #
+  # A constraint of that name that exists (validated or NOT VALID) is accepted
+  # only if PostgreSQL's own definition of it is equivalent (.comparable) to the
+  # definition PostgreSQL gives the expected expression (#normalized_definition). Otherwise the
+  # migration stops — it never accepts, drops or replaces a same-name
+  # constraint that enforces a different rule (schema drift).
   def add_check_constraint_once(table, expression, name)
-    return if check_constraint_exists?(table, name: name)
+    actual = existing_definition(table, name)
+    return add_check_constraint(table, expression, name: name, validate: false) if actual.nil?
 
-    add_check_constraint table, expression, name: name, validate: false
+    expected = normalized_definition(table, expression)
+    return if self.class.comparable(actual) == self.class.comparable(expected)
+
+    raise ConstraintMismatch,
+          "check constraint #{name} on #{table} already exists with a different definition — " \
+          "expected: #{expected} — actual: #{actual}. That constraint was left unchanged and the migration " \
+          "stopped (steps already completed are re-run safely); resolve the drift (e.g. drop or rename " \
+          "the unexpected constraint) after review, then run the migration again."
+  end
+
+  # PostgreSQL's definition of an existing CHECK constraint, without the
+  # NOT VALID marker (validation state is irrelevant to WHAT it enforces), or nil.
+  def existing_definition(table, name)
+    definition = select_value(<<~SQL.squish)
+      SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c
+       WHERE c.conrelid = #{connection.quote(table.to_s)}::regclass
+         AND c.conname = #{connection.quote(name)} AND c.contype = 'c'
+    SQL
+    definition&.delete_suffix(" NOT VALID")
+  end
+
+  # The definition PostgreSQL gives the expected expression, so both sides are
+  # normalized by the same rules (IN (…) → = ANY (ARRAY[…]), casts, spacing):
+  # the expression is added NOT VALID to a session-local TEMP table with the same
+  # columns (LIKE copies column definitions only), read back and the table
+  # dropped. Touches nothing persistent; LIKE takes only ACCESS SHARE on `table`.
+  def normalized_definition(table, expression)
+    probe = "contact_trust_constraint_probe"
+    execute "DROP TABLE IF EXISTS pg_temp.#{probe}"
+    execute "CREATE TEMP TABLE #{probe} (LIKE #{connection.quote_table_name(table)})"
+    execute "ALTER TABLE pg_temp.#{probe} ADD CONSTRAINT expected_check CHECK (#{expression}) NOT VALID"
+    existing_definition("pg_temp.#{probe}", "expected_check")
+  ensure
+    execute "DROP TABLE IF EXISTS pg_temp.#{probe}"
   end
 
   def backfill(contact)
