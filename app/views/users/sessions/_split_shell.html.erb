@@ -1,0 +1,47 @@
+<%# Full-height two-panel shell of the sign-in steps: the form panel and the
+    Work Pulse visual panel (a compact header below 1024px). Usage:
+    render layout: "users/sessions/split_shell", locals: { step: "…" } do … end %>
+<% content_for :guest_layout, "split" %>
+
+<div class="auth-split">
+  <section class="auth-split__form">
+    <header class="auth-split__bar">
+      <%= link_to new_user_session_path, class: "auth-split__brand", aria: { label: t("app_name") } do %>
+        <img src="<%= brand_icon_path %>" alt="" class="auth-split__brand-icon" width="32" height="32">
+        <span class="auth-split__brand-name"><%= brand_wordmark(work_class: "work", pulse_class: "pulse") %></span>
+      <% end %>
+      <div class="auth-split__controls">
+        <%= render "shared/language_switcher", variant: :auth, url: set_locale_path %>
+        <%= render "shared/theme_toggle", variant: :header %>
+      </div>
+    </header>
+
+    <div class="auth-split__body">
+      <div class="auth-split__inner">
+        <%= render "layouts/guest_flash" %>
+        <div class="auth-card auth-step" data-auth-step="<%= step %>">
+          <%= yield %>
+        </div>
+      </div>
+    </div>
+
+    <footer class="auth-split__footer"><%= t("auth.split.footer", year: Time.current.year) %></footer>
+  </section>
+
+  <aside class="auth-visual" aria-hidden="true"
+         <% if auth_visual_image_url %>style="--auth-visual-image: url('<%= auth_visual_image_url %>')"<% end %>>
+    <div class="auth-visual__media"></div>
+    <svg class="auth-visual__pulse" viewBox="0 0 600 120" preserveAspectRatio="none" focusable="false">
+      <polyline points="0,70 170,70 200,70 220,30 245,105 270,15 295,90 315,70 600,70"
+                fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="auth-visual__content">
+      <img src="<%= brand_icon_path %>" alt="" class="auth-visual__mark" width="176" height="176">
+      <div class="auth-visual__text">
+        <p class="auth-visual__name"><%= brand_wordmark(work_class: "work", pulse_class: "pulse") %></p>
+        <p class="auth-visual__headline"><%= t("auth.split.headline") %></p>
+        <p class="auth-visual__tagline"><%= t("app_tagline") %></p>
+      </div>
+    </div>
+  </aside>
+</div>

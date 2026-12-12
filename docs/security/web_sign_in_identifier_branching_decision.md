@@ -8,7 +8,8 @@
 
 The web sign-in is two steps, styled after Fresha's login:
 
-1. The person types a phone number or email and presses Continue. No password is asked for.
+1. The person types a mobile number with a country code (Egypt +20, the default, or Saudi Arabia +966; no other
+   country) or, after **Continue with email**, an email, and presses Continue. No password is asked for.
 2. The answer depends on the account:
    - **A. Active account that can sign in** (`User#active_for_authentication?` and a password is set): the password
      screen. It shows the typed identifier with a "Change" link, the password field and "Keep me signed in". The form
@@ -69,9 +70,14 @@ enumeration parity for pending accounts. What those flows protect is still hidde
 
 ## Implementation
 
-- `OrganizationAccess::Identity::SignInResolution`: shape check, `AccountLookup.find` (ambiguous phone → nobody),
-  eligibility, sweep guard. Read-only.
+- `OrganizationAccess::Identity::SignInIdentifier`: step 1's input → identifier. The national number is combined with
+  the chosen code (+20 / +966 only); candidates are the international form and the national 0-form, so numbers stored
+  in either form are found. Stored numbers are never rewritten.
+- `OrganizationAccess::Identity::SignInResolution`: `AccountLookup.find` over the candidates; exactly one account or
+  nobody (an ambiguous phone, or two forms finding different accounts → nobody); eligibility; sweep guard. Read-only.
+  The password form posts the candidate that found the account, so Devise authenticates that same account.
 - `Users::SessionsController#identify` / `#password` / `#new_to_work_pulse`; the typed identifier lives in the
   encrypted session, never in a URL.
 - Specs: `spec/services/organization_access/identity/sign_in_resolution_spec.rb`,
-  `spec/requests/users/sign_in_identifier_spec.rb`.
+  `spec/services/organization_access/identity/sign_in_identifier_spec.rb`,
+  `spec/requests/users/sign_in_identifier_spec.rb`, `spec/system/sign_in_flow_spec.rb`.

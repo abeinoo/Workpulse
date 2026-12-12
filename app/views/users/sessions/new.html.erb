@@ -1,32 +1,75 @@
 <% content_for :title, t("auth.sign_in.page_title") %>
 
-<div class="auth-wrapper">
-  <%= render "users/sessions/brand" %>
+<%= render layout: "users/sessions/split_shell", locals: { step: "identifier" } do %>
+  <h1 class="auth-card__title"><%= t("auth.sign_in.title") %></h1>
+  <p class="auth-card__subtitle">
+    <%= t(@mode == "email" ? "auth.sign_in.email_subtitle" : "auth.sign_in.phone_subtitle") %>
+  </p>
 
-  <div class="auth-card auth-step" data-auth-step="identifier">
-    <h1 class="auth-card__title"><%= t("auth.sign_in.title") %></h1>
-    <p class="auth-card__subtitle"><%= t("auth.sign_in.identifier_subtitle") %></p>
+  <%= render "users/shared/error_messages", resource: resource %>
 
-    <%= render "users/shared/error_messages", resource: resource %>
+  <%= form_with url: identify_user_session_path, method: :post, class: "auth-form", data: { auth_mode: @mode } do |f| %>
+    <%= f.hidden_field :mode, value: @mode %>
 
-    <%= form_with url: identify_user_session_path, method: :post, class: "auth-form" do |f| %>
+    <% if @mode == "email" %>
       <div class="form-group">
-        <%= f.label :identifier, t("auth.fields.login"), class: "form-label" %>
-        <%= f.text_field :identifier,
-              value: @identifier,
+        <%= f.label :email, t("auth.fields.email"), class: "form-label" %>
+        <%= f.email_field :email,
+              value: @email,
               autofocus: true,
               required: true,
-              autocomplete: "username",
+              autocomplete: "username email",
               autocapitalize: "none",
               spellcheck: false,
-              dir: "auto",
+              dir: "ltr",
               class: "form-control auth-identifier-input",
-              placeholder: t("auth.fields.login_placeholder"),
-              aria: { describedby: "sign-in-identifier-hint" } %>
-        <p id="sign-in-identifier-hint" class="form-hint"><%= t("auth.sign_in.identifier_hint") %></p>
+              placeholder: t("auth.fields.email_placeholder") %>
       </div>
-
-      <%= f.submit t("auth.sign_in.continue"), class: "btn btn-primary btn-lg btn-block" %>
+    <% else %>
+      <div class="form-group">
+        <%= f.label :phone, t("auth.fields.mobile_number"), class: "form-label" %>
+        <%# A phone number is left-to-right content in every language: the
+            country code stays before the number in Arabic too. %>
+        <div class="phone-field" dir="ltr" data-controller="country-select">
+          <div class="country-select">
+            <span class="country-select__display" aria-hidden="true">
+              <span class="country-select__flag" data-country-select-target="flag"><%= @selected_country[:flag] %></span>
+              <span class="country-select__dial" data-country-select-target="dial">+<%= @selected_country[:dial] %></span>
+              <svg class="country-select__chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </span>
+            <%= f.select :country,
+                  @countries.map { |c|
+                    [ "#{c[:flag]} #{t("auth.countries.#{c[:code]}")} (+#{c[:dial]})", c[:code],
+                      { data: { flag: c[:flag], dial: "+#{c[:dial]}" } } ]
+                  },
+                  { selected: @country },
+                  class: "country-select__native",
+                  dir: (I18n.locale == :ar ? "rtl" : "ltr"),
+                  aria: { label: t("auth.fields.country_code") },
+                  data: { country_select_target: "select", action: "change->country-select#update" } %>
+          </div>
+          <%= f.telephone_field :phone,
+                value: @phone,
+                autofocus: true,
+                required: true,
+                autocomplete: "tel-national",
+                inputmode: "tel",
+                class: "form-control auth-identifier-input phone-field__input",
+                placeholder: t("auth.sign_in.phone_placeholder") %>
+        </div>
+      </div>
     <% end %>
-  </div>
-</div>
+
+    <%= f.submit t("auth.sign_in.continue"), class: "btn btn-primary btn-lg btn-block" %>
+  <% end %>
+
+  <div class="auth-divider" role="separator"><span><%= t("auth.sign_in.or") %></span></div>
+
+  <% if @mode == "email" %>
+    <%= link_to t("auth.sign_in.continue_with_phone"), new_user_session_path(with: "phone"),
+          class: "btn btn-secondary btn-lg btn-block auth-alt-button", data: { auth_switch: "phone" } %>
+  <% else %>
+    <%= link_to t("auth.sign_in.continue_with_email"), new_user_session_path(with: "email"),
+          class: "btn btn-secondary btn-lg btn-block auth-alt-button", data: { auth_switch: "email" } %>
+  <% end %>
+<% end %>

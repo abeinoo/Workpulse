@@ -33,7 +33,7 @@ RSpec.describe "Self-service registration (sign-up)", type: :request do
     # Two-step sign-in (SEC-SIGNIN-1): a pending account's number leads to the
     # "New to Work Pulse" screen, which links to this page.
     it "is reached from the sign-in page and offers mobile number, password and confirmation" do
-      post identify_user_session_path, params: { identifier: "01012345678" }
+      post identify_user_session_path, params: { mode: "phone", country: "EG", phone: "01012345678" }
       follow_redirect!
       create_account = html.css("a").find { |a| a.text.strip == I18n.t("auth.new_to_work_pulse.join.set_up_account") }
       get create_account["href"]

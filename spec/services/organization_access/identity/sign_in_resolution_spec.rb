@@ -13,8 +13,14 @@ RSpec.describe OrganizationAccess::Identity::SignInResolution do
     Rails.cache = original
   end
 
-  def resolve(identifier, ip: "10.0.0.1") = described_class.call(identifier: identifier, ip: ip)
-  def screen(identifier, ip: "10.0.0.1") = resolve(identifier, ip: ip).record
+  # Typed text → the step-1 identifier (email, or phone with +20 / +966).
+  def built(typed, country: "EG")
+    builder = OrganizationAccess::Identity::SignInIdentifier
+    typed.include?("@") ? builder.build(mode: "email", email: typed) : builder.build(mode: "phone", country: country, phone: typed)
+  end
+
+  def resolve(typed, ip: "10.0.0.1", country: "EG") = described_class.call(identifier: built(typed, country: country), ip: ip)
+  def screen(typed, ip: "10.0.0.1", country: "EG") = resolve(typed, ip: ip, country: country).record&.screen
 
   describe "active account that can sign in → :password" do
     let!(:phone_user) { create(:user, :phone_only, business: business, phone_number: "01012345678") }
@@ -58,12 +64,35 @@ RSpec.describe OrganizationAccess::Identity::SignInResolution do
     end
   end
 
-  it "refuses a malformed identifier without looking anything up" do
+  it "refuses a missing identifier (step 1 input with no valid shape) without looking anything up" do
     expect(OrganizationAccess::Identity::AccountLookup).not_to receive(:find)
-    %w[ abc 123 not-an-email@ ].push("", "   ").each do |typed|
-      result = resolve(typed)
-      expect(result.ok?).to be(false)
-      expect(result.error).to eq(:invalid_identifier)
+    result = described_class.call(identifier: nil, ip: "10.0.0.1")
+    expect(result.ok?).to be(false)
+    expect(result.error).to eq(:invalid_identifier)
+  end
+
+  describe "Saudi numbers and stored formats" do
+    it "finds a +966 account from the Saudi national number" do
+      create(:user, :phone_only, business: business, phone_number: "+966501234567")
+      result = resolve("0501234567", country: "SA")
+      expect(result.record.screen).to eq(:password)
+      expect(result.record.login).to eq("+966501234567")
+    end
+
+    it "finds an account stored in national 0-form through the second candidate, and Devise accepts that login" do
+      user = create(:user, :phone_only, business: business, phone_number: "+966500000001")
+      user.update_column(:phone_number, "0501234567")
+      result = resolve("501234567", country: "SA")
+      expect(result.record.screen).to eq(:password)
+      expect(result.record.login).to eq("0501234567")
+      expect(User.find_for_database_authentication(login: result.record.login)).to eq(user)
+    end
+
+    it "treats two accounts found by the two forms as ambiguous" do
+      create(:user, :phone_only, business: business, phone_number: "+966501234567")
+      other = create(:user, :phone_only, business: create(:business), phone_number: "+966500000002")
+      other.update_column(:phone_number, "0501234567")
+      expect(screen("0501234567", country: "SA")).to eq(:new_to_work_pulse)
     end
   end
 

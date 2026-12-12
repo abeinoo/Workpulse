@@ -2,15 +2,17 @@ class Users::SessionsController < Devise::SessionsController
   # Two-step web sign-in (SEC-SIGNIN-1,
   # docs/security/web_sign_in_identifier_branching_decision.md):
   #
-  #   GET  /users/sign_in             step 1 — phone number or email (#new)
+  #   GET  /users/sign_in             step 1 — phone number with country code (#new);
+  #                                   ?with=email switches it to an email field
   #   POST /users/sign_in/identifier  resolve it (#identify), then either
   #   GET  /users/sign_in/password    A: the password screen (#password), or
   #   GET  /users/sign_in/welcome     B: "New to Work Pulse" (#new_to_work_pulse)
   #   POST /users/sign_in             Devise's own #create, unchanged
   #
-  # The typed identifier is kept in the encrypted session between the steps,
-  # never in a URL. Which screen follows is decided only by
-  # OrganizationAccess::Identity::SignInResolution; this controller orchestrates.
+  # What was typed is kept in the encrypted session between the steps, never in
+  # a URL. OrganizationAccess::Identity::SignInIdentifier turns the input into
+  # an identifier and SignInResolution picks the next screen; this controller
+  # orchestrates.
   IDENTIFIER_KEY = :sign_in_identifier
 
   # Brute-force protection for the web sign-in form (OA-S9, OTP TQ-12), using the
@@ -47,17 +49,20 @@ class Users::SessionsController < Devise::SessionsController
   def new
     return render_password_step if request.post?
 
-    @identifier = session[IDENTIFIER_KEY].to_s
+    assign_identifier_form(params.key?(:with) ? { "mode" => params[:with] } : typed_session)
     super
   end
 
   def identify
-    identifier = params[:identifier].to_s.strip
+    identifier = sign_in_identifier.build(**identifier_params)
     result = OrganizationAccess::Identity::SignInResolution.call(identifier: identifier, ip: request.remote_ip)
-    return render_identifier_step(t("auth.sign_in.invalid_identifier"), :unprocessable_content, identifier) unless result.ok?
+    unless result.ok?
+      return render_identifier_step(t("auth.sign_in.invalid_#{sign_in_identifier.mode(identifier_params[:mode])}"),
+                                    :unprocessable_content, identifier_params.stringify_keys)
+    end
 
-    session[IDENTIFIER_KEY] = identifier
-    redirect_to(result.record == :password ? password_user_session_path : new_to_work_pulse_user_session_path)
+    session[IDENTIFIER_KEY] = identifier_params.stringify_keys.merge("display" => identifier.display, "login" => result.record.login)
+    redirect_to(result.record.screen == :password ? password_user_session_path : new_to_work_pulse_user_session_path)
   end
 
   def password
@@ -65,7 +70,7 @@ class Users::SessionsController < Devise::SessionsController
   end
 
   def new_to_work_pulse
-    @identifier = session[IDENTIFIER_KEY]
+    @display = typed_session["display"]
     @activation_available = OrganizationAccess::Identity::Flags.live_channels.any?
   end
 
@@ -75,24 +80,47 @@ class Users::SessionsController < Devise::SessionsController
 
   private
 
+  def sign_in_identifier = OrganizationAccess::Identity::SignInIdentifier
+
+  def identifier_params
+    @identifier_params ||= params.permit(:mode, :country, :phone, :email).to_h.symbolize_keys
+                                 .then { |p| p.merge(mode: sign_in_identifier.mode(p[:mode])) }
+  end
+
+  def typed_session = session[IDENTIFIER_KEY].is_a?(Hash) ? session[IDENTIFIER_KEY] : {}
+
+  # Step 1's fields: the mode and what was typed (to redisplay it).
+  def assign_identifier_form(typed)
+    @mode    = sign_in_identifier.mode(typed["mode"])
+    @country = sign_in_identifier.country(typed["country"])
+    @phone   = typed["phone"].to_s
+    @email   = typed["email"].to_s
+    @countries = sign_in_identifier.countries
+    @selected_country = @countries.find { |c| c[:code] == @country }
+  end
+
+  # The password screen. `login` is what Devise authenticates (the form that
+  # found the account); the person sees what they typed.
   def render_password_step
     self.resource = resource_class.new(sign_in_params)
     clean_up_passwords(resource)
-    @identifier = resource.login.presence || session[IDENTIFIER_KEY].to_s
+    typed = typed_session
+    @login = resource.login.presence || typed["login"].to_s
+    @display = typed["login"] == @login ? typed["display"] : @login
     render :password
   end
 
-  # Step 1 again with a message. A throttled answer passes no identifier, so it
-  # is byte-for-byte the same whatever was typed.
-  def render_identifier_step(message, status, identifier = "")
+  # Step 1 again with a message. A throttled answer passes nothing typed, so it
+  # is byte-for-byte the same whatever was typed (only the mode is kept).
+  def render_identifier_step(message, status, typed = { "mode" => identifier_params[:mode] })
     self.resource = resource_class.new
-    @identifier = identifier
+    assign_identifier_form(typed)
     resource.errors.add(:base, message)
     render :new, status: status
   end
 
   def require_typed_identifier
-    redirect_to new_user_session_path if session[IDENTIFIER_KEY].blank?
+    redirect_to new_user_session_path if typed_session["login"].blank?
   end
 
   def no_store
@@ -110,7 +138,8 @@ class Users::SessionsController < Devise::SessionsController
   end
 
   def throttle_lookup_by_identifier
-    throttle("web-login-lookup-identifier", to: 10, within: 5.minutes, key: login_rate_limit_key(params[:identifier]))
+    key = "#{request.remote_ip}:#{Digest::SHA256.hexdigest(sign_in_identifier.rate_limit_key(**identifier_params))}"
+    throttle("web-login-lookup-identifier", to: 10, within: 5.minutes, key: key)
   end
 
   def throttle_lookup_by_ip

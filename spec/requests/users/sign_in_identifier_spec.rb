@@ -13,9 +13,19 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
   def html = Nokogiri::HTML(response.body)
   def t_html(key, **) = ERB::Util.html_escape(I18n.t(key, **))
 
-  def identify(identifier, ip: "10.0.0.1")
-    post identify_user_session_path, params: { identifier: identifier }, headers: { "REMOTE_ADDR" => ip }
+  # Step 1 as a browser submits it: email mode for an email, otherwise phone
+  # mode with a country code (Egypt by default).
+  def identify(identifier, ip: "10.0.0.1", country: "EG")
+    params = identifier.include?("@") ? { mode: "email", email: identifier } : { mode: "phone", country: country, phone: identifier }
+    post identify_user_session_path, params: params, headers: { "REMOTE_ADDR" => ip }
   end
+
+  def display_of(identifier, country: "EG")
+    builder = OrganizationAccess::Identity::SignInIdentifier
+    (identifier.include?("@") ? builder.build(mode: "email", email: identifier) : builder.build(mode: "phone", country: country, phone: identifier)).display
+  end
+
+  def login_field = html.at_css("input[name='user[login]']")["value"]
 
   def sign_in_with(login, password = "password123", remember_me: "0")
     post user_session_path, params: { user: { login: login, password: password, remember_me: remember_me } }
@@ -30,24 +40,58 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
   def password_screen? = html.at_css("form[action='#{user_session_path}'] input[name='user[password]']").present?
 
   describe "step 1" do
-    it "asks for a phone number or email and no password" do
+    it "asks for a mobile number with a country code and no password" do
       get new_user_session_path
       expect(response).to have_http_status(:ok)
       form = html.at_css("form[action='#{identify_user_session_path}']")
-      expect(form.at_css("input[name='identifier']")).to be_present
-      expect(form.at_css("input[type='password']")).to be_nil
+      expect(form.at_css("input[name='mode']")["value"]).to eq("phone")
+      expect(form.at_css("input[name='phone'][type='tel']")).to be_present
+      expect(form.at_css("input[name='email']")).to be_nil
       expect(html.at_css("input[type='password']")).to be_nil
-      expect(response.body).to include(t_html("auth.sign_in.continue"), t_html("auth.sign_in.identifier_subtitle"))
+      expect(response.body).to include(t_html("auth.sign_in.continue"), t_html("auth.sign_in.phone_subtitle"))
       expect(response.body).not_to include(t_html("auth.new_to_work_pulse.title"))
     end
 
-    it "refuses a malformed identifier on step 1 with one shape-only message" do
-      %w[abc 12 mona@].each do |typed|
+    it "offers only Egypt (+20, selected by default) and Saudi Arabia (+966), with flag, name and code" do
+      get new_user_session_path
+      options = html.css("select[name='country'] option")
+      expect(options.map { _1["value"] }).to eq(%w[EG SA])
+      expect(options.map(&:text)).to eq([ "🇪🇬 #{I18n.t('auth.countries.EG')} (+20)", "🇸🇦 #{I18n.t('auth.countries.SA')} (+966)" ])
+      expect(html.at_css("select[name='country'] option[selected]")["value"]).to eq("EG")
+      expect(html.at_css(".country-select__dial").text).to eq("+20")
+    end
+
+    it "refuses a country that is not offered" do
+      post identify_user_session_path, params: { mode: "phone", country: "US", phone: "2025550123" }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include(t_html("auth.sign_in.invalid_phone"))
+      post identify_user_session_path, params: { mode: "phone", country: "EG", phone: "+447911123456" }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "switches to email and back, without a password field" do
+      get new_user_session_path
+      get html.at_css("a[data-auth-switch='email']")["href"]
+      expect(html.at_css("input[name='mode']")["value"]).to eq("email")
+      expect(html.at_css("input[name='email'][type='email']")).to be_present
+      expect(html.at_css("input[name='phone'], select[name='country']")).to be_nil
+      expect(response.body).to include(t_html("auth.sign_in.email_subtitle"))
+
+      get html.at_css("a[data-auth-switch='phone']")["href"]
+      expect(html.at_css("input[name='phone']")).to be_present
+      expect(html.at_css("input[name='email']")).to be_nil
+    end
+
+    it "refuses a malformed phone or email with one shape-only message, keeping what was typed" do
+      %w[abc 12].each do |typed|
         identify(typed)
         expect(response).to have_http_status(:unprocessable_content)
-        expect(response.body).to include(t_html("auth.sign_in.invalid_identifier"))
-        expect(html.at_css("input[name='identifier']")["value"]).to eq(typed)
+        expect(response.body).to include(t_html("auth.sign_in.invalid_phone"))
+        expect(html.at_css("input[name='phone']")["value"]).to eq(typed)
       end
+      identify("mona@")
+      expect(response.body).to include(t_html("auth.sign_in.invalid_email"))
+      expect(html.at_css("input[name='email']")["value"]).to eq("mona@")
     end
   end
 
@@ -58,11 +102,30 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
       follow_redirect!
 
       expect(password_screen?).to be(true)
-      expect(html.at_css(".auth-identifier__value").text).to eq("+20 101 234 5678")
+      expect(html.at_css(".auth-identifier__value").text).to eq("+20 1012345678")
       expect(html.at_css("a.auth-identifier__change")["href"]).to eq(new_user_session_path)
-      expect(html.at_css("input[name='user[login]']")["value"]).to eq("+20 101 234 5678")
+      expect(login_field).to eq("+201012345678")
       expect(html.at_css("input[name='user[remember_me]'][type='checkbox']")).to be_present
       expect(new_to_work_pulse?).to be(false)
+    end
+
+    it "for a Saudi +966 account from its national number" do
+      create(:user, :phone_only, business: business, phone_number: "+966501234567")
+      identify("0501234567", country: "SA")
+      expect(response).to redirect_to(password_user_session_path)
+      follow_redirect!
+      expect(html.at_css(".auth-identifier__value").text).to eq("+966 501234567")
+      sign_in_with(login_field)
+      expect(response).to redirect_to(root_path)
+    end
+
+    it "brings the Change link back to step 1 with the country and number filled in" do
+      create(:user, :phone_only, business: business, phone_number: "+966501234567")
+      identify("0501234567", country: "SA")
+      follow_redirect!
+      get html.at_css("a.auth-identifier__change")["href"]
+      expect(html.at_css("select[name='country'] option[selected]")["value"]).to eq("SA")
+      expect(html.at_css("input[name='phone']")["value"]).to eq("0501234567")
     end
 
     it "for an email-only account, case-insensitively" do
@@ -76,7 +139,7 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
     it "signs in with the right password through Devise and clears the stored identifier" do
       identify("01012345678")
       follow_redirect!
-      sign_in_with(html.at_css("input[name='user[login]']")["value"])
+      sign_in_with(login_field)
       expect(response).to redirect_to(root_path)
       expect(signed_in?).to be(true)
       expect(session[Users::SessionsController::IDENTIFIER_KEY]).to be_nil
@@ -90,11 +153,12 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
 
     it "rejects a wrong password with Devise's generic answer, back on the password screen" do
       identify("01012345678")
-      sign_in_with("01012345678", "wrong-password")
+      follow_redirect!
+      sign_in_with(login_field, "wrong-password")
 
       expect(response).to have_http_status(:unprocessable_content)
       expect(password_screen?).to be(true)
-      expect(html.at_css(".auth-identifier__value").text).to eq("01012345678")
+      expect(html.at_css(".auth-identifier__value").text).to eq("+20 1012345678")
       wrong_password_alert = html.at_css(".flash--alert").text.strip
       expect(wrong_password_alert).to be_present
       expect(signed_in?).to be(false)
@@ -131,7 +195,7 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
         screen_for(identifier)
         expect(new_to_work_pulse?).to be(true)
         expect(password_screen?).to be(false)
-        expect(html.at_css(".auth-identifier__value").text).to eq(identifier)
+        expect(html.at_css(".auth-identifier__value").text).to eq(display_of(identifier))
       end
     end
 
@@ -144,7 +208,7 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
 
     it "is the same page for unknown, deactivated and pending (only the typed identifier differs)" do
       bodies = { "01099999999" => nil, "01055555555" => nil, "01112345678" => nil }.to_h do |identifier, _|
-        [ identifier, screen_for(identifier).gsub(identifier, "IDENTIFIER") ]
+        [ identifier, screen_for(identifier).gsub(display_of(identifier), "IDENTIFIER") ]
       end
       expect(bodies.values.uniq.size).to eq(1)
     end
@@ -156,7 +220,7 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
                                        t_html("auth.new_to_work_pulse.create.contact_us"))
       expect(html.css("a").map { _1["href"] }).to include(new_user_registration_path)
       expect(html.css("a").map { _1["href"] }).not_to include(join_path)
-      expect(html.at_css("form")).to be_nil
+      expect(html.at_css(".auth-card form")).to be_nil
     end
 
     it "offers OTP activation only while a Messaging channel is live (the same for every identifier)" do
@@ -303,7 +367,9 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
     it "renders every step in Arabic, right to left, with the phone kept left to right" do
       switch_to("ar")
       get new_user_session_path
-      expect(response.body).to include('lang="ar"', 'dir="rtl"', t_html("auth.sign_in.identifier_subtitle", locale: :ar))
+      expect(response.body).to include('lang="ar"', 'dir="rtl"', t_html("auth.sign_in.phone_subtitle", locale: :ar),
+                                       t_html("auth.countries.EG", locale: :ar), t_html("auth.sign_in.continue_with_email", locale: :ar))
+      expect(html.at_css(".phone-field")["dir"]).to eq("ltr")
 
       identify("01012345678")
       follow_redirect!

@@ -1,38 +1,34 @@
 <% content_for :title, t("auth.new_to_work_pulse.page_title") %>
 
-<div class="auth-wrapper">
-  <%= render "users/sessions/brand" %>
+<%= render layout: "users/sessions/split_shell", locals: { step: "new-to-work-pulse" } do %>
+  <h1 class="auth-card__title"><%= t("auth.new_to_work_pulse.title") %></h1>
+  <p class="auth-card__subtitle"><%= t("auth.new_to_work_pulse.subtitle") %></p>
 
-  <div class="auth-card auth-step" data-auth-step="new-to-work-pulse">
-    <h1 class="auth-card__title"><%= t("auth.new_to_work_pulse.title") %></h1>
-    <p class="auth-card__subtitle"><%= t("auth.new_to_work_pulse.subtitle") %></p>
+  <%= render "users/sessions/identifier_chip", identifier: @display %>
 
-    <%= render "users/sessions/identifier_chip", identifier: @identifier %>
+  <div class="auth-choices">
+    <section class="auth-choice" aria-labelledby="auth-choice-join">
+      <h2 id="auth-choice-join" class="auth-choice__title"><%= t("auth.new_to_work_pulse.join.title") %></h2>
+      <p class="auth-choice__text"><%= t("auth.new_to_work_pulse.join.description") %></p>
+      <p class="auth-choice__text"><%= t("auth.new_to_work_pulse.join.invitation") %></p>
+      <p class="auth-choice__text auth-choice__text--muted"><%= t("auth.new_to_work_pulse.join.approval") %></p>
+      <div class="auth-choice__actions">
+        <%= link_to t("auth.new_to_work_pulse.join.set_up_account"), new_user_registration_path,
+              class: "btn btn-secondary btn-block" %>
+        <% if @activation_available %>
+          <%= link_to t("otp.activation.link"), new_users_activation_path, class: "btn btn-ghost btn-block" %>
+        <% end %>
+      </div>
+    </section>
 
-    <div class="auth-choices">
-      <section class="auth-choice" aria-labelledby="auth-choice-join">
-        <h2 id="auth-choice-join" class="auth-choice__title"><%= t("auth.new_to_work_pulse.join.title") %></h2>
-        <p class="auth-choice__text"><%= t("auth.new_to_work_pulse.join.description") %></p>
-        <p class="auth-choice__text"><%= t("auth.new_to_work_pulse.join.invitation") %></p>
-        <p class="auth-choice__text auth-choice__text--muted"><%= t("auth.new_to_work_pulse.join.approval") %></p>
-        <div class="auth-choice__actions">
-          <%= link_to t("auth.new_to_work_pulse.join.set_up_account"), new_user_registration_path,
-                class: "btn btn-secondary btn-block" %>
-          <% if @activation_available %>
-            <%= link_to t("otp.activation.link"), new_users_activation_path, class: "btn btn-ghost btn-block" %>
-          <% end %>
-        </div>
-      </section>
-
-      <section class="auth-choice" aria-labelledby="auth-choice-create">
-        <h2 id="auth-choice-create" class="auth-choice__title"><%= t("auth.new_to_work_pulse.create.title") %></h2>
-        <p class="auth-choice__text"><%= t("auth.new_to_work_pulse.create.description") %></p>
-        <p class="auth-choice__text auth-choice__text--muted"><%= t("auth.new_to_work_pulse.create.contact_us") %></p>
-      </section>
-    </div>
-
-    <div class="auth-links">
-      <%= link_to t("auth.new_to_work_pulse.use_another"), new_user_session_path %>
-    </div>
+    <section class="auth-choice" aria-labelledby="auth-choice-create">
+      <h2 id="auth-choice-create" class="auth-choice__title"><%= t("auth.new_to_work_pulse.create.title") %></h2>
+      <p class="auth-choice__text"><%= t("auth.new_to_work_pulse.create.description") %></p>
+      <p class="auth-choice__text auth-choice__text--muted"><%= t("auth.new_to_work_pulse.create.contact_us") %></p>
+    </section>
   </div>
-</div>
+
+  <div class="auth-links">
+    <%= link_to t("auth.new_to_work_pulse.use_another"), new_user_session_path %>
+  </div>
+<% end %>
