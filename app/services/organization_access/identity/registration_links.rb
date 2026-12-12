@@ -9,6 +9,10 @@ module OrganizationAccess
       Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
 
       def rotate!(actor:)
+        # The token is stored Active-Record-encrypted: never attempt the write
+        # without encryption keys (M5; migration safety review 2026-12-11).
+        return Result.new(ok: false, error: :encryption_unavailable) unless EncryptionReadiness.ready?
+
         link = nil
         Business.transaction do
           business = Business.lock.find(actor.business_id)

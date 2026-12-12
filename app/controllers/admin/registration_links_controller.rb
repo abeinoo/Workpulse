@@ -15,8 +15,12 @@ class Admin::RegistrationLinksController < ApplicationController
   end
 
   def rotate
-    OrganizationAccess::Identity::RegistrationLinks.new.rotate!(actor: current_user)
-    redirect_to admin_registration_link_path, notice: t("registration.links.rotated")
+    result = OrganizationAccess::Identity::RegistrationLinks.new.rotate!(actor: current_user)
+    if result.ok?
+      redirect_to admin_registration_link_path, notice: t("registration.links.rotated")
+    else
+      redirect_to admin_registration_link_path, alert: t("registration.links.#{result.error}")
+    end
   end
 
   def revoke

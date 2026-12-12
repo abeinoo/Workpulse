@@ -108,6 +108,15 @@ RSpec.describe "Admin self-registration review and links", type: :request do
     expect(notice).not_to include("evil.example.net")
   end
 
+  it "answers a link request with a clear message, not an error, while encryption is not configured" do
+    allow(EncryptionReadiness).to receive(:ready?).and_return(false)
+    sign_in owner
+    post rotate_admin_registration_link_path
+    expect(response).to redirect_to(admin_registration_link_path)
+    expect(flash[:alert]).to eq(I18n.t("registration.links.encryption_unavailable"))
+    expect(BusinessRegistrationLink.resolve(link.token)).to eq(link) # the active link is untouched
+  end
+
   it "shows the link and QR code and rotates them" do
     sign_in owner
     get admin_registration_link_path

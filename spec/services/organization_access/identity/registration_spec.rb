@@ -27,6 +27,14 @@ RSpec.describe "OTP self-registration services" do
       expect(AuditLog.where(action: %w[registration_link_created registration_link_rotated]).count).to eq(2)
     end
 
+    it "refuses to create a link while Active Record encryption is not configured (never attempts the encrypted write)" do
+      allow(EncryptionReadiness).to receive(:ready?).and_return(false)
+      result = OrganizationAccess::Identity::RegistrationLinks.new.rotate!(actor: owner)
+      expect(result.error).to eq(:encryption_unavailable)
+      expect(BusinessRegistrationLink.count).to eq(1) # only the link created before readiness was withdrawn
+      expect(AuditLog.where(action: %w[registration_link_created registration_link_rotated]).count).to eq(1)
+    end
+
     it "revokes the link" do
       token = link.token
       expect(OrganizationAccess::Identity::RegistrationLinks.new.revoke!(actor: owner)).to be_ok

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -64,6 +64,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.datetime "expires_at", null: false
     t.datetime "created_at", null: false
     t.index ["api_session_id"], name: "index_api_access_tokens_on_api_session_id"
+    t.index ["business_id"], name: "index_api_access_tokens_on_business_id"
     t.index ["expires_at"], name: "index_api_access_tokens_on_expires_at"
     t.index ["token_digest"], name: "index_api_access_tokens_on_token_digest", unique: true
   end
@@ -80,6 +81,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.text "replay_payload"
     t.datetime "created_at", null: false
     t.index ["api_session_id", "generation"], name: "index_api_refresh_tokens_on_api_session_id_and_generation", unique: true
+    t.index ["business_id"], name: "index_api_refresh_tokens_on_business_id"
+    t.index ["replaced_by_id"], name: "index_api_refresh_tokens_on_replaced_by_id"
     t.index ["token_digest"], name: "index_api_refresh_tokens_on_token_digest", unique: true
     t.index ["used_at"], name: "index_api_refresh_tokens_pending_replay_cleanup", where: "(replay_payload IS NOT NULL)"
   end
@@ -104,6 +107,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_140000) do
     t.datetime "updated_at", null: false
     t.index ["business_id", "user_id"], name: "index_api_sessions_on_business_id_and_user_id"
     t.index ["public_id"], name: "index_api_sessions_on_public_id", unique: true
+    t.index ["revoked_by_id"], name: "index_api_sessions_on_revoked_by_id"
     t.index ["user_id", "client_install_digest"], name: "index_api_sessions_one_live_per_install", unique: true, where: "((revoked_at IS NULL) AND (client_install_digest IS NOT NULL))"
     t.index ["user_id", "revoked_at"], name: "index_api_sessions_on_user_id_and_revoked_at"
     t.check_constraint "(revoked_at IS NULL) = (revoked_reason IS NULL)", name: "api_sessions_revocation_pair"
