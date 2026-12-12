@@ -1167,7 +1167,7 @@ paths:
     post:
       tags: [Shifts]
       summary: Assign a shift (assign_shifts)
-      description: "The employee (user_id), shift and branch must all belong to the caller's business; otherwise 422 (`Employee not found in this business` / `Branch or shift not found in this business`). business_id params are ignored."
+      description: "The employee (user_id), shift and branch must all belong to the caller's business; otherwise 422 (`Employee not found in this business` / `Branch or shift not found in this business`). business_id params are ignored. Then the caller's shift-assignment scope applies, as in the web form: the branch must be inside the assign_shifts branch scope (a role with no scope, or self scope, reaches no branch) and the employee must be available for a new assignment (no active assignment, or one ending within the availability window). A refusal is 422 and writes nothing. The caller is recorded as the assignment's creator."
       requestBody:
         content:
           application/json:

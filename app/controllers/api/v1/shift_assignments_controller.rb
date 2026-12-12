@@ -16,7 +16,7 @@ module Api
 
       def create
         authorize ShiftAssignment
-        result = Shifts::Assigner.call(business: current_business, params: assignment_params)
+        result = Shifts::Assigner.call(business: current_business, params: assignment_params, actor: current_user)
 
         if result.success?
           render_success(assignment_json(result.assignment), status: :created)

@@ -15,8 +15,11 @@ RSpec.describe "API v1 security — cross-business authorization", type: :reques
     let(:branch_b)   { create(:branch, business: business_b) }
     let(:shift_b)    { create(:shift, :fixed_time, business: business_b) }
 
-    let(:manager_a)  { api_user_with(business_a, :view_shifts, :assign_shifts) }
-    let(:manager_b)  { api_user_with(business_b, :view_shifts, :assign_shifts) }
+    # Each manager's assign_shifts scope is their own business's branch (Selected
+    # Branches). A role with no scope reaches no branch and may not assign at all
+    # (spec/requests/api/v1/security/shift_assignment_scope_spec.rb).
+    let(:manager_a)  { api_user_with(business_a, :view_shifts, :assign_shifts).tap { |m| manage_branch!(m, branch_a) } }
+    let(:manager_b)  { api_user_with(business_b, :view_shifts, :assign_shifts).tap { |m| manage_branch!(m, branch_b) } }
     let(:employee_a) { create(:user, business: business_a) }
     let(:employee_b) { create(:user, business: business_b) }
 
