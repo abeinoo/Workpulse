@@ -1,0 +1,7 @@
+<%# The identifier typed in step 1 (the visitor's own input, nothing looked up) with a way back to change it. %>
+<div class="auth-identifier">
+  <span class="auth-identifier__label"><%= t("auth.sign_in.continuing_as") %></span>
+  <bdi class="auth-identifier__value" dir="ltr"><%= identifier %></bdi>
+  <%= link_to t("auth.sign_in.change_identifier"), new_user_session_path,
+        class: "auth-identifier__change", aria: { label: t("auth.sign_in.change_identifier_label") } %>
+</div>

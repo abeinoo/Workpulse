@@ -30,6 +30,17 @@ module BrandingHelper
   # The two-tone wordmark ("Work Pulse" / "نبض العمل"). Word order comes from
   # the locale (brand.wordmark_html); the classes carry the colours, so
   # "work" stays navy and "pulse" silver in every language.
+  # Photograph for the sign-in visual panel. None is licensed yet: until one is
+  # added at this path the panel shows the brand composition alone (gradient,
+  # pulse line and the WP mark).
+  AUTH_VISUAL_IMAGE = "auth/sign-in-visual.jpg"
+
+  def auth_visual_image_url
+    return @auth_visual_image_url if defined?(@auth_visual_image_url)
+
+    @auth_visual_image_url = (asset_path(AUTH_VISUAL_IMAGE) if Rails.root.join("app/assets/images", AUTH_VISUAL_IMAGE).exist?)
+  end
+
   def brand_wordmark(work_class:, pulse_class:)
     t("brand.wordmark_html",
       work: tag.span(t("brand.work"), class: work_class),
