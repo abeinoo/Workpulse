@@ -1482,7 +1482,7 @@ paths:
     get:
       tags: [Reports]
       summary: Attendance summary (view_attendance)
-      description: "Requires view_attendance (AttendanceRecordPolicy#summary_report?; view_employees / manage_employees alone → 403, BUG-083). Limited to the caller's view_attendance branch scope (OrganizationAccess::BranchAccess). Owners and All Branches scopes see the whole business. A branch_id outside that set → 404; business_id params are ignored. Then the caller's shift-assignment scope applies, as in the web form: the branch must be inside the assign_shifts branch scope (a role with no scope, or self scope, reaches no branch) and the employee must be available for a new assignment (no active assignment, or one ending within the availability window). A refusal is 422 and writes nothing. The caller is recorded as the assignment's creator."
+      description: "Requires view_attendance (AttendanceRecordPolicy#summary_report?; view_employees / manage_employees alone → 403, BUG-083). Limited to the caller's view_attendance branch scope (OrganizationAccess::BranchAccess). Owners and All Branches scopes see the whole business. A branch_id outside that set → 404; business_id params are ignored."
       parameters:
         - { name: start_date, in: query, required: true, schema: { type: string, format: date } }
         - { name: end_date, in: query, required: true, schema: { type: string, format: date } }
