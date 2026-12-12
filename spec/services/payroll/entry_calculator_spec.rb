@@ -332,10 +332,12 @@ RSpec.describe Payroll::EntryCalculator do
     # for user 53, August was finalized (not yet paid), and generating September
     # re-deducted the same advances because remaining_amount was still untouched.
     it "regression: a finalized-but-unpaid August entry keeps its advance out of September" do
-      august = create(:payroll_period, :finalized, business: business, period_year: 2026, period_month: 8, working_days: 22)
+      august = create(:payroll_period, business: business, period_year: 2026, period_month: 8, working_days: 22)
       september = create(:payroll_period, business: business, period_year: 2026, period_month: 9, working_days: 22)
 
+      # Calculated while open, then finalized (not yet paid).
       august_entry = described_class.call(period: august, user: user, business: business)
+      lock_payroll_period!(august, :finalized)
       expect(august_entry.payroll_line_items.where(item_type: "advance_deduction").count).to eq(1)
       expect(august_entry.advances_deducted).to eq(1000.0)
 

@@ -72,7 +72,8 @@ RSpec.describe Payroll::LineItemReviewer do
     end
 
     context "when payroll period is finalized" do
-      let(:period) { create(:payroll_period, :finalized, business: business) }
+      # Built while open, then locked: a locked period's line items cannot be written.
+      before { line_item && lock_payroll_period!(period, :finalized) }
 
       it "returns failure" do
         result = described_class.call(line_item: line_item, action: "approve", reviewed_by: manager)
@@ -82,7 +83,8 @@ RSpec.describe Payroll::LineItemReviewer do
     end
 
     context "when payroll period is paid" do
-      let(:period) { create(:payroll_period, :paid, business: business) }
+      # Built while open, then locked: a locked period's line items cannot be written.
+      before { line_item && lock_payroll_period!(period, :paid) }
 
       it "returns failure" do
         result = described_class.call(line_item: line_item, action: "approve", reviewed_by: manager)

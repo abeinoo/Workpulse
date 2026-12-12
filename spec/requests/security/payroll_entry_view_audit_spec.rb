@@ -207,12 +207,23 @@ RSpec.describe "Payroll entry views", type: :request do
     end
 
     it "entry update response: audited once" do
+      open_period = create(:payroll_period, :under_review, business: business)
+      open_entry  = create(:payroll_entry, payroll_period: open_period, user: entry_a.user)
+      editor = role_user(:view_payroll, :regenerate_payroll, scopes: { "view_payroll" => "all_branches" })
+      sign_in editor
+      expect do
+        patch "/api/v1/payroll_periods/#{open_period.id}/payroll_entries/#{open_entry.id}", params: { payroll_entry: { notes: "checked" } }, as: :json
+      end.to change(views, :count).by(1)
+      expect(views.last.metadata["source"]).to eq("api_payroll_entry_update")
+    end
+
+    it "entry update on a finalized period: refused, nothing shown, not audited" do
       editor = role_user(:view_payroll, :regenerate_payroll, scopes: { "view_payroll" => "all_branches" })
       sign_in editor
       expect do
         patch "/api/v1/payroll_periods/#{period.id}/payroll_entries/#{entry_a.id}", params: { payroll_entry: { notes: "checked" } }, as: :json
-      end.to change(views, :count).by(1)
-      expect(views.last.metadata["source"]).to eq("api_payroll_entry_update")
+      end.not_to change(views, :count)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     # Was: the detailed period listed EVERY entry of the period — an employee

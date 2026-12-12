@@ -36,9 +36,10 @@ RSpec.describe "Branch lifecycle services (BUG-026)" do
     record = create(:attendance_record, :checked_out, business: business, user: employee, branch: branch)
     record.shift_assignment.update_column(:effective_to, business_day - 1)
     punch  = create(:biometric_punch_log, business: business, employee: employee, attendance_record: record)
-    period = create(:payroll_period, :finalized, business: business, branch: branch)
+    period = create(:payroll_period, business: business, branch: branch) # finalized below, once built
     entry  = create(:payroll_entry, payroll_period: period, user: employee)
     item   = create(:payroll_line_item, payroll_entry: entry)
+    lock_payroll_period!(period, :finalized)
     expense = create(:expense, business: business, branch: branch)
     { record: record, punch: punch, period: period, entry: entry, item: item, expense: expense,
       assignment: record.shift_assignment }

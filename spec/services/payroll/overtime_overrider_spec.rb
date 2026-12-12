@@ -86,6 +86,7 @@ RSpec.describe Payroll::OvertimeOverrider do
     end
 
     it "blocks overrides on a locked period" do
+      entry # built while the period is open
       period.update!(status: :finalized)
       result = described_class.call(entry: entry, mode: "amount", value: 0, reason: "x", actor: manager)
       expect(result.success?).to be false

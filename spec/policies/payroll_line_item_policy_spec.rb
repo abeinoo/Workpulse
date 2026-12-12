@@ -98,9 +98,10 @@ RSpec.describe PayrollLineItemPolicy, type: :model do
     end
 
     it "blocks waiving on a finalized period" do
-      finalized = create(:payroll_period, :finalized, business: business)
+      finalized = create(:payroll_period, business: business)
       f_entry   = create(:payroll_entry, payroll_period: finalized, user: create(:user, business: business))
       f_item    = create(:payroll_line_item, :manual_deduction, payroll_entry: f_entry)
+      lock_payroll_period!(finalized, :finalized)
       expect(subject.new(accountant, f_item).waive_deduction?).to be false
     end
 
@@ -144,9 +145,10 @@ RSpec.describe PayrollLineItemPolicy, type: :model do
     end
 
     it "blocks cancelling on a finalized period" do
-      finalized = create(:payroll_period, :finalized, business: business)
+      finalized = create(:payroll_period, business: business)
       f_entry   = create(:payroll_entry, payroll_period: finalized, user: create(:user, business: business))
       f_bonus   = create(:payroll_line_item, :commission, payroll_entry: f_entry)
+      lock_payroll_period!(finalized, :finalized)
       expect(subject.new(accountant, f_bonus).cancel_addition?).to be false
     end
 
@@ -240,12 +242,14 @@ RSpec.describe PayrollLineItemPolicy, type: :model do
 
   # ── Payroll locking: finalized / paid periods ─────────────────────────────
   describe "locking" do
-    let(:finalized_period) { create(:payroll_period, :finalized, business: business) }
+    let(:finalized_period) { create(:payroll_period, business: business) }
     let(:finalized_entry) do
       create(:payroll_entry, payroll_period: finalized_period, user: create(:user, business: business))
     end
+    # Built while open, then locked: a locked period's line items cannot be written.
     let(:locked_item) do
       create(:payroll_line_item, :late_penalty, payroll_entry: finalized_entry)
+        .tap { lock_payroll_period!(finalized_period, :finalized) }
     end
 
     it "blocks approve? on a finalized period" do

@@ -64,12 +64,14 @@ RSpec.describe "Payroll adjustment review guards", type: :request do
   describe "review-time PayrollAdjustmentsController" do
     %i[finalized paid].each do |status|
       context "when the period is #{status}" do
-        let(:period) { create(:payroll_period, status, business: business) }
+        # Built while open, then locked: a locked period's line items cannot be written.
+        let(:period) { create(:payroll_period, business: business, status: "under_review") }
         let!(:entry) { entry_for(period) }
 
         it "refuses to approve a pending adjustment and changes nothing" do
           adj = adjustment_in(period, status: :pending_review)
           line_item_for(entry, adj)
+          lock_payroll_period!(period, status)
           before = snapshot(adj, entry)
 
           expect {
@@ -82,6 +84,7 @@ RSpec.describe "Payroll adjustment review guards", type: :request do
         it "refuses to reject an already-approved adjustment and keeps totals" do
           adj = adjustment_in(period, status: :approved)
           line_item_for(entry, adj)
+          lock_payroll_period!(period, status)
           before = snapshot(adj, entry)
           expect(before[:net_salary]).to eq(5_500.0)
 
