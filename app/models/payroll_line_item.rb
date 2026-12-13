@@ -45,7 +45,9 @@ class PayrollLineItem < ApplicationRecord
   # changed or removed (PayrollEntry::FROZEN_WHILE_LOCKED is the entry-side
   # twin). Every payroll service already refuses locked periods; this is the
   # backstop for any caller that does not.
-  validate :period_not_locked
+  # A save of a persisted item that changes nothing writes nothing, so it is
+  # not checked.
+  validate :period_not_locked, if: -> { new_record? || changed? }
   before_destroy :refuse_destroy_while_locked
 
   def addition?
@@ -167,8 +169,13 @@ class PayrollLineItem < ApplicationRecord
 
   # The period of the entry the item belongs to as stored (or, for a new item,
   # as given), so re-pointing an item away from a locked entry is refused too.
+  # Read from the database every time (never a loaded association, which may
+  # be stale), as one indexed EXISTS lookup.
   def stored_period_locked?
     entry_id = new_record? ? payroll_entry_id : payroll_entry_id_was
-    PayrollPeriod.joins(:payroll_entries).where(payroll_entries: { id: entry_id }).first&.locked? || false
+    return false if entry_id.nil?
+
+    PayrollPeriod.where(status: PayrollPeriod::LOCKED_STATUSES,
+                        id: PayrollEntry.where(id: entry_id).select(:payroll_period_id)).exists?
   end
 end

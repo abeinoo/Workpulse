@@ -92,6 +92,7 @@ here only so its stable ID and history are kept.
 | BUG-075 | Payroll recommendations name employees and branches outside the viewer's scope (lateness, schedule-adjustment and missing-check-out signals are business-wide) and score every employee one query at a time | Attendance & Payroll (Payroll::RecommendationEngine; read by Reporting) | Medium (exposure limited to view_payroll + view_payroll_analytics holders) | Confirmed (code read) | **Open** — deferred (owner decision D4, 2026-12-02) | Separate task |
 | BUG-082 | Recurring expenses are judged due on the server's UTC calendar date, not each business's business day | Finance & Sales (recurring expenses) | Medium (an expense generated a day early or late around the business-day rollover; schedule attribution) | Confirmed (fixed-clock specs on the unchanged code, 2026-12-08) | **Resolved** by `4b253db2` (PR #209, merge `62835ac4`, 2026-12-08). Not deployed | — |
 | BUG-083 | API attendance summary report admits `view_employees` / `manage_employees` holders without `view_attendance` | Attendance & Payroll (JSON API report) | High (unauthorized read of per-employee attendance; branch-scoped) | Confirmed (code read, permissions audit 2026-11-28 F2) | **Resolved** — re-landed by PR #233 (merge `f363545c`, 2026-12-11) after PR #222 had been merged into its stale stack branch and never reached `main` (audit H2); not deployed | — |
+| BUG-084 | Payroll entry totals mix Float arithmetic into money; the minutes overtime override can round one cent off | Attendance & Payroll (entry totals) | Low (±0.01 on a minutes-overridden overtime figure; no other observed difference) | Confirmed (Ruby reproduction, 2026-12-13) | **Open** — deferred; calculation change needs owner approval | — |
 
 ---
 
@@ -2221,3 +2222,29 @@ here only so its stable ID and history are kept.
   `spec/requests/api/v1/security/cross_business_authorization_spec.rb` and
   `spec/requests/api/v1/characterization/payroll_spec.rb`.
 * **Review milestone:** mark Resolved after the fix PR merges.
+
+## BUG-084 — Payroll entry totals mix Float arithmetic into money; the minutes overtime override can round one cent off
+
+* **Source:** final review of PR #240 (2026-12-13). **Discovered:** 2026-12-13. **Status:** **Open** — deferred;
+  recorded only, no code changed. Changing it changes how payroll figures are computed, so it needs owner approval.
+* **Domain / files:** Attendance & Payroll — `app/models/payroll_entry.rb`: `#recalculate_totals!`
+  (`net = base_salary.to_f + overtime + …`), `#resolve_overtime_pay` and `#prorated_overtime_pay`
+  (`calculated_pay.to_f * minutes / calculated_overtime_minutes`, then `Float#round(2)`).
+* **Observed (Ruby reproduction, 2026-12-13):** line-item sums are `BigDecimal`, but base salary and overtime enter
+  the net figure as `Float`. With a "minutes" overtime override, the prorated pay is computed and rounded in
+  `Float`: calculated overtime pay 1,943.07 with 694 of 956 minutes approved is exactly 1,410.555; `Float` gives
+  1,410.55, decimal half-up gives 1,410.56. In 100,000 random cases (pay up to 5,000.00, up to 6,000 minutes) 19
+  differed by 0.01. The net-salary sum itself showed no difference in 200,000 random cases within the column range
+  (`decimal(12, 2)`); its exposure is theoretical.
+* **Impact:** a minutes-overridden overtime figure (and so net salary) can be 0.01 lower than the decimal result.
+  Stored figures of finalized and paid periods are frozen (PR #240) and must not be recomputed if this is fixed.
+* **Expected:** money computed in `BigDecimal` end to end, rounded once to 2 dp half away from zero (as
+  `Finance::MoneySplitter`).
+* **Recommended fix:** replace the `to_f` conversions in `#recalculate_totals!`, `#resolve_overtime_pay` and
+  `#prorated_overtime_pay` with `BigDecimal` arithmetic (`to_d`), keeping the current order of operations. Applies
+  to open periods only on their next recalculation; no migration, no backfill.
+* **Recommended tests:** a model spec for `#prorated_overtime_pay` on the tie above (expects 1,410.56); a spec that
+  `#recalculate_totals!` returns `BigDecimal` totals equal to the exact decimal sum for large values near the column
+  limit; a characterization spec, run before the change, recording that no figure moves except on half-cent ties;
+  a spec that a finalized period's stored figures are unchanged after the change.
+* **Review milestone:** owner decision on whether to apply the fix (and from which period).

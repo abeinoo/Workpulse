@@ -236,7 +236,7 @@ class PayrollEntry < ApplicationRecord
   # of a locked period is refused too.
   def money_frozen_while_locked
     return unless FROZEN_WHILE_LOCKED.any? { |attribute| attribute_changed?(attribute) }
-    return unless PayrollPeriod.where(id: payroll_period_id_was).first&.locked?
+    return unless PayrollPeriod.where(id: payroll_period_id_was, status: PayrollPeriod::LOCKED_STATUSES).exists?
 
     errors.add(:base, :period_locked)
   end

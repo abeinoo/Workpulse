@@ -13,6 +13,12 @@ RSpec.describe "Payroll locked-period backstop" do
   end
   let!(:item) { create(:payroll_line_item, :late_penalty, payroll_entry: entry, amount: -50) }
 
+  it "checks the same statuses PayrollPeriod#locked? treats as locked" do
+    locked = PayrollPeriod::STATUSES.select { |status| PayrollPeriod.new(status: status).locked? }
+
+    expect(PayrollPeriod::LOCKED_STATUSES).to match_array(locked)
+  end
+
   context "while the period is open" do
     it "lets line items and entry money change" do
       expect(entry.payroll_line_items.create(item_type: "cash_incentive", amount: 100)).to be_persisted
