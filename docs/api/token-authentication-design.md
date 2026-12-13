@@ -334,6 +334,10 @@ Token-authenticated requests carry no cookie, so CSRF does not apply to them. On
 re-enables CSRF verification for **cookie-authenticated** API writes in stages (log-only, then enforce for browser
 requests, then for all cookie requests), as already planned in `authentication.md`.
 
+**Status (2026-12-13):** the browser stage is implemented — a cookie-authenticated write sent by a browser needs the
+CSRF token; a native client's cookie write is accepted and logged (`authentication.md` §1). Enforcing it for all
+cookie requests waits for the mobile migration (T-7).
+
 ### 7.6 Platform administration (D-2)
 
 Platform administrators are a separate identity realm (ADR D-2). These tokens are staff-realm only: the strategy

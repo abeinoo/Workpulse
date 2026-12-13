@@ -33,8 +33,66 @@ module Api
       # existing cookie session unchanged (T-7).
       prepend_before_action :authenticate_api_token
       before_action :authenticate_user!
+      # Rails' own check is skipped above because Bearer-token and native
+      # cookie clients carry no page token; this one applies it where CSRF is
+      # possible: a cookie-authenticated write sent by a browser.
+      before_action :verify_browser_cookie_write
 
       private
+
+      # A cookie-authenticated write (anything but GET/HEAD) needs the
+      # session's CSRF token (X-CSRF-Token header or authenticity_token param)
+      # when a browser sends it, or it is refused with 403 before the action
+      # runs. A browser is recognised by the headers every browser sends on a
+      # write and a native HTTP client does not (Origin, Sec-Fetch-*); outdated
+      # browsers that might omit them are already refused by allow_browser.
+      #
+      # Not checked: Bearer-token requests (no cookie, so no CSRF), requests
+      # without a signed-in cookie session, and reads. A native cookie client's
+      # write without a token is still accepted and logged (token design T6:
+      # browser enforcement first, all cookie writes once the mobile app has
+      # moved to tokens).
+      def verify_browser_cookie_write
+        # The method as sent (request.method), not as rewritten by a `_method`
+        # override, so a POST overridden to GET is still checked as a write.
+        return if %w[GET HEAD].include?(request.method)
+        return unless current_api_session.nil? && user_signed_in?
+        return if cookie_write_verified?
+
+        if browser_request?
+          log_unverified_cookie_write("api.csrf_refused")
+          render_csrf_refused
+        else
+          log_unverified_cookie_write("api.cookie_write_without_csrf")
+        end
+      end
+
+      def cookie_write_verified?
+        return true unless protect_against_forgery?
+
+        origin_valid = begin
+          valid_request_origin?
+        rescue ActionController::InvalidAuthenticityToken
+          false
+        end
+        origin_valid && any_authenticity_token_valid?
+      end
+
+      def browser_request?
+        %w[Origin Sec-Fetch-Site Sec-Fetch-Mode].any? { |header| request.headers[header].present? }
+      end
+
+      def log_unverified_cookie_write(event)
+        Rails.logger.warn({ event: event, controller: controller_path, action: action_name,
+                            user_id: current_user&.id, request_id: request.request_id }.to_json)
+      end
+
+      def render_csrf_refused
+        message = I18n.t("api.errors.csrf_refused")
+        return render_api_error(:forbidden, message: message) if standard_api_contract?
+
+        render_error(message, status: :forbidden)
+      end
 
       def authenticate_api_token
         token = bearer_access_token

@@ -104,9 +104,11 @@ RSpec.describe "API v1 characterization — authentication", type: :request do
   end
 
   describe "CSRF" do
-    # Known gap, documented in docs/api/authentication.md: /api/v1 skips CSRF
-    # verification while authenticating with the web session cookie.
-    it "does not require an authenticity token for cookie-authenticated API writes (current behaviour)" do
+    # docs/api/authentication.md: a cookie-authenticated write needs the CSRF
+    # token when a browser sends it (spec/requests/api/v1/security/cookie_csrf_spec.rb);
+    # a native client's cookie write (no Origin / Sec-Fetch-* headers) is still
+    # accepted without one and logged, until the mobile app uses tokens (T6 / T-7).
+    it "does not require an authenticity token for a native client's cookie-authenticated API write" do
       original = ActionController::Base.allow_forgery_protection
       ActionController::Base.allow_forgery_protection = true
       sign_in user

@@ -22,7 +22,7 @@ Used by every `/api/v1` endpoint except `POST /api/v1/attendance/punch`.
 | Unauthenticated JSON request | `401 {"error": "You need to sign in or sign up before continuing."}` — Devise failure-app body, **not** the API envelope. |
 | Unauthenticated non-JSON request | `302` redirect to `/users/sign_in` (Devise navigational format). Clients must send `Accept: application/json` / `Content-Type: application/json`. |
 | Deactivated user with a live session | `401` on the next request (Devise `active_for_authentication?`). |
-| CSRF | **Not verified** (`skip_before_action :verify_authenticity_token`). Mitigated only by the cookie's default `SameSite=Lax`. See "Known gaps". |
+| CSRF | A cookie-authenticated write (anything but GET/HEAD) **sent by a browser** — it carries an `Origin` or `Sec-Fetch-Site` / `Sec-Fetch-Mode` header — needs the session's CSRF token (`X-CSRF-Token` header or `authenticity_token` parameter), or it is refused with `403` before the action runs (`Api::V1::BaseController#verify_browser_cookie_write`; event `api.csrf_refused`). A native client's cookie write without those headers is still accepted without a token and logged (`api.cookie_write_without_csrf`) until the mobile app uses tokens (token design T6, T-7). Bearer-token requests never need a CSRF token. The cookie keeps the default `SameSite=Lax`. |
 | Password reset | Not available via API (Devise password routes are skipped app-wide). |
 | Rate limiting | `POST /api/v1/auth/login` is rate limited (added in this phase — see docs/api/conventions.md → "Rate limiting"). |
 | Base class | `Api::V1::BaseController < ApplicationController` — therefore also subject to `allow_browser versions: :modern` (only affects clients that identify as an outdated *browser*; native HTTP clients are not blocked) and the business-timezone `around_action`. |
@@ -73,12 +73,13 @@ Used only by `POST /api/v1/attendance/punch`.
 
 ## Known gaps (documented, not changed in this phase)
 
-1. **CSRF is skipped for cookie-authenticated API writes.** Planned: enforce CSRF
-   for cookie-authenticated requests once mobile clients use bearer tokens
-   (staged: log-only → browser requests → all cookie requests).
+1. **CSRF is enforced for browser cookie writes only.** A native client's
+   cookie-authenticated write without a token is accepted and logged.
+   Planned: enforce it for all cookie requests once mobile clients use bearer
+   tokens (staged: log-only → browser requests (done) → all cookie requests).
 2. ~~No token authentication for React Native.~~ Implemented (§1b). Enforcing
-   CSRF for cookie-authenticated writes (slice T6) waits for the mobile
-   migration (T-7).
+   CSRF for **all** cookie-authenticated writes (the last stage of slice T6)
+   waits for the mobile migration (T-7).
 3. **Unauthenticated responses use the Devise body**, not the API envelope, on
    legacy endpoints.
 4. **Device tokens are stored in plaintext.** Planned: store a digest.
