@@ -105,8 +105,7 @@ class ShiftAssignmentsController < ApplicationController
     @assignment = ShiftAssignment.new(assignment_params)
     @assignment.created_by = current_user
     authorize @assignment
-    if assignment_resources_in_business? && assignment_employee_available? &&
-       assignment_branch_in_scope? && coverage_branch_allowed? && floating_allowed? && @assignment.save
+    if assignment_resources_in_business? && assignment_scope_guard.permit?(@assignment) && @assignment.save
       redirect_to shift_assignments_path, notice: t("flash.shift_assigned")
     else
       load_form_data
@@ -359,7 +358,7 @@ class ShiftAssignmentsController < ApplicationController
     end
 
     # The active branches of the assign_shifts (→ view_shifts → view_employees)
-    # branch scope — the same set #assignment_branch_in_scope? enforces.
+    # branch scope — the same set Shifts::AssignmentScopeGuard enforces.
     branches  = Branch.for_business(current_user.business).active.order(:name)
     @branches = assignment_grant.all? ? branches : branches.where(id: assignment_grant.branch_ids)
   end
@@ -384,98 +383,19 @@ class ShiftAssignmentsController < ApplicationController
     @assignment.errors.empty?
   end
 
-  # Server-side twin of the regular employee picker (also used for floating): a
-  # regular or floating assignment may only be created for an employee who is both selectable by this user and
-  # available (no active assignment, or one ending within the window).
-  # Temporary coverage keeps its existing rules.
-  def assignment_employee_available?
-    return true unless @assignment.regular? || @assignment.floating?
-    return true if @assignment.user_id.blank?
-    return true if assignment_eligibility.eligible_users(regular_employee_pool)
-                                         .exists?(id: @assignment.user_id)
-
-    @assignment.errors.add(:base, :employee_not_available_for_assignment,
-                           count: assignment_eligibility.window_days)
-    false
+  # The shift-assignment scope rules live in Shifts::AssignmentScopeGuard, the
+  # single definition the API uses as well. These readers feed the form
+  # pickers from the same guard that create enforces.
+  def assignment_scope_guard
+    @assignment_scope_guard ||= Shifts::AssignmentScopeGuard.new(actor: current_user)
   end
 
-  # A regular assignment's branch must be inside the user's branch scope for
-  # assigning shifts (OrganizationAccess::BranchAccess) — enforced here, not
-  # only by the picker. Temporary coverage keeps its own rule below (any active
-  # branch except the user's own); floating has no branch.
-  def assignment_branch_in_scope?
-    return true unless @assignment.regular?
-    return true if @assignment.branch_id.blank? # model reports the missing branch
-    return true if assignment_grant.includes?(@assignment.branch_id.to_i)
-
-    @assignment.errors.add(:base, :branch_not_in_scope)
-    false
-  end
-
-  # Temporary coverage stores its target in the assignment's own branch_id —
-  # the employee's home branch stays on their untouched regular assignment. The
-  # target may be any active branch in the business except the user's own.
-  def coverage_branch_allowed?
-    return true unless @assignment.temporary_coverage?
-    return true if @assignment.branch_id.blank? # model reports the missing branch
-    return true if coverage_target_branches.exists?(id: @assignment.branch_id)
-
-    @assignment.errors.add(:base, :coverage_branch_not_allowed)
-    false
-  end
-
-  # A floating employee belongs to no branch, so only an All Branches assigner
-  # (who keeps seeing them afterwards) may make one: a narrower scope would
-  # otherwise move an employee out of every branch scope.
-  def floating_allowed?
-    return true unless @assignment.floating?
-    return true if floating_assigner?
-
-    @assignment.errors.add(:base, :floating_not_allowed)
-    false
-  end
-
-  def floating_assigner? = assignment_grant.all?
-
-  # Never a coverage target: the user's own branches — where they currently
-  # work, and the branches of their own assignment scope (the replacement for
-  # the retired "branches they manage"; an All Branches scope excludes only
-  # where they work, as for an assigner who managed nothing before).
-  def coverage_target_branches
-    own_branch_ids = BranchMembership.current_branch_ids(current_user)
-    own_branch_ids += assignment_grant.branch_ids unless assignment_grant.all?
-    Branch.for_business(current_user.business).active.where.not(id: own_branch_ids.uniq)
-  end
-
-  # The branch grant for shift assignment, most-specific first (assign_shifts →
-  # view_shifts → view_employees): the first held permission decides, with its
-  # own scope (OrganizationAccess::BranchAccess).
-  def assignment_grant
-    @assignment_grant ||= current_user.branch_access(:assign_shifts, :view_shifts, :view_employees)
-  end
-
-  def scoped_employees
-    EmployeeScope.new(current_user)
-                 .for_permissions(:assign_shifts, :view_shifts, :view_employees)
-                 .active
-  end
-
-  # Who a regular assignment may be created for, before eligibility. Employees
-  # without an active assignment belong to no branch and employees transferring
-  # in are still assigned elsewhere, so a manager's branch/area scope would hide
-  # exactly the people they need — the pool is the business's active employees
-  # and eligibility does the narrowing (the branch itself must still be in
-  # scope — #assignment_branch_in_scope?). A user whose scope reaches no branch
-  # (self, or unresolvable) stays limited to their scoped employees.
-  def regular_employee_pool
-    return scoped_employees unless assignment_grant.all? || assignment_grant.branch_ids.any?
-
-    current_user.business.users.active.where.not(id: current_user.id)
-  end
-
-  def assignment_eligibility
-    @assignment_eligibility ||= Shifts::AssignmentEligibility.new(business: current_user.business)
-  end
+  def assignment_grant          = assignment_scope_guard.grant
+  def floating_assigner?        = assignment_scope_guard.floating_assigner?
+  def coverage_target_branches  = assignment_scope_guard.coverage_target_branches
+  def scoped_employees          = assignment_scope_guard.scoped_employees
+  def regular_employee_pool     = assignment_scope_guard.regular_employee_pool
+  def assignment_eligibility    = assignment_scope_guard.eligibility
 
   def assignment_params
     params.require(:shift_assignment)

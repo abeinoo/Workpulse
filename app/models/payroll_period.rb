@@ -11,6 +11,8 @@ class PayrollPeriod < ApplicationRecord
   has_many   :payroll_snapshots,             dependent: :destroy
 
   STATUSES = %w[draft under_review branch_review_completed finalized paid].freeze
+  # The statuses #locked? is true for, for a database-side lock check.
+  LOCKED_STATUSES = %w[finalized paid].freeze
 
   enum :status, {
     draft:                    "draft",

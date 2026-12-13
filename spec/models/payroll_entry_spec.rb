@@ -176,12 +176,13 @@ RSpec.describe PayrollEntry, type: :model do
         expect(entry.reload.needs_review?).to be true
       end
 
-      it "never flags an entry once the period is locked" do
+      it "never changes or flags an entry once the period is locked: the new totals are refused" do
         create(:payroll_line_item, payroll_entry: entry, item_type: "cash_incentive",
                amount: 500.0, review_status: "approved")
         entry.payroll_period.update_column(:status, "finalized")
-        entry.recalculate_totals!
-        expect(entry.reload.needs_review?).to be false
+
+        expect { entry.recalculate_totals! }.to raise_error(ActiveRecord::RecordInvalid)
+        expect(entry.reload).to have_attributes(needs_review: false, total_bonuses: 0)
       end
     end
   end

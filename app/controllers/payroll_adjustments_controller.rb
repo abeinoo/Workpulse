@@ -26,13 +26,17 @@ class PayrollAdjustmentsController < ApplicationController
 
     authorize @adjustment
 
-    if @adjustment.save
-      materialise_line_item!(@adjustment, entry)
-      log_adjustment_action!(:adjustment_added, @adjustment)
+    # The adjustment, its line item, the entry totals and the audit row are
+    # written together (Payroll::ReviewAdjustmentCreator); @adjustment above
+    # only carries the authorization.
+    result = Payroll::ReviewAdjustmentCreator.call(actor: current_user, entry_id: entry.id,
+                                                   attributes: adjustment_params)
+    if result.ok?
       redirect_to payroll_period_payroll_entry_path(@period, entry),
                   notice: t("payroll_adjustments.submitted_for_review")
     else
-      @entry = entry
+      @adjustment = result.record
+      @entry      = entry
       render :new, status: :unprocessable_entity
     end
   end
@@ -106,21 +110,6 @@ class PayrollAdjustmentsController < ApplicationController
   def adjustment_params
     params.require(:payroll_adjustment)
           .permit(:adjustment_type, :amount, :reason, :already_paid, :payment_method, :paid_at)
-  end
-
-  # Creates a PayrollLineItem for a review-time adjustment so it immediately
-  # appears on the payroll entry page.
-  def materialise_line_item!(adjustment, entry)
-    entry.payroll_line_items.create!(
-      item_type:     adjustment.line_item_type,
-      amount:        adjustment.signed_amount,
-      description:   adjustment.reason,
-      source_type:   "PayrollAdjustment",
-      source_id:     adjustment.id,
-      review_status: adjustment.review_status,
-      already_paid:  adjustment.already_paid?
-    )
-    entry.recalculate_totals!
   end
 
   # Finds the line item that was created for this adjustment and updates its status.

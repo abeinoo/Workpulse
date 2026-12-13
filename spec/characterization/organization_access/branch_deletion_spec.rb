@@ -62,9 +62,10 @@ RSpec.describe "Branch deletion — history is never deleted (OA-6 / BUG-026)", 
   end
 
   context "when a legacy branch-linked payroll period exists" do
-    let!(:period) { create(:payroll_period, :finalized, business: business, branch: branch) }
+    # Built while open, then finalized: a finalized period's line items cannot be written.
+    let!(:period) { create(:payroll_period, business: business, branch: branch) }
     let!(:entry)  { create(:payroll_entry, payroll_period: period, user: employee) }
-    let!(:item)   { create(:payroll_line_item, payroll_entry: entry) }
+    let!(:item)   { create(:payroll_line_item, payroll_entry: entry).tap { lock_payroll_period!(period, :finalized) } }
 
     it "keeps the finalized period with its entries and line items" do
       expect { delete_branch }

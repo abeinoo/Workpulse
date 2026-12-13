@@ -953,8 +953,9 @@ RSpec.describe Payroll::EntryRecalculator do
     let(:other_period) do
       create(:payroll_period, business: business, period_year: 2026, period_month: 5, working_days: 22, status: "under_review")
     end
+    # Calculated while open, then finalized (a finalized period's line items cannot be written).
     let(:locked_period) do
-      create(:payroll_period, business: business, period_year: 2026, period_month: 4, working_days: 22, status: "finalized")
+      create(:payroll_period, business: business, period_year: 2026, period_month: 4, working_days: 22, status: "under_review")
     end
 
     before do
@@ -962,6 +963,7 @@ RSpec.describe Payroll::EntryRecalculator do
       build_initial_entry
       Payroll::EntryCalculator.call(period: other_period, user: employee, business: business)
       Payroll::EntryCalculator.call(period: locked_period, user: employee, business: business)
+      lock_payroll_period!(locked_period, :finalized)
     end
 
     it "recalculates every non-locked period that already has an entry for the user" do

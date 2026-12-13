@@ -4,13 +4,19 @@ module Shifts
       def success? = success
     end
 
-    def self.call(business:, params:)
-      new(business: business, params: params).call
+    # actor — the user making the assignment. When given (every user-facing
+    # caller), the assignment must also pass the actor's shift-assignment scope
+    # (Shifts::AssignmentScopeGuard, the same rules as the web form), and the
+    # actor is recorded as created_by. Without an actor (system and console
+    # callers), only the business checks apply.
+    def self.call(business:, params:, actor: nil)
+      new(business: business, params: params, actor: actor).call
     end
 
-    def initialize(business:, params:)
+    def initialize(business:, params:, actor: nil)
       @business = business
       @params   = params.to_h.symbolize_keys
+      @actor    = actor
     end
 
     def call
@@ -18,6 +24,13 @@ module Shifts
       return invalid_user_result  unless valid_business_user?
 
       assignment = ShiftAssignment.new(@params)
+      if @actor
+        return invalid_user_result unless @actor.business_id == @business.id
+
+        assignment.created_by = @actor
+        guard = AssignmentScopeGuard.new(actor: @actor)
+        return Result.new(success: false, error: assignment.errors.full_messages.join(", ")) unless guard.permit?(assignment)
+      end
 
       ActiveRecord::Base.transaction do
         close_existing_assignment!(assignment)
