@@ -24,7 +24,10 @@ class PayrollAdjustmentPolicy < ApplicationPolicy
     same_business? && can?(:manage_adjustments)
   end
 
+  # Instance-level only: whether this adjustment may be created depends on its
+  # employee and period, so a class-level check is refused (never raises).
   def create?
+    return false if record.is_a?(Class)
     return false if period_locked?
     same_business? && can?(:manage_adjustments) && record.user.present?
   end

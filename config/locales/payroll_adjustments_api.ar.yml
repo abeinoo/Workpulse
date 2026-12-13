@@ -1,0 +1,6 @@
+ar:
+  payroll_adjustments:
+    api:
+      user_required: "حقل user_id مطلوب"
+      invalid_amount: "يجب أن تكون قيمة amount رقمًا موجبًا بخانتين عشريتين على الأكثر"
+      invalid_adjustment_type: "يجب أن تكون قيمة adjustment_type إحدى القيم: %{types}"
