@@ -9,6 +9,13 @@ Rails.application.routes.draw do
   # OrganizationAccess::Accounts and deletion only through
   # OrganizationAccess::DeleteUser (BUG-051).
   devise_scope :user do
+    # Two-step sign-in (SEC-SIGNIN-1): identifier first, then the password or
+    # the "New to Work Pulse" screen. The password still posts to Devise's
+    # POST /users/sign_in.
+    post "users/sign_in/identifier", to: "users/sessions#identify",          as: :identify_user_session
+    get  "users/sign_in/password",   to: "users/sessions#password",          as: :password_user_session
+    get  "users/sign_in/welcome",    to: "users/sessions#new_to_work_pulse", as: :new_to_work_pulse_user_session
+
     get  "users/sign_up", to: "users/registrations#new",    as: :new_user_registration
     post "users",         to: "users/registrations#create", as: :user_registration
   end

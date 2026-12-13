@@ -6,6 +6,14 @@ Capybara.register_driver :selenium_chrome_headless_local do |app|
   options.add_argument("--no-sandbox")
   options.add_argument("--disable-gpu")
   options.add_argument("--window-size=1400,1000")
+  # No password manager: after a sign-in through the real form, Chrome's
+  # save-password / leaked-password bubble takes keyboard and mouse input, so
+  # the next example's typing and clicks are silently lost (seen in
+  # spec/system/sign_in_flow_spec.rb, the first spec to sign in through the UI).
+  options.add_preference("credentials_enable_service", false)
+  options.add_preference("profile.password_manager_enabled", false)
+  options.add_preference("profile.password_manager_leak_detection", false)
+  options.add_argument("--disable-features=PasswordLeakDetection,PasswordManagerOnboarding")
 
   Capybara::Selenium::Driver.new(app, browser: :chrome, options: options)
 end

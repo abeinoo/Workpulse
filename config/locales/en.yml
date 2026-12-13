@@ -114,11 +114,46 @@ en:
 
   auth:
     sign_in:
-      title: "Welcome back"
+      title: "Welcome to Work Pulse"
       subtitle: "Sign in to your account to continue"
       page_title: "Sign in — WorkPulse"
       submit: "Sign in"
       rate_limited: "Too many sign-in attempts. Please wait a few minutes and try again."
+      continue: "Continue"
+      phone_subtitle: "Enter your mobile number to continue."
+      email_subtitle: "Enter your email address to continue."
+      continue_with_email: "Continue with email"
+      continue_with_phone: "Continue with mobile number"
+      phone_placeholder: "Mobile number"
+      or: "or"
+      invalid_phone: "Enter a valid Egyptian or Saudi mobile number."
+      invalid_email: "Enter a valid email address."
+      password_title: "Enter your password"
+      password_subtitle: "Sign in to continue to Work Pulse."
+      continuing_as: "Signing in as"
+      change_identifier: "Change"
+      change_identifier_label: "Change mobile number or email"
+    new_to_work_pulse:
+      page_title: "Get started — WorkPulse"
+      title: "How would you like to use Work Pulse?"
+      subtitle: "There's no active Work Pulse account you can sign in to with this mobile number or email."
+      use_another: "Use a different mobile number or email"
+      join:
+        title: "Join an existing business"
+        description: "Work for a business that uses Work Pulse? Join your team there."
+        invitation: "Ask your employer for their Work Pulse invitation link or QR code, then open it to send a request to join."
+        approval: "An administrator of the business must approve your request before you can sign in."
+        set_up_account: "Already added by your employer? Set up your account"
+      create:
+        title: "Create a new business"
+        description: "Set up your business on Work Pulse."
+        contact_us: "Online business sign-up isn't available yet. Contact the Work Pulse team and we'll set up your business with you."
+    countries:
+      EG: "Egypt"
+      SA: "Saudi Arabia"
+    split:
+      headline: "Your team, shifts and branches — in one place."
+      footer: "© %{year} Work Pulse"
     register:
       title: "Create your account"
       subtitle: "Enter the mobile number your administrator registered for you, then choose a password"
@@ -127,6 +162,9 @@ en:
       not_available: "We couldn't create an account with these details. If you already have an account, sign in instead. Otherwise, ask your administrator to check the mobile number registered for you."
       rate_limited: "Too many attempts. Please wait a few minutes and try again."
     fields:
+      email: "Email address"
+      email_placeholder: "name@example.com"
+      country_code: "Country code"
       login: "Phone number or email"
       login_placeholder: "e.g. +966500000000"
       mobile_number: "Mobile number"
