@@ -96,6 +96,69 @@ RSpec.describe "API v1 — cookie session CSRF", type: :request do
       expect(response).to have_http_status(:forbidden)
     end
 
+    # Each header alone marks a browser; ordinary page JavaScript can neither
+    # set nor remove Origin or Sec-Fetch-* (forbidden request headers).
+    {
+      "Origin only (cross-site)"                 => { "Origin" => "https://evil.example" },
+      "Origin only (sibling subdomain)"          => { "Origin" => "https://other.example.com" },
+      "Origin: null (sandboxed / privacy mode)"  => { "Origin" => "null" },
+      "Sec-Fetch-Site only (cross-site)"         => { "Sec-Fetch-Site" => "cross-site" },
+      "Sec-Fetch-Site: same-site (sibling)"      => { "Sec-Fetch-Site" => "same-site",
+                                                      "Origin" => "https://other.example.com" },
+      "Sec-Fetch-Site: same-origin"              => { "Sec-Fetch-Site" => "same-origin" },
+      "Sec-Fetch-Site: none"                     => { "Sec-Fetch-Site" => "none" },
+      "Sec-Fetch-Mode only"                      => { "Sec-Fetch-Mode" => "cors" },
+      "Sec-Fetch-Mode: navigate (form POST)"     => { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
+    }.each do |label, headers|
+      it "refuses a browser write with #{label} and no token" do
+        expect { create_shift(headers) }.not_to change(Shift, :count)
+        expect_legacy_error(:forbidden, message: I18n.t("api.errors.csrf_refused"))
+      end
+    end
+
+    it "refuses a missing, an invalid and another session's token before the action runs" do
+      other_token = session_csrf_token.tap { reset! }
+      sign_in owner
+      session_csrf_token
+      expect_any_instance_of(Api::V1::ShiftsController).not_to receive(:create)
+
+      [ {}, { "X-CSRF-Token" => "forged-token" }, { "X-CSRF-Token" => other_token },
+        { "X-CSRF-Token" => "" } ].each do |token_header|
+        create_shift(cross_site.merge(token_header))
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    it "accepts a same-origin browser write that carries the session's token" do
+      token = session_csrf_token
+
+      expect { create_shift("Origin" => "http://www.example.com", "Sec-Fetch-Site" => "same-origin",
+                            "Sec-Fetch-Mode" => "cors", "X-CSRF-Token" => token) }.to change(Shift, :count).by(1)
+    end
+
+    it "checks a form POST overridden to GET as a write: refused before any action runs" do
+      expect_any_instance_of(Api::V1::ShiftsController).not_to receive(:index)
+
+      expect do
+        post "/api/v1/shifts", params: { _method: "get", shift: { name: "Forged" } },
+                               headers: cross_site.merge("Accept" => "application/json")
+      end.not_to change(Shift, :count)
+      expect_legacy_error(:forbidden, message: I18n.t("api.errors.csrf_refused"))
+    end
+
+    it "logs a refusal without the token, the session cookie or the request payload" do
+      token = session_csrf_token
+      logged = []
+      allow(Rails.logger).to receive(:warn).and_wrap_original { |original, line| logged << line.to_s; original.call(line) }
+
+      post "/api/v1/shifts", params: { shift: { name: "Secret payload" } },
+                             headers: cross_site.merge("X-CSRF-Token" => "#{token}x"), as: :json
+
+      line = logged.grep(/api\.csrf_refused/).sole
+      expect(JSON.parse(line).keys).to contain_exactly("event", "controller", "action", "user_id", "request_id")
+      expect(line).not_to include(token, "Secret payload", "_work_pulse_session")
+    end
+
     it "keeps reads working without a token" do
       get "/api/v1/shifts", headers: cross_site, as: :json
 

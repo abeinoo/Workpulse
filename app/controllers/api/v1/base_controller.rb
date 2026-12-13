@@ -53,7 +53,9 @@ module Api
       # browser enforcement first, all cookie writes once the mobile app has
       # moved to tokens).
       def verify_browser_cookie_write
-        return if request.get? || request.head?
+        # The method as sent (request.method), not as rewritten by a `_method`
+        # override, so a POST overridden to GET is still checked as a write.
+        return if %w[GET HEAD].include?(request.method)
         return unless current_api_session.nil? && user_signed_in?
         return if cookie_write_verified?
 
