@@ -1408,6 +1408,7 @@ paths:
     post:
       tags: [Payroll]
       summary: Add an adjustment (manage_adjustments; not on locked periods)
+      description: "Records a review-time adjustment on the employee's entry in this period, exactly as the web form records one. It is always created pending_review (owners included) and counts toward net salary only after a different user with approve_adjustments approves it; it is written to the payroll audit log together with its line item, or not at all. Requires manage_adjustments; the employee must have an entry in this period that the caller can see and be inside the caller's manage_adjustments employee scope (or be the caller), otherwise 404. A finalized or paid period is 422. A missing user_id, an invalid amount (a positive amount with at most 2 decimal places), an unknown adjustment_type or a missing reason is 422."
       requestBody:
         content:
           application/json:
@@ -1416,10 +1417,11 @@ paths:
               properties:
                 payroll_adjustment:
                   type: object
+                  required: [user_id, adjustment_type, amount, reason]
                   properties:
                     user_id: { type: integer }
                     adjustment_type: { type: string }
-                    amount: { type: number }
+                    amount: { oneOf: [ { type: string }, { type: number } ], description: "Positive, at most 2 decimal places" }
                     reason: { type: string }
       responses:
         "201": { $ref: "#/components/responses/Created" }

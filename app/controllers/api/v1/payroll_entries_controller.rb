@@ -70,23 +70,7 @@ module Api
 
       def bonus_requested? = entry_params[:bonus_amount].present?
 
-      # Payroll money columns are decimal(12, 2).
-      MAX_BONUS_AMOUNT = BigDecimal("9999999999.99")
-
-      # The bonus as an exact decimal: a positive number with at most two
-      # decimal places that fits the money columns, never parsed through Float
-      # arithmetic. nil when it is not one.
-      def bonus_amount
-        raw = entry_params[:bonus_amount]
-        return nil unless raw.is_a?(String) || raw.is_a?(Numeric)
-
-        amount = BigDecimal(raw.to_s.strip)
-        return nil unless amount.finite? && amount.positive? && amount <= MAX_BONUS_AMOUNT
-
-        amount if amount.round(2) == amount
-      rescue ArgumentError, TypeError
-        nil
-      end
+      def bonus_amount = Payroll::AmountInput.parse(entry_params[:bonus_amount])
 
       def bonus_attributes(amount)
         { adjustment_type: "cash_incentive", amount: amount,

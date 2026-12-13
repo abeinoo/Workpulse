@@ -77,6 +77,32 @@ RSpec.describe PayrollAdjustmentPolicy, type: :model do
     it "denies employee" do
       expect(subject.new(employee, adjustment).create?).to be false
     end
+
+    it "refuses a class-level check without raising, for the owner too" do
+      owner = create(:user, :owner, business: business)
+
+      [ owner, super_admin, accountant, employee ].each do |user|
+        expect(subject.new(user, PayrollAdjustment).create?).to be false
+      end
+    end
+
+    it "denies the owner for another business's adjustment" do
+      owner = create(:user, :owner, business: create(:business))
+
+      expect(subject.new(owner, adjustment).create?).to be false
+    end
+
+    %i[finalized paid].each do |status|
+      it "denies everyone, the owner included, once the period is #{status}" do
+        owner = create(:user, :owner, business: business)
+        locked = PayrollAdjustment.new(business: business, user: employee, payroll_period: period,
+                                       period_month: period.period_month, period_year: period.period_year)
+        period.update_column(:status, status.to_s)
+
+        expect(subject.new(owner, locked).create?).to be false
+        expect(subject.new(accountant, locked).create?).to be false
+      end
+    end
   end
 
   # adjustment is created_by: manager (see top-level let).
