@@ -41,6 +41,14 @@ class PayrollLineItem < ApplicationRecord
   }
 
   validates :item_type, :amount, :review_status, presence: true
+  # A finalized or paid period's line items are history: none is added,
+  # changed or removed (PayrollEntry::FROZEN_WHILE_LOCKED is the entry-side
+  # twin). Every payroll service already refuses locked periods; this is the
+  # backstop for any caller that does not.
+  # A save of a persisted item that changes nothing writes nothing, so it is
+  # not checked.
+  validate :period_not_locked, if: -> { new_record? || changed? }
+  before_destroy :refuse_destroy_while_locked
 
   def addition?
     amount.to_f >= 0
@@ -144,5 +152,30 @@ class PayrollLineItem < ApplicationRecord
   # is at most one per entry, so the item_type alone is a safe key there.
   def waiver_identity
     source_id.present? ? [ item_type, source_id ] : [ item_type ]
+  end
+
+  private
+
+  def period_not_locked
+    errors.add(:base, :period_locked) if stored_period_locked?
+  end
+
+  def refuse_destroy_while_locked
+    return unless stored_period_locked?
+
+    errors.add(:base, :period_locked)
+    throw :abort
+  end
+
+  # The period of the entry the item belongs to as stored (or, for a new item,
+  # as given), so re-pointing an item away from a locked entry is refused too.
+  # Read from the database every time (never a loaded association, which may
+  # be stale), as one indexed EXISTS lookup.
+  def stored_period_locked?
+    entry_id = new_record? ? payroll_entry_id : payroll_entry_id_was
+    return false if entry_id.nil?
+
+    PayrollPeriod.where(status: PayrollPeriod::LOCKED_STATUSES,
+                        id: PayrollEntry.where(id: entry_id).select(:payroll_period_id)).exists?
   end
 end

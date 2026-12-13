@@ -1,0 +1,15 @@
+en:
+  activerecord:
+    errors:
+      models:
+        payroll_entry:
+          period_locked: "The payroll period is finalized or paid; its entries can no longer change. Record a correction as an adjustment in an open period."
+        payroll_line_item:
+          period_locked: "The payroll period is finalized or paid; its line items can no longer change. Record a correction as an adjustment in an open period."
+  payroll_entries:
+    api:
+      period_locked:
+        finalized: "Cannot modify a finalized payroll entry"
+        paid: "Cannot modify a paid payroll entry"
+      invalid_bonus_amount: "bonus_amount must be a positive amount with at most 2 decimal places"
+      default_bonus_reason: "Manual incentive"

@@ -1371,7 +1371,8 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
       tags: [Payroll]
-      summary: Add a bonus and/or notes (regenerate_payroll; not on paid periods)
+      summary: Add a bonus and/or notes (regenerate_payroll; not on finalized or paid periods)
+      description: "Requires regenerate_payroll. A finalized or paid period's entry is never modified: 422 (`Cannot modify a finalized payroll entry` / `Cannot modify a paid payroll entry`). bonus_amount (a positive amount with at most 2 decimal places, sent as a string or number) is recorded as a pending review-time cash_incentive adjustment, exactly as the web form records one: it additionally requires manage_adjustments (403 otherwise), is written to the payroll audit log, and counts toward net salary only after a different user with approve_adjustments approves it. bonus_description becomes the adjustment's reason. An invalid amount is 422. The bonus and the notes are written together or not at all."
       requestBody:
         content:
           application/json:
@@ -1381,7 +1382,7 @@ paths:
                 payroll_entry:
                   type: object
                   properties:
-                    bonus_amount: { type: number }
+                    bonus_amount: { oneOf: [ { type: string }, { type: number } ], description: "Positive, at most 2 decimal places" }
                     bonus_description: { type: string }
                     notes: { type: string }
       responses:

@@ -90,14 +90,16 @@ RSpec.describe "Payroll deduction waivers", type: :request do
   end
 
   describe "employee payslip visibility" do
-    let(:finalized) { create(:payroll_period, :finalized, business: business, period_year: 2025, period_month: 5) }
+    let(:finalized) { create(:payroll_period, business: business, period_year: 2025, period_month: 5) }
     let(:f_entry) do
       create(:payroll_entry, :approved, payroll_period: finalized, user: employee,
              base_salary: 5_000.0, total_deductions: 0.0, net_salary: 5_000.0)
     end
+    # Built while open, then locked: a locked period's line items cannot be written.
     let!(:waived) do
       create(:payroll_line_item, :manual_deduction, :deduction_waived,
              payroll_entry: f_entry, amount: -100.0)
+        .tap { lock_payroll_period!(finalized, :finalized) }
     end
 
     it "does not expose waiver details (reason/original amount) to the employee" do

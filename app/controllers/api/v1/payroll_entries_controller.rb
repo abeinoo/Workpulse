@@ -20,15 +20,36 @@ module Api
         render_success(entry_json(@entry, detailed: true))
       end
 
+      # Notes, and an optional bonus that is recorded as a pending review-time
+      # adjustment (Payroll::ReviewAdjustmentCreator, the web form's path): it
+      # counts toward net salary only once another user approves it. A
+      # finalized or paid period's entry is never modified. Everything is
+      # written together or not at all.
       def update
         authorize @entry
-        return render_error("Cannot modify a paid payroll entry") if @entry.payroll_period.paid?
+        period = @entry.payroll_period
+        return render_error(t("payroll_entries.api.period_locked.#{period.lock_reason}")) if period.locked?
 
-        if entry_params[:bonus_amount].present?
-          add_bonus(@entry, entry_params[:bonus_amount].to_f, entry_params[:bonus_description])
+        bonus = bonus_requested? ? bonus_amount : nil
+        return render_error(t("payroll_entries.api.invalid_bonus_amount")) if bonus_requested? && bonus.nil?
+
+        authorize bonus_adjustment_for_authorization(period), :create? if bonus
+
+        error = nil
+        ActiveRecord::Base.transaction do
+          if bonus
+            result = Payroll::ReviewAdjustmentCreator.call(actor: current_user, entry_id: @entry.id,
+                                                           attributes: bonus_attributes(bonus))
+            unless result.ok?
+              error = result.error
+              raise ActiveRecord::Rollback
+            end
+          end
+          @entry.update!(notes: entry_params[:notes]) unless entry_params[:notes].nil?
         end
+        return render_error(error) if error
 
-        @entry.update!(notes: entry_params[:notes]) if entry_params[:notes]
+        @entry.reload
         Payroll::EntryViewAudit.record(actor: current_user, entries: [ @entry ], source: "api_payroll_entry_update")
         render_success(entry_json(@entry, detailed: true))
       rescue ActiveRecord::RecordInvalid => e
@@ -47,19 +68,36 @@ module Api
         params.require(:payroll_entry).permit(:bonus_amount, :bonus_description, :notes)
       end
 
-      def add_bonus(entry, amount, description)
-        return if amount <= 0
+      def bonus_requested? = entry_params[:bonus_amount].present?
 
-        ActiveRecord::Base.transaction do
-          entry.payroll_line_items.create!(
-            item_type:     "cash_incentive",
-            amount:        amount.round(2),
-            description:   description.presence || "Manual incentive",
-            review_status: "approved",
-            already_paid:  false
-          )
-          entry.recalculate_totals!
-        end
+      # Payroll money columns are decimal(12, 2).
+      MAX_BONUS_AMOUNT = BigDecimal("9999999999.99")
+
+      # The bonus as an exact decimal: a positive number with at most two
+      # decimal places that fits the money columns, never parsed through Float
+      # arithmetic. nil when it is not one.
+      def bonus_amount
+        raw = entry_params[:bonus_amount]
+        return nil unless raw.is_a?(String) || raw.is_a?(Numeric)
+
+        amount = BigDecimal(raw.to_s.strip)
+        return nil unless amount.finite? && amount.positive? && amount <= MAX_BONUS_AMOUNT
+
+        amount if amount.round(2) == amount
+      rescue ArgumentError, TypeError
+        nil
+      end
+
+      def bonus_attributes(amount)
+        { adjustment_type: "cash_incentive", amount: amount,
+          reason: entry_params[:bonus_description].presence || t("payroll_entries.api.default_bonus_reason") }
+      end
+
+      # Built only for PayrollAdjustmentPolicy#create? (manage_adjustments, the
+      # entry's business, an unlocked period); never saved.
+      def bonus_adjustment_for_authorization(period)
+        PayrollAdjustment.new(business: current_user.business, payroll_period: period, user: @entry.user,
+                              period_month: period.period_month, period_year: period.period_year)
       end
 
       def entry_json(entry, detailed: false)
