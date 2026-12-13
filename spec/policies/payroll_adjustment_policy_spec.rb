@@ -6,7 +6,12 @@ RSpec.describe PayrollAdjustmentPolicy, type: :model do
   let(:super_admin) { create(:user, :super_admin, business: business) }
   let(:accountant)  { create(:user, :accountant,  business: business) }
   let(:manager)     { create(:user, :branch_manager, business: business) }
-  let(:employee)    { create(:user, business: business) }
+  # Works at `branch` (a current shift assignment), inside the manager's scope.
+  let(:employee) do
+    create(:user, business: business).tap do |user|
+      create(:shift_assignment, user: user, branch: branch, shift: create(:shift, :fixed_time, business: business))
+    end
+  end
 
   before do
     manage_branch!(manager, branch)
@@ -72,6 +77,17 @@ RSpec.describe PayrollAdjustmentPolicy, type: :model do
 
     it "permits branch_manager for their employee" do
       expect(subject.new(manager, adjustment).create?).to be true
+    end
+
+    it "denies branch_manager for an employee outside their manage_adjustments scope" do
+      outsider = create(:user, business: business)
+      record   = build(:payroll_adjustment, :cash_incentive, payroll_period: period, user: outsider, created_by: manager)
+      expect(subject.new(manager, record).create?).to be false
+    end
+
+    it "permits branch_manager for their own adjustment" do
+      record = build(:payroll_adjustment, :cash_incentive, payroll_period: period, user: manager, created_by: manager)
+      expect(subject.new(manager, record).create?).to be true
     end
 
     it "denies employee" do

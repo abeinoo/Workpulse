@@ -9,7 +9,8 @@ RSpec.describe "Adjustments workflow", type: :request do
 
   # Branch manager: may create adjustment requests (manage_adjustments) and also
   # holds approve_adjustments — but must never approve their OWN request.
-  let(:manager)  { create(:user, :branch_manager, business: business) }
+  # Their branch scope covers `branch`, where `employee` works.
+  let(:manager)  { create(:user, :branch_manager, business: business).tap { |user| manage_branch!(user, branch) } }
   # Accountant: a different user who can approve.
   let(:approver) { create(:user, :accountant, business: business) }
   let(:shift) { create(:shift, :fixed_time, business: business) }
