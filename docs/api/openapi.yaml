@@ -885,6 +885,9 @@ paths:
     patch:
       tags: [Attendance]
       summary: Adjust check-in/out times (requires manage_attendance; audited)
+      description: >-
+        The employee must be inside the caller's manage_attendance scope, or be the caller.
+        A record the caller can see through view_attendance but not manage is answered 403.
       requestBody:
         content:
           application/json:

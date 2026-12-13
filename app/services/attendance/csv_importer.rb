@@ -43,16 +43,21 @@ module Attendance
       def headers_valid? = headers_valid
     end
 
-    def self.parse(csv_data, business:)
-      new(business: business).parse(csv_data)
+    # allowed_user_ids: the employees the acting user may write attendance for
+    # (AttendanceRecordPolicy.writable_employees). Checked when the file is
+    # previewed AND again when the import is confirmed, against the confirming
+    # user — rows for anyone else are refused and nothing is written for them.
+    def self.parse(csv_data, business:, allowed_user_ids:)
+      new(business: business, allowed_user_ids: allowed_user_ids).parse(csv_data)
     end
 
-    def self.execute(import_log)
-      new(business: import_log.business).execute(import_log)
+    def self.execute(import_log, allowed_user_ids:)
+      new(business: import_log.business, allowed_user_ids: allowed_user_ids).execute(import_log)
     end
 
-    def initialize(business:)
-      @business = business
+    def initialize(business:, allowed_user_ids:)
+      @business         = business
+      @allowed_user_ids = allowed_user_ids.map(&:to_i).to_set
     end
 
     # ── Phase 1: parse & validate ─────────────────────────────────────────────
@@ -105,7 +110,12 @@ module Attendance
           errs << "employee_code is required"
         else
           user = @business.users.find_by(employee_code: employee_code)
-          errs << "Employee '#{employee_code}' not found" unless user
+          if user.nil?
+            errs << "Employee '#{employee_code}' not found"
+          elsif !@allowed_user_ids.include?(user.id)
+            errs << "Employee '#{employee_code}' is outside your permitted scope"
+            user = nil
+          end
         end
 
         if time_str.blank?
@@ -161,6 +171,10 @@ module Attendance
       valid_rows.each do |row|
         begin
           user      = @business.users.find_by!(employee_code: row["employee_code"])
+          unless @allowed_user_ids.include?(user.id)
+            raise ArgumentError, "Employee '#{row['employee_code']}' is outside your permitted scope"
+          end
+
           check_in  = parse_datetime(row["check_in_at"])
           check_out = row["check_out_at"].present? ? parse_datetime(row["check_out_at"]) : nil
           work_date = Date.parse(row["work_date"])

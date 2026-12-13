@@ -49,10 +49,9 @@
           <div class="am-alert-item__body">
             <p class="am-alert-item__title"><%= t("dashboard.area_manager.alerts.missing_checkouts", count: missing.size) %></p>
             <p class="am-alert-item__names">
-              <% can_fix = policy(AttendanceRecord).update? %>
               <%= safe_join(missing.first(5).map { |rec|
                     name = "#{rec.user.full_name} (#{t("dashboard.time_in")} #{local_time(rec.check_in_at)})"
-                    can_fix ? link_to(name, edit_attendance_record_path(rec)) : name
+                    @attendance_fix_ids.include?(rec.user_id) ? link_to(name, edit_attendance_record_path(rec)) : name
                   }, t("support.array.words_connector")) %>
               <% if missing.size > 5 %>&hellip;<% end %>
             </p>

@@ -277,6 +277,25 @@ RSpec.describe "Home dashboard consolidation", type: :request do
       expect(card.css("a").map { _1["href"] }).to eq([ attendance_records_path(user_id: present.id) ])
     end
 
+    it "offers Edit only for employees inside the manage_attendance scope, not the wider view scope (P2-3)" do
+      set_branch_scope!(manager.permission_role, :view_attendance, PermissionRole::SELECTED_BRANCHES,
+                        branches: [ own_branch, other_branch ])
+      inside  = staff(own_branch, "Inside")
+      outside = staff(other_branch, "Outside")
+      inside_record  = checked_in(inside, own_branch)
+      outside_record = checked_in(outside, other_branch)
+      sign_in manager
+      get root_path
+
+      links = lambda do |name|
+        html.css('[data-testid="workforce-who-here"] [data-testid="team-member"]')
+            .find { _1.text.include?(name) }.css("a").map { _1["href"] }
+      end
+      expect(links.call("Inside Staff")).to include(edit_attendance_record_path(inside_record))
+      expect(links.call("Outside Staff")).to include(attendance_records_path(user_id: outside.id))
+      expect(links.call("Outside Staff")).not_to include(edit_attendance_record_path(outside_record))
+    end
+
     it "is the first section, in the approved order" do
       checked_in(staff(own_branch, "Someone"), own_branch)
       create(:payroll_period, business: business)
