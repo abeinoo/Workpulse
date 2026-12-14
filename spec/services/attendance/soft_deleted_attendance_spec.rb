@@ -180,11 +180,11 @@ RSpec.describe "Soft-deleted attendance records" do
 
     it "the CSV import creates a new active record" do
       csv    = "employee_code,time\nE100,2026-12-01 09:00\nE100,2026-12-01 17:00\n"
-      parsed = Attendance::CsvImporter.parse(csv, business: business)
+      parsed = Attendance::CsvImporter.parse(csv, business: business, allowed_user_ids: business.users.ids)
       log = AttendanceImportLog.create!(business: business, imported_by: hr, filename: "t.csv", status: "pending",
                                         total_rows: parsed.total_rows, imported_rows: 0, failed_rows_count: 0,
                                         metadata: { "preview" => parsed.rows })
-      Attendance::CsvImporter.execute(log)
+      Attendance::CsvImporter.execute(log, allowed_user_ids: log.business.users.ids)
       expect(active_records.count).to eq(1)
       expect_history_kept
     end

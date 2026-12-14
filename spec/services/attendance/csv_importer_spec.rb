@@ -24,7 +24,7 @@ RSpec.describe Attendance::CsvImporter do
   end
 
   def run_import(csv_string, biz: business, user: nil)
-    result = described_class.parse(csv_string, business: biz)
+    result = described_class.parse(csv_string, business: biz, allowed_user_ids: biz.users.ids)
     raise "Parse failed: #{result.header_error}" unless result.headers_valid?
 
     log = AttendanceImportLog.create!(
@@ -38,7 +38,7 @@ RSpec.describe Attendance::CsvImporter do
       metadata:          { "preview" => result.rows }
     )
 
-    described_class.execute(log)
+    described_class.execute(log, allowed_user_ids: log.business.users.ids)
     log.reload
   end
 
@@ -136,7 +136,7 @@ RSpec.describe Attendance::CsvImporter do
         { code: "MULTI004", time: "#{work_day} 13:00" },
         { code: "MULTI004", time: "#{work_day} 17:00" }
       )
-      result = described_class.parse(csv, business: business)
+      result = described_class.parse(csv, business: business, allowed_user_ids: business.users.ids)
       expect(result.rows.first["punch_count"]).to eq(4)
     end
   end
@@ -196,7 +196,7 @@ RSpec.describe Attendance::CsvImporter do
             "NIGHT001,2026-05-24 23:00:00\n" \
             "NIGHT001,2026-05-25 01:00:00\n"
 
-      result = described_class.parse(csv, business: night_business)
+      result = described_class.parse(csv, business: night_business, allowed_user_ids: night_business.users.ids)
 
       expect(result.headers_valid?).to be true
       expect(result.rows.count { |r| r["valid"] }).to eq(1)
@@ -446,14 +446,14 @@ RSpec.describe Attendance::CsvImporter do
     it "rejects the old format with check_in_at / check_out_at columns" do
       csv = "employee_code,check_in_at,check_out_at\n" \
             "EMP001,2026-05-24 09:00,2026-05-24 17:00\n"
-      result = described_class.parse(csv, business: business)
+      result = described_class.parse(csv, business: business, allowed_user_ids: business.users.ids)
 
       expect(result.headers_valid?).to be false
       expect(result.header_error).to include("Old format detected")
     end
 
     it "rejects a CSV missing the time column" do
-      result = described_class.parse("employee_code\nEMP001\n", business: business)
+      result = described_class.parse("employee_code\nEMP001\n", business: business, allowed_user_ids: business.users.ids)
 
       expect(result.headers_valid?).to be false
       expect(result.header_error).to   include("time")
@@ -463,7 +463,7 @@ RSpec.describe Attendance::CsvImporter do
   describe "parse phase — row validation" do
     it "marks a row invalid for an unknown employee_code" do
       csv    = "employee_code,time\nUNKNOWN,2026-05-24 09:00\n"
-      result = described_class.parse(csv, business: business)
+      result = described_class.parse(csv, business: business, allowed_user_ids: business.users.ids)
 
       expect(result.rows.first["valid"]).to  be false
       expect(result.rows.first["errors"].first).to include("not found")
@@ -472,7 +472,7 @@ RSpec.describe Attendance::CsvImporter do
     it "marks a row invalid for an unparseable datetime" do
       make_employee(code: "BAD001")
       csv    = "employee_code,time\nBAD001,not-a-date\n"
-      result = described_class.parse(csv, business: business)
+      result = described_class.parse(csv, business: business, allowed_user_ids: business.users.ids)
 
       expect(result.rows.first["valid"]).to be false
       expect(result.rows.first["errors"].first).to include("not a valid datetime")
@@ -486,7 +486,7 @@ RSpec.describe Attendance::CsvImporter do
         { code: "COUNT001", time: "#{work_day} 09:00" },
         { code: "COUNT001", time: "#{work_day} 17:00" }
       )
-      result = described_class.parse(csv, business: business)
+      result = described_class.parse(csv, business: business, allowed_user_ids: business.users.ids)
 
       expect(result.total_rows).to                            eq(2)
       expect(result.rows.count { |r| r["valid"] }).to         eq(1)
@@ -505,7 +505,7 @@ RSpec.describe Attendance::CsvImporter do
              shift_assignment: employee.shift_assignments.first)
 
       csv    = build_csv({ code: "PARSE001", time: "#{work_day} 08:00" })
-      result = described_class.parse(csv, business: business)
+      result = described_class.parse(csv, business: business, allowed_user_ids: business.users.ids)
 
       expect(result.rows.first["valid"]).to  be true
       expect(result.rows.first["errors"]).to be_empty
@@ -520,7 +520,7 @@ RSpec.describe Attendance::CsvImporter do
         { code: "DEDUP001", time: "#{work_day} 09:00" },
         { code: "DEDUP001", time: "#{work_day} 17:00" }
       )
-      result = described_class.parse(csv, business: business)
+      result = described_class.parse(csv, business: business, allowed_user_ids: business.users.ids)
       # After dedup: 2 unique punches → 1 paired record (IN + OUT)
       paired = result.rows.select { |r| r["valid"] }
       expect(paired.size).to            eq(1)
@@ -987,6 +987,46 @@ RSpec.describe Attendance::CsvImporter do
             "PAY009,2026-05-02 09:00:00\n" \
             "PAY009,2026-05-02 17:00:00\n"
       run_import(csv)
+    end
+  end
+
+  # ── Writer scope (P2-3) ────────────────────────────────────────────────────
+
+  describe "allowed_user_ids" do
+    let(:work_day) { Date.current - 1 }
+    let!(:inside)  { make_employee(code: "IN001") }
+    let!(:outside) { make_employee(code: "OUT001") }
+    let(:csv) do
+      build_csv({ code: "IN001",  time: "#{work_day} 09:00:00" }, { code: "IN001",  time: "#{work_day} 17:00:00" },
+                { code: "OUT001", time: "#{work_day} 09:00:00" }, { code: "OUT001", time: "#{work_day} 17:00:00" })
+    end
+
+    it "marks a row for an employee outside the allowed set invalid at preview" do
+      result = described_class.parse(csv, business: business, allowed_user_ids: [ inside.id ])
+
+      expect(result.rows.select { |r| r["valid"] }.map { |r| r["employee_code"] }).to eq([ "IN001" ])
+      expect(result.rows.reject { |r| r["valid"] }.flat_map { |r| r["errors"] })
+        .to all(eq("Employee 'OUT001' is outside your permitted scope"))
+    end
+
+    it "writes nothing for a previewed row whose employee is outside the confirming user's set" do
+      parsed = described_class.parse(csv, business: business, allowed_user_ids: [ inside.id, outside.id ])
+      log = AttendanceImportLog.create!(business: business, imported_by: create(:user, business: business),
+                                        filename: "t.csv", status: "pending", total_rows: parsed.total_rows,
+                                        imported_rows: 0, failed_rows_count: 0, metadata: { "preview" => parsed.rows })
+
+      described_class.execute(log, allowed_user_ids: [ inside.id ])
+
+      expect(AttendanceRecord.where(user: inside)).to exist
+      expect(AttendanceRecord.where(user: outside)).not_to exist
+      expect(log.reload.imported_rows).to eq(1)
+      expect(log.failed_rows_count).to eq(1)
+    end
+
+    it "refuses every row when the allowed set is empty" do
+      result = described_class.parse(csv, business: business, allowed_user_ids: [])
+
+      expect(result.rows).to all(include("valid" => false))
     end
   end
 end

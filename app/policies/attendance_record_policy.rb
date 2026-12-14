@@ -2,8 +2,23 @@ class AttendanceRecordPolicy < ApplicationPolicy
   def index?   = true  # scope handles isolation
   def show?    = can?(:view_attendance) || own_record?
   def create?  = can?(:manage_attendance)  # manual entry by authorized users
-  def update?  = can?(:manage_attendance)
-  def destroy? = can?(:delete_attendance)
+  # An edit or a deletion needs the writing permission AND its own scope over
+  # the record's employee — never the view_attendance scope the record was
+  # loaded through, which may be wider (P2-3).
+  def update?  = writable_record?(:manage_attendance)
+  def destroy? = writable_record?(:delete_attendance)
+
+  # The employees whose attendance `user` may write through `permission`: the
+  # employees its scope reaches (EmployeeScope) plus the user's own, as the
+  # record scope adds the user's own records. Nobody without the permission.
+  # The single rule for record edits, deletion and the punch CSV import.
+  def self.writable_employees(user, permission = :manage_attendance)
+    return User.none unless user.can?(permission)
+
+    employees = User.where(business_id: user.business_id)
+    in_scope  = EmployeeScope.new(user).for_permission(permission).select(:id)
+    employees.where(id: in_scope).or(employees.where(id: user.id))
+  end
 
   # Class-level gate for the per-employee attendance summary report
   # (GET /api/v1/reports/attendance). Attendance data needs view_attendance —
@@ -24,6 +39,12 @@ class AttendanceRecordPolicy < ApplicationPolicy
   end
 
   private
+
+  def writable_record?(permission)
+    return false if record.is_a?(Class)
+
+    self.class.writable_employees(user, permission).exists?(id: record.user_id)
+  end
 
   def own_record?
     record.user_id == user.id

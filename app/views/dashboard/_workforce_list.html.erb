@@ -3,14 +3,14 @@
     time worked, minutes late, status, Edit / History / Request on behalf).
     Locals: key, title, entries ([user, record] pairs, already classified and
     ordered by DashboardController#classify_team), empty_text, absent_ids,
-    can_fix, link_label / link_url (optional). The first VISIBLE rows are
+    link_label / link_url (optional). The first VISIBLE rows are
     always shown; the rest are one click away — nobody is dropped. %>
 <% visible_limit = 8 %>
 <% visible = entries.first(visible_limit) %>
 <% more    = entries.drop(visible_limit) %>
 <% row = lambda do |emp, rec|
      render("dashboard/team_member", emp: emp, rec: rec, expected: absent_ids.include?(emp.id),
-                                     can_fix: can_fix, can_request: @request_on_behalf_ids.include?(emp.id))
+                                     can_fix: @attendance_fix_ids.include?(emp.id), can_request: @request_on_behalf_ids.include?(emp.id))
    end %>
 
 <div class="home-subsection home-workforce__list" id="home-<%= key %>" data-testid="workforce-<%= key %>">

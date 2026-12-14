@@ -38,7 +38,7 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 | `POST /api/v1/attendance/punch` | D | device's business; employee by `employee_code` then id within that business | 200 punch payload | 401 token; 404 employee; 422 timestamp / rule |
 | `GET /api/v1/attendance_records` | S | `AttendanceRecordPolicy::Scope` | 200 array (current business month by default) | bad dates silently fall back |
 | `GET /api/v1/attendance_records/:id` | S | scope + `show?` | 200 record + adjustments | 403 / 404 |
-| `PATCH /api/v1/attendance_records/:id` | S | scope + `manage_attendance` | 200 | 403 / 404 / 422 |
+| `PATCH /api/v1/attendance_records/:id` | S | `manage_attendance` within its own scope (own record included) | 200 | 403 / 404 / 422 |
 | `GET /api/v1/employee_requests` | S | `EmployeeRequestPolicy::Scope` | 200 array | – |
 | `POST /api/v1/employee_requests` | S | created for `current_user` | 201 | 422 `Failed to submit request` + full messages |
 | `GET /api/v1/employee_requests/:id` | S | scope + `show?` | 200 | 404 |
