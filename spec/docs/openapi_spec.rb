@@ -56,6 +56,35 @@ RSpec.describe "docs/api/openapi.yaml" do
     expect(unimplemented_routes).to be_empty
   end
 
+  describe "operationIds" do
+    let(:operations) do
+      spec.fetch("paths").flat_map do |path, entry|
+        (entry.keys & http_methods).map { |verb| [ "#{verb.upcase} #{path}", entry[verb]["operationId"] ] }
+      end
+    end
+
+    # docs/api/operation_ids.txt: the published ids ("METHOD path id").
+    let(:registry) do
+      File.readlines(Rails.root.join("docs/api/operation_ids.txt"), chomp: true)
+          .reject { |line| line.blank? || line.start_with?("#") }
+          .to_h { |line| verb, path, id = line.split; [ "#{verb} #{path}", id ] }
+    end
+
+    it "gives every operation an operationId" do
+      expect(operations.select { |_, id| id.blank? }.map(&:first)).to be_empty
+    end
+
+    it "keeps operationIds unique and lowerCamelCase" do
+      ids = operations.map(&:last).compact
+      expect(ids.tally.select { |_, count| count > 1 }.keys).to be_empty
+      expect(ids.grep_v(/\A[a-z][a-zA-Z0-9]*\z/)).to be_empty
+    end
+
+    it "never renames or drops a published operationId (docs/api/operation_ids.txt)" do
+      expect(operations.to_h).to eq(registry)
+    end
+  end
+
   it "resolves every $ref" do
     refs = spec.to_s.scan(%r{"#/components/(\w+)/(\w+)"})
     refs.each do |section, name|
