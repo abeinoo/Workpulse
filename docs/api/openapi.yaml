@@ -261,6 +261,36 @@ components:
           type: array
           description: Branches of the shift assignments active on today's business date (a floating employee may have several).
           items: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+    EmployeeInput:
+      type: object
+      description: >-
+        Writable employee fields. Which ones the caller may set depends on the attribute tiers of UserPolicy for that
+        employee (self-service profile; employment fields for a manager of the employee; login identifiers only for an
+        account the caller covers; permission_role_id with manage_roles, decided by the role-assignment rule). Fields
+        outside the caller's tier are ignored. Identity fields are write-only (never returned). Files and `active`
+        are not accepted here.
+      properties:
+        first_name: { type: string }
+        last_name: { type: string }
+        email: { type: string }
+        phone_number: { type: string }
+        date_of_birth: { type: string, format: date }
+        address: { type: string }
+        identity_card_number: { type: string }
+        identity_card_expiry_date: { type: string, format: date }
+        emergency_contact_name: { type: string }
+        emergency_contact_phone: { type: string }
+        emergency_contact_relationship: { type: string }
+        employee_code: { type: string }
+        job_title: { type: string }
+        department_id: { type: integer }
+        hire_date: { type: string, format: date }
+        employment_type: { type: string, enum: [full_time, part_time, contract, intern] }
+        allow_mobile_attendance: { type: boolean }
+        allow_biometric_attendance: { type: boolean }
+        requires_shift_assignment: { type: boolean }
+        admin_notes: { type: string }
+        permission_role_id: { type: [integer, "null"] }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -1313,6 +1343,28 @@ paths:
         "400": { $ref: "#/components/responses/StandardFailure" }
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Employees]
+      operationId: createEmployee
+      summary: Create an employee (manage_employees; OrganizationAccess::SaveEmployee, the web form's path)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [employee], properties: { employee: { $ref: "#/components/schemas/EmployeeInput" } } }
+      responses:
+        "201":
+          description: The created employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Employee" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/employees/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -1332,6 +1384,92 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
+    patch:
+      tags: [Employees]
+      operationId: updateEmployee
+      summary: Update an employee within the caller's attribute tiers (UserPolicy#update?)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [employee], properties: { employee: { $ref: "#/components/schemas/EmployeeInput" } } }
+      responses:
+        "200":
+          description: The updated employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Employee" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Employees]
+      operationId: updateEmployeeViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [employee], properties: { employee: { $ref: "#/components/schemas/EmployeeInput" } } }
+      responses:
+        "200":
+          description: The updated employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Employee" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/employees/{id}/activate:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Employees]
+      operationId: activateEmployee
+      summary: Activate an employee's account (never the owner or oneself; 409 when already active)
+      x-contract: standard
+      responses:
+        "200":
+          description: The employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Employee" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/employees/{id}/deactivate:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Employees]
+      operationId: deactivateEmployee
+      summary: Deactivate an employee's account — sessions and API tokens end (never the owner or oneself; 409 when already inactive)
+      x-contract: standard
+      responses:
+        "200":
+          description: The employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Employee" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes:
     post:
       operationId: startContactChange
