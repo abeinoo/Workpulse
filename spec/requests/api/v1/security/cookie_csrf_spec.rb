@@ -180,7 +180,7 @@ RSpec.describe "API v1 — cookie session CSRF", type: :request do
     end.uniq
 
     it "covers the whole inventory" do
-      expect(write_routes.size).to eq(84) # 59 + 6 branches + 11 reference data + 5 employees + 3 attendance entries
+      expect(write_routes.size).to eq(86) # 59 + 6 branches + 11 reference data + 5 employees + 3 attendance entries + 2 advance payments
     end
 
     write_routes.each do |verb, path|

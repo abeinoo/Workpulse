@@ -829,6 +829,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employee_requests/attendance_for_date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The work date's punches to prefill a fingerprint-correction request (own, or an employee one may submit for) */
+        get: operations["getRequestAttendanceForDate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employee_requests/bulk_pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark approved salary advances as paid (pay_advances; only requests inside the caller's scope; ≤ 500)
+         * @description Payable requests are paid in one transaction; others are reported as skipped with a reason; ids outside the scope as not_found.
+         */
+        post: operations["bulkPayEmployeeRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employee_requests/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Mark one approved salary advance as paid (pay_advances; locked re-check; refused while the salary is on hold) */
+        patch: operations["payEmployeeRequest"];
+        trace?: never;
+    };
     "/api/v1/employee_requests/{id}": {
         parameters: {
             query?: never;
@@ -3914,6 +3970,100 @@ export interface operations {
                     "application/json": components["schemas"]["LegacyError"];
                 };
             };
+        };
+    };
+    getRequestAttendanceForDate: {
+        parameters: {
+            query: {
+                work_date: string;
+                /** @description An employee the caller may submit on behalf of (approve_requests scope). */
+                for_user_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description data: { user_id, work_date, found, deleted, check_in, check_out } — local HH:MM or null. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    bulkPayEmployeeRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    request_ids: number[];
+                    /** Format: date-time */
+                    paid_at?: string;
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description data: { paid: [ids], skipped: [{id, reason}], not_found: [ids], paid_at, total_amount (decimal string) } */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    payEmployeeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    paid_at?: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description data: { id, status, request_type, amount (decimal string), reviewed_by_id, reviewed_at } */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
         };
     };
     getEmployeeRequest: {

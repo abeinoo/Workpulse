@@ -119,3 +119,6 @@ PATCH /api/v1/employees/{id}/deactivate deactivateEmployee
 POST /api/v1/attendance_records createAttendanceRecord
 POST /api/v1/attendance_records/bulk createAttendanceRecordsBulk
 DELETE /api/v1/attendance_records/{id} deleteAttendanceRecord
+GET /api/v1/employee_requests/attendance_for_date getRequestAttendanceForDate
+POST /api/v1/employee_requests/bulk_pay bulkPayEmployeeRequests
+PATCH /api/v1/employee_requests/{id}/pay payEmployeeRequest

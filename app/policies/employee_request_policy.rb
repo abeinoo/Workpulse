@@ -20,6 +20,16 @@ class EmployeeRequestPolicy < ApplicationPolicy
   # people who may approve — independent of status, so the details stay visible
   # to reviewers after approval. Requesters never see them.
   def review_details? = can?(:approve_requests) && !own_request?
+  # The employees `user` may submit a request ON BEHALF OF (approve_requests;
+  # the scope resolves from the most specific permission held: approve →
+  # view_requests → view_employees). Shared by the web request form and
+  # /api/v1 so they always agree.
+  def self.requestable_employees(user)
+    return User.none unless user.can?(:approve_requests)
+
+    EmployeeScope.new(user).for_permissions(:approve_requests, :view_requests, :view_employees)
+  end
+
   def pay?     = can?(:pay_advances) && same_business?(record.user)
   def bulk_pay? = can?(:pay_advances)  # class-level; per-request scoping via policy_scope
   def update?  = own_request? && record.pending?
