@@ -288,6 +288,123 @@ export interface paths {
         patch: operations["reactivateBranch"];
         trace?: never;
     };
+    "/api/v1/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Departments of the business (manage_evaluation_templates or manage_settings) */
+        get: operations["listDepartments"];
+        put?: never;
+        /** Create a department */
+        post: operations["createDepartment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/departments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One department */
+        get: operations["getDepartment"];
+        /** Alias of PATCH */
+        put: operations["updateDepartmentViaPut"];
+        post?: never;
+        /** Delete a department nothing depends on (otherwise 422 — deactivate it instead) */
+        delete: operations["deleteDepartment"];
+        options?: never;
+        head?: never;
+        /** Rename or (de)activate a department */
+        patch: operations["updateDepartment"];
+        trace?: never;
+    };
+    "/api/v1/job_titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job titles of the business (manage_employees or manage_settings) */
+        get: operations["listJobTitles"];
+        put?: never;
+        /** Create a job title */
+        post: operations["createJobTitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/job_titles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Alias of PATCH */
+        put: operations["updateJobTitleViaPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename or (de)activate a job title (employees keep the name they were saved with) */
+        patch: operations["updateJobTitle"];
+        trace?: never;
+    };
+    "/api/v1/holidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The business's holiday calendar for a year (manage_holidays) */
+        get: operations["listHolidays"];
+        put?: never;
+        /** Add a holiday (Scheduling::HolidayCalendar, audited) */
+        post: operations["createHoliday"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/holidays/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Alias of PATCH */
+        put: operations["updateHolidayViaPut"];
+        post?: never;
+        /** Remove a holiday (audited; fails closed when the audit entry cannot be written) */
+        delete: operations["deleteHoliday"];
+        options?: never;
+        head?: never;
+        /** Change a holiday (audited; fails closed when the audit entry cannot be written) */
+        patch: operations["updateHoliday"];
+        trace?: never;
+    };
     "/api/v1/me/contact_changes": {
         parameters: {
             query?: never;
@@ -1396,6 +1513,36 @@ export interface components {
             longitude?: string;
             radius_meters?: number;
         };
+        Department: {
+            id: number;
+            name: string;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        JobTitle: {
+            id: number;
+            name: string;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        Holiday: {
+            id: number;
+            /** Format: date */
+            date: string;
+            name: string;
+            /** @enum {string} */
+            kind: "public" | "company";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         StandardSuccess: {
             /** @constant */
             success: true;
@@ -2275,6 +2422,498 @@ export interface operations {
             403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
             409: components["responses"]["StandardFailure"];
+        };
+    };
+    listDepartments: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                "filter[active]"?: boolean;
+                sort?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Departments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Department"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    createDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    department: {
+                        name?: string;
+                        active?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The created department. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Department"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    getDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The department. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Department"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    updateDepartmentViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    department: {
+                        name?: string;
+                        active?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The updated department. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Department"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    deleteDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updateDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    department: {
+                        name?: string;
+                        active?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The updated department. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Department"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    listJobTitles: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                "filter[active]"?: boolean;
+                sort?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job titles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["JobTitle"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    createJobTitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    job_title: {
+                        name?: string;
+                        active?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The created job title. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["JobTitle"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updateJobTitleViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    job_title: {
+                        name?: string;
+                        active?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The updated job title. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["JobTitle"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updateJobTitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    job_title: {
+                        name?: string;
+                        active?: boolean;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The updated job title. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["JobTitle"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    listHolidays: {
+        parameters: {
+            query?: {
+                /** @description Defaults to the current business year. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Holidays of the year, by date (meta.year). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Holiday"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    createHoliday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holiday: {
+                        /** Format: date */
+                        date?: string;
+                        name?: string;
+                        /** @enum {string} */
+                        kind?: "public" | "company";
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The created holiday. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Holiday"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updateHolidayViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holiday: {
+                        /** Format: date */
+                        date?: string;
+                        name?: string;
+                        /** @enum {string} */
+                        kind?: "public" | "company";
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The updated holiday. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Holiday"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            500: components["responses"]["StandardFailure"];
+        };
+    };
+    deleteHoliday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            500: components["responses"]["StandardFailure"];
+        };
+    };
+    updateHoliday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holiday: {
+                        /** Format: date */
+                        date?: string;
+                        name?: string;
+                        /** @enum {string} */
+                        kind?: "public" | "company";
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The updated holiday. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Holiday"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            500: components["responses"]["StandardFailure"];
         };
     };
     startContactChange: {
