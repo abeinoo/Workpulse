@@ -37,6 +37,11 @@ class AttendanceRecordsController < ApplicationController
                     .offset((@page - 1) * PER_PAGE)
                     .limit(PER_PAGE)
 
+    # The rows the Edit link is shown for: AttendanceRecordPolicy#update?'s
+    # rule, resolved once for the page instead of once per row.
+    @editable_user_ids = AttendanceRecordPolicy.writable_employees(current_user, :manage_attendance)
+                                               .where(id: @records.map(&:user_id)).ids.to_set
+
     @filter_branches = @can_manage ? visible_branches : Branch.none
     @filter_shifts   = @can_manage ? current_user.business.shifts.active.order(:name) : Shift.none
     @filter_sources  = AttendanceRecord::SOURCES

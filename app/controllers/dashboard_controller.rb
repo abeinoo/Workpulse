@@ -296,6 +296,14 @@ class DashboardController < ApplicationController
       else
         Set.new
       end
+
+    # "Edit" (fix a record): AttendanceRecordPolicy#update? — manage_attendance
+    # and the employee inside its scope (or the viewer) — resolved once for the
+    # whole team instead of once per row.
+    @attendance_fix_ids = AttendanceRecordPolicy.writable_employees(current_user, :manage_attendance)
+                                                .where(id: member_ids)
+                                                .pluck(:id)
+                                                .to_set
   end
 
   # Every member lands in exactly one group, from all of today's records:

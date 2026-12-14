@@ -84,7 +84,7 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
     end
   end
 
-  describe "update? (edit gate — manager-based)" do
+  describe "update? (edit gate — manage_attendance and its scope)" do
     context "super_admin" do
       it "can edit any employee record" do
         expect(subject).to permit(super_admin, record)
@@ -112,15 +112,29 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
         expect(subject).to permit(manager, own_record)
       end
 
-      it "can edit any record via manage_attendance — scope limits which records load" do
+      it "can edit a record of any employee of a branch in their manage_attendance scope" do
         admin_record = create(:attendance_record, user: super_admin, branch: branch)
         expect(subject).to permit(manager, admin_record)
       end
 
-      it "can edit any same-business record at policy level — scope enforces branch isolation" do
-        other_emp     = create(:user, business: business)
-        other_record  = create(:attendance_record, user: other_emp, branch: branch)
-        expect(subject).to permit(manager, other_record)
+      it "cannot edit a record of an employee outside their manage_attendance scope (P2-3)" do
+        outside_record = create(:attendance_record, user: create(:user, business: business),
+                                                    branch: create(:branch, business: business))
+        expect(subject).not_to permit(manager, outside_record)
+      end
+
+      it "cannot edit outside the manage_attendance scope even when view_attendance reaches the record (P2-3)" do
+        other_branch = create(:branch, business: business)
+        set_branch_scope!(manager.permission_role, :view_attendance, PermissionRole::SELECTED_BRANCHES,
+                          branches: [ branch, other_branch ])
+        outside_record = create(:attendance_record, user: create(:user, business: business), branch: other_branch)
+
+        expect(described_class::Scope.new(manager, AttendanceRecord).resolve).to include(outside_record)
+        expect(subject).not_to permit(manager, outside_record)
+      end
+
+      it "cannot edit another business's record" do
+        expect(subject).not_to permit(manager, create(:attendance_record))
       end
     end
 
@@ -145,11 +159,26 @@ RSpec.describe AttendanceRecordPolicy, type: :model do
       expect(subject).not_to permit(employee, record)
     end
 
-    it "permits a user granted delete_attendance" do
-      role = create(:permission_role, business: business,
-                     permissions: %w[view_attendance manage_attendance delete_attendance])
-      deleter = create(:user, business: business, permission_role: role)
-      expect(subject).to permit(deleter, record)
+    context "a user granted delete_attendance for the record's branch" do
+      let(:deleter) do
+        role = create(:permission_role, business: business,
+                       permissions: %w[view_attendance manage_attendance delete_attendance])
+        create(:user, business: business, permission_role: role).tap { |user| manage_branch!(user, branch) }
+      end
+
+      it "permits deleting a record in that scope" do
+        expect(subject).to permit(deleter, record)
+      end
+
+      it "denies a record outside the delete_attendance scope (P2-3)" do
+        set_branch_scope!(deleter.permission_role, :delete_attendance, PermissionRole::SELECTED_BRANCHES,
+                          branches: [ create(:branch, business: business) ])
+        expect(subject).not_to permit(deleter.reload, record)
+      end
+
+      it "denies the class (no instance)" do
+        expect(described_class.new(deleter, AttendanceRecord).destroy?).to be(false)
+      end
     end
   end
 

@@ -386,7 +386,7 @@
               <td class="td-actions">
                 <%= link_to t("attendance.records.view"),
                       attendance_record_path(rec), class: "table-link" %>
-                <% if AttendanceRecordPolicy.new(current_user, rec).update? %>
+                <% if @editable_user_ids.include?(rec.user_id) %>
                   <%= link_to t("attendance.records.edit"),
                         edit_attendance_record_path(rec), class: "table-link table-link--primary" %>
                 <% end %>

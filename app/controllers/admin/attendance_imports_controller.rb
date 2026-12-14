@@ -27,7 +27,8 @@ class Admin::AttendanceImportsController < Admin::BaseController
 
     result = Attendance::CsvImporter.parse(
       params[:file].read,
-      business: current_user.business
+      business:         current_user.business,
+      allowed_user_ids: writable_employee_ids
     )
 
     unless result.headers_valid?
@@ -60,7 +61,7 @@ class Admin::AttendanceImportsController < Admin::BaseController
       redirect_to admin_attendance_import_path(@import) and return
     end
 
-    Attendance::CsvImporter.execute(@import)
+    Attendance::CsvImporter.execute(@import, allowed_user_ids: writable_employee_ids)
     redirect_to admin_attendance_import_path(@import),
                 notice: t("attendance_imports.flash.confirmed",
                           count: @import.reload.imported_rows)
@@ -120,6 +121,12 @@ class Admin::AttendanceImportsController < Admin::BaseController
   end
 
   private
+
+  # The manage_attendance scope of the acting user (plus their own), checked
+  # at upload and again at confirmation.
+  def writable_employee_ids
+    AttendanceRecordPolicy.writable_employees(current_user, :manage_attendance).ids
+  end
 
   def set_import
     @import = AttendanceImportLog
