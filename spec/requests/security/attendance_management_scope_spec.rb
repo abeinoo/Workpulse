@@ -6,6 +6,12 @@ require "rails_helper"
 # scope, and never view_attendance alone. Employee self-service (check-in /
 # check-out) is unchanged. A refused write changes nothing.
 RSpec.describe "Attendance management scope", type: :request do
+  # Pinned to midday: the :checked_out factory checks out at 17:00 but checks in
+  # 2 hours before "now"; a run between ~19:30 and midnight UTC moved the edited
+  # check-in (now - 2h - 30min) past the check-out, and the edit was (correctly)
+  # refused.
+  around { |example| travel_to(Time.zone.local(2026, 12, 10, 12, 0, 0)) { example.run } }
+
   let(:business) { create(:business) }
   let(:branch_a) { create(:branch, business: business) }
   let(:branch_b) { create(:branch, business: business) }
