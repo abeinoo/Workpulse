@@ -53,3 +53,6 @@
 # Never send the production database dump into a build context or image
 # (the Dockerfile copies the whole context with `COPY . .`).
 /production.sql
+
+# The generated TypeScript API client (clients/api-client) is a development artifact.
+/clients/
