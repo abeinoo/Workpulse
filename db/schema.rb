@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -325,10 +325,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_100000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "branch_id"
+    t.string "token_digest"
     t.index ["branch_id"], name: "index_biometric_devices_on_branch_id"
     t.index ["business_id", "name"], name: "index_biometric_devices_on_business_id_and_name", unique: true
     t.index ["business_id"], name: "index_biometric_devices_on_business_id"
     t.index ["token"], name: "index_biometric_devices_on_token", unique: true
+    t.index ["token_digest"], name: "index_biometric_devices_on_token_digest", unique: true
   end
 
   create_table "biometric_punch_logs", force: :cascade do |t|

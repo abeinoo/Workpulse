@@ -52,31 +52,42 @@
       </div>
     </dl>
 
-    <%# API Token — shown in a code block so admins can copy it %>
+    <%# API token — shown ONCE, on the response that issued it (create / regenerate,
+        @device.issued_token); never read back from the database for display. %>
     <div style="padding: var(--space-4); border-top: 1px solid var(--border);">
       <p class="form-label" style="margin-bottom: var(--space-2);">
         <%= t("admin.biometric_devices.show.token") %>
       </p>
-      <code style="
-        display: block;
-        word-break: break-all;
-        background: var(--surface-2, #f4f4f5);
-        padding: var(--space-3);
-        border-radius: var(--radius);
-        font-size: var(--text-sm);
-        color: var(--text-1);
-      "><%= @device.token %></code>
-      <p class="form-hint" style="margin-top: var(--space-2);">
-        <%= t("admin.biometric_devices.show.token_hint") %>
-      </p>
+      <% if @device.issued_token.present? %>
+        <code data-testid="issued-device-token" style="
+          display: block;
+          word-break: break-all;
+          background: var(--surface-2, #f4f4f5);
+          padding: var(--space-3);
+          border-radius: var(--radius);
+          font-size: var(--text-sm);
+          color: var(--text-1);
+        "><%= @device.issued_token %></code>
+        <p class="form-hint" style="margin-top: var(--space-2);">
+          <strong><%= t("admin.biometric_devices.show.token_shown_once") %></strong>
+          <%= t("admin.biometric_devices.show.token_hint") %>
+        </p>
+      <% else %>
+        <p class="form-hint" data-testid="device-token-hidden">
+          <%= t("admin.biometric_devices.show.token_hidden") %>
+        </p>
+      <% end %>
     </div>
 
     <div class="form-actions">
       <%= link_to t("forms.edit"), edit_admin_biometric_device_path(@device), class: "btn btn-primary" %>
+      <%# Turbo off: the response renders the new token once (no redirect). %>
       <%= button_to t("admin.biometric_devices.show.regenerate"),
             regenerate_token_admin_biometric_device_path(@device),
             method: :patch,
-            data: { turbo_confirm: t("admin.biometric_devices.show.regenerate_confirm") },
+            form: { data: { turbo: false, controller: "confirm-submit",
+                            confirm_submit_message_value: t("admin.biometric_devices.show.regenerate_confirm"),
+                            action: "submit->confirm-submit#confirm" } },
             class: "btn btn-secondary" %>
       <%= button_to t("forms.delete"),
             admin_biometric_device_path(@device),

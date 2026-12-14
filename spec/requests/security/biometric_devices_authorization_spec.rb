@@ -77,16 +77,19 @@ RSpec.describe "Security: biometric device administration", type: :request do
       expect(response.body).not_to include("Foreign door")
     end
 
-    it "views a device and its token" do
+    # The token is shown only once, when issued (P2-4): the device page never
+    # displays the stored token.
+    it "views a device, without its token" do
       get admin_biometric_device_path(device)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(device.token)
+      expect(response.body).not_to include(device.token)
+      expect(response.body).to include('data-testid="device-token-hidden"')
     end
 
     it "creates, updates, regenerates and deletes a device" do
       expect { post admin_biometric_devices_path, params: device_params }.to change(business.biometric_devices, :count).by(1)
       created = business.biometric_devices.find_by!(name: "New device")
-      expect(response).to redirect_to(admin_biometric_device_path(created))
+      expect(response).to have_http_status(:ok) # the issuing page, shown once
 
       patch admin_biometric_device_path(created), params: { biometric_device: { name: "Renamed" } }
       expect(created.reload.name).to eq("Renamed")
@@ -130,6 +133,6 @@ RSpec.describe "Security: biometric device administration", type: :request do
     sign_in owner
     get admin_biometric_device_path(device)
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include(device.token)
+    expect(response.body).not_to include(device.token)
   end
 end

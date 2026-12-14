@@ -865,6 +865,7 @@ paths:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { description: Invalid or missing device token., content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { description: "Rate limited: 600 requests / minute per device, or repeated failed authentications from one IP (Retry-After header).", content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
         "422": { $ref: "#/components/responses/Unprocessable" }
 
   /api/v1/attendance_records:
