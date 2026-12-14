@@ -48,50 +48,37 @@ RSpec.describe PayrollAdjustment, type: :model do
         expect(adjustment).to be_valid
       end
 
-      it "is valid when the business owner approves their own adjustment" do
+      it "is invalid when the business owner approves their own adjustment (no owner exception)" do
         owner = create(:user, :owner, business: adjustment.business)
         adjustment.created_by  = owner
         adjustment.approved_by = owner
+        expect(adjustment).not_to be_valid
+        expect(adjustment.errors[:approved_by]).to be_present
+      end
+
+      it "refuses approve_by! by the owner who created the adjustment" do
+        owner = create(:user, :owner, business: adjustment.business)
+        adjustment.created_by    = owner
+        adjustment.review_status = "pending_review"
+        adjustment.save!
+
+        expect { adjustment.approve_by!(owner) }.to raise_error(ActiveRecord::RecordInvalid)
+        expect(adjustment.reload).to have_attributes(review_status: "pending_review", approved_by_id: nil)
+      end
+
+      # Adjustments the owner approved for themselves before the rule bound the
+      # owner keep that history and stay saveable — the rule is checked when an
+      # approval is written, not on every later save.
+      it "keeps an earlier self-approved row saveable when other fields change" do
+        owner = create(:user, :owner, business: adjustment.business)
+        adjustment.created_by    = owner
+        adjustment.review_status = "pending_review"
+        adjustment.save!
+        adjustment.update_columns(review_status: "approved", approved_by_id: owner.id, approved_at: Time.current)
+
+        adjustment.reload.reason = "Corrected reason"
         expect(adjustment).to be_valid
-      end
-    end
-
-    describe "owner auto-approval" do
-      let(:business) { create(:business) }
-      let(:owner)    { create(:user, :owner, business: business) }
-      let(:period)   { create(:payroll_period, business: business, status: "draft") }
-
-      def owner_adjustment
-        build(:payroll_adjustment, payroll_period: period, business: business,
-              created_by: owner, review_status: "pending_review")
-      end
-
-      it "#apply_owner_auto_approval approves an owner-created adjustment" do
-        adj = owner_adjustment
-        adj.apply_owner_auto_approval
-
-        expect(adj.review_status).to eq("approved")
-        expect(adj.approved_by_id).to eq(owner.id)
-        expect(adj.reviewed_by_id).to eq(owner.id)
-        expect(adj.approved_at).to be_present
-        expect(adj).to be_valid
-      end
-
-      it "#apply_owner_auto_approval is a no-op for a non-owner creator" do
-        adj = build(:payroll_adjustment, payroll_period: period, business: business,
-                    created_by: create(:user, business: business),
-                    review_status: "pending_review")
-        adj.apply_owner_auto_approval
-
-        expect(adj.review_status).to eq("pending_review")
-        expect(adj.approved_by_id).to be_nil
-      end
-
-      it "#creator_is_business_owner? is true only when created_by is the owner" do
-        expect(owner_adjustment.creator_is_business_owner?).to be true
-        non_owner = build(:payroll_adjustment, payroll_period: period, business: business,
-                          created_by: create(:user, business: business))
-        expect(non_owner.creator_is_business_owner?).to be false
+        expect(adjustment.save).to be(true)
       end
     end
 

@@ -122,7 +122,7 @@ RSpec.describe "Adjustments workflow", type: :request do
       expect(adj.period_year).to eq(2026)
     end
 
-    it "auto-approves an adjustment created by the business owner" do
+    it "keeps an adjustment created by the business owner Pending for a different approver" do
       owner = create(:user, :owner, business: business)
       sign_in owner
 
@@ -131,11 +131,11 @@ RSpec.describe "Adjustments workflow", type: :request do
       }.to change(PayrollAdjustment, :count).by(1)
 
       adj = PayrollAdjustment.last
-      expect(adj.review_status).to eq("approved")
+      expect(adj.review_status).to eq("pending_review")
       expect(adj.created_by).to eq(owner)
-      expect(adj.approved_by).to eq(owner)
-      expect(adj.approved_at).to be_present
-      expect(adj.reviewed_by).to eq(owner)
+      expect(adj.approved_by).to be_nil
+      expect(adj.approved_at).to be_nil
+      expect(adj.reviewed_by).to be_nil
     end
 
     it "blocks creation for a paid period with the processed message" do

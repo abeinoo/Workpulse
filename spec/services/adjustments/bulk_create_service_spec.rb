@@ -45,6 +45,16 @@ RSpec.describe Adjustments::BulkCreateService, type: :model do
       expect(PayrollAdjustment.last.approved_by).to be_nil
     end
 
+    it "keeps rows created by the business owner Pending as well" do
+      owner = create(:user, :owner, business: business)
+      result = described_class.new(rows: [ row ], business: business, created_by: owner,
+                                   allowed_user_ids: [ employee.id ]).call
+
+      expect(result).to be_success
+      expect(PayrollAdjustment.last).to have_attributes(created_by_id: owner.id, review_status: "pending_review",
+                                                        approved_by_id: nil, approved_at: nil)
+    end
+
     it "blocks the whole batch when the target period is already paid" do
       period.update_column(:status, "paid")
 
