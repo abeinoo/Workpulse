@@ -393,7 +393,11 @@ paths:
       tags: [Authentication]
       summary: Sign in (sets the Devise session cookie)
       security: []
-      description: Rate limited — 10 attempts / 5 min per IP + login, 60 / min per IP (429, standard envelope).
+      description: >-
+        Rate limited — 10 attempts / 5 min per IP + login, 60 / min per IP (429, standard envelope).
+        A request sent by a browser (Origin or Sec-Fetch-Site / Sec-Fetch-Mode header) must carry the CSRF token of
+        its own session (X-CSRF-Token header or authenticity_token parameter), or it is answered 403 before any
+        credential is checked. Native clients send no browser headers and need no token.
       requestBody:
         required: true
         content:
@@ -415,6 +419,7 @@ paths:
                   - properties: { data: { $ref: "#/components/schemas/LoginUser" } }
         "400": { description: Missing credentials (Rails ParameterMissing). }
         "401": { description: Invalid credentials or inactive user., content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
+        "403": { description: Browser request without a valid CSRF token for its session., content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/logout:
     delete:

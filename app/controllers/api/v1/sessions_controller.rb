@@ -17,6 +17,10 @@ module Api
                  with:  -> { render_rate_limited(retry_after: 1.minute) },
                  store: Api::RateLimitStore
 
+      # Declared after the rate limits, so a refused browser login still counts
+      # against them.
+      before_action :verify_browser_login, only: :create
+
       def create
         user = find_user(session_params[:login].to_s.strip)
 
@@ -34,6 +38,21 @@ module Api
       end
 
       private
+
+      # A login sent by a browser (Origin / Sec-Fetch-* present — see
+      # BaseController#browser_request?) needs the CSRF token of that browser's
+      # own session (X-CSRF-Token header or authenticity_token parameter), or it
+      # is refused with 403 before any credential is read. The cookie-write
+      # check in BaseController covers a browser that is already signed in; this
+      # covers one that is not. Native clients send no browser headers and keep
+      # the current behaviour; the web sign-in (Devise) is a different endpoint.
+      def verify_browser_login
+        return unless browser_request?
+        return if cookie_write_verified?
+
+        log_unverified_cookie_write("api.login_csrf_refused")
+        render_csrf_refused
+      end
 
       def find_user(login)
         if login.include?("@")
