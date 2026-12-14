@@ -1,4 +1,6 @@
-<%= form_with model: [:admin, device], class: "form-card" do |f| %>
+<%# A new device's token is shown once, on the page this form's response renders
+    (Admin::BiometricDevicesController#show_issued_token) — not a redirect, so Turbo is off. %>
+<%= form_with model: [:admin, device], class: "form-card", data: (device.new_record? ? { turbo: false } : {}) do |f| %>
   <%= render "shared/error_messages", object: device %>
 
   <div class="form-grid">

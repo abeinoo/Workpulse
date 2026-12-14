@@ -59,9 +59,11 @@ Used only by `POST /api/v1/attendance/punch`.
 | Aspect | Current behaviour |
 |---|---|
 | Mechanism | Static per-device token: `Authorization: Bearer <token>` or `X-Device-Token: <token>`. |
-| Lookup | `BiometricDevice.active.find_by(token:)` — tokens are stored in **plaintext**. |
+| Lookup | `BiometricDevice.authenticate(token)`: active device by `token_digest` = hex SHA-256 of the token (migration `20261214100000`). Until that migration has run, and for a row without a digest yet, the lookup falls back to the token column (and fills the digest in). |
+| Issuing | A token is shown **once**, on the admin response that creates the device or regenerates its token (`Cache-Control: no-store`); the device page never shows it again. A lost token is replaced with *Regenerate*. |
 | Business | Derived from the device (`device.business`), never from params. |
 | Failure | `401 { success: false, message: "Invalid or missing device token", errors: [] }`. |
+| Rate limits | 600 requests / minute per authenticated device; past 30 failed authentications / 5 min from one IP, a failed attempt is `429` (with `Retry-After`) instead of `401`. A valid token is never refused because of other failures from the same IP. |
 | Web session | Ignored — the base is `ActionController::API`; a signed-in cookie does not authenticate a punch. |
 
 ## Rules for new API work
@@ -84,7 +86,7 @@ Used only by `POST /api/v1/attendance/punch`.
    waits for the mobile migration (T-7).
 3. **Unauthenticated responses use the Devise body**, not the API envelope, on
    legacy endpoints.
-4. **Device tokens are stored in plaintext.** Planned: store a digest.
+4. **Device tokens**: looked up by digest. The plaintext column is still written (rollback compatibility) until a separate, approved contract migration removes it.
 5. **`ensure_active_user`** (inherited from ApplicationController) would answer an
    API request with an HTML redirect; in practice Devise rejects inactive users
    first, so this path is not reached.

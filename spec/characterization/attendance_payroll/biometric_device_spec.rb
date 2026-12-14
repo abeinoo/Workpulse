@@ -89,7 +89,8 @@ RSpec.describe "Characterization: biometric devices", type: :request do
       } }
 
       device = BiometricDevice.find_by!(name: "Gate")
-      expect(response).to redirect_to(admin_biometric_device_path(device))
+      # The issuing page is rendered (not redirected) so the token is shown once.
+      expect(response).to have_http_status(:ok)
       expect(flash[:notice]).to eq(I18n.t("flash.biometric_device_created"))
       expect(device).to have_attributes(business_id: business.id, location_note: "North gate", active: true)
       expect(device.token).not_to eq("chosen")

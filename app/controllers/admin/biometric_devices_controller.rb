@@ -21,7 +21,7 @@ class Admin::BiometricDevicesController < Admin::BaseController
     @device = current_user.business.biometric_devices.build(device_params)
     authorize @device
     if @device.save
-      redirect_to admin_biometric_device_path(@device), notice: t("flash.biometric_device_created")
+      show_issued_token(t("flash.biometric_device_created"))
     else
       render :new, status: :unprocessable_entity
     end
@@ -49,10 +49,19 @@ class Admin::BiometricDevicesController < Admin::BaseController
   def regenerate_token
     authorize @device
     @device.regenerate_token!
-    redirect_to admin_biometric_device_path(@device), notice: t("flash.token_regenerated")
+    show_issued_token(t("flash.token_regenerated"))
   end
 
   private
+
+  # The new token is shown once, on this response only: rendered (not
+  # redirected — a redirect would have to re-read it or carry it in the flash
+  # cookie) and never cached. The device page shows no token afterwards.
+  def show_issued_token(notice)
+    response.headers["Cache-Control"] = "no-store"
+    flash.now[:notice] = notice
+    render :show, status: :ok
+  end
 
   def set_device
     @device = current_user.business.biometric_devices.find(params[:id])
