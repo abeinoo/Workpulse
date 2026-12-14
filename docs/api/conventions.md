@@ -319,6 +319,9 @@ generic stored-response table for the rest (requires a migration — later phase
   document and the list disagree. A new operation adds its line there.
 * No YAML anchors / aliases for operations: each operation is written out so it can
   carry its own `operationId`.
+* The TypeScript client (`clients/api-client`, pinned Node + packages) is **generated**
+  from this document: change the document, run `npm run generate` there, commit
+  `src/schema.d.ts` in the same PR. CI regenerates it and fails on any difference.
 * Characterization specs: `spec/requests/api/v1/characterization/` — change
   them only when a contract change is intended and documented.
 * Standard-contract specs: `spec/requests/api/v1/standard_contract/`.

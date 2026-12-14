@@ -1,0 +1,20 @@
+{
+  "name": "@workpulse/api-client",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Generated TypeScript types and a typed fetch client for the Work Pulse /api/v1 (from docs/api/openapi.yaml). Do not edit src/schema.d.ts by hand.",
+  "type": "module",
+  "engines": { "node": ">=22 <23" },
+  "scripts": {
+    "generate": "openapi-typescript ../../docs/api/openapi.yaml --output src/schema.d.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run generate && npm run typecheck"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

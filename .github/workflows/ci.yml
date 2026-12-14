@@ -75,6 +75,32 @@ jobs:
         if: ${{ !cancelled() }}
         run: bin/rubocop-baseline
 
+      # TypeScript API client (docs/adr_api_contract_and_clients.md, D-5): pinned
+      # Node and pinned packages (package-lock.json). The client is regenerated
+      # from docs/api/openapi.yaml and must equal the committed file, so the
+      # contract and the client can never drift; then it must type-check.
+      - name: Set up Node (pinned, clients/api-client/.node-version)
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: clients/api-client/.node-version
+          cache: npm
+          cache-dependency-path: clients/api-client/package-lock.json
+
+      - name: Generated TypeScript client matches the OpenAPI document
+        if: ${{ !cancelled() }}
+        working-directory: clients/api-client
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run generate
+          if [ -n "$(git status --porcelain -- src)" ]; then
+            git status --porcelain -- src
+            git diff -- src | head -200
+            echo "::error file=clients/api-client/src/schema.d.ts::Out of date with docs/api/openapi.yaml: run 'npm run generate' in clients/api-client and commit the result."
+            exit 1
+          fi
+          npm run typecheck
+
   # The suite is RSpec (spec/) on PostgreSQL 16 (as docker-compose.yml). The
   # database credentials below are throwaway values for the CI service only.
   # Failing example IDs are written to tmp/rspec-failures.txt and uploaded, so a
