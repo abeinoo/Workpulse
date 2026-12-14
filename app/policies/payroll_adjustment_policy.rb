@@ -26,10 +26,19 @@ class PayrollAdjustmentPolicy < ApplicationPolicy
 
   # Instance-level only: whether this adjustment may be created depends on its
   # employee and period, so a class-level check is refused (never raises).
+  # The employee must be inside the creator's manage_adjustments scope, or be
+  # the creator — the same rule for the web form and the API.
   def create?
     return false if record.is_a?(Class)
     return false if period_locked?
-    same_business? && can?(:manage_adjustments) && record.user.present?
+    same_business? && can?(:manage_adjustments) && record.user.present? &&
+      self.class.adjustable_employee?(user, record.user_id)
+  end
+
+  # Whether `user` may create an adjustment for `employee_id`: the employee is
+  # the user, or inside the user's manage_adjustments employee scope.
+  def self.adjustable_employee?(user, employee_id)
+    employee_id == user.id || EmployeeScope.new(user).includes?(employee_id, :manage_adjustments)
   end
 
   def approve? = can_review?

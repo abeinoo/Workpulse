@@ -28,8 +28,13 @@ module Api
         # Payroll lock: no new adjustments once the period has been processed/closed.
         return render_error(t("adjustments.errors.period_processed")) if @period.locked?
 
+        # An employee outside the caller's manage_adjustments scope is a generic
+        # 404, decided before the policy (which refuses them too) answers 403.
+        if current_user.can?(:manage_adjustments) &&
+           !PayrollAdjustmentPolicy.adjustable_employee?(current_user, entry.user_id)
+          raise ActiveRecord::RecordNotFound
+        end
         authorize adjustment_for_authorization(entry)
-        raise ActiveRecord::RecordNotFound unless adjustable_employee?(entry.user_id)
 
         amount = Payroll::AmountInput.parse(adjustment_params[:amount])
         return render_error(t("payroll_adjustments.api.invalid_amount")) if amount.nil?
@@ -75,10 +80,6 @@ module Api
       def adjustment_for_authorization(entry)
         PayrollAdjustment.new(business: current_user.business, payroll_period: @period, user: entry.user,
                               period_month: @period.period_month, period_year: @period.period_year)
-      end
-
-      def adjustable_employee?(user_id)
-        user_id == current_user.id || EmployeeScope.new(current_user).includes?(user_id, :manage_adjustments)
       end
 
       def adjustment_json(adjustment)
