@@ -405,6 +405,46 @@ export interface paths {
         patch: operations["updateHoliday"];
         trace?: never;
     };
+    "/api/v1/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employees within the caller's view_employees scope (without it, only the caller)
+         * @description Full list unless `page`/`per_page` is sent. Default `status=active`; `status=inactive|all`.
+         *     Filters: `filter[department_id]`, `filter[employment_type]`. Sorts: `name`, `hire_date`. Search: `q` (name, employee code).
+         */
+        get: operations["listEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One employee (own record, or view_employees with the employee inside its scope) */
+        get: operations["getEmployee"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/contact_changes": {
         parameters: {
             query?: never;
@@ -1542,6 +1582,33 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description An employee's work profile. No identity numbers or documents, date of birth, address, emergency contact or salary. */
+        Employee: {
+            id: number;
+            first_name: string;
+            last_name: string;
+            full_name: string;
+            employee_code?: string | null;
+            email?: string | null;
+            phone_number?: string | null;
+            job_title?: string | null;
+            department?: {
+                id?: number;
+                name?: string;
+            } | null;
+            /** @enum {string|null} */
+            employment_type?: "full_time" | "part_time" | "contract" | "intern" | null;
+            /** Format: date */
+            hire_date?: string | null;
+            /** Format: date */
+            employment_ended_on?: string | null;
+            active: boolean;
+            /** @description Branches of the shift assignments active on today's business date (a floating employee may have several). */
+            current_branches: {
+                id?: number;
+                name?: string;
+            }[];
         };
         StandardSuccess: {
             /** @constant */
@@ -2914,6 +2981,68 @@ export interface operations {
             404: components["responses"]["StandardFailure"];
             422: components["responses"]["StandardFailure"];
             500: components["responses"]["StandardFailure"];
+        };
+    };
+    listEmployees: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                status?: "active" | "inactive" | "all";
+                "filter[department_id]"?: number;
+                "filter[employment_type]"?: "full_time" | "part_time" | "contract" | "intern";
+                sort?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Employee"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getEmployee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employee. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Employee"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
         };
     };
     startContactChange: {

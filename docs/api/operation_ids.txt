@@ -109,3 +109,5 @@ POST /api/v1/holidays createHoliday
 PATCH /api/v1/holidays/{id} updateHoliday
 PUT /api/v1/holidays/{id} updateHolidayViaPut
 DELETE /api/v1/holidays/{id} deleteHoliday
+GET /api/v1/employees listEmployees
+GET /api/v1/employees/{id} getEmployee
