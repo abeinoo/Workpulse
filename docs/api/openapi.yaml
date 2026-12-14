@@ -1925,6 +1925,67 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { description: "`message: \"Failed to submit request\"`, `errors`: full messages.", content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
+  /api/v1/employee_requests/attendance_for_date:
+    get:
+      tags: [Requests]
+      operationId: getRequestAttendanceForDate
+      summary: The work date's punches to prefill a fingerprint-correction request (own, or an employee one may submit for)
+      x-contract: standard
+      parameters:
+        - { name: work_date, in: query, required: true, schema: { type: string, format: date } }
+        - { name: for_user_id, in: query, schema: { type: integer }, description: An employee the caller may submit on behalf of (approve_requests scope). }
+      responses:
+        "200":
+          description: "data: { user_id, work_date, found, deleted, check_in, check_out } — local HH:MM or null."
+          content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/employee_requests/bulk_pay:
+    post:
+      tags: [Requests]
+      operationId: bulkPayEmployeeRequests
+      summary: Mark approved salary advances as paid (pay_advances; only requests inside the caller's scope; ≤ 500)
+      x-contract: standard
+      description: Payable requests are paid in one transaction; others are reported as skipped with a reason; ids outside the scope as not_found.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_ids]
+              properties:
+                request_ids: { type: array, minItems: 1, maxItems: 500, items: { type: integer } }
+                paid_at: { type: string, format: date-time }
+                notes: { type: string }
+      responses:
+        "200":
+          description: "data: { paid: [ids], skipped: [{id, reason}], not_found: [ids], paid_at, total_amount (decimal string) }"
+          content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/employee_requests/{id}/pay:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Requests]
+      operationId: payEmployeeRequest
+      summary: Mark one approved salary advance as paid (pay_advances; locked re-check; refused while the salary is on hold)
+      x-contract: standard
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { paid_at: { type: string, format: date-time }, note: { type: string } } }
+      responses:
+        "200":
+          description: "data: { id, status, request_type, amount (decimal string), reviewed_by_id, reviewed_at }"
+          content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/employee_requests/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:

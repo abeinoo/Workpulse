@@ -363,9 +363,9 @@ class EmployeeRequestsController < ApplicationController
   # Employees this user may submit requests on behalf of. Resolves scope
   # most-specific-first (approve_requests → view_requests → view_employees) so a
   # business-wide approver can act for everyone; falls back to the hierarchy.
+  # EmployeeRequestPolicy.requestable_employees (shared with /api/v1).
   def requestable_employees
-    EmployeeScope.new(current_user)
-                 .for_permissions(:approve_requests, :view_requests, :view_employees)
+    EmployeeRequestPolicy.requestable_employees(current_user)
   end
 
   # Recent check-ins as { "YYYY-MM-DD" work date => business-local "YYYY-MM-DDTHH:MM" }

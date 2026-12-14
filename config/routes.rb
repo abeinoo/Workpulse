@@ -122,6 +122,12 @@ Rails.application.routes.draw do
       delete "attendance_records/:id",  to: "attendance_entries#destroy", as: :attendance_record_entry
       resources :attendance_records, only: [ :index, :show, :update ]
 
+      # Advance payment + punch-correction prefill (standard contract). Declared
+      # before the resource so attendance_for_date is not read as an :id.
+      get   "employee_requests/attendance_for_date", to: "request_payments#attendance_for_date",
+                                                     as: :employee_request_attendance_for_date
+      post  "employee_requests/bulk_pay",            to: "request_payments#bulk_pay", as: :employee_requests_bulk_pay
+      patch "employee_requests/:id/pay",             to: "request_payments#pay",      as: :employee_request_pay
       resources :employee_requests, only: [ :index, :show, :create ] do
         member do
           patch :approve

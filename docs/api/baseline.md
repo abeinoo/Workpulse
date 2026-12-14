@@ -54,6 +54,9 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 | `DELETE /api/v1/attendance_records/:id` | S | delete_attendance within its own scope (#destroy?); Attendance::RecordDeleter (soft delete, audited; refused in a locked period) | 200 standard | 403; 404 (incl. already deleted); 422 locked period |
 | `GET /api/v1/employee_requests` | S | `EmployeeRequestPolicy::Scope` | 200 array | – |
 | `POST /api/v1/employee_requests` | S | created for `current_user` | 201 | 422 `Failed to submit request` + full messages |
+| `PATCH /api/v1/employee_requests/:id/pay` | S | pay_advances (#pay?); request via policy_scope; Requests::Approver.pay (locked re-check; refused while salary on hold) | 200 standard | 403 / 404 / 422 not payable |
+| `POST /api/v1/employee_requests/bulk_pay` | S | pay_advances (#bulk_pay?); requests only via policy_scope (≤ 500); Requests::BulkPaymentService | 200 standard `{paid, skipped, not_found, paid_at, total_amount}` | 400 / 403 |
+| `GET /api/v1/employee_requests/attendance_for_date` | S | own, or an employee in EmployeeRequestPolicy.requestable_employees; #attendance_for_date? | 200 standard (local HH:MM) | 400 bad date; 404 |
 | `GET /api/v1/employee_requests/:id` | S | scope + `show?` | 200 | 404 |
 | `PATCH /api/v1/employee_requests/:id/{approve,reject,cancel}` | S | scope + policy (no self-approval) | 200 | 403 / 404 / 422 |
 | `GET /api/v1/advances` (standard contract since this phase) | S | `AdvancePolicy::Scope` | 200 array | – |
