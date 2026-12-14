@@ -7,8 +7,9 @@ module Approvals
   #
   # The payroll domain enforces the equivalent creator != approver rule through
   # Payroll::AdjustmentApproval (which also bundles the approve_adjustments
-  # permission and the business-owner exception); these are deliberately the only
-  # two places this logic lives.
+  # permission; no owner exception — owner-created adjustments stay pending, D-2);
+  # these are deliberately the only two places this logic lives. The rule for each
+  # approval type: docs/adr_approval_self_approval.md.
   module SelfApproval
     module_function
 
