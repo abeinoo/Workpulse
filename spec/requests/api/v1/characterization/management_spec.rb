@@ -217,8 +217,9 @@ RSpec.describe "API v1 characterization — management endpoints", type: :reques
   describe "routes declared without controllers" do
     # Formerly KNOWN DEFECT D2 (docs/api/baseline.md): routes.rb declared these
     # resources without controllers. Resolved by BUG-047 (the routes are gone);
-    # kept so they are never mistaken for working endpoints.
-    %w[/api/v1/businesses/1 /api/v1/branches /api/v1/users].each do |path|
+    # kept so they are never mistaken for working endpoints. /api/v1/branches is
+    # a real endpoint since the branches API (spec/requests/api/v1/branches_spec.rb).
+    %w[/api/v1/businesses/1 /api/v1/users].each do |path|
       it "GET #{path} is not a working endpoint" do
         sign_in owner
         begin

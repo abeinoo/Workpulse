@@ -60,6 +60,15 @@ Rails.application.routes.draw do
       # The signed-in user's own context (identity, business, effective access).
       get  "me",                         to: "me#show"
 
+      # Branches (locations) — manage_branches; writes through the
+      # OrganizationAccess branch lifecycle services.
+      resources :branches, only: %i[index show create update destroy] do
+        member do
+          patch :deactivate
+          patch :reactivate
+        end
+      end
+
       # OTP self-service contact change (flag contact_change).
       post "me/contact_changes",         to: "me/contact_changes#create"
       post "me/contact_changes/resend",  to: "me/contact_changes#resend"

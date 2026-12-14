@@ -86,3 +86,11 @@ POST /api/v1/users/{user_id}/salary_profiles createSalaryProfile
 GET /api/v1/users/{user_id}/salary_profiles/{id} getSalaryProfile
 PATCH /api/v1/users/{user_id}/salary_profiles/{id} updateSalaryProfile
 PUT /api/v1/users/{user_id}/salary_profiles/{id} updateSalaryProfileViaPut
+GET /api/v1/branches listBranches
+POST /api/v1/branches createBranch
+GET /api/v1/branches/{id} getBranch
+PATCH /api/v1/branches/{id} updateBranch
+PUT /api/v1/branches/{id} updateBranchViaPut
+DELETE /api/v1/branches/{id} deleteBranch
+PATCH /api/v1/branches/{id}/deactivate deactivateBranch
+PATCH /api/v1/branches/{id}/reactivate reactivateBranch

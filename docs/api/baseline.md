@@ -32,6 +32,9 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 |---|---|---|---|---|
 | `POST /api/v1/auth/login` | – | credentials; inactive users rejected | 200 user payload (+ session cookie) | 401 `Invalid credentials`; 400 missing params (Rails); 403 browser request without its session's CSRF token |
 | `GET /api/v1/me` | S | the caller's own context only | 200 standard envelope: user, employee, business, access (effective permissions + resolved scopes), session, features | 401 standard |
+| `GET /api/v1/branches`, `GET /api/v1/branches/:id` | S | `manage_branches` (BranchPolicy; business-scoped) | 200 standard (list: filter/sort/q, opt-in pagination) | 403 / 404 standard |
+| `POST`, `PATCH`/`PUT /api/v1/branches(/:id)` | S | `manage_branches`; OrganizationAccess::CreateBranch / UpdateBranch (audited); `active` not writable | 201 / 200 standard | 403 / 404 / 422 validation_failed |
+| `PATCH /api/v1/branches/:id/deactivate`, `/reactivate`, `DELETE /api/v1/branches/:id` | S | `manage_branches`; lifecycle services (reason required for deactivate / delete; audited) | 200 standard | 409 conflict (already in state); 422 business_rule_violation (last active branch, has history) |
 | `DELETE /api/v1/auth/logout` | S | signed in | 200 `{message}` | 401 Devise |
 | `POST /api/v1/attendance/check_in` | S | self; `allow_mobile_attendance`; branch must be a current assignment | 201 attendance | 403 not allowed; 404 `Branch not found`; 422 rule |
 | `POST /api/v1/attendance/check_out` | S | self; branch must belong to business | 200 attendance | 403; 404; 422 |

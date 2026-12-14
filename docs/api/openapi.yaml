@@ -183,6 +183,34 @@ components:
           properties:
             api_tokens: { type: boolean }
             otp: { type: object, additionalProperties: { type: boolean } }
+    Branch:
+      type: object
+      required: [id, name, branch_type, active, geolocation_enabled, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        branch_type: { type: string, enum: [sales, laundry, warehouse, headquarters, maintenance, other] }
+        active: { type: boolean }
+        address: { type: [string, "null"] }
+        phone_number: { type: [string, "null"] }
+        geolocation_enabled: { type: boolean }
+        latitude: { type: [string, "null"], description: Decimal string. }
+        longitude: { type: [string, "null"], description: Decimal string. }
+        radius_meters: { type: [integer, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    BranchInput:
+      type: object
+      description: Writable branch attributes. `active` is not writable (use deactivate / reactivate).
+      properties:
+        name: { type: string }
+        branch_type: { type: string, enum: [sales, laundry, warehouse, headquarters, maintenance, other] }
+        address: { type: string }
+        phone_number: { type: string }
+        geolocation_enabled: { type: boolean }
+        latitude: { type: string, description: Decimal string. }
+        longitude: { type: string, description: Decimal string. }
+        radius_meters: { type: integer }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -706,6 +734,187 @@ paths:
                   - $ref: "#/components/schemas/StandardSuccess"
                   - properties: { data: { $ref: "#/components/schemas/MeContext" } }
         "401": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/branches:
+    get:
+      tags: [Organization]
+      operationId: listBranches
+      summary: Branches (locations) of the business (manage_branches)
+      x-contract: standard
+      description: |
+        Full list unless `page`/`per_page` is sent. Default order: `name`.
+        Filters: `filter[active]=true|false`, `filter[branch_type]=…`. Sorts: `name`, `created_at`. Search: `q` (name).
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: "filter[active]", in: query, schema: { type: boolean } }
+        - { name: "filter[branch_type]", in: query, schema: { type: string, enum: [sales, laundry, warehouse, headquarters, maintenance, other] } }
+        - { name: sort, in: query, schema: { type: string, example: "name" } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Standard success envelope with Branch items.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/Branch" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Organization]
+      operationId: createBranch
+      summary: Create a branch (manage_branches; OrganizationAccess::CreateBranch, audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [branch], properties: { branch: { $ref: "#/components/schemas/BranchInput" } } }
+      responses:
+        "201":
+          description: The created branch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Branch" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/branches/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Organization]
+      operationId: getBranch
+      summary: One branch (manage_branches)
+      x-contract: standard
+      responses:
+        "200":
+          description: The branch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Branch" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+    patch:
+      tags: [Organization]
+      operationId: updateBranch
+      summary: Update a branch's attributes (manage_branches; OrganizationAccess::UpdateBranch, audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [branch], properties: { branch: { $ref: "#/components/schemas/BranchInput" } } }
+      responses:
+        "200":
+          description: The updated branch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Branch" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Organization]
+      operationId: updateBranchViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [branch], properties: { branch: { $ref: "#/components/schemas/BranchInput" } } }
+      responses:
+        "200":
+          description: The updated branch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Branch" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      tags: [Organization]
+      operationId: deleteBranch
+      summary: Permanently delete a never-used branch (manage_branches; reason required; audited)
+      x-contract: standard
+      description: A branch with history is refused (422 business_rule_violation) — deactivate it instead.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string } } }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/branches/{id}/deactivate:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Organization]
+      operationId: deactivateBranch
+      summary: Deactivate a branch (manage_branches; reason required; not the last active branch; audited)
+      x-contract: standard
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string } } }
+      responses:
+        "200":
+          description: The deactivated branch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Branch" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/branches/{id}/reactivate:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Organization]
+      operationId: reactivateBranch
+      summary: Reactivate a branch (manage_branches; audited)
+      x-contract: standard
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string } } }
+      responses:
+        "200":
+          description: The reactivated branch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Branch" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes:
     post:
       operationId: startContactChange
