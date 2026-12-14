@@ -12,6 +12,19 @@ class AttendanceRecordPolicy < ApplicationPolicy
   # employees its scope reaches (EmployeeScope) plus the user's own, as the
   # record scope adds the user's own records. Nobody without the permission.
   # The single rule for record edits, deletion and the punch CSV import.
+  # The active employees `user` may ENTER attendance for (manual entry, bulk
+  # grid, attendance CSV import): manage_attendance required; the scope resolves
+  # from the most specific permission held (manage → view_attendance →
+  # view_employees). Used for the employee picker and every allowed_user_ids
+  # guard (web and /api/v1), so they always agree.
+  def self.entry_employees(user)
+    return User.none unless user.can?(:manage_attendance)
+
+    EmployeeScope.new(user)
+                 .for_permissions(:manage_attendance, :view_attendance, :view_employees)
+                 .active.order(:first_name, :last_name)
+  end
+
   def self.writable_employees(user, permission = :manage_attendance)
     return User.none unless user.can?(permission)
 

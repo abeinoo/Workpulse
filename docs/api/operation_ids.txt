@@ -116,3 +116,6 @@ PATCH /api/v1/employees/{id} updateEmployee
 PUT /api/v1/employees/{id} updateEmployeeViaPut
 PATCH /api/v1/employees/{id}/activate activateEmployee
 PATCH /api/v1/employees/{id}/deactivate deactivateEmployee
+POST /api/v1/attendance_records createAttendanceRecord
+POST /api/v1/attendance_records/bulk createAttendanceRecordsBulk
+DELETE /api/v1/attendance_records/{id} deleteAttendanceRecord

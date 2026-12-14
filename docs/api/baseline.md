@@ -49,6 +49,9 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 | `GET /api/v1/attendance_records` | S | `AttendanceRecordPolicy::Scope` | 200 array (current business month by default) | bad dates silently fall back |
 | `GET /api/v1/attendance_records/:id` | S | scope + `show?` | 200 record + adjustments | 403 / 404 |
 | `PATCH /api/v1/attendance_records/:id` | S | `manage_attendance` within its own scope (own record included) | 200 | 403 / 404 / 422 |
+| `POST /api/v1/attendance_records` | S | manage_attendance; employee within AttendanceRecordPolicy.entry_employees (the web picker's rule); Attendance::ManualEntryService (audited) | 201 standard | 403; 404 employee out of scope / other business; 422 business rule |
+| `POST /api/v1/attendance_records/bulk` | S | as above, every row (all or none; ≤ 500 rows); Attendance::BulkManualEntryService | 201 standard `{created, locked}` | 400 malformed; 403; 422 row details |
+| `DELETE /api/v1/attendance_records/:id` | S | delete_attendance within its own scope (#destroy?); Attendance::RecordDeleter (soft delete, audited; refused in a locked period) | 200 standard | 403; 404 (incl. already deleted); 422 locked period |
 | `GET /api/v1/employee_requests` | S | `EmployeeRequestPolicy::Scope` | 200 array | – |
 | `POST /api/v1/employee_requests` | S | created for `current_user` | 201 | 422 `Failed to submit request` + full messages |
 | `GET /api/v1/employee_requests/:id` | S | scope + `show?` | 200 | 404 |
