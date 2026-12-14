@@ -102,6 +102,87 @@ components:
       required: [error]
       properties:
         error: { type: string }
+    MeContext:
+      type: object
+      description: The signed-in user's own context (GET /api/v1/me). UI convenience only — Rails authorizes every action.
+      required: [user, employee, business, access, session, features]
+      properties:
+        user:
+          type: object
+          required: [id, first_name, last_name, full_name, active, owner]
+          properties:
+            id: { type: integer }
+            first_name: { type: string }
+            last_name: { type: string }
+            full_name: { type: string }
+            email: { type: [string, "null"] }
+            phone_number: { type: [string, "null"] }
+            email_status: { type: [string, "null"], enum: [legacy, unverified, verified, null] }
+            phone_number_status: { type: [string, "null"], enum: [legacy, unverified, verified, null] }
+            preferred_locale: { type: [string, "null"] }
+            active: { type: boolean }
+            owner: { type: boolean }
+        employee:
+          type: object
+          properties:
+            employee_code: { type: [string, "null"] }
+            job_title: { type: [string, "null"] }
+            department: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+            hire_date: { type: [string, "null"], format: date }
+            current_branch: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+            checkin_branch_ids: { type: array, items: { type: integer } }
+            allow_mobile_attendance: { type: boolean }
+        business:
+          type: object
+          required: [id, name, timezone, default_locale, currency, business_day_start_hour, business_date]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            timezone: { type: string, description: IANA / Rails time zone name. }
+            default_locale: { type: string, enum: [en, ar] }
+            currency: { type: string, description: ISO 4217 code. }
+            business_day_start_hour: { type: integer, description: The hour (0-23) at which the business day rolls over. }
+            business_date: { type: string, format: date, description: Today's business date (not the calendar date). }
+        access:
+          type: object
+          required: [role, permissions, scopes, branches, self_service]
+          properties:
+            role: { type: string, enum: [owner, staff] }
+            assigned_role: { type: [object, "null"], description: The Permission Role assigned to the user (none for the owner or an employee without a role)., properties: { id: { type: integer }, name: { type: string } } }
+            permissions: { type: array, items: { type: string }, description: Effective permissions (an owner holds every permission). }
+            scopes:
+              type: object
+              description: For each held scopable permission, how far it reaches. Business-level permissions have no entry.
+              additionalProperties:
+                oneOf:
+                  - type: object
+                    required: [type, scope, branch_ids]
+                    properties:
+                      type: { const: branch }
+                      scope: { type: [string, "null"], enum: [self, current_shift_branch, selected_branches, all_branches, null] }
+                      branch_ids: { oneOf: [ { type: array, items: { type: integer } }, { const: all } ] }
+                  - type: object
+                    required: [type, scope, warehouse_ids]
+                    properties:
+                      type: { const: warehouse }
+                      scope: { type: [string, "null"] }
+                      warehouse_ids: { oneOf: [ { type: array, items: { type: integer } }, { const: all } ] }
+            branches:
+              type: array
+              items: { type: object, properties: { id: { type: integer }, name: { type: string }, active: { type: boolean } } }
+            self_service: { type: object, additionalProperties: { type: boolean } }
+        session:
+          type: object
+          required: [realm, locale]
+          properties:
+            realm: { type: string, enum: [cookie, token] }
+            api_session_id: { type: [string, "null"] }
+            locale: { type: string, enum: [en, ar] }
+        features:
+          type: object
+          properties:
+            api_tokens: { type: boolean }
+            otp: { type: object, additionalProperties: { type: boolean } }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -596,6 +677,25 @@ paths:
         "200": { $ref: "#/components/responses/StandardOk" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me:
+    get:
+      tags: [Authentication]
+      operationId: getMe
+      summary: The signed-in user's own context — identity, business, effective permissions and their scopes
+      description: >-
+        Standard contract, Cache-Control no-store. Effective permissions and each scopable permission's resolved
+        branch / warehouse reach, exactly as Rails authorizes them. A UI convenience only: every action is still
+        authorized server-side.
+      responses:
+        "200":
+          description: The caller's context.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/MeContext" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes:
     post:
       tags: [Authentication]
