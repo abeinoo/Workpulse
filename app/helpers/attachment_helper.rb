@@ -81,8 +81,10 @@ module AttachmentHelper
     return nil unless attachment&.attached?
     return nil unless attachment.blob.content_type.start_with?("image/")
 
-    variant = NATIONAL_ID_VARIANTS.fetch(size, NATIONAL_ID_VARIANTS[:thumb])
-    url_for(attachment.variant(variant))
+    # The authorized streaming action (Admin::UsersController#national_id), never
+    # an Active Storage URL: those need no session and do not expire.
+    national_id_admin_user_path(user, side: national_id_side(attachment_name),
+                                      size: NATIONAL_ID_VARIANTS.key?(size) ? size : :thumb)
   rescue => e
     Rails.logger.warn("[AttachmentHelper] national_id_url failed for user #{user&.id}: #{e.message}")
     nil
@@ -99,7 +101,7 @@ module AttachmentHelper
     blob = attachment.blob
     if blob.content_type.start_with?("image/")
       preview_url = national_id_url(user, attachment_name, size: :preview)
-      full_url    = url_for(attachment)
+      full_url    = national_id_admin_user_path(user, side: national_id_side(attachment_name), size: :full)
       content_tag(:div, class: "attachment-viewer attachment-viewer--image") do
         link_to(full_url, target: "_blank", rel: "noopener noreferrer", class: "attachment-viewer__link") do
           image_tag(preview_url, alt: attachment_name.to_s.humanize,
@@ -111,7 +113,7 @@ module AttachmentHelper
         content_tag(:span, "PDF", class: "attachment-viewer__pdf-icon") +
           content_tag(:div, class: "attachment-viewer__pdf-meta") do
             content_tag(:span, blob.filename.to_s, class: "attachment-viewer__pdf-name") +
-              link_to(t("forms.open"), url_for(attachment),
+              link_to(t("forms.open"), national_id_admin_user_path(user, side: national_id_side(attachment_name), size: :full),
                       target: "_blank", rel: "noopener noreferrer",
                       class: "btn btn-sm btn-ghost")
           end
@@ -120,6 +122,10 @@ module AttachmentHelper
   rescue => e
     Rails.logger.warn("[AttachmentHelper] national_id_viewer_tag failed for user #{user&.id}: #{e.message}")
     nil
+  end
+
+  def national_id_side(attachment_name)
+    attachment_name.to_s == "national_id_back" ? "back" : "front"
   end
 
   # Renders a read-only viewer for any Active Storage attachment (e.g. a goods

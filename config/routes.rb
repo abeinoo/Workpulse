@@ -171,6 +171,10 @@ Rails.application.routes.draw do
       member do
         patch :transfer_ownership
         patch :toggle_active
+        # National ID images, streamed through an authorized action (never an
+        # Active Storage URL). size: thumb | preview | full.
+        get "national_id/:side(/:size)", action: :national_id, as: :national_id,
+                                          constraints: { side: /front|back/, size: /thumb|preview|full/ }
       end
     end
     resources :salary_payment_holds, only: [] do
