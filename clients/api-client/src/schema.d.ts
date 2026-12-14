@@ -203,6 +203,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Branches (locations) of the business (manage_branches)
+         * @description Full list unless `page`/`per_page` is sent. Default order: `name`.
+         *     Filters: `filter[active]=true|false`, `filter[branch_type]=…`. Sorts: `name`, `created_at`. Search: `q` (name).
+         */
+        get: operations["listBranches"];
+        put?: never;
+        /** Create a branch (manage_branches; OrganizationAccess::CreateBranch, audited) */
+        post: operations["createBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/branches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One branch (manage_branches) */
+        get: operations["getBranch"];
+        /** Alias of PATCH */
+        put: operations["updateBranchViaPut"];
+        post?: never;
+        /**
+         * Permanently delete a never-used branch (manage_branches; reason required; audited)
+         * @description A branch with history is refused (422 business_rule_violation) — deactivate it instead.
+         */
+        delete: operations["deleteBranch"];
+        options?: never;
+        head?: never;
+        /** Update a branch's attributes (manage_branches; OrganizationAccess::UpdateBranch, audited) */
+        patch: operations["updateBranch"];
+        trace?: never;
+    };
+    "/api/v1/branches/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Deactivate a branch (manage_branches; reason required; not the last active branch; audited) */
+        patch: operations["deactivateBranch"];
+        trace?: never;
+    };
+    "/api/v1/branches/{id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Reactivate a branch (manage_branches; audited) */
+        patch: operations["reactivateBranch"];
+        trace?: never;
+    };
     "/api/v1/me/contact_changes": {
         parameters: {
             query?: never;
@@ -1278,6 +1363,39 @@ export interface components {
                 };
             };
         };
+        Branch: {
+            id: number;
+            name: string;
+            /** @enum {string} */
+            branch_type: "sales" | "laundry" | "warehouse" | "headquarters" | "maintenance" | "other";
+            active: boolean;
+            address?: string | null;
+            phone_number?: string | null;
+            geolocation_enabled: boolean;
+            /** @description Decimal string. */
+            latitude?: string | null;
+            /** @description Decimal string. */
+            longitude?: string | null;
+            radius_meters?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Writable branch attributes. `active` is not writable (use deactivate / reactivate). */
+        BranchInput: {
+            name?: string;
+            /** @enum {string} */
+            branch_type?: "sales" | "laundry" | "warehouse" | "headquarters" | "maintenance" | "other";
+            address?: string;
+            phone_number?: string;
+            geolocation_enabled?: boolean;
+            /** @description Decimal string. */
+            latitude?: string;
+            /** @description Decimal string. */
+            longitude?: string;
+            radius_meters?: number;
+        };
         StandardSuccess: {
             /** @constant */
             success: true;
@@ -1903,6 +2021,260 @@ export interface operations {
                 };
             };
             401: components["responses"]["StandardFailure"];
+        };
+    };
+    listBranches: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                "filter[active]"?: boolean;
+                "filter[branch_type]"?: "sales" | "laundry" | "warehouse" | "headquarters" | "maintenance" | "other";
+                sort?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Standard success envelope with Branch items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Branch"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    createBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    branch: components["schemas"]["BranchInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description The created branch. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Branch"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    getBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Branch"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    updateBranchViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    branch: components["schemas"]["BranchInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description The updated branch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Branch"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    deleteBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updateBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    branch: components["schemas"]["BranchInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description The updated branch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Branch"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    deactivateBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The deactivated branch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Branch"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    reactivateBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The reactivated branch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Branch"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
         };
     };
     startContactChange: {
