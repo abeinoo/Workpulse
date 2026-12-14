@@ -419,7 +419,8 @@ export interface paths {
          */
         get: operations["listEmployees"];
         put?: never;
-        post?: never;
+        /** Create an employee (manage_employees; OrganizationAccess::SaveEmployee, the web form's path) */
+        post: operations["createEmployee"];
         delete?: never;
         options?: never;
         head?: never;
@@ -437,12 +438,52 @@ export interface paths {
         };
         /** One employee (own record, or view_employees with the employee inside its scope) */
         get: operations["getEmployee"];
+        /** Alias of PATCH */
+        put: operations["updateEmployeeViaPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update an employee within the caller's attribute tiers (UserPolicy#update?) */
+        patch: operations["updateEmployee"];
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Activate an employee's account (never the owner or oneself; 409 when already active) */
+        patch: operations["activateEmployee"];
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Deactivate an employee's account — sessions and API tokens end (never the owner or oneself; 409 when already inactive) */
+        patch: operations["deactivateEmployee"];
         trace?: never;
     };
     "/api/v1/me/contact_changes": {
@@ -1609,6 +1650,34 @@ export interface components {
                 id?: number;
                 name?: string;
             }[];
+        };
+        /** @description Writable employee fields. Which ones the caller may set depends on the attribute tiers of UserPolicy for that employee (self-service profile; employment fields for a manager of the employee; login identifiers only for an account the caller covers; permission_role_id with manage_roles, decided by the role-assignment rule). Fields outside the caller's tier are ignored. Identity fields are write-only (never returned). Files and `active` are not accepted here. */
+        EmployeeInput: {
+            first_name?: string;
+            last_name?: string;
+            email?: string;
+            phone_number?: string;
+            /** Format: date */
+            date_of_birth?: string;
+            address?: string;
+            identity_card_number?: string;
+            /** Format: date */
+            identity_card_expiry_date?: string;
+            emergency_contact_name?: string;
+            emergency_contact_phone?: string;
+            emergency_contact_relationship?: string;
+            employee_code?: string;
+            job_title?: string;
+            department_id?: number;
+            /** Format: date */
+            hire_date?: string;
+            /** @enum {string} */
+            employment_type?: "full_time" | "part_time" | "contract" | "intern";
+            allow_mobile_attendance?: boolean;
+            allow_biometric_attendance?: boolean;
+            requires_shift_assignment?: boolean;
+            admin_notes?: string;
+            permission_role_id?: number | null;
         };
         StandardSuccess: {
             /** @constant */
@@ -3018,6 +3087,37 @@ export interface operations {
             403: components["responses"]["StandardFailure"];
         };
     };
+    createEmployee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    employee: components["schemas"]["EmployeeInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description The created employee. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Employee"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
     getEmployee: {
         parameters: {
             query?: never;
@@ -3043,6 +3143,130 @@ export interface operations {
             401: components["responses"]["StandardFailure"];
             403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
+        };
+    };
+    updateEmployeeViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    employee: components["schemas"]["EmployeeInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description The updated employee. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Employee"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updateEmployee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    employee: components["schemas"]["EmployeeInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description The updated employee. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Employee"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    activateEmployee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employee. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Employee"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
+        };
+    };
+    deactivateEmployee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employee. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Employee"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
         };
     };
     startContactChange: {

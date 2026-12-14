@@ -75,7 +75,12 @@ Rails.application.routes.draw do
       resources :holidays,    only: %i[index create update destroy]
 
       # Employees (read): the Employees list and profile header (UserPolicy).
-      resources :employees, only: %i[index show]
+      resources :employees, only: %i[index show create update] do
+        member do
+          patch :activate
+          patch :deactivate
+        end
+      end
 
       # OTP self-service contact change (flag contact_change).
       post "me/contact_changes",         to: "me/contact_changes#create"

@@ -45,7 +45,52 @@ module Api
         render_api_success(EmployeeSerializer.one(employee, branches: current_branches([ employee ]).fetch(employee.id, [])))
       end
 
+      # Writes go through OrganizationAccess::SaveEmployee — the web Employees
+      # form's path — with exactly the attribute tiers UserPolicy permits the
+      # caller for this employee. File attachments (photos, ID images) are
+      # web-only; `active` changes only through activate / deactivate.
+      def create
+        employee = OrganizationAccess::Accounts.build(business_id: current_user.business_id)
+        authorize employee
+        save(employee, status: :created)
+      end
+
+      def update
+        employee = User.where(business_id: current_user.business_id).find(params[:id])
+        authorize employee
+        save(employee)
+      end
+
+      def activate   = change_status(true)
+      def deactivate = change_status(false)
+
       private
+
+      NOT_IN_API = %i[active profile_photo national_id_front national_id_back
+                      remove_profile_photo remove_national_id_front remove_national_id_back].freeze
+
+      def save(employee, status: :ok)
+        permitted = policy(employee).permitted_attributes - NOT_IN_API
+        attributes = params.require(:employee).permit(*permitted)
+        result = OrganizationAccess::SaveEmployee.call(actor: current_user, user: employee, attributes: attributes)
+        return render_validation_errors(result.record) unless result.ok?
+
+        render_api_success(EmployeeSerializer.one(employee, branches: current_branches([ employee ]).fetch(employee.id, [])),
+                           status: status)
+      end
+
+      # The web screen's toggle (Accounts.toggle_active!: row lock, sessions and
+      # tokens revoked on deactivation), made explicit: asking for the state the
+      # employee is already in is a 409. Never the owner or oneself
+      # (UserPolicy#toggle_active?).
+      def change_status(active)
+        employee = User.where(business_id: current_user.business_id).find(params[:id])
+        authorize employee, :toggle_active?
+        return render_api_error(:conflict) if employee.active? == active
+
+        OrganizationAccess::Accounts.toggle_active!(actor: current_user, user: employee)
+        render_api_success(EmployeeSerializer.one(employee.reload, branches: current_branches([ employee ]).fetch(employee.id, [])))
+      end
 
       # { user_id => [Branch] } — the branches of each employee's shift
       # assignments active on today's business date, in one query for the page.

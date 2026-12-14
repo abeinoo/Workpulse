@@ -39,6 +39,8 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 | `/api/v1/job_titles` (index, create, update) | S | JobTitlePolicy (manage_employees or manage_settings); no delete | 200 / 201 standard | 403 / 404 / 422 |
 | `/api/v1/holidays` (index ?year, create, update, destroy) | S | manage_holidays; Scheduling::HolidayCalendar (audited, fail-closed on update / delete) | 200 / 201 standard | 400 bad year; 403 / 404 / 422; 500 audit write failed (nothing changed) |
 | `GET /api/v1/employees`, `GET /api/v1/employees/:id` | S | UserPolicy::Scope (view_employees data scope, plus own record) / show?; work profile only (no identity, personal or salary fields) | 200 standard | 400 bad status; 403 / 404 |
+| `POST /api/v1/employees`, `PATCH`/`PUT /api/v1/employees/:id` | S | UserPolicy#create? / update? and its attribute tiers; OrganizationAccess::SaveEmployee (the web form's path; role changes by the role-assignment rule); no files, no `active` | 201 / 200 standard | 403 / 404 / 422 validation_failed (incl. a refused role) |
+| `PATCH /api/v1/employees/:id/activate`, `/deactivate` | S | UserPolicy#toggle_active? (never the owner or oneself); Accounts.toggle_active! | 200 standard | 403 / 404 / 409 already in that state |
 | `DELETE /api/v1/auth/logout` | S | signed in | 200 `{message}` | 401 Devise |
 | `POST /api/v1/attendance/check_in` | S | self; `allow_mobile_attendance`; branch must be a current assignment | 201 attendance | 403 not allowed; 404 `Branch not found`; 422 rule |
 | `POST /api/v1/attendance/check_out` | S | self; branch must belong to business | 200 attendance | 403; 404; 422 |

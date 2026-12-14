@@ -35,8 +35,11 @@ module ArchitectureSpecs
     /x
 
     CALL = /OrganizationAccess::Accounts\.(\w+!?)/
+    # stage / stage_role are called by OrganizationAccess::SaveEmployee (inside
+    # Organization & Access), the employee write path of the web form and the API.
     CALLERS = {
-      "app/controllers/admin/users_controller.rb"               => %w[build stage stage_role toggle_active! transfer_ownership!],
+      "app/controllers/admin/users_controller.rb"               => %w[build toggle_active! transfer_ownership!],
+      "app/controllers/api/v1/employees_controller.rb"          => %w[build toggle_active!],
       "app/services/employee_data_requests/employee_attributes.rb" => %w[build]
     }.freeze
 
@@ -78,11 +81,14 @@ RSpec.describe "Architecture: Organization & Access account fields are written o
     expect(callers).to eq(boundary::CALLERS)
   end
 
-  it "the employee form extracts the account fields before assigning the rest (rule 3)" do
-    path = "app/controllers/admin/users_controller.rb"
-    extracts = boundary.matches_in(path, /p\.extract!\(\*OrganizationAccess::Accounts::FIELDS\)/)
-    assigns  = boundary.matches_in(path, /@user\.assign_attributes\(/)
-    expect([ extracts.size, assigns.size ]).to eq([ 2, 2 ])
+  it "the employee write path extracts the account fields before assigning the rest (rule 3)" do
+    path  = "app/services/organization_access/save_employee.rb"
+    lines = boundary.code_lines(path).map(&:first)
+    extract = lines.index { _1.match?(/attributes\.extract!\(\*Accounts::FIELDS\)/) }
+    assign  = lines.index { _1.match?(/@user\.assign_attributes\(attributes\)/) }
+    expect(extract).not_to be_nil
+    expect(assign).not_to be_nil
+    expect(extract).to be < assign
   end
 
   describe "self-tests" do

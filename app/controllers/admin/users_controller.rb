@@ -50,13 +50,8 @@ class Admin::UsersController < Admin::BaseController
     p.delete(:remove_profile_photo)
     p.delete(:remove_national_id_front)
     p.delete(:remove_national_id_back)
-    account = p.extract!(*OrganizationAccess::Accounts::FIELDS)
-    @user.assign_attributes(p.except(:permission_role_id))
-    stage_account(@user, account)
 
-    if !assign_role(@user, p)
-      render :new, status: :unprocessable_entity
-    elsif @user.save
+    if OrganizationAccess::SaveEmployee.call(actor: current_user, user: @user, attributes: p).ok?
       redirect_to admin_users_path, notice: t("flash.employee_created")
     else
       render :new, status: :unprocessable_entity
@@ -88,13 +83,8 @@ class Admin::UsersController < Admin::BaseController
 
     p = user_params
     removals = p.extract!(:remove_profile_photo, :remove_national_id_front, :remove_national_id_back)
-    account = p.extract!(*OrganizationAccess::Accounts::FIELDS)
-    @user.assign_attributes(p.except(:permission_role_id))
-    stage_account(@user, account)
 
-    if !assign_role(@user, p)
-      render :edit, status: :unprocessable_entity
-    elsif @user.save
+    if OrganizationAccess::SaveEmployee.call(actor: current_user, user: @user, attributes: p).ok?
       %i[profile_photo national_id_front national_id_back].each do |name|
         @user.public_send(name).purge if removals["remove_#{name}"] == "1"
       end
@@ -259,25 +249,7 @@ class Admin::UsersController < Admin::BaseController
     params.require(:user).permit(*policy(@user).permitted_attributes)
   end
 
-  # Account fields (status, login identifiers) are Organization & Access's: the
-  # ones UserPolicy#permitted_attributes let through are staged by the account
-  # interface and saved with the rest of the form (decision D1, §14.2 #7).
-  def stage_account(user, account)
-    OrganizationAccess::Accounts.stage(actor: current_user, user: user, attributes: account)
-  end
-
-  # Stages a requested role change on the (possibly unsaved) user, saved with
-  # the rest of the form, through the account interface — decided by
-  # OrganizationAccess::RoleAssignmentRule, the same rule as the role screen
-  # (OA-S2/S3). An unchanged value is a no-op.
-  def assign_role(user, attributes)
-    return true unless attributes.key?(:permission_role_id)
-
-    change = OrganizationAccess::Accounts.stage_role(actor: current_user, user: user,
-                                                     role_id: attributes[:permission_role_id])
-    return true if change.allowed?
-
-    user.errors.add(:permission_role_id, t("admin.users.errors.cannot_assign_role"))
-    false
-  end
+  # Account fields and role changes are staged and saved by
+  # OrganizationAccess::SaveEmployee (the single employee write path, shared
+  # with /api/v1/employees).
 end
