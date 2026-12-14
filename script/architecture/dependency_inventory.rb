@@ -165,6 +165,8 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/admin/(users|employee_insurance_profiles|departments|job_titles|evaluation_templates|shifts|shift_templates|shift_rule_profiles)_controller\.rb\z}, WF ],
       # /api/v1 business reference data (departments, job titles, holiday calendar).
       [ %r{\Aapp/(controllers/api/v1/(departments|job_titles|holidays)_controller|serializers/api/v1/reference_data_serializer)\.rb\z}, WF ],
+      # /api/v1/employees (read): the Employees list / profile header.
+      [ %r{\Aapp/(controllers/api/v1/employees_controller|serializers/api/v1/employee_serializer)\.rb\z}, WF ],
       [ %r{\Aapp/controllers/api/v1/(shifts|shift_assignments|employee_requests)_controller\.rb\z}, WF ],
       [ %r{\Aapp/views/(shifts|shift_assignments|employee_requests|employee_data_requests|performance|holidays)/}, WF ],
       [ %r{\Aapp/views/admin/(users|employee_insurance_profiles|departments|job_titles|evaluation_templates|shifts|shift_templates|shift_rule_profiles)/}, WF ],

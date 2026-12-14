@@ -239,6 +239,28 @@ components:
         kind: { type: string, enum: [public, company] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    Employee:
+      type: object
+      description: An employee's work profile. No identity numbers or documents, date of birth, address, emergency contact or salary.
+      required: [id, first_name, last_name, full_name, active, current_branches]
+      properties:
+        id: { type: integer }
+        first_name: { type: string }
+        last_name: { type: string }
+        full_name: { type: string }
+        employee_code: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        phone_number: { type: [string, "null"] }
+        job_title: { type: [string, "null"] }
+        department: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+        employment_type: { type: [string, "null"], enum: [full_time, part_time, contract, intern, null] }
+        hire_date: { type: [string, "null"], format: date }
+        employment_ended_on: { type: [string, "null"], format: date }
+        active: { type: boolean }
+        current_branches:
+          type: array
+          description: Branches of the shift assignments active on today's business date (a floating employee may have several).
+          items: { type: object, properties: { id: { type: integer }, name: { type: string } } }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -1262,6 +1284,54 @@ paths:
         "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
         "500": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/employees:
+    get:
+      tags: [Employees]
+      operationId: listEmployees
+      summary: Employees within the caller's view_employees scope (without it, only the caller)
+      x-contract: standard
+      description: |
+        Full list unless `page`/`per_page` is sent. Default `status=active`; `status=inactive|all`.
+        Filters: `filter[department_id]`, `filter[employment_type]`. Sorts: `name`, `hire_date`. Search: `q` (name, employee code).
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: status, in: query, schema: { type: string, enum: [active, inactive, all] } }
+        - { name: "filter[department_id]", in: query, schema: { type: integer } }
+        - { name: "filter[employment_type]", in: query, schema: { type: string, enum: [full_time, part_time, contract, intern] } }
+        - { name: sort, in: query, schema: { type: string, example: "name" } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Employees.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/Employee" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/employees/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Employees]
+      operationId: getEmployee
+      summary: One employee (own record, or view_employees with the employee inside its scope)
+      x-contract: standard
+      responses:
+        "200":
+          description: The employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Employee" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes:
     post:
       operationId: startContactChange
