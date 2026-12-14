@@ -69,6 +69,11 @@ Rails.application.routes.draw do
         end
       end
 
+      # Business reference data: departments, job titles, the holiday calendar.
+      resources :departments, only: %i[index show create update destroy]
+      resources :job_titles,  only: %i[index create update]
+      resources :holidays,    only: %i[index create update destroy]
+
       # OTP self-service contact change (flag contact_change).
       post "me/contact_changes",         to: "me/contact_changes#create"
       post "me/contact_changes/resend",  to: "me/contact_changes#resend"

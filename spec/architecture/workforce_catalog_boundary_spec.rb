@@ -37,6 +37,8 @@ module ArchitectureSpecs
       "app/models/workforce/evaluation_criterion.rb"         => "Workforce Performance model (folder collapsed: top-level constant)",
       "app/controllers/admin/departments_controller.rb"      => "Workforce catalogue administration",
       "app/controllers/admin/job_titles_controller.rb"       => "Workforce catalogue administration",
+      "app/controllers/api/v1/departments_controller.rb"     => "Workforce catalogue administration (/api/v1, same policy as the admin screen)",
+      "app/controllers/api/v1/job_titles_controller.rb"      => "Workforce catalogue administration (/api/v1, same policy as the admin screen)",
       "app/controllers/admin/evaluation_templates_controller.rb" => "Workforce Performance: templates are per department",
       "app/views/shared/_job_title_select.html.erb"          => "Workforce job-title dropdown (employee form, onboarding)"
     }.freeze

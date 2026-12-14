@@ -163,6 +163,8 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/(shifts|shift_assignments|employee_requests|employee_data_requests|birthday_celebrations|holidays)_controller\.rb\z}, WF ],
       [ %r{\Aapp/controllers/performance/}, WF ],
       [ %r{\Aapp/controllers/admin/(users|employee_insurance_profiles|departments|job_titles|evaluation_templates|shifts|shift_templates|shift_rule_profiles)_controller\.rb\z}, WF ],
+      # /api/v1 business reference data (departments, job titles, holiday calendar).
+      [ %r{\Aapp/(controllers/api/v1/(departments|job_titles|holidays)_controller|serializers/api/v1/reference_data_serializer)\.rb\z}, WF ],
       [ %r{\Aapp/controllers/api/v1/(shifts|shift_assignments|employee_requests)_controller\.rb\z}, WF ],
       [ %r{\Aapp/views/(shifts|shift_assignments|employee_requests|employee_data_requests|performance|holidays)/}, WF ],
       [ %r{\Aapp/views/admin/(users|employee_insurance_profiles|departments|job_titles|evaluation_templates|shifts|shift_templates|shift_rule_profiles)/}, WF ],

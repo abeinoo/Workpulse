@@ -211,6 +211,34 @@ components:
         latitude: { type: string, description: Decimal string. }
         longitude: { type: string, description: Decimal string. }
         radius_meters: { type: integer }
+    Department:
+      type: object
+      required: [id, name, active, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    JobTitle:
+      type: object
+      required: [id, name, active, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Holiday:
+      type: object
+      required: [id, date, name, kind, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        date: { type: string, format: date }
+        name: { type: string }
+        kind: { type: string, enum: [public, company] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -915,6 +943,325 @@ paths:
         "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
         "409": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/departments:
+    get:
+      tags: [Organization]
+      operationId: listDepartments
+      summary: Departments of the business (manage_evaluation_templates or manage_settings)
+      x-contract: standard
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: "filter[active]", in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { type: string, example: "name" } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Departments.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/Department" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Organization]
+      operationId: createDepartment
+      summary: Create a department
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [department], properties: { department: { type: object, properties: { name: { type: string }, active: { type: boolean } } } } }
+      responses:
+        "201":
+          description: The created department.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Department" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/departments/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Organization]
+      operationId: getDepartment
+      summary: One department
+      x-contract: standard
+      responses:
+        "200":
+          description: The department.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Department" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+    patch:
+      tags: [Organization]
+      operationId: updateDepartment
+      summary: Rename or (de)activate a department
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [department], properties: { department: { type: object, properties: { name: { type: string }, active: { type: boolean } } } } }
+      responses:
+        "200":
+          description: The updated department.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Department" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Organization]
+      operationId: updateDepartmentViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [department], properties: { department: { type: object, properties: { name: { type: string }, active: { type: boolean } } } } }
+      responses:
+        "200":
+          description: The updated department.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Department" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      tags: [Organization]
+      operationId: deleteDepartment
+      summary: Delete a department nothing depends on (otherwise 422 — deactivate it instead)
+      x-contract: standard
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/job_titles:
+    get:
+      tags: [Organization]
+      operationId: listJobTitles
+      summary: Job titles of the business (manage_employees or manage_settings)
+      x-contract: standard
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: "filter[active]", in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { type: string, example: "name" } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Job titles.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/JobTitle" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Organization]
+      operationId: createJobTitle
+      summary: Create a job title
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [job_title], properties: { job_title: { type: object, properties: { name: { type: string }, active: { type: boolean } } } } }
+      responses:
+        "201":
+          description: The created job title.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/JobTitle" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/job_titles/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Organization]
+      operationId: updateJobTitle
+      summary: Rename or (de)activate a job title (employees keep the name they were saved with)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [job_title], properties: { job_title: { type: object, properties: { name: { type: string }, active: { type: boolean } } } } }
+      responses:
+        "200":
+          description: The updated job title.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/JobTitle" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Organization]
+      operationId: updateJobTitleViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [job_title], properties: { job_title: { type: object, properties: { name: { type: string }, active: { type: boolean } } } } }
+      responses:
+        "200":
+          description: The updated job title.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/JobTitle" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/holidays:
+    get:
+      tags: [Organization]
+      operationId: listHolidays
+      summary: The business's holiday calendar for a year (manage_holidays)
+      x-contract: standard
+      parameters:
+        - { name: year, in: query, schema: { type: integer }, description: Defaults to the current business year. }
+      responses:
+        "200":
+          description: Holidays of the year, by date (meta.year).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/Holiday" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Organization]
+      operationId: createHoliday
+      summary: Add a holiday (Scheduling::HolidayCalendar, audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [holiday], properties: { holiday: { type: object, properties: { date: { type: string, format: date }, name: { type: string }, kind: { type: string, enum: [public, company] } } } } }
+      responses:
+        "201":
+          description: The created holiday.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Holiday" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/holidays/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Organization]
+      operationId: updateHoliday
+      summary: Change a holiday (audited; fails closed when the audit entry cannot be written)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [holiday], properties: { holiday: { type: object, properties: { date: { type: string, format: date }, name: { type: string }, kind: { type: string, enum: [public, company] } } } } }
+      responses:
+        "200":
+          description: The updated holiday.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Holiday" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "500": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Organization]
+      operationId: updateHolidayViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [holiday], properties: { holiday: { type: object, properties: { date: { type: string, format: date }, name: { type: string }, kind: { type: string, enum: [public, company] } } } } }
+      responses:
+        "200":
+          description: The updated holiday.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Holiday" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "500": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      tags: [Organization]
+      operationId: deleteHoliday
+      summary: Remove a holiday (audited; fails closed when the audit entry cannot be written)
+      x-contract: standard
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "500": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes:
     post:
       operationId: startContactChange
