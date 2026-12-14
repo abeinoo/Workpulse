@@ -69,8 +69,8 @@ RSpec.describe "Biometric device tokens", type: :request do
 
       form = Nokogiri::HTML(response.body).at_css("form[action='#{regenerate_token_admin_biometric_device_path(device)}']")
       expect(form["data-turbo"]).to eq("false")
-      expect(form["data-controller"]).to eq("confirm-submit")
-      expect(form["data-confirm-submit-message-value"]).to eq(I18n.t("admin.biometric_devices.show.regenerate_confirm"))
+      expect(form["data-controller"]).to eq("submit-confirmation")
+      expect(form["data-submit-confirmation-message-value"]).to eq(I18n.t("admin.biometric_devices.show.regenerate_confirm"))
     end
   end
 

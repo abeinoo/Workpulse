@@ -85,9 +85,9 @@
       <%= button_to t("admin.biometric_devices.show.regenerate"),
             regenerate_token_admin_biometric_device_path(@device),
             method: :patch,
-            form: { data: { turbo: false, controller: "confirm-submit",
-                            confirm_submit_message_value: t("admin.biometric_devices.show.regenerate_confirm"),
-                            action: "submit->confirm-submit#confirm" } },
+            form: { data: { turbo: false, controller: "submit-confirmation",
+                            submit_confirmation_message_value: t("admin.biometric_devices.show.regenerate_confirm"),
+                            action: "submit->submit-confirmation#confirm" } },
             class: "btn btn-secondary" %>
       <%= button_to t("forms.delete"),
             admin_biometric_device_path(@device),
