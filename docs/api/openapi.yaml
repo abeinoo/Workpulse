@@ -471,6 +471,7 @@ components:
 paths:
   /api/v1/auth/login:
     post:
+      operationId: loginWithSession
       tags: [Authentication]
       summary: Sign in (sets the Devise session cookie)
       security: []
@@ -504,6 +505,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/logout:
     delete:
+      operationId: logoutSession
       tags: [Authentication]
       summary: Sign out
       responses:
@@ -512,6 +514,7 @@ paths:
 
   /api/v1/registration_links/resolve:
     post:
+      operationId: resolveRegistrationLink
       tags: [Authentication]
       summary: Resolve a registration link token to the business display name (OTP self-registration)
       security: []
@@ -530,6 +533,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/registration_requests:
     post:
+      operationId: createRegistrationRequest
       tags: [Authentication]
       summary: Start a self-registration — send a one-time code to the registrant's phone or email
       security: []
@@ -558,6 +562,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/registration_requests/resend:
     post:
+      operationId: resendRegistrationCode
       tags: [Authentication]
       summary: Resend the registration code, optionally switching channel
       security: []
@@ -577,6 +582,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/registration_requests/verify:
     post:
+      operationId: verifyRegistrationRequest
       tags: [Authentication]
       summary: Verify the code and submit the request — always 202 {status:"submitted"} (D7)
       security: []
@@ -596,6 +602,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation:
     post:
+      operationId: startActivation
       tags: [Authentication]
       summary: Start first-time activation — send a one-time code (OTP)
       security: []
@@ -621,6 +628,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation/resend:
     post:
+      operationId: resendActivationCode
       tags: [Authentication]
       summary: Resend the activation code, optionally switching channel
       security: []
@@ -640,6 +648,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation/verify:
     post:
+      operationId: verifyActivationCode
       tags: [Authentication]
       summary: Verify the activation code — returns a single-use 10-minute activation_token
       security: []
@@ -659,6 +668,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation/complete:
     post:
+      operationId: completeActivation
       tags: [Authentication]
       summary: Set the password and sign in (sets the Devise session cookie)
       security: []
@@ -698,6 +708,7 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes:
     post:
+      operationId: startContactChange
       tags: [Authentication]
       summary: Start a self-service contact change — current password + one-time code to the NEW value (D12)
       description: >-
@@ -723,6 +734,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes/resend:
     post:
+      operationId: resendContactChangeCode
       tags: [Authentication]
       summary: Resend the contact-change code, optionally switching channel
       requestBody:
@@ -742,6 +754,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes/confirm:
     post:
+      operationId: confirmContactChange
       tags: [Authentication]
       summary: Confirm the code — stores the new value as verified and notifies the old contact
       requestBody:
@@ -761,6 +774,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_verifications:
     post:
+      operationId: startContactVerification
       tags: [Authentication]
       summary: Send a one-time code to the current user's stored phone or email (OTP contact verification)
       description: >-
@@ -783,6 +797,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_verifications/resend:
     post:
+      operationId: resendContactVerificationCode
       tags: [Authentication]
       summary: Resend the code, optionally switching channel (counts as a resend; 60/120/300 s cooldowns, max 3)
       requestBody:
@@ -802,6 +817,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_verifications/confirm:
     post:
+      operationId: confirmContactVerification
       tags: [Authentication]
       summary: Verify the code; marks that contact verified
       requestBody:
@@ -822,6 +838,7 @@ paths:
 
   /api/v1/auth/tokens:
     post:
+      operationId: createApiTokens
       tags: [Authentication]
       summary: Token sign-in — issues a 15-minute access token and a single-use refresh token (T-1)
       security: []
@@ -852,6 +869,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/tokens/refresh:
     post:
+      operationId: refreshApiTokens
       tags: [Authentication]
       summary: Rotate the refresh token (single use; a retry within 10 s returns the same result, later reuse revokes the device session — T-2)
       security: []
@@ -870,6 +888,7 @@ paths:
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/tokens/current:
     delete:
+      operationId: revokeCurrentApiSession
       tags: [Authentication]
       summary: Log out this device (access token)
       security: [{ bearerAccessToken: [] }]
@@ -878,12 +897,14 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/sessions:
     get:
+      operationId: listApiSessions
       tags: [Authentication]
       summary: My live API sessions (devices)
       responses:
         "200": { $ref: "#/components/responses/StandardOk" }
         "401": { $ref: "#/components/responses/StandardFailure" }
     delete:
+      operationId: revokeAllApiSessions
       tags: [Authentication]
       summary: Revoke all my API sessions
       responses:
@@ -891,6 +912,7 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/sessions/{id}:
     delete:
+      operationId: revokeApiSession
       tags: [Authentication]
       summary: Revoke one of my API sessions (its public id; another user's is 404)
       parameters:
@@ -902,6 +924,7 @@ paths:
 
   /api/v1/attendance/check_in:
     post:
+      operationId: checkIn
       tags: [Attendance]
       summary: Mobile check-in for the current user
       requestBody:
@@ -921,6 +944,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/attendance/check_out:
     post:
+      operationId: checkOut
       tags: [Attendance]
       summary: Mobile check-out for the current user
       requestBody:
@@ -940,6 +964,7 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/attendance/today:
     get:
+      operationId: getTodayAttendance
       tags: [Attendance]
       summary: Current user's attendance for the current business day (data is null if none)
       responses:
@@ -947,6 +972,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
   /api/v1/attendance/punch:
     post:
+      operationId: recordDevicePunch
       tags: [Devices]
       summary: Biometric device punch (check-in/out decided server-side)
       security:
@@ -970,6 +996,7 @@ paths:
 
   /api/v1/attendance_records:
     get:
+      operationId: listAttendanceRecords
       tags: [Attendance]
       summary: Attendance records in the caller's scope (unpaginated)
       parameters:
@@ -981,6 +1008,7 @@ paths:
   /api/v1/attendance_records/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
+      operationId: getAttendanceRecord
       tags: [Attendance]
       summary: One attendance record with its adjustments
       responses:
@@ -989,6 +1017,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
+      operationId: updateAttendanceRecord
       tags: [Attendance]
       summary: Adjust check-in/out times (requires manage_attendance; audited)
       description: >-
@@ -1013,6 +1042,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
     put:
+      operationId: updateAttendanceRecordViaPut
       tags: [Attendance]
       summary: Alias of PATCH
       responses:
@@ -1020,12 +1050,14 @@ paths:
 
   /api/v1/employee_requests:
     get:
+      operationId: listEmployeeRequests
       tags: [Employee requests]
       summary: Requests in the caller's scope (unpaginated)
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
     post:
+      operationId: createEmployeeRequest
       tags: [Employee requests]
       summary: Submit a request for the current user
       requestBody:
@@ -1051,6 +1083,7 @@ paths:
   /api/v1/employee_requests/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
+      operationId: getEmployeeRequest
       tags: [Employee requests]
       summary: One request
       responses:
@@ -1061,6 +1094,7 @@ paths:
   /api/v1/employee_requests/{id}/approve:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     patch:
+      operationId: approveEmployeeRequest
       tags: [Employee requests]
       summary: Approve (approve_requests; never one's own request)
       requestBody:
@@ -1080,6 +1114,7 @@ paths:
   /api/v1/employee_requests/{id}/reject:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     patch:
+      operationId: rejectEmployeeRequest
       tags: [Employee requests]
       summary: Reject (approve_requests; never one's own request)
       requestBody:
@@ -1095,6 +1130,7 @@ paths:
   /api/v1/employee_requests/{id}/cancel:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     patch:
+      operationId: cancelEmployeeRequest
       tags: [Employee requests]
       summary: Cancel (own pending request, or reviewer)
       requestBody:
@@ -1110,6 +1146,7 @@ paths:
 
   /api/v1/advances:
     get:
+      operationId: listAdvances
       tags: [Advances]
       summary: Salary advances in the caller's scope
       x-contract: standard
@@ -1137,6 +1174,7 @@ paths:
   /api/v1/advances/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
+      operationId: getAdvance
       tags: [Advances]
       summary: One advance
       x-contract: standard
@@ -1148,12 +1186,14 @@ paths:
 
   /api/v1/shifts:
     get:
+      operationId: listShifts
       tags: [Shifts]
       summary: Active shifts of the business (any authenticated user)
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
     post:
+      operationId: createShift
       tags: [Shifts]
       summary: Create a shift (manage_shifts)
       requestBody:
@@ -1180,6 +1220,7 @@ paths:
   /api/v1/shifts/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
+      operationId: getShift
       tags: [Shifts]
       summary: One shift with penalty rules
       responses:
@@ -1188,6 +1229,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
+      operationId: updateShift
       tags: [Shifts]
       summary: Update a shift (manage_shifts)
       responses:
@@ -1197,11 +1239,13 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
     put:
+      operationId: updateShiftViaPut
       tags: [Shifts]
       summary: Alias of PATCH
       responses:
         "200": { $ref: "#/components/responses/Ok" }
     delete:
+      operationId: deleteShift
       tags: [Shifts]
       summary: Delete a shift (manage_shifts; refused while assignments exist)
       responses:
@@ -1213,6 +1257,7 @@ paths:
   /api/v1/shifts/{shift_id}/penalty_rules:
     parameters: [{ $ref: "#/components/parameters/ShiftId" }]
     get:
+      operationId: listPenaltyRules
       tags: [Shifts]
       summary: Penalty rules of a shift
       responses:
@@ -1221,6 +1266,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     post:
+      operationId: createPenaltyRule
       tags: [Shifts]
       summary: Create a penalty rule (shift update permission)
       requestBody:
@@ -1245,6 +1291,7 @@ paths:
   /api/v1/shifts/{shift_id}/penalty_rules/{id}:
     parameters: [{ $ref: "#/components/parameters/ShiftId" }, { $ref: "#/components/parameters/Id" }]
     patch:
+      operationId: updatePenaltyRule
       tags: [Shifts]
       summary: Update a penalty rule
       responses:
@@ -1254,11 +1301,13 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
     put:
+      operationId: updatePenaltyRuleViaPut
       tags: [Shifts]
       summary: Alias of PATCH
       responses:
         "200": { $ref: "#/components/responses/Ok" }
     delete:
+      operationId: deletePenaltyRule
       tags: [Shifts]
       summary: Delete a penalty rule
       responses:
@@ -1268,12 +1317,14 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/shift_assignments:
     get:
+      operationId: listShiftAssignments
       tags: [Shifts]
       summary: Shift assignments in the caller's scope (unpaginated)
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
     post:
+      operationId: createShiftAssignment
       tags: [Shifts]
       summary: Assign a shift (assign_shifts)
       description: "The employee (user_id), shift and branch must all belong to the caller's business; otherwise 422 (`Employee not found in this business` / `Branch or shift not found in this business`). business_id params are ignored. Then the caller's shift-assignment scope applies, as in the web form: the branch must be inside the assign_shifts branch scope (a role with no scope, or self scope, reaches no branch) and the employee must be available for a new assignment (no active assignment, or one ending within the availability window). A refusal is 422 and writes nothing. The caller is recorded as the assignment's creator."
@@ -1299,6 +1350,7 @@ paths:
   /api/v1/shift_assignments/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
+      operationId: getShiftAssignment
       tags: [Shifts]
       summary: One shift assignment
       responses:
@@ -1307,6 +1359,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
+      operationId: updateShiftAssignment
       tags: [Shifts]
       summary: Update effective_to only
       responses:
@@ -1316,11 +1369,13 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
     put:
+      operationId: updateShiftAssignmentViaPut
       tags: [Shifts]
       summary: Alias of PATCH
       responses:
         "200": { $ref: "#/components/responses/Ok" }
     delete:
+      operationId: deleteShiftAssignment
       tags: [Shifts]
       summary: Delete an assignment without attendance
       responses:
@@ -1332,6 +1387,7 @@ paths:
   /api/v1/users/{user_id}/salary_profiles:
     parameters: [{ $ref: "#/components/parameters/UserId" }]
     get:
+      operationId: listSalaryProfiles
       tags: [Salary]
       summary: Salary profiles of an employee in the caller's scope
       responses:
@@ -1340,6 +1396,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     post:
+      operationId: createSalaryProfile
       tags: [Salary]
       summary: Create a new salary profile (manage_salary_profiles)
       requestBody:
@@ -1364,6 +1421,7 @@ paths:
   /api/v1/users/{user_id}/salary_profiles/{id}:
     parameters: [{ $ref: "#/components/parameters/UserId" }, { $ref: "#/components/parameters/Id" }]
     get:
+      operationId: getSalaryProfile
       tags: [Salary]
       summary: One salary profile
       responses:
@@ -1372,6 +1430,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
+      operationId: updateSalaryProfile
       tags: [Salary]
       summary: Correct non-date fields of the active profile
       responses:
@@ -1381,6 +1440,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
     put:
+      operationId: updateSalaryProfileViaPut
       tags: [Salary]
       summary: Alias of PATCH
       responses:
@@ -1388,12 +1448,14 @@ paths:
 
   /api/v1/payroll_periods:
     get:
+      operationId: listPayrollPeriods
       tags: [Payroll]
       summary: Payroll periods visible to the caller (status-gated, unpaginated)
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
     post:
+      operationId: createPayrollPeriod
       tags: [Payroll]
       summary: Generate a payroll period (create_payroll)
       requestBody:
@@ -1415,6 +1477,7 @@ paths:
   /api/v1/payroll_periods/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
+      operationId: getPayrollPeriod
       tags: [Payroll]
       summary: One period with entries and branch reviews
       responses:
@@ -1423,6 +1486,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     delete:
+      operationId: deletePayrollPeriod
       tags: [Payroll]
       summary: Delete a draft period (delete_payroll)
       responses:
@@ -1433,9 +1497,10 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_periods/{id}/submit_for_review:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: &periodTransition
+    patch:
       tags: [Payroll]
-      summary: Period lifecycle transition (each gated by its own permission)
+      operationId: submitPayrollPeriodForReview
+      summary: Submit the period for review (its own lifecycle permission)
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1444,25 +1509,80 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_periods/{id}/approve_all_pending:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: *periodTransition
+    patch:
+      tags: [Payroll]
+      operationId: approveAllPendingInPayrollPeriod
+      summary: Approve the pending line items of the period
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_periods/{id}/finalize:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: *periodTransition
+    patch:
+      tags: [Payroll]
+      operationId: finalizePayrollPeriod
+      summary: Finalize the period (its own lifecycle permission)
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_periods/{id}/mark_paid:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: *periodTransition
+    patch:
+      tags: [Payroll]
+      operationId: markPayrollPeriodPaid
+      summary: Mark the period paid (its own lifecycle permission)
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_periods/{id}/regenerate:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: *periodTransition
+    patch:
+      tags: [Payroll]
+      operationId: regeneratePayrollPeriod
+      summary: Regenerate the period's entries from attendance (its own lifecycle permission)
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_periods/{id}/reopen:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: *periodTransition
+    patch:
+      tags: [Payroll]
+      operationId: reopenPayrollPeriod
+      summary: Reopen the period (its own lifecycle permission)
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_periods/{id}/complete_branch_review:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: *periodTransition
+    patch:
+      tags: [Payroll]
+      operationId: completePayrollBranchReview
+      summary: Complete the caller's branch review of the period
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_periods/{payroll_period_id}/payroll_entries:
     parameters: [{ $ref: "#/components/parameters/PayrollPeriodId" }]
     get:
+      operationId: listPayrollEntries
       tags: [Payroll]
       summary: Entries in the caller's scope (unpaginated)
       responses:
@@ -1471,6 +1591,7 @@ paths:
   /api/v1/payroll_periods/{payroll_period_id}/payroll_entries/{id}:
     parameters: [{ $ref: "#/components/parameters/PayrollPeriodId" }, { $ref: "#/components/parameters/Id" }]
     get:
+      operationId: getPayrollEntry
       tags: [Payroll]
       summary: One entry with line items and attendance summary
       responses:
@@ -1479,6 +1600,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
+      operationId: updatePayrollEntry
       tags: [Payroll]
       summary: Add a bonus and/or notes (regenerate_payroll; not on finalized or paid periods)
       description: "Requires regenerate_payroll. A finalized or paid period's entry is never modified: 422 (`Cannot modify a finalized payroll entry` / `Cannot modify a paid payroll entry`). bonus_amount (a positive amount with at most 2 decimal places, sent as a string or number) is recorded as a pending review-time cash_incentive adjustment, exactly as the web form records one: it additionally requires manage_adjustments (403 otherwise), is written to the payroll audit log, and counts toward net salary only after a different user with approve_adjustments approves it. bonus_description becomes the adjustment's reason. An invalid amount is 422. The bonus and the notes are written together or not at all."
@@ -1501,6 +1623,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
     put:
+      operationId: updatePayrollEntryViaPut
       tags: [Payroll]
       summary: Alias of PATCH
       responses:
@@ -1508,6 +1631,7 @@ paths:
   /api/v1/payroll_periods/{payroll_period_id}/payroll_adjustments:
     parameters: [{ $ref: "#/components/parameters/PayrollPeriodId" }]
     get:
+      operationId: listPayrollPeriodAdjustments
       tags: [Payroll]
       summary: Adjustments of a period in the caller's scope
       responses:
@@ -1515,6 +1639,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
     post:
+      operationId: createPayrollPeriodAdjustment
       tags: [Payroll]
       summary: Add an adjustment (manage_adjustments; not on locked periods)
       description: "Records a review-time adjustment on the employee's entry in this period, exactly as the web form records one. It is always created pending_review (owners included) and counts toward net salary only after a different user with approve_adjustments approves it; it is written to the payroll audit log together with its line item, or not at all. Requires manage_adjustments; the employee must have an entry in this period that the caller can see and be inside the caller's manage_adjustments employee scope (or be the caller), otherwise 404. A finalized or paid period is 422. A missing user_id, an invalid amount (a positive amount with at most 2 decimal places), an unknown adjustment_type or a missing reason is 422."
@@ -1541,6 +1666,7 @@ paths:
   /api/v1/payroll_periods/{payroll_period_id}/payroll_adjustments/{id}:
     parameters: [{ $ref: "#/components/parameters/PayrollPeriodId" }, { $ref: "#/components/parameters/Id" }]
     delete:
+      operationId: deletePayrollPeriodAdjustment
       tags: [Payroll]
       summary: Remove a pending adjustment
       responses:
@@ -1550,9 +1676,10 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/payroll_line_items/{id}/approve:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: &lineItemReview
+    patch:
       tags: [Payroll]
-      summary: Review a payroll line item
+      operationId: approvePayrollLineItem
+      summary: Approve a payroll line item
       requestBody:
         content:
           application/json:
@@ -1565,13 +1692,27 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
   /api/v1/payroll_line_items/{id}/reject:
     parameters: [{ $ref: "#/components/parameters/Id" }]
-    patch: *lineItemReview
+    patch:
+      tags: [Payroll]
+      operationId: rejectPayrollLineItem
+      summary: Reject a payroll line item
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { notes: { type: string } } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   # PATCH /api/v1/payroll_line_items/{id}/waive was retired (docs/api/baseline.md → D1):
   # it always failed with HTTP 500 and had no client. Waiving a deduction is web-only
   # (Payroll::DeductionWaiver, PayrollLineItemPolicy#waive_deduction?).
 
   /api/v1/reports/payroll/summary:
     get:
+      operationId: getPayrollSummaryReport
       tags: [Reports]
       summary: Payroll summary for a period (view_payroll_analytics)
       parameters:
@@ -1582,6 +1723,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/reports/payroll/export:
     get:
+      operationId: exportPayrollReport
       tags: [Reports]
       summary: Payroll CSV export (view_payroll_analytics)
       parameters:
@@ -1592,6 +1734,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/reports/attendance:
     get:
+      operationId: getAttendanceReport
       tags: [Reports]
       summary: Attendance summary (view_attendance)
       description: "Requires view_attendance (AttendanceRecordPolicy#summary_report?; view_employees / manage_employees alone → 403, BUG-083). Limited to the caller's view_attendance branch scope (OrganizationAccess::BranchAccess). Owners and All Branches scopes see the whole business. A branch_id outside that set → 404; business_id params are ignored."

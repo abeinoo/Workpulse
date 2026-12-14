@@ -311,6 +311,14 @@ generic stored-response table for the rest (requires a migration — later phase
 
 * `docs/api/openapi.yaml` documents **only implemented** endpoints;
   `spec/docs/openapi_spec.rb` fails when routes and docs drift.
+* Every operation has a unique, lowerCamelCase **`operationId`** (verb + resource:
+  `listShifts`, `getShift`, `createShift`, `updateShift`, `deleteShift`; lifecycle
+  actions by their verb: `finalizePayrollPeriod`; a PUT alias of a PATCH:
+  `updateShiftViaPut`). Generated clients are named after it, so a **published id
+  never changes**: `docs/api/operation_ids.txt` lists them and the spec fails when the
+  document and the list disagree. A new operation adds its line there.
+* No YAML anchors / aliases for operations: each operation is written out so it can
+  carry its own `operationId`.
 * Characterization specs: `spec/requests/api/v1/characterization/` — change
   them only when a contract change is intended and documented.
 * Standard-contract specs: `spec/requests/api/v1/standard_contract/`.
