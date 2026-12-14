@@ -25,7 +25,15 @@ module Api
         user = find_user(session_params[:login].to_s.strip)
 
         if user&.active? && user.valid_password?(session_params[:password])
-          sign_in(user)
+          # Rotate the session's CSRF token on sign-in, as the web sign-in does,
+          # so a token issued before the login is not accepted after it.
+          # event: :authentication is the event a web sign-in raises (Devise's
+          # CSRF cleaner listens for it; the default :set_user skips it). The
+          # cleaner also stands down when the request's last Warden strategy was
+          # Rememberable (a stale remember-me cookie), so the token is reset
+          # explicitly as well. The session itself is renewed either way.
+          sign_in(user, event: :authentication)
+          request.reset_csrf_token
           render_success(user_payload(user))
         else
           render_error("Invalid credentials", status: :unauthorized)
