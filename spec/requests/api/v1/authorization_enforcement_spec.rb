@@ -27,6 +27,7 @@ RSpec.describe "API authorization enforcement register" do
       "api/v1/attendance#today"        => "self-service: acts only on current_user's own attendance; branch from their own current shift assignment",
       "api/v1/me/contact_changes#create"  => "self-service: changes current_user's own login contact only (password + one-time code)",
       "api/v1/me/contact_changes#resend"  => "self-service: changes current_user's own login contact only (password + one-time code)",
+      "api/v1/me#show" => "self-service: returns only current_user's own context and permissions",
       "api/v1/me/contact_changes#confirm" => "self-service: changes current_user's own login contact only (password + one-time code)",
       "api/v1/me/contact_verifications#create"  => "self-service: verifies current_user's own stored contact only; no record access",
       "api/v1/me/contact_verifications#resend"  => "self-service: verifies current_user's own stored contact only; no record access",

@@ -57,6 +57,9 @@ Rails.application.routes.draw do
       post "auth/activation/verify",   to: "auth/activations#verify"
       post "auth/activation/complete", to: "auth/activations#complete"
 
+      # The signed-in user's own context (identity, business, effective access).
+      get  "me",                         to: "me#show"
+
       # OTP self-service contact change (flag contact_change).
       post "me/contact_changes",         to: "me/contact_changes#create"
       post "me/contact_changes/resend",  to: "me/contact_changes#resend"

@@ -126,6 +126,8 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|activation_invites|api_sessions)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/(sessions_controller|login_payload)\.rb\z}, OA ],
+      # GET /api/v1/me — the caller's own context (identity, business, effective access).
+      [ %r{\Aapp/(controllers/api/v1/me_controller|serializers/api/v1/me_serializer)\.rb\z}, OA ],
       # OTP identity endpoints (activation, recovery, contact verification / change, registration)
       # and API token authentication (PR #223).
       [ %r{\Aapp/controllers/api/v1/(auth|me)/}, OA ],

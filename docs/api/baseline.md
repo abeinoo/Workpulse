@@ -31,6 +31,7 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 | Method & path | Auth | Authz (today) | Success | Notable errors |
 |---|---|---|---|---|
 | `POST /api/v1/auth/login` | – | credentials; inactive users rejected | 200 user payload (+ session cookie) | 401 `Invalid credentials`; 400 missing params (Rails); 403 browser request without its session's CSRF token |
+| `GET /api/v1/me` | S | the caller's own context only | 200 standard envelope: user, employee, business, access (effective permissions + resolved scopes), session, features | 401 standard |
 | `DELETE /api/v1/auth/logout` | S | signed in | 200 `{message}` | 401 Devise |
 | `POST /api/v1/attendance/check_in` | S | self; `allow_mobile_attendance`; branch must be a current assignment | 201 attendance | 403 not allowed; 404 `Branch not found`; 422 rule |
 | `POST /api/v1/attendance/check_out` | S | self; branch must belong to business | 200 attendance | 403; 404; 422 |
