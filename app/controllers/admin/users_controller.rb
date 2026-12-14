@@ -1,5 +1,7 @@
 class Admin::UsersController < Admin::BaseController
-  before_action :set_user, only: [ :show, :edit, :update, :destroy, :transfer_ownership, :toggle_active ]
+  include ActiveStorage::Streaming
+
+  before_action :set_user, only: [ :show, :edit, :update, :destroy, :transfer_ownership, :toggle_active, :national_id ]
 
   def index
     authorize User
@@ -137,10 +139,32 @@ class Admin::UsersController < Admin::BaseController
     redirect_to admin_users_path, notice: t("flash.#{flash_key}", name: @user.full_name)
   end
 
+  # Streams a national ID image (or its thumb / preview variant) through this
+  # authorized action — never through an Active Storage URL, which needs no
+  # session and does not expire. Who may see it: whoever may see the employee
+  # (UserPolicy#show?), as on the employee page. Never cached.
+  def national_id
+    authorize @user, :show?
+    attachment = @user.public_send(params[:side] == "back" ? :national_id_back : :national_id_front)
+    raise ActiveRecord::RecordNotFound unless attachment.attached?
+
+    response.headers["Cache-Control"]          = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    send_blob_stream national_id_blob(attachment, params[:size]), disposition: :inline
+  end
+
   private
 
   def set_user
     @user = current_user.business.users.find(params[:id])
+  end
+
+  def national_id_blob(attachment, size)
+    variant = AttachmentHelper::NATIONAL_ID_VARIANTS[size&.to_sym]
+    return attachment.blob unless variant && attachment.blob.variable?
+
+    processed = attachment.variant(variant).processed
+    processed.respond_to?(:image) && processed.image.attached? ? processed.image.blob : attachment.blob
   end
 
   # The salary card is Attendance & Payroll's: its visibility (SalaryProfilePolicy —
