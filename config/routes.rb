@@ -115,6 +115,11 @@ Rails.application.routes.draw do
       get  "attendance/today",     to: "attendance#today"
       post "attendance/punch",     to: "punches#create"
 
+      # Attendance record writes beyond the time adjustment (standard contract):
+      # manual entry, bulk grid, soft delete.
+      post   "attendance_records/bulk", to: "attendance_entries#bulk",    as: :attendance_records_bulk
+      post   "attendance_records",      to: "attendance_entries#create",  as: :attendance_record_entries
+      delete "attendance_records/:id",  to: "attendance_entries#destroy", as: :attendance_record_entry
       resources :attendance_records, only: [ :index, :show, :update ]
 
       resources :employee_requests, only: [ :index, :show, :create ] do

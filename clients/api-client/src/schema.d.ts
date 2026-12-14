@@ -761,7 +761,25 @@ export interface paths {
         /** Attendance records in the caller's scope (unpaginated) */
         get: operations["listAttendanceRecords"];
         put?: never;
-        post?: never;
+        /** Manual attendance entry (manage_attendance; employee within the entry scope; audited) */
+        post: operations["createAttendanceRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance_records/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk manual attendance entry — all rows or none (manage_attendance; entry scope; at most 500 rows) */
+        post: operations["createAttendanceRecordsBulk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -782,7 +800,8 @@ export interface paths {
         /** Alias of PATCH */
         put: operations["updateAttendanceRecordViaPut"];
         post?: never;
-        delete?: never;
+        /** Soft-delete a record (delete_attendance within its own scope; refused in a locked payroll period; audited) */
+        delete: operations["deleteAttendanceRecord"];
         options?: never;
         head?: never;
         /**
@@ -1678,6 +1697,35 @@ export interface components {
             requires_shift_assignment?: boolean;
             admin_notes?: string;
             permission_role_id?: number | null;
+        };
+        AttendanceEntry: {
+            id: number;
+            user_id: number;
+            branch_id?: number | null;
+            /**
+             * Format: date
+             * @description Business date.
+             */
+            work_date: string;
+            /** Format: date-time */
+            check_in_at: string | null;
+            /** Format: date-time */
+            check_out_at?: string | null;
+            status: string;
+            worked_minutes?: number | null;
+            late_minutes?: number | null;
+            early_leave_minutes?: number | null;
+            check_in_source?: string | null;
+        };
+        AttendanceEntryInput: {
+            user_id: number;
+            /** Format: date */
+            work_date: string;
+            /** @description Local HH:MM in the business timezone. */
+            check_in: string;
+            /** @description Local HH:MM; at or before check_in = next day (overnight). */
+            check_out?: string;
+            notes?: string;
         };
         StandardSuccess: {
             /** @constant */
@@ -3672,6 +3720,68 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
         };
     };
+    createAttendanceRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    attendance_record: components["schemas"]["AttendanceEntryInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description The created record. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["AttendanceEntry"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    createAttendanceRecordsBulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rows: components["schemas"]["AttendanceEntryInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description data: { created, locked } — rows written, and how many fell in a locked payroll period. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
     getAttendanceRecord: {
         parameters: {
             query?: never;
@@ -3701,6 +3811,30 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Ok"];
+        };
+    };
+    deleteAttendanceRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
         };
     };
     updateAttendanceRecord: {

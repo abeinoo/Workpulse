@@ -291,6 +291,30 @@ components:
         requires_shift_assignment: { type: boolean }
         admin_notes: { type: string }
         permission_role_id: { type: [integer, "null"] }
+    AttendanceEntry:
+      type: object
+      required: [id, user_id, work_date, check_in_at, status]
+      properties:
+        id: { type: integer }
+        user_id: { type: integer }
+        branch_id: { type: [integer, "null"] }
+        work_date: { type: string, format: date, description: Business date. }
+        check_in_at: { type: [string, "null"], format: date-time }
+        check_out_at: { type: [string, "null"], format: date-time }
+        status: { type: string }
+        worked_minutes: { type: [integer, "null"] }
+        late_minutes: { type: [integer, "null"] }
+        early_leave_minutes: { type: [integer, "null"] }
+        check_in_source: { type: [string, "null"] }
+    AttendanceEntryInput:
+      type: object
+      required: [user_id, work_date, check_in]
+      properties:
+        user_id: { type: integer }
+        work_date: { type: string, format: date }
+        check_in: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$", description: Local HH:MM in the business timezone. }
+        check_out: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$", description: Local HH:MM; at or before check_in = next day (overnight). }
+        notes: { type: string }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -1769,6 +1793,48 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Ok" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      tags: [Attendance]
+      operationId: createAttendanceRecord
+      summary: Manual attendance entry (manage_attendance; employee within the entry scope; audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [attendance_record], properties: { attendance_record: { $ref: "#/components/schemas/AttendanceEntryInput" } } }
+      responses:
+        "201":
+          description: The created record.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/AttendanceEntry" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/attendance_records/bulk:
+    post:
+      tags: [Attendance]
+      operationId: createAttendanceRecordsBulk
+      summary: Bulk manual attendance entry — all rows or none (manage_attendance; entry scope; at most 500 rows)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [rows], properties: { rows: { type: array, minItems: 1, maxItems: 500, items: { $ref: "#/components/schemas/AttendanceEntryInput" } } } }
+      responses:
+        "201":
+          description: "data: { created, locked } — rows written, and how many fell in a locked payroll period."
+          content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/attendance_records/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -1812,6 +1878,21 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Ok" }
 
+    delete:
+      tags: [Attendance]
+      operationId: deleteAttendanceRecord
+      summary: Soft-delete a record (delete_attendance within its own scope; refused in a locked payroll period; audited)
+      x-contract: standard
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string } } }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/employee_requests:
     get:
       operationId: listEmployeeRequests
