@@ -32,6 +32,7 @@ tags:
   - name: Payroll
   - name: Performance
   - name: Roles
+  - name: Audit
   - name: Reports
   - name: Devices
 
@@ -463,6 +464,26 @@ components:
             permission_scopes: { type: object, additionalProperties: { type: string } }
             branch_scopes: { type: object, additionalProperties: { type: array, items: { type: integer } } }
             warehouse_scopes: { type: object, additionalProperties: { type: array, items: { type: integer } } }
+    AuditFailure:
+      type: object
+      description: Operational fields of an audit entry that could not be written yet. The entry's payload is never returned.
+      required: [id, status, action, auditable_type, auditable_id, attempted_at, attempts, consecutive_failures]
+      properties:
+        id: { type: integer }
+        status: { type: string, enum: [pending, escalated, resolved] }
+        action: { type: string }
+        auditable_type: { type: string }
+        auditable_id: { type: integer }
+        attempted_at: { type: string, format: date-time }
+        attempts: { type: integer }
+        consecutive_failures: { type: integer }
+        last_error: { type: [string, "null"] }
+        last_error_details: { type: [object, "null"], description: Sanitized error details. }
+        last_attempt_at: { type: [string, "null"], format: date-time }
+        next_attempt_at: { type: [string, "null"], format: date-time }
+        escalated_at: { type: [string, "null"], format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+        audit_log_id: { type: [integer, "null"] }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -3076,6 +3097,70 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/audit_failures:
+    get:
+      tags: [Audit]
+      operationId: listAuditFailures
+      summary: Audit entries of the business that could not be written yet (monitor_audit_failures; owners implicitly)
+      x-contract: standard
+      description: |
+        Full list unless `page`/`per_page` is sent, newest attempt first. `meta.counts` gives open / escalated / resolved
+        totals of the whole business regardless of the status filter.
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: status, in: query, schema: { type: string, enum: [open, escalated, resolved] }, description: Default open (unresolved). }
+      responses:
+        "200":
+          description: Events.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/AuditFailure" } }
+                      meta:
+                        type: object
+                        properties:
+                          counts: { type: object, properties: { open: { type: integer }, escalated: { type: integer }, resolved: { type: integer } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/audit_failures/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Audit]
+      operationId: getAuditFailure
+      summary: One event with its delivery attempts (monitor_audit_failures)
+      x-contract: standard
+      responses:
+        "200":
+          description: The event.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        allOf:
+                          - $ref: "#/components/schemas/AuditFailure"
+                          - type: object
+                            properties:
+                              attempt_records:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    kind: { type: string }
+                                    result: { type: string }
+                                    started_at: { type: string, format: date-time }
+                                    finished_at: { type: string, format: date-time }
+                                    error_class: { type: [string, "null"] }
+                                    error_details: { type: object }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/permission_roles:
     get:
       tags: [Roles]

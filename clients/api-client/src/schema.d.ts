@@ -1636,6 +1636,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit_failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit entries of the business that could not be written yet (monitor_audit_failures; owners implicitly)
+         * @description Full list unless `page`/`per_page` is sent, newest attempt first. `meta.counts` gives open / escalated / resolved
+         *     totals of the whole business regardless of the status filter.
+         */
+        get: operations["listAuditFailures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit_failures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One event with its delivery attempts (monitor_audit_failures) */
+        get: operations["getAuditFailure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/permission_roles": {
         parameters: {
             query?: never;
@@ -2365,6 +2405,31 @@ export interface components {
                     [key: string]: number[];
                 };
             };
+        };
+        /** @description Operational fields of an audit entry that could not be written yet. The entry's payload is never returned. */
+        AuditFailure: {
+            id: number;
+            /** @enum {string} */
+            status: "pending" | "escalated" | "resolved";
+            action: string;
+            auditable_type: string;
+            auditable_id: number;
+            /** Format: date-time */
+            attempted_at: string;
+            attempts: number;
+            consecutive_failures: number;
+            last_error?: string | null;
+            /** @description Sanitized error details. */
+            last_error_details?: Record<string, never> | null;
+            /** Format: date-time */
+            last_attempt_at?: string | null;
+            /** Format: date-time */
+            next_attempt_at?: string | null;
+            /** Format: date-time */
+            escalated_at?: string | null;
+            /** Format: date-time */
+            resolved_at?: string | null;
+            audit_log_id?: number | null;
         };
         StandardSuccess: {
             /** @constant */
@@ -6029,6 +6094,82 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listAuditFailures: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                /** @description Default open (unresolved). */
+                status?: "open" | "escalated" | "resolved";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["AuditFailure"][];
+                        meta?: {
+                            counts?: {
+                                open?: number;
+                                escalated?: number;
+                                resolved?: number;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getAuditFailure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["AuditFailure"] & {
+                            attempt_records?: {
+                                kind?: string;
+                                result?: string;
+                                /** Format: date-time */
+                                started_at?: string;
+                                /** Format: date-time */
+                                finished_at?: string;
+                                error_class?: string | null;
+                                error_details?: Record<string, never>;
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
         };
     };
     listPermissionRoles: {

@@ -111,6 +111,7 @@ module ArchitectureTools
       # Durable audit record (R3.1): writer, delivery, jobs (module-boundaries.md §16 Audit).
       [ %r{\Aapp/(services|jobs)/audit/}, INFRA ],
       [ %r{\Aapp/(controllers/audit_failures_controller|policies/pending_audit_event_policy|helpers/audit_failures_helper)\.rb\z}, INFRA ],
+      [ %r{\Aapp/controllers/api/v1/audit_failures_controller\.rb\z}, INFRA ], # /api/v1 audit-failure dashboard (read)
       [ %r{\Aapp/views/audit_failures/}, INFRA ],
       # Messaging (OTP P1): provider-independent delivery, no domain or OTP vocabulary
       # (docs/architecture/otp_verification_architecture.md §3; messaging_boundary_spec.rb).
