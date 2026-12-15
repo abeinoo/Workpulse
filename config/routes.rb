@@ -184,6 +184,15 @@ Rails.application.routes.draw do
         member { patch :release }
       end
 
+      # Permission Roles (manage_roles): catalogue, CRUD, members.
+      resources :permission_roles, only: %i[index show create update destroy] do
+        collection { get :catalog }
+        member do
+          post   :assign_user
+          delete :remove_user
+        end
+      end
+
       # Performance: monthly reviews (read); observations (read + write).
       resources :performance_reviews,      only: %i[index show]
       resources :performance_observations, only: %i[index show create update destroy] do

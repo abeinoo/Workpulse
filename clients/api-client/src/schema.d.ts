@@ -1636,6 +1636,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permission_roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Permission roles of the business (manage_roles) */
+        get: operations["listPermissionRoles"];
+        put?: never;
+        /** Create a role (manage_roles; nobody grants beyond their own permissions, scopes, branches or warehouses; scope changes audited) */
+        post: operations["createPermissionRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permission_roles/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The role editor's catalogue — groups, dependencies, scope options, and what the caller may grant (manage_roles) */
+        get: operations["getPermissionCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permission_roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One role with its permissions, scopes, selected branches / warehouses and members (manage_roles) */
+        get: operations["getPermissionRole"];
+        /** Alias of PATCH */
+        put: operations["updatePermissionRoleViaPut"];
+        post?: never;
+        /** Delete a role without members (manage_roles, a role not above the caller's own) */
+        delete: operations["deletePermissionRole"];
+        options?: never;
+        head?: never;
+        /** Change a role (manage_roles, a role not above the caller's own; same grant rules as create) */
+        patch: operations["updatePermissionRole"];
+        trace?: never;
+    };
+    "/api/v1/permission_roles/{id}/assign_user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give a user this role (RoleAssignmentRule; never the owner, never above the caller) */
+        post: operations["assignPermissionRoleUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permission_roles/{id}/remove_user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove this role from a user (RoleAssignmentRule) */
+        delete: operations["removePermissionRoleUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/performance_reviews": {
         parameters: {
             query?: never;
@@ -2219,6 +2314,57 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        PermissionRoleSummary: {
+            id: number;
+            name: string;
+            description?: string | null;
+            /** @enum {string|null} */
+            role_type?: "branch_manager" | "area_manager" | "accountant" | "employee" | null;
+            /** @enum {string} */
+            workspace: "employee" | "management";
+            permissions_count: number;
+            member_count: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PermissionRole: components["schemas"]["PermissionRoleSummary"] & {
+            permissions: string[];
+            /** @description permission → self | current_shift_branch | selected_branches | all_branches (warehouse permissions: branch_warehouse | selected_warehouses) */
+            permission_scopes: {
+                [key: string]: string;
+            };
+            /** @description permission → branch ids (selected_branches) */
+            branch_scopes: {
+                [key: string]: number[];
+            };
+            /** @description permission → warehouse ids (selected_warehouses) */
+            warehouse_scopes: {
+                [key: string]: number[];
+            };
+            /** @description Whether the caller may edit / delete this role (no role above their own). */
+            manageable: boolean;
+            members: components["schemas"]["PersonRef"][];
+        };
+        PermissionRoleInput: {
+            permission_role: {
+                name?: string;
+                description?: string;
+                /** @enum {string} */
+                role_type?: "branch_manager" | "area_manager" | "accountant" | "employee";
+                /** @enum {string} */
+                workspace?: "employee" | "management";
+                permissions?: string[];
+                permission_scopes?: {
+                    [key: string]: string;
+                };
+                branch_scopes?: {
+                    [key: string]: number[];
+                };
+                warehouse_scopes?: {
+                    [key: string]: number[];
+                };
+            };
         };
         StandardSuccess: {
             /** @constant */
@@ -5883,6 +6029,301 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listPermissionRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Roles by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PermissionRoleSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    createPermissionRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PermissionRoleInput"];
+            };
+        };
+        responses: {
+            /** @description The role. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PermissionRole"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    getPermissionCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            groups?: {
+                                key?: string;
+                                permissions?: string[];
+                            }[];
+                            dependencies?: {
+                                [key: string]: string[];
+                            };
+                            branch_scopable_permissions?: string[];
+                            warehouse_scopable_permissions?: string[];
+                            optional_warehouse_scope_permissions?: string[];
+                            scope_options?: {
+                                [key: string]: string[];
+                            };
+                            role_types?: string[];
+                            workspaces?: string[];
+                            grantable_permissions?: string[];
+                            /** @description all_branches is granted by the owner only. */
+                            all_branches_grantable?: boolean;
+                            branch_options?: {
+                                id?: number;
+                                name?: string;
+                                active?: boolean;
+                                grantable_for?: string[];
+                            }[];
+                            warehouse_options?: {
+                                id?: number;
+                                name?: string;
+                                context?: string;
+                                active?: boolean;
+                                grantable_for?: string[];
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getPermissionRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PermissionRole"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    updatePermissionRoleViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PermissionRoleInput"];
+            };
+        };
+        responses: {
+            /** @description The role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PermissionRole"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    deletePermissionRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
+        };
+    };
+    updatePermissionRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PermissionRoleInput"];
+            };
+        };
+        responses: {
+            /** @description The role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PermissionRole"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    assignPermissionRoleUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    user_id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The member's new role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            user?: {
+                                id?: number;
+                                full_name?: string;
+                                permission_role_id?: number | null;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    removePermissionRoleUser: {
+        parameters: {
+            query: {
+                user_id: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member's new role. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            user?: {
+                                id?: number;
+                                full_name?: string;
+                                permission_role_id?: number | null;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
         };
     };
     listPerformanceReviews: {
