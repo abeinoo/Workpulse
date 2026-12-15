@@ -188,7 +188,12 @@ RSpec.describe "Searchable product picker", type: :system do
     input = find("[data-product-combobox-target='input']")
     input.click
     input.fill_in(with: "argan")
+    # Opening the picker lists every product; the typed search re-renders the list
+    # 200 ms later. Wait for the filtered list so the click cannot land on an
+    # option that is being replaced, then for the choice before submitting.
+    expect(page).to have_css(".pcombo__option", count: 1, text: "Argan Oil")
     find(".pcombo__option", text: "Argan Oil").click
+    expect(page).to have_field(with: "Argan Oil")
     find("form.filter-bar").find("button[type='submit'], input[type='submit']", match: :first).click
 
     expect(page).to have_current_path(/product_id=#{argan.id}/)
