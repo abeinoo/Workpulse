@@ -55,6 +55,10 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 | `GET /api/v1/adjustments`, `GET /api/v1/adjustments/:id` | S | PayrollAdjustmentPolicy::Scope (employees: own approved only) / show? | 200 standard (status, type, user, from / to filters; opt-in pagination) | 400 bad filter; 404 |
 | `PATCH /api/v1/adjustments/:id/approve`, `/reject` | S | #approve? / #reject? (approve_adjustments, pending, not own, period unlocked); Adjustments::BulkReview (approval applied to the payroll entry) | 200 standard | 403 / 404 / 409 / 422 |
 | `POST /api/v1/adjustments/bulk_approve`, `/bulk_reject` | S | approve_adjustments; rows only via policy_scope (≤ 500); each row independent | 200 standard `{succeeded, skipped, failed, failures, not_found}` | 400 / 403 |
+| `POST /api/v1/adjustments` | S | #create? (manage_adjustments; employee in its scope, P2-5); Payroll::StandaloneAdjustmentCreator — always Pending | 201 standard | 403 / 422 |
+| `POST /api/v1/adjustments/bulk` | S | #new?; employees in PayrollAdjustmentPolicy.entry_employees; Adjustments::BulkCreateService (all or none; ≤ 500) | 201 standard `{created, batch_id}` | 400 / 403 / 422 row details |
+| `PATCH`/`PUT /api/v1/adjustments/:id` | S | #update? (approved; edit_approved_adjustments); Payroll::AdjustmentEditor (audited; never a finalized period) | 200 standard | 403 / 404 / 422 |
+| `DELETE /api/v1/adjustments/:id` | S | #destroy? (pending; period unlocked) | 200 standard | 403 / 404 |
 | `GET /api/v1/employee_requests` | S | `EmployeeRequestPolicy::Scope` | 200 array | – |
 | `POST /api/v1/employee_requests` | S | created for `current_user` | 201 | 422 `Failed to submit request` + full messages |
 | `PATCH /api/v1/employee_requests/:id/pay` | S | pay_advances (#pay?); request via policy_scope; Requests::Approver.pay (locked re-check; refused while salary on hold) | 200 standard | 403 / 404 / 422 not payable |

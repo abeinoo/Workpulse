@@ -157,14 +157,9 @@ class BulkAdjustmentsController < ApplicationController
     redirect_to adjustments_path, alert: t("flash.not_authorized")
   end
 
+  # PayrollAdjustmentPolicy.entry_employees (shared with /api/v1).
   def manageable_employees
-    # Resolve scope most-specific-first (manage_adjustments → view_adjustments →
-    # view_employees) so a business-wide manager sees every employee. Falls back
-    # to the managed hierarchy when none is configured.
-    EmployeeScope.new(current_user)
-                 .for_permissions(:manage_adjustments, :view_adjustments, :view_employees)
-                 .active
-                 .order(:first_name, :last_name)
+    PayrollAdjustmentPolicy.entry_employees(current_user)
   end
 
   def branches_for_user

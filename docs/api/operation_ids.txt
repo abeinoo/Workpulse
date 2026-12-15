@@ -128,3 +128,8 @@ POST /api/v1/adjustments/bulk_reject bulkRejectAdjustments
 GET /api/v1/adjustments/{id} getAdjustment
 PATCH /api/v1/adjustments/{id}/approve approveAdjustment
 PATCH /api/v1/adjustments/{id}/reject rejectAdjustment
+POST /api/v1/adjustments createAdjustment
+POST /api/v1/adjustments/bulk createAdjustmentsBulk
+PATCH /api/v1/adjustments/{id} updateAdjustment
+PUT /api/v1/adjustments/{id} updateAdjustmentViaPut
+DELETE /api/v1/adjustments/{id} deleteAdjustment

@@ -24,6 +24,16 @@ class PayrollAdjustmentPolicy < ApplicationPolicy
     same_business? && can?(:manage_adjustments)
   end
 
+  # The active employees `user` may pick when creating adjustments (form
+  # picker, bulk grid, CSV import, /api/v1): the scope resolves most specific
+  # first (manage_adjustments → view_adjustments → view_employees). Shared by
+  # the web screens and the API so pickers and guards always agree.
+  def self.entry_employees(user)
+    EmployeeScope.new(user)
+                 .for_permissions(:manage_adjustments, :view_adjustments, :view_employees)
+                 .active.order(:first_name, :last_name)
+  end
+
   # Instance-level only: whether this adjustment may be created depends on its
   # employee and period, so a class-level check is refused (never raises).
   # The employee must be inside the creator's manage_adjustments scope, or be
