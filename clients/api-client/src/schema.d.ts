@@ -974,7 +974,25 @@ export interface paths {
          */
         get: operations["listAdjustments"];
         put?: never;
-        post?: never;
+        /** Create a standalone adjustment — always Pending (manage_adjustments; employee within its scope) */
+        post: operations["createAdjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustments/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create many Pending adjustments for one payroll month — all rows or none (employees within the entry scope; ≤ 500) */
+        post: operations["createAdjustmentsBulk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1026,12 +1044,15 @@ export interface paths {
         };
         /** One adjustment */
         get: operations["getAdjustment"];
-        put?: never;
+        /** Alias of PATCH */
+        put: operations["updateAdjustmentViaPut"];
         post?: never;
-        delete?: never;
+        /** Remove a pending adjustment (period not locked) */
+        delete: operations["deleteAdjustment"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Correct an approved adjustment (edit_approved_adjustments; Payroll::AdjustmentEditor; audited) */
+        patch: operations["updateAdjustment"];
         trace?: never;
     };
     "/api/v1/adjustments/{id}/approve": {
@@ -1922,6 +1943,28 @@ export interface components {
             review_notes?: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        AdjustmentInput: {
+            user_id: number;
+            adjustment_type: string;
+            /** @description Positive decimal string. */
+            amount: string;
+            reason: string;
+            period_month: number;
+            period_year: number;
+            /** @description Paid during the month (cash); recorded with payment_method / paid_at. */
+            already_paid?: boolean;
+            payment_method?: string;
+            /** Format: date-time */
+            paid_at?: string;
+        };
+        /** @description Correction of an APPROVED adjustment (edit_approved_adjustments); never in a finalized or paid period. */
+        AdjustmentEdit: {
+            adjustment_type?: string;
+            amount?: string;
+            reason?: string;
+            period_month?: number;
+            period_year?: number;
         };
         StandardSuccess: {
             /** @constant */
@@ -4332,6 +4375,74 @@ export interface operations {
             401: components["responses"]["StandardFailure"];
         };
     };
+    createAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    adjustment: components["schemas"]["AdjustmentInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description The created (Pending) adjustment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Adjustment"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    createAdjustmentsBulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    period_month: number;
+                    period_year: number;
+                    rows: {
+                        user_id: number;
+                        adjustment_type: string;
+                        amount: string;
+                        reason: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description data: { created, batch_id } */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
     bulkApproveAdjustments: {
         parameters: {
             query?: never;
@@ -4417,6 +4528,91 @@ export interface operations {
             401: components["responses"]["StandardFailure"];
             403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
+        };
+    };
+    updateAdjustmentViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    adjustment: components["schemas"]["AdjustmentEdit"];
+                };
+            };
+        };
+        responses: {
+            /** @description The corrected adjustment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Adjustment"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    deleteAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    updateAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    adjustment: components["schemas"]["AdjustmentEdit"];
+                };
+            };
+        };
+        responses: {
+            /** @description The corrected adjustment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Adjustment"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
         };
     };
     approveAdjustment: {

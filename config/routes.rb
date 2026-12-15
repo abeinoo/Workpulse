@@ -139,7 +139,7 @@ Rails.application.routes.draw do
       resources :advances, only: [ :index, :show ]
 
       # Standalone payroll adjustments: list and review (Adjustments::BulkReview).
-      resources :adjustments, only: %i[index show] do
+      resources :adjustments, only: %i[index show create update destroy] do
         member do
           patch :approve
           patch :reject
@@ -147,6 +147,7 @@ Rails.application.routes.draw do
         collection do
           post :bulk_approve
           post :bulk_reject
+          post :bulk, action: :bulk_create
         end
       end
 

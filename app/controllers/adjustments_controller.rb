@@ -103,18 +103,16 @@ class AdjustmentsController < ApplicationController
   end
 
   def create
-    @adjustment = PayrollAdjustment.new(adjustment_params)
-    assign_period(@adjustment)
-    @adjustment.business   = current_user.business
-    @adjustment.created_by = current_user
-    # Adjustments start Pending and require a separate approver — whoever creates
-    # them, the business owner included (creator_is_not_approver /
-    # Payroll::AdjustmentApproval), as on the API.
-    @adjustment.review_status = "pending_review"
+    # Payroll::StandaloneAdjustmentCreator: the shared create path (also
+    # /api/v1) — Pending, created by the actor, period from period_key.
+    creator     = Payroll::StandaloneAdjustmentCreator.new(
+      actor: current_user, attributes: adjustment_params.to_h.merge("period_key" => params.dig(:payroll_adjustment, :period_key))
+    )
+    @adjustment = creator.adjustment
 
     authorize @adjustment
 
-    if @adjustment.save
+    if creator.save.ok?
       redirect_to adjustments_path(period_month: @adjustment.period_month,
                                    period_year:  @adjustment.period_year),
                   notice: t("flash.request_submitted")
@@ -239,13 +237,9 @@ class AdjustmentsController < ApplicationController
     @selected_period_key = selected_period_key(sp)
   end
 
+  # PayrollAdjustmentPolicy.entry_employees (shared with /api/v1).
   def manageable_employees
-    # Resolve scope most-specific-first (manage_adjustments → view_adjustments →
-    # view_employees) so a business-wide manager sees every employee. Falls back
-    # to the managed hierarchy when none is configured.
-    EmployeeScope.new(current_user)
-                 .for_permissions(:manage_adjustments, :view_adjustments, :view_employees)
-                 .active.order(:first_name, :last_name)
+    PayrollAdjustmentPolicy.entry_employees(current_user)
   end
 
   # Resolves the ?adjustment_type=… param to a valid, writable adjustment type,
@@ -263,17 +257,6 @@ class AdjustmentsController < ApplicationController
           .permit(:adjustment_type, :amount, :reason, :user_id,
                   :period_month, :period_year,
                   :already_paid, :payment_method, :paid_at)
-  end
-
-  # The new form posts the target period as a single "YYYY-M" select value.
-  # Manual creation must explicitly pick a period — there is no silent fallback
-  # to the current month.
-  def assign_period(adjustment)
-    key = params.dig(:payroll_adjustment, :period_key).presence
-    return unless key && key =~ /\A(\d{4})-(\d{1,2})\z/
-
-    adjustment.period_year  = Regexp.last_match(1).to_i
-    adjustment.period_month = Regexp.last_match(2).to_i
   end
 
   # Pre-selected period for the form: an explicit param wins, otherwise the smart
