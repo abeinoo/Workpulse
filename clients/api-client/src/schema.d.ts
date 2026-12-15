@@ -1692,6 +1692,24 @@ export interface paths {
          */
         get: operations["listPerformanceObservations"];
         put?: never;
+        /** Record an observation (create_observations; employee must be one the caller may observe; audited) */
+        post: operations["createPerformanceObservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance_observations/criteria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Criteria an observation of the employee may use (active template of the employee's department) */
+        get: operations["listPerformanceObservationCriteria"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1710,12 +1728,15 @@ export interface paths {
         };
         /** One observation (view_notes or create_observations, in scope) */
         get: operations["getPerformanceObservation"];
-        put?: never;
+        /** Alias of PATCH */
+        put: operations["updatePerformanceObservationViaPut"];
         post?: never;
-        delete?: never;
+        /** Delete an observation (author or owner, create_observations; audited with a snapshot, fails closed) */
+        delete: operations["deletePerformanceObservation"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Revise an observation (author or owner, create_observations; audited) */
+        patch: operations["updatePerformanceObservation"];
         trace?: never;
     };
     "/api/v1/payroll_line_items/{id}/approve": {
@@ -5964,6 +5985,83 @@ export interface operations {
             403: components["responses"]["StandardFailure"];
         };
     };
+    createPerformanceObservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    performance_observation: {
+                        employee_id?: number;
+                        evaluation_criterion_id?: number;
+                        /** Format: date */
+                        observation_date?: string;
+                        /** @enum {string} */
+                        observation_type?: "positive" | "negative" | "neutral";
+                        note?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The observation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceObservation"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    listPerformanceObservationCriteria: {
+        parameters: {
+            query: {
+                employee_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employee's department and its active criteria (empty when the department has no active template). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            employee_id?: number;
+                            department?: {
+                                id?: number;
+                                name?: string;
+                            } | null;
+                            criteria?: {
+                                id?: number;
+                                name?: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
     getPerformanceObservation: {
         parameters: {
             query?: never;
@@ -5989,6 +6087,108 @@ export interface operations {
             401: components["responses"]["StandardFailure"];
             403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
+        };
+    };
+    updatePerformanceObservationViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    performance_observation: {
+                        employee_id?: number;
+                        evaluation_criterion_id?: number;
+                        /** Format: date */
+                        observation_date?: string;
+                        /** @enum {string} */
+                        observation_type?: "positive" | "negative" | "neutral";
+                        note?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The observation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceObservation"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    deletePerformanceObservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updatePerformanceObservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    performance_observation: {
+                        employee_id?: number;
+                        evaluation_criterion_id?: number;
+                        /** Format: date */
+                        observation_date?: string;
+                        /** @enum {string} */
+                        observation_type?: "positive" | "negative" | "neutral";
+                        note?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The observation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceObservation"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
         };
     };
     approvePayrollLineItem: {

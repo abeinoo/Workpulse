@@ -24,10 +24,7 @@ class Performance::BaseController < ApplicationController
   # view_notes / view_performance_dashboard decides (All Branches and the owner:
   # everyone), plus the user themselves.
   def selectable_employees
-    base = current_user.business.users.active
-    ids  = EmployeeScope.new(current_user)
-                        .for_permissions(:create_observations, :view_notes, :view_performance_dashboard).select(:id)
-    base.where(id: ids).or(base.where(id: current_user.id)).order(:first_name, :last_name)
+    PerformanceObservationPolicy.observable_employees(current_user).order(:first_name, :last_name)
   end
   helper_method :selectable_employees
 end

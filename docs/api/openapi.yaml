@@ -3118,6 +3118,55 @@ paths:
         "400": { $ref: "#/components/responses/StandardFailure" }
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Performance]
+      operationId: createPerformanceObservation
+      summary: Record an observation (create_observations; employee must be one the caller may observe; audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [performance_observation], properties: { performance_observation: { type: object, properties: { employee_id: { type: integer }, evaluation_criterion_id: { type: integer }, observation_date: { type: string, format: date }, observation_type: { type: string, enum: [positive, negative, neutral] }, note: { type: string, maxLength: 2000 } } } } }
+      responses:
+        "201":
+          description: The observation.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceObservation" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/performance_observations/criteria:
+    get:
+      tags: [Performance]
+      operationId: listPerformanceObservationCriteria
+      summary: Criteria an observation of the employee may use (active template of the employee's department)
+      x-contract: standard
+      parameters:
+        - { name: employee_id, in: query, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The employee's department and its active criteria (empty when the department has no active template).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          employee_id: { type: integer }
+                          department: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+                          criteria: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string } } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/performance_observations/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -3137,6 +3186,63 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
+    patch:
+      tags: [Performance]
+      operationId: updatePerformanceObservation
+      summary: Revise an observation (author or owner, create_observations; audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [performance_observation], properties: { performance_observation: { type: object, properties: { employee_id: { type: integer }, evaluation_criterion_id: { type: integer }, observation_date: { type: string, format: date }, observation_type: { type: string, enum: [positive, negative, neutral] }, note: { type: string, maxLength: 2000 } } } } }
+      responses:
+        "200":
+          description: The observation.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceObservation" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Performance]
+      operationId: updatePerformanceObservationViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [performance_observation], properties: { performance_observation: { type: object, properties: { employee_id: { type: integer }, evaluation_criterion_id: { type: integer }, observation_date: { type: string, format: date }, observation_type: { type: string, enum: [positive, negative, neutral] }, note: { type: string, maxLength: 2000 } } } } }
+      responses:
+        "200":
+          description: The observation.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceObservation" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      tags: [Performance]
+      operationId: deletePerformanceObservation
+      summary: Delete an observation (author or owner, create_observations; audited with a snapshot, fails closed)
+      x-contract: standard
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/payroll_line_items/{id}/approve:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     patch:

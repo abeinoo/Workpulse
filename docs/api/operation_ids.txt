@@ -142,3 +142,8 @@ GET /api/v1/performance_reviews listPerformanceReviews
 GET /api/v1/performance_reviews/{id} getPerformanceReview
 GET /api/v1/performance_observations listPerformanceObservations
 GET /api/v1/performance_observations/{id} getPerformanceObservation
+POST /api/v1/performance_observations createPerformanceObservation
+GET /api/v1/performance_observations/criteria listPerformanceObservationCriteria
+PATCH /api/v1/performance_observations/{id} updatePerformanceObservation
+PUT /api/v1/performance_observations/{id} updatePerformanceObservationViaPut
+DELETE /api/v1/performance_observations/{id} deletePerformanceObservation
