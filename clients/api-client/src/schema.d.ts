@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/csrf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own session CSRF token (same-origin browser clients)
+         * @description Send it as X-CSRF-Token on every browser write and on POST /api/v1/auth/login. It rotates at sign-in: read it again after logging in. Not readable cross-origin (no CORS). Cache-Control no-store.
+         */
+        get: operations["getCsrfToken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -2375,6 +2395,26 @@ export interface operations {
                 };
             };
             429: components["responses"]["StandardFailure"];
+        };
+    };
+    getCsrfToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description data: { csrf_token, header: X-CSRF-Token, param: authenticity_token } */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
         };
     };
     logoutSession: {

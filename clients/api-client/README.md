@@ -43,8 +43,15 @@ if (data) {
 - Sign in with `POST /api/v1/auth/login`. In a browser, the request needs the CSRF token of the page's own session
   (`X-CSRF-Token`). The client sends it automatically for every non-GET request, using the `csrf-token` meta tag by
   default, or the `csrfToken` option.
-- **The token rotates at sign-in.** Read a fresh token, for example by reloading the page or its meta tag, before the
-  next write.
+- **The token rotates at sign-in.** Read a fresh token before the next write. Without a server-rendered page, get it
+  from `GET /api/v1/auth/csrf` (`fetchCsrfToken()`), and pass it with the `csrfToken` option:
+
+  ```ts
+  let token = await fetchCsrfToken();
+  const api = createWorkPulseClient({ csrfToken: () => token });
+  await api.POST("/api/v1/auth/login", { body: { login, password } });
+  token = await fetchCsrfToken(); // rotated at sign-in
+  ```
 - `401` means not signed in, or the session has expired. `403` means the action is not permitted, or the CSRF token is
   missing or invalid. The standard error body is `{ success: false, error: { code, message, details }, request_id }`.
 - Legacy endpoints keep `{ success, data }` / `{ success, message, errors }`. Check each operation's schema.

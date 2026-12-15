@@ -15,6 +15,7 @@ RSpec.describe "API authorization enforcement register" do
       "api/v1/auth/sessions#destroy"     => "self-service: lists or revokes current_user's own API sessions only",
       "api/v1/auth/sessions#destroy_all" => "self-service: lists or revokes current_user's own API sessions only",
       "api/v1/auth/sessions#index"       => "self-service: lists or revokes current_user's own API sessions only",
+      "api/v1/auth/csrf_tokens#show"     => "authentication flow: returns the caller's own session CSRF token; no record access",
       "api/v1/auth/tokens#create"        => "authentication flow: issues, rotates or ends the caller's own API session; no record access",
       "api/v1/auth/tokens#destroy"       => "authentication flow: issues, rotates or ends the caller's own API session; no record access",
       "api/v1/auth/tokens#refresh"       => "authentication flow: issues, rotates or ends the caller's own API session; no record access",

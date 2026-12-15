@@ -133,3 +133,4 @@ POST /api/v1/adjustments/bulk createAdjustmentsBulk
 PATCH /api/v1/adjustments/{id} updateAdjustment
 PUT /api/v1/adjustments/{id} updateAdjustmentViaPut
 DELETE /api/v1/adjustments/{id} deleteAdjustment
+GET /api/v1/auth/csrf getCsrfToken

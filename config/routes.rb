@@ -44,6 +44,8 @@ Rails.application.routes.draw do
     namespace :v1 do
       post   "auth/login",  to: "sessions#create"
       delete "auth/logout", to: "sessions#destroy"
+      # The caller's own session CSRF token for same-origin browser clients (React Web).
+      get    "auth/csrf",   to: "auth/csrf_tokens#show"
 
       # OTP self-registration (public; flag registration).
       post "registration_links/resolve",      to: "registration_links#resolve"
