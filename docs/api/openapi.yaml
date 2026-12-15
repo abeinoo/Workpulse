@@ -30,6 +30,7 @@ tags:
   - name: Shifts
   - name: Salary
   - name: Payroll
+  - name: Performance
   - name: Reports
   - name: Devices
 
@@ -374,6 +375,54 @@ components:
         released_at: { type: [string, "null"], format: date-time }
         released_by_id: { type: [integer, "null"] }
         release_reason: { type: [string, "null"] }
+    PersonRef:
+      type: object
+      required: [id, full_name]
+      properties: { id: { type: integer }, full_name: { type: string } }
+    PerformanceReview:
+      type: object
+      required: [id, employee, reviewer, department, review_year, review_month, status, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        employee: { $ref: "#/components/schemas/PersonRef" }
+        reviewer: { $ref: "#/components/schemas/PersonRef" }
+        department: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+        branch_id: { type: [integer, "null"], description: Branch snapshot taken when the review was created. }
+        review_year: { type: integer }
+        review_month: { type: integer, minimum: 1, maximum: 12 }
+        review_period: { type: [string, "null"] }
+        status: { type: string, enum: [draft, submitted, finalized] }
+        average_score: { type: [string, "null"], description: Decimal string (average of the 1–5 scores). }
+        notes: { type: [string, "null"] }
+        finalized_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PerformanceReviewDetail:
+      allOf:
+        - $ref: "#/components/schemas/PerformanceReview"
+        - type: object
+          required: [scores]
+          properties:
+            scores:
+              type: array
+              items:
+                type: object
+                properties:
+                  criterion: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+                  score: { type: integer, minimum: 1, maximum: 5 }
+    PerformanceObservation:
+      type: object
+      required: [id, employee, observed_by, criterion, observation_type, observation_date, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        employee: { $ref: "#/components/schemas/PersonRef" }
+        observed_by: { $ref: "#/components/schemas/PersonRef" }
+        criterion: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+        observation_type: { type: string, enum: [positive, negative, neutral] }
+        observation_date: { type: string, format: date }
+        note: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -2987,6 +3036,107 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/performance_reviews:
+    get:
+      tags: [Performance]
+      operationId: listPerformanceReviews
+      summary: Monthly reviews within the caller's view_monthly_reviews scope (without it, only the caller's own finalized reviews)
+      x-contract: standard
+      description: |
+        Full list unless `page`/`per_page` is sent. Filters: `filter[status]`, `filter[employee_id]`, `filter[reviewer_id]`,
+        `filter[department_id]`, `filter[branch_id]`, `filter[review_year]`, `filter[review_month]`.
+        Sorts: `review_year`, `review_month`, `average_score`, `created_at` (default `-review_year,-review_month,-created_at`).
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: "filter[status]", in: query, schema: { type: string, enum: [draft, submitted, finalized] } }
+        - { name: "filter[employee_id]", in: query, schema: { type: integer } }
+        - { name: "filter[reviewer_id]", in: query, schema: { type: integer } }
+        - { name: "filter[department_id]", in: query, schema: { type: integer } }
+        - { name: "filter[branch_id]", in: query, schema: { type: integer } }
+        - { name: "filter[review_year]", in: query, schema: { type: integer } }
+        - { name: "filter[review_month]", in: query, schema: { type: integer } }
+        - { name: sort, in: query, schema: { type: string, example: "-review_year,-review_month" } }
+      responses:
+        "200":
+          description: Reviews.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/PerformanceReview" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/performance_reviews/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Performance]
+      operationId: getPerformanceReview
+      summary: One review with its criterion scores (view_monthly_reviews in scope, or the caller's own finalized review)
+      x-contract: standard
+      responses:
+        "200":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceReviewDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/performance_observations:
+    get:
+      tags: [Performance]
+      operationId: listPerformanceObservations
+      summary: Observations within the caller's view_notes / create_observations scope
+      x-contract: standard
+      description: |
+        Full list unless `page`/`per_page` is sent. Filters: `filter[employee_id]`, `filter[observed_by_id]`,
+        `filter[evaluation_criterion_id]`, `filter[observation_type]`, `filter[observed_from]`, `filter[observed_to]` (dates).
+        Sorts: `observation_date`, `created_at` (default `-observation_date,-created_at`).
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: "filter[employee_id]", in: query, schema: { type: integer } }
+        - { name: "filter[observed_by_id]", in: query, schema: { type: integer } }
+        - { name: "filter[evaluation_criterion_id]", in: query, schema: { type: integer } }
+        - { name: "filter[observation_type]", in: query, schema: { type: string, enum: [positive, negative, neutral] } }
+        - { name: "filter[observed_from]", in: query, schema: { type: string, format: date } }
+        - { name: "filter[observed_to]", in: query, schema: { type: string, format: date } }
+        - { name: sort, in: query, schema: { type: string, example: "-observation_date" } }
+      responses:
+        "200":
+          description: Observations.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/PerformanceObservation" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/performance_observations/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Performance]
+      operationId: getPerformanceObservation
+      summary: One observation (view_notes or create_observations, in scope)
+      x-contract: standard
+      responses:
+        "200":
+          description: The observation.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceObservation" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/payroll_line_items/{id}/approve:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     patch:

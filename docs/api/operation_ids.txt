@@ -138,3 +138,7 @@ GET /api/v1/salary_payment_holds listSalaryPaymentHolds
 POST /api/v1/salary_payment_holds createSalaryPaymentHold
 PATCH /api/v1/salary_payment_holds/{id}/release releaseSalaryPaymentHold
 GET /api/v1/payroll_periods/{payroll_period_id}/bank_transfer_export exportPayrollBankTransfer
+GET /api/v1/performance_reviews listPerformanceReviews
+GET /api/v1/performance_reviews/{id} getPerformanceReview
+GET /api/v1/performance_observations listPerformanceObservations
+GET /api/v1/performance_observations/{id} getPerformanceObservation

@@ -1636,6 +1636,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/performance_reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monthly reviews within the caller's view_monthly_reviews scope (without it, only the caller's own finalized reviews)
+         * @description Full list unless `page`/`per_page` is sent. Filters: `filter[status]`, `filter[employee_id]`, `filter[reviewer_id]`,
+         *     `filter[department_id]`, `filter[branch_id]`, `filter[review_year]`, `filter[review_month]`.
+         *     Sorts: `review_year`, `review_month`, `average_score`, `created_at` (default `-review_year,-review_month,-created_at`).
+         */
+        get: operations["listPerformanceReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance_reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One review with its criterion scores (view_monthly_reviews in scope, or the caller's own finalized review) */
+        get: operations["getPerformanceReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance_observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Observations within the caller's view_notes / create_observations scope
+         * @description Full list unless `page`/`per_page` is sent. Filters: `filter[employee_id]`, `filter[observed_by_id]`,
+         *     `filter[evaluation_criterion_id]`, `filter[observation_type]`, `filter[observed_from]`, `filter[observed_to]` (dates).
+         *     Sorts: `observation_date`, `created_at` (default `-observation_date,-created_at`).
+         */
+        get: operations["listPerformanceObservations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance_observations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One observation (view_notes or create_observations, in scope) */
+        get: operations["getPerformanceObservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll_line_items/{id}/approve": {
         parameters: {
             query?: never;
@@ -2060,6 +2142,62 @@ export interface components {
             released_at?: string | null;
             released_by_id?: number | null;
             release_reason?: string | null;
+        };
+        PersonRef: {
+            id: number;
+            full_name: string;
+        };
+        PerformanceReview: {
+            id: number;
+            employee: components["schemas"]["PersonRef"];
+            reviewer: components["schemas"]["PersonRef"];
+            department: {
+                id?: number;
+                name?: string;
+            };
+            /** @description Branch snapshot taken when the review was created. */
+            branch_id?: number | null;
+            review_year: number;
+            review_month: number;
+            review_period?: string | null;
+            /** @enum {string} */
+            status: "draft" | "submitted" | "finalized";
+            /** @description Decimal string (average of the 1–5 scores). */
+            average_score?: string | null;
+            notes?: string | null;
+            /** Format: date-time */
+            finalized_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PerformanceReviewDetail: components["schemas"]["PerformanceReview"] & {
+            scores: {
+                criterion?: {
+                    id?: number;
+                    name?: string;
+                };
+                score?: number;
+            }[];
+        };
+        PerformanceObservation: {
+            id: number;
+            employee: components["schemas"]["PersonRef"];
+            observed_by: components["schemas"]["PersonRef"];
+            criterion: {
+                id?: number;
+                name?: string;
+            };
+            /** @enum {string} */
+            observation_type: "positive" | "negative" | "neutral";
+            /** Format: date */
+            observation_date: string;
+            note?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         StandardSuccess: {
             /** @constant */
@@ -5724,6 +5862,133 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listPerformanceReviews: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                "filter[status]"?: "draft" | "submitted" | "finalized";
+                "filter[employee_id]"?: number;
+                "filter[reviewer_id]"?: number;
+                "filter[department_id]"?: number;
+                "filter[branch_id]"?: number;
+                "filter[review_year]"?: number;
+                "filter[review_month]"?: number;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviews. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceReview"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+        };
+    };
+    getPerformanceReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceReviewDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    listPerformanceObservations: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                "filter[employee_id]"?: number;
+                "filter[observed_by_id]"?: number;
+                "filter[evaluation_criterion_id]"?: number;
+                "filter[observation_type]"?: "positive" | "negative" | "neutral";
+                "filter[observed_from]"?: string;
+                "filter[observed_to]"?: string;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Observations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceObservation"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getPerformanceObservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The observation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceObservation"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
         };
     };
     approvePayrollLineItem: {
