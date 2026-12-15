@@ -153,7 +153,7 @@ module ArchitectureTools
       [ %r{\Aapp/serializers/api/v1/(adjustment|advance|attendance_entry)_serializer\.rb\z}, AP ],
       [ %r{\Aapp/controllers/(attendance|attendance_records|adjustments|bulk_adjustments|payroll_adjustments|payroll_dashboard|payroll_entries|payroll_line_items|payroll_periods)_controller\.rb\z}, AP ],
       [ %r{\Aapp/controllers/admin/(attendance_imports|attendance_records|biometric_devices|biometric_punch_logs|penalty_rules|salary_profiles|employee_obligations|salary_payment_holds)_controller\.rb\z}, AP ],
-      [ %r{\Aapp/controllers/api/v1/(adjustments|advances|attendance|attendance_records|attendance_entries|payroll_adjustments|payroll_entries|payroll_line_items|payroll_periods|penalty_rules|punches|salary_profiles)_controller\.rb\z}, AP ],
+      [ %r{\Aapp/controllers/api/v1/(adjustments|advances|attendance|attendance_records|attendance_entries|payroll_bank_transfer_exports|salary_payment_holds|payroll_adjustments|payroll_entries|payroll_line_items|payroll_periods|penalty_rules|punches|salary_profiles)_controller\.rb\z}, AP ],
       [ %r{\Aapp/controllers/api/v1/reports/}, AP ],
       [ %r{\Aapp/views/(attendance_records|adjustments|bulk_adjustments|payroll_adjustments|payroll_dashboard|payroll_entries|payroll_periods)/}, AP ],
       [ %r{\Aapp/views/admin/(attendance_imports|attendance_records|biometric_devices|biometric_punch_logs|penalty_rules|salary_profiles|employee_obligations|salary_payment_holds)/}, AP ],
