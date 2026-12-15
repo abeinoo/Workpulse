@@ -156,3 +156,5 @@ PUT /api/v1/permission_roles/{id} updatePermissionRoleViaPut
 DELETE /api/v1/permission_roles/{id} deletePermissionRole
 POST /api/v1/permission_roles/{id}/assign_user assignPermissionRoleUser
 DELETE /api/v1/permission_roles/{id}/remove_user removePermissionRoleUser
+GET /api/v1/audit_failures listAuditFailures
+GET /api/v1/audit_failures/{id} getAuditFailure

@@ -184,6 +184,9 @@ Rails.application.routes.draw do
         member { patch :release }
       end
 
+      # Audit-failure dashboard (R3.1, monitor_audit_failures): read-only.
+      resources :audit_failures, only: %i[index show]
+
       # Permission Roles (manage_roles): catalogue, CRUD, members.
       resources :permission_roles, only: %i[index show create update destroy] do
         collection { get :catalog }
