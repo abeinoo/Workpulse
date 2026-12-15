@@ -15,16 +15,18 @@ en:
         dispatch_stock_transfers: Dispatch Stock Transfers
         receive_stock_transfers: Receive Stock Transfers
         resolve_stock_transfer_discrepancies: Resolve Transfer Discrepancies
+        self_approve_stock_transfers: Approve Own Stock Transfers
       permission_descriptions:
         view_stock_transfers: "View stock transfers and their history when either of their warehouses is in this permission's own scope. Transfers can also be visible through Manage Inventory or Manage Stock Transfers, each in its own scope"
         create_stock_transfers: "Create and edit draft transfers and submit them for approval — submitting reserves the requested stock in the source warehouse; nothing moves until the transfer is dispatched. Both warehouses must be in this permission's own scope, or both in the scope of one other permission that can create transfers (Manage Inventory, Manage Stock Transfers) — the warehouses of two different permissions are never combined."
-        approve_stock_transfers: "Approve a pending transfer, releasing it for dispatch — no stock moves until it is dispatched and received (an older transfer created before the transit workflow is still posted at approval). You may approve your own requests. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
+        approve_stock_transfers: "Approve a pending transfer, releasing it for dispatch — no stock moves until it is dispatched and received (an older transfer created before the transit workflow is still posted at approval). A transfer you created or submitted needs another approver, unless you also hold Approve Own Stock Transfers (the business owner always may). Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
         edit_pending_stock_transfers: "Change the products, quantities and notes of a pending transfer — its reservation is updated with the edit. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
         reject_stock_transfers: "Reject a pending transfer, releasing its reservation — a reason is required. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
         cancel_stock_transfers: "Cancel a draft, pending, or approved but not yet dispatched transfer, releasing any reservation — a reason is required. Dispatched transfers cannot be cancelled; older posted transfers are voided instead. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
         dispatch_stock_transfers: "Hand an approved transfer over for delivery — moves its stock out of the source warehouse into transit. The source warehouse must be in this permission's own scope"
         receive_stock_transfers: "Confirm the quantities that actually arrived (partial receipts allowed) — moves them from transit into the destination warehouse. The destination warehouse must be in this permission's own scope"
         resolve_stock_transfer_discrepancies: "Settle quantities reported as not received: return them to the source warehouse or write them off as lost — a reason is required. Both warehouses must be in this permission's own scope — warehouses given by your other permissions don't count."
+        self_approve_stock_transfers: "Approve a transfer you created or submitted yourself. Without it, another user with Approve Stock Transfers must approve your transfers. Requires Approve Stock Transfers. It is not limited by a warehouse scope of its own — the warehouses still come from Approve Stock Transfers' scope. The business owner may always approve their own transfers."
   activerecord:
     attributes:
       stock_transfer:
@@ -169,6 +171,7 @@ en:
         post: Posted
       errors:
         not_permitted: You don't have permission to do this with stock transfers.
+        self_approval_not_permitted: You created or submitted this transfer, so another user must approve it (you need Approve Own Stock Transfers to approve it yourself).
         invalid_transition: This transfer is no longer in a state that allows this action. Reload the page to see its current status.
         not_editable: Only a draft transfer can be edited here.
         stale_edit: Someone else changed this transfer after you opened it. Reload the page and apply your changes again.

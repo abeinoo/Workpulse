@@ -66,7 +66,9 @@ RSpec.describe "Stock transfer authorization" do
 
   describe "permission registry" do
     it "registers the nine permissions in their own group, each depending only on the transfer view" do
-      expect(PermissionRole::PERMISSION_GROUPS[:stock_transfers]).to match_array(operations.values)
+      # Plus DEC-1's self_approve_stock_transfers, which depends on approving (not an operation of its own).
+      expect(PermissionRole::PERMISSION_GROUPS[:stock_transfers]).to match_array(operations.values + %w[self_approve_stock_transfers])
+      expect(PermissionRole::PERMISSION_DEPENDENCIES["self_approve_stock_transfers"]).to eq(%w[approve_stock_transfers])
       (operations.values - %w[view_stock_transfers]).each do |permission|
         expect(PermissionRole::PERMISSION_DEPENDENCIES[permission]).to eq(%w[view_stock_transfers])
       end

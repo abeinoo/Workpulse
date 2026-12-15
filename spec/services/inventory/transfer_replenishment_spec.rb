@@ -76,7 +76,7 @@ RSpec.describe Inventory::TransferReplenishment do
     cup = product("cup")
     stock(cup, other, 20)
     approver = user_with_stock_permissions(business, :view_stock_transfers, :create_stock_transfers, :approve_stock_transfers,
-                                           :dispatch_stock_transfers, :receive_stock_transfers)
+                                           :self_approve_stock_transfers, :dispatch_stock_transfers, :receive_stock_transfers)
     t = Inventory::StockTransferDraftService.new(actor: approver, attributes: {
       source_warehouse_id: other.id, destination_warehouse_id: dest.id, items_attributes: { "0" => { product_id: cup.id, quantity: 10 } }
     }).call.transfer

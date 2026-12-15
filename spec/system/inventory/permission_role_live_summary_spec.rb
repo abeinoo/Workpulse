@@ -35,7 +35,7 @@ RSpec.describe "Role Edit — live inventory summary (browser)", type: :system d
 
   it "starts from the form, then follows ticks and unticks" do
     expect_counts(enabled: 5, scoped: 4, business_wide: 1, branch: 0, selected: 3, all: 0, warnings: 1)
-    expect(stat("summary-enabled")).to have_text(I18n.t("admin.permission_roles.inventory_sections.summary.enabled", count: 5, total: 40))
+    expect(stat("summary-enabled")).to have_text(I18n.t("admin.permission_roles.inventory_sections.summary.enabled", count: 5, total: 41))
     expect(needs_scope).to eq(%w[approve_stock_issues])
 
     check "perm_confirm_goods_receipts", allow_label_click: true # scoped, no scope yet
@@ -122,9 +122,9 @@ RSpec.describe "Role Edit — live inventory summary (browser)", type: :system d
     page.current_window.resize_to(390, 844)
     visit edit_admin_permission_role_path(role)
     expect(page).to have_css("html[dir='rtl']")
-    expect(stat("summary-enabled")).to have_text(I18n.t("admin.permission_roles.inventory_sections.summary.enabled", count: 5, total: 40, locale: :ar))
+    expect(stat("summary-enabled")).to have_text(I18n.t("admin.permission_roles.inventory_sections.summary.enabled", count: 5, total: 41, locale: :ar))
     check "perm_manage_suppliers", allow_label_click: true
-    expect(stat("summary-enabled")).to have_text(I18n.t("admin.permission_roles.inventory_sections.summary.enabled", count: 6, total: 40, locale: :ar))
+    expect(stat("summary-enabled")).to have_text(I18n.t("admin.permission_roles.inventory_sections.summary.enabled", count: 6, total: 41, locale: :ar))
     expect(find("[data-testid='transfer-endpoint-dispatch_stock_transfers']", visible: :all).text(:all).squish)
       .to eq(I18n.t("admin.permission_roles.inventory_sections.endpoints.source", locale: :ar))
     overflow = page.evaluate_script("document.documentElement.scrollWidth > window.innerWidth + 1")

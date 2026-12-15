@@ -20,6 +20,12 @@ module Inventory
       return StockTransfer.none unless @user && StockTransferAuthorization.permits?(@user, :approve)
 
       scope = StockTransfer.where(business_id: @user.business_id).pending_approval.active
+      # DEC-1: one's own transfers (created or submitted) only with a
+      # self-approval basis (owner, or self_approve_stock_transfers).
+      unless StockTransferAuthorization.self_approval_basis(@user)
+        scope = scope.where("stock_transfers.created_by_id IS DISTINCT FROM :me AND " \
+                            "stock_transfers.submitted_by_id IS DISTINCT FROM :me", me: @user.id)
+      end
       ids = @user.inventory_warehouse_ids(*WarehousePermissions.transfer(:approve))
       return scope if ids.nil?
 

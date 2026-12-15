@@ -169,10 +169,20 @@ RSpec.describe "Stock transfer workflow" do
       expect(entry.metadata["approved_lines"]).to eq([ { "product_id" => product.id, "quantity" => "30", "unit_cost" => "0.0" } ])
     end
 
-    it "allows self-approval by a requester who holds approve_stock_transfers" do
+    # DEC-1 (2026-12-15): approve_stock_transfers alone never allows approving
+    # one's own transfer; the dedicated self_approve_stock_transfers does.
+    it "refuses self-approval by a requester who holds only approve_stock_transfers" do
       transfer = create_draft(approver).tap { |t| expect(submit(t, approver)).to be_ok }
-      expect(approve(transfer, approver)).to be_ok
-      expect(audit_entries(transfer).last.metadata["self_approval"]).to be(true)
+      expect(approve(transfer, approver)).not_to be_ok
+      expect(transfer.reload).to be_pending_approval
+    end
+
+    it "allows self-approval with self_approve_stock_transfers, recorded with its basis" do
+      self_approver = user_with_stock_permissions(business, *all_transfer_permissions, :self_approve_stock_transfers,
+                                                  name: "Self approver")
+      transfer = create_draft(self_approver).tap { |t| expect(submit(t, self_approver)).to be_ok }
+      expect(approve(transfer, self_approver)).to be_ok
+      expect(audit_entries(transfer).last.metadata).to include("self_approval" => true, "self_approval_basis" => "permission")
     end
 
     it "cannot approve twice" do

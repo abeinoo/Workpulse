@@ -24,6 +24,7 @@ RSpec.describe "Inventory permission terminology (P3)" do
       quick_issue_stock
       view_stock_transfers create_stock_transfers approve_stock_transfers edit_pending_stock_transfers reject_stock_transfers
       cancel_stock_transfers dispatch_stock_transfers receive_stock_transfers resolve_stock_transfer_discrepancies
+      self_approve_stock_transfers
     ])
   end
 

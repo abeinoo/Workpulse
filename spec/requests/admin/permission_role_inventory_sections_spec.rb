@@ -26,7 +26,7 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
                        void_stock_issues quick_issue_stock],
       stock_transfers: %w[view_stock_transfers create_stock_transfers edit_pending_stock_transfers approve_stock_transfers
                           reject_stock_transfers cancel_stock_transfers dispatch_stock_transfers receive_stock_transfers
-                          resolve_stock_transfer_discrepancies manage_stock_transfers],
+                          resolve_stock_transfer_discrepancies self_approve_stock_transfers manage_stock_transfers],
       counts_adjustments: %w[view_stock_count_reports manage_stock_counts post_stock_counts view_stock_adjustments] }
   end
 
@@ -36,20 +36,20 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
   before { sign_in owner }
 
   describe "the display map" do
-    it "puts all 40 inventory permissions in the approved sections, each exactly once, none missing" do
+    it "puts all 41 inventory permissions in the approved sections, each exactly once, none missing" do
       expect(sections.keys).to eq(expected_sections.keys)
       expected_sections.each { |section, perms| expect(sections[section]).to match_array(perms), section.to_s }
       flat = sections.values.flatten
-      expect(flat.size).to eq(40)
-      expect(flat.uniq.size).to eq(40)
+      expect(flat.size).to eq(41)
+      expect(flat.uniq.size).to eq(41)
       expect(flat).to match_array(catalogue)
     end
 
     it "leaves the catalogue untouched: same groups, same keys, all still valid permissions" do
       expect(PermissionRole::PERMISSION_GROUPS.keys).to include(:inventory, :stock_issues, :stock_transfers)
-      expect(catalogue.size).to eq(40)
+      expect(catalogue.size).to eq(41)
       expect(catalogue - PermissionRole::ALL_PERMISSIONS).to be_empty
-      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(160)
+      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(161) # + self_approve_stock_transfers (DEC-1)
     end
 
     it "keeps manage_stock_transfers last in Stock Transfers" do
@@ -95,7 +95,7 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
       end
       counts = expected_sections.keys.to_h { [ _1, doc.at_css("[data-testid='section-nav-count-#{_1}']").text.squish ] }
       expect(counts).to eq(access_catalogue: "1/7", reports: "0/2", goods_receiving: "3/5", purchasing: "0/5",
-                           stock_issues: "0/7", stock_transfers: "1/10", counts_adjustments: "0/4")
+                           stock_issues: "0/7", stock_transfers: "1/11", counts_adjustments: "0/4")
       expect(doc.at_css("[data-testid='group-count-inventory_goods_receiving']").text.squish)
         .to eq(I18n.t("admin.permission_roles.form.group_count", selected: 3, total: 5))
       # 2026-12-06: one area at a time — the first one the role uses (sidebar order).
