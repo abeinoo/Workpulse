@@ -138,6 +138,18 @@ Rails.application.routes.draw do
 
       resources :advances, only: [ :index, :show ]
 
+      # Standalone payroll adjustments: list and review (Adjustments::BulkReview).
+      resources :adjustments, only: %i[index show] do
+        member do
+          patch :approve
+          patch :reject
+        end
+        collection do
+          post :bulk_approve
+          post :bulk_reject
+        end
+      end
+
       namespace :reports do
         get "payroll/summary", to: "payroll#summary"
         get "payroll/export",  to: "payroll#export"

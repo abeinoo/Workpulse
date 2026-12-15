@@ -961,6 +961,117 @@ export interface paths {
         patch: operations["cancelEmployeeRequest"];
         trace?: never;
     };
+    "/api/v1/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Standalone payroll adjustments visible to the caller (PayrollAdjustmentPolicy::Scope)
+         * @description Newest first. Full list unless page / per_page is sent. Employees see only their own approved adjustments.
+         */
+        get: operations["listAdjustments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustments/bulk_approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the selected pending adjustments (approve_adjustments; never one's own; within the caller's scope) */
+        post: operations["bulkApproveAdjustments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustments/bulk_reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject the selected pending adjustments (approve_adjustments; never one's own; within the caller's scope) */
+        post: operations["bulkRejectAdjustments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One adjustment */
+        get: operations["getAdjustment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adjustments/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Approve a pending adjustment (approve_adjustments; never one's own; not in a locked period; applied to the payroll entry) */
+        patch: operations["approveAdjustment"];
+        trace?: never;
+    };
+    "/api/v1/adjustments/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Reject a pending adjustment (approve_adjustments; never one's own) */
+        patch: operations["rejectAdjustment"];
+        trace?: never;
+    };
     "/api/v1/advances": {
         parameters: {
             query?: never;
@@ -1782,6 +1893,35 @@ export interface components {
             /** @description Local HH:MM; at or before check_in = next day (overnight). */
             check_out?: string;
             notes?: string;
+        };
+        Adjustment: {
+            id: number;
+            employee?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            adjustment_type: string;
+            /** @description true for an addition (bonus */
+            positive?: boolean;
+            /** @description Decimal string (unsigned; see positive). */
+            amount: string;
+            reason?: string | null;
+            period_month: number;
+            period_year: number;
+            payroll_period_id?: number | null;
+            /** @enum {string} */
+            review_status: "pending_review" | "approved" | "rejected";
+            already_paid?: boolean;
+            created_by_id?: number | null;
+            approved_by_id?: number | null;
+            /** Format: date-time */
+            approved_at?: string | null;
+            rejected_by_id?: number | null;
+            /** Format: date-time */
+            rejected_at?: string | null;
+            review_notes?: string | null;
+            /** Format: date-time */
+            created_at: string;
         };
         StandardSuccess: {
             /** @constant */
@@ -4154,6 +4294,193 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    listAdjustments: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                status?: "pending_review" | "approved" | "rejected";
+                adjustment_type?: string;
+                user_id?: number;
+                /** @description Payroll month on or after this date's month. */
+                from?: string;
+                /** @description Payroll month on or before this date's month. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Adjustments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Adjustment"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+        };
+    };
+    bulkApproveAdjustments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    adjustment_ids: number[];
+                    review_notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description data: { succeeded, skipped, failed, failures: [{id, reason}], not_found: [ids] } — rows are reviewed independently. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    bulkRejectAdjustments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    adjustment_ids: number[];
+                    review_notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description data: { succeeded, skipped, failed, failures: [{id, reason}], not_found: [ids] } — rows are reviewed independently. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The adjustment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Adjustment"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    approveAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approved adjustment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Adjustment"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    rejectAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    review_notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rejected adjustment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["Adjustment"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
         };
     };
     listAdvances: {
