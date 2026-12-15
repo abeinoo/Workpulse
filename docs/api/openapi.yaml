@@ -315,6 +315,28 @@ components:
         check_in: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$", description: Local HH:MM in the business timezone. }
         check_out: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$", description: Local HH:MM; at or before check_in = next day (overnight). }
         notes: { type: string }
+    Adjustment:
+      type: object
+      required: [id, adjustment_type, amount, review_status, period_month, period_year, created_at]
+      properties:
+        id: { type: integer }
+        employee: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+        adjustment_type: { type: string }
+        positive: { type: boolean, description: true for an addition (bonus, incentive), false for a deduction. }
+        amount: { type: string, description: Decimal string (unsigned; see positive). }
+        reason: { type: [string, "null"] }
+        period_month: { type: integer }
+        period_year: { type: integer }
+        payroll_period_id: { type: [integer, "null"] }
+        review_status: { type: string, enum: [pending_review, approved, rejected] }
+        already_paid: { type: boolean }
+        created_by_id: { type: [integer, "null"] }
+        approved_by_id: { type: [integer, "null"] }
+        approved_at: { type: [string, "null"], format: date-time }
+        rejected_by_id: { type: [integer, "null"] }
+        rejected_at: { type: [string, "null"], format: date-time }
+        review_notes: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -2050,6 +2072,143 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
 
+  /api/v1/adjustments:
+    get:
+      tags: [Payroll]
+      operationId: listAdjustments
+      summary: Standalone payroll adjustments visible to the caller (PayrollAdjustmentPolicy::Scope)
+      x-contract: standard
+      description: Newest first. Full list unless page / per_page is sent. Employees see only their own approved adjustments.
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: status, in: query, schema: { type: string, enum: [pending_review, approved, rejected] } }
+        - { name: adjustment_type, in: query, schema: { type: string } }
+        - { name: user_id, in: query, schema: { type: integer } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: Payroll month on or after this date's month. }
+        - { name: to, in: query, schema: { type: string, format: date }, description: Payroll month on or before this date's month. }
+      responses:
+        "200":
+          description: Adjustments.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/Adjustment" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/adjustments/bulk_approve:
+    post:
+      tags: [Payroll]
+      operationId: bulkApproveAdjustments
+      summary: Approve the selected pending adjustments (approve_adjustments; never one's own; within the caller's scope)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [adjustment_ids]
+              properties:
+                adjustment_ids: { type: array, minItems: 1, maxItems: 500, items: { type: integer } }
+                review_notes: { type: string }
+      responses:
+        "200":
+          description: "data: { succeeded, skipped, failed, failures: [{id, reason}], not_found: [ids] } — rows are reviewed independently."
+          content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/adjustments/bulk_reject:
+    post:
+      tags: [Payroll]
+      operationId: bulkRejectAdjustments
+      summary: Reject the selected pending adjustments (approve_adjustments; never one's own; within the caller's scope)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [adjustment_ids]
+              properties:
+                adjustment_ids: { type: array, minItems: 1, maxItems: 500, items: { type: integer } }
+                review_notes: { type: string }
+      responses:
+        "200":
+          description: "data: { succeeded, skipped, failed, failures: [{id, reason}], not_found: [ids] } — rows are reviewed independently."
+          content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/adjustments/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Payroll]
+      operationId: getAdjustment
+      summary: One adjustment
+      x-contract: standard
+      responses:
+        "200":
+          description: The adjustment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Adjustment" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/adjustments/{id}/approve:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Payroll]
+      operationId: approveAdjustment
+      summary: Approve a pending adjustment (approve_adjustments; never one's own; not in a locked period; applied to the payroll entry)
+      x-contract: standard
+      responses:
+        "200":
+          description: The approved adjustment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Adjustment" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/adjustments/{id}/reject:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Payroll]
+      operationId: rejectAdjustment
+      summary: Reject a pending adjustment (approve_adjustments; never one's own)
+      x-contract: standard
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { review_notes: { type: string } } }
+      responses:
+        "200":
+          description: The rejected adjustment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/Adjustment" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/advances:
     get:
       operationId: listAdvances

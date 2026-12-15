@@ -52,6 +52,9 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 | `POST /api/v1/attendance_records` | S | manage_attendance; employee within AttendanceRecordPolicy.entry_employees (the web picker's rule); Attendance::ManualEntryService (audited) | 201 standard | 403; 404 employee out of scope / other business; 422 business rule |
 | `POST /api/v1/attendance_records/bulk` | S | as above, every row (all or none; ≤ 500 rows); Attendance::BulkManualEntryService | 201 standard `{created, locked}` | 400 malformed; 403; 422 row details |
 | `DELETE /api/v1/attendance_records/:id` | S | delete_attendance within its own scope (#destroy?); Attendance::RecordDeleter (soft delete, audited; refused in a locked period) | 200 standard | 403; 404 (incl. already deleted); 422 locked period |
+| `GET /api/v1/adjustments`, `GET /api/v1/adjustments/:id` | S | PayrollAdjustmentPolicy::Scope (employees: own approved only) / show? | 200 standard (status, type, user, from / to filters; opt-in pagination) | 400 bad filter; 404 |
+| `PATCH /api/v1/adjustments/:id/approve`, `/reject` | S | #approve? / #reject? (approve_adjustments, pending, not own, period unlocked); Adjustments::BulkReview (approval applied to the payroll entry) | 200 standard | 403 / 404 / 409 / 422 |
+| `POST /api/v1/adjustments/bulk_approve`, `/bulk_reject` | S | approve_adjustments; rows only via policy_scope (≤ 500); each row independent | 200 standard `{succeeded, skipped, failed, failures, not_found}` | 400 / 403 |
 | `GET /api/v1/employee_requests` | S | `EmployeeRequestPolicy::Scope` | 200 array | – |
 | `POST /api/v1/employee_requests` | S | created for `current_user` | 201 | 422 `Failed to submit request` + full messages |
 | `PATCH /api/v1/employee_requests/:id/pay` | S | pay_advances (#pay?); request via policy_scope; Requests::Approver.pay (locked re-check; refused while salary on hold) | 200 standard | 403 / 404 / 422 not payable |

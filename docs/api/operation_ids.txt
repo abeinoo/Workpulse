@@ -122,3 +122,9 @@ DELETE /api/v1/attendance_records/{id} deleteAttendanceRecord
 GET /api/v1/employee_requests/attendance_for_date getRequestAttendanceForDate
 POST /api/v1/employee_requests/bulk_pay bulkPayEmployeeRequests
 PATCH /api/v1/employee_requests/{id}/pay payEmployeeRequest
+GET /api/v1/adjustments listAdjustments
+POST /api/v1/adjustments/bulk_approve bulkApproveAdjustments
+POST /api/v1/adjustments/bulk_reject bulkRejectAdjustments
+GET /api/v1/adjustments/{id} getAdjustment
+PATCH /api/v1/adjustments/{id}/approve approveAdjustment
+PATCH /api/v1/adjustments/{id}/reject rejectAdjustment
