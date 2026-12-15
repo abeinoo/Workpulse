@@ -25,7 +25,9 @@ module Inventory
   #
   # Enforced here: approve_stock_transfers (legacy broad permissions never
   # grant it) and reach to the DESTINATION — both ends for a direct transfer,
-  # whose approval posts (owner decision 2026-11-29). Self-approval is allowed.
+  # whose approval posts (owner decision 2026-11-29). Self-approval only as
+  # StockTransferAuthorization.may_approve_own? allows (DEC-1: the owner, or the
+  # dedicated self_approve_stock_transfers permission).
   class StockTransferApproval
     include AuditLoggable
 
@@ -40,6 +42,9 @@ module Inventory
         return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.message)
       end
       return StockTransferWorkflow.failure(transfer, WarehouseReach.message) unless StockTransferWorkflow.approves?(@actor, transfer)
+      unless StockTransferAuthorization.may_approve_own?(@actor, transfer)
+        return StockTransferWorkflow.failure(transfer, StockTransferAuthorization.self_approval_message)
+      end
       return StockTransferWorkflow.invalid_transition(transfer) unless transfer.pending_approval?
 
       error = nil
@@ -115,7 +120,13 @@ module Inventory
         transfer_number:          transfer.transfer_number,
         source_warehouse_id:      transfer.source_warehouse_id,
         destination_warehouse_id: transfer.destination_warehouse_id,
-        self_approval:            transfer.submitted_by_id == @actor.id,
+        # Who created, submitted and approved it — and, for a self-approval, on
+        # what basis (DEC-1: "owner" or "permission").
+        created_by_id:            transfer.created_by_id,
+        submitted_by_id:          transfer.submitted_by_id,
+        approved_by_id:           @actor.id,
+        self_approval:            StockTransferAuthorization.self_approval?(@actor, transfer),
+        self_approval_basis:      (StockTransferAuthorization.self_approval_basis(@actor) if StockTransferAuthorization.self_approval?(@actor, transfer)),
         # The final approved quantities.
         approved_lines: transfer.items.map do |i|
           { product_id: i.product_id, quantity: QuantityFormat.plain(i.quantity), unit_cost: i.unit_cost.to_d.to_s("F") }

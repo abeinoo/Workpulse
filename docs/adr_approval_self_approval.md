@@ -1,6 +1,6 @@
 # ADR: Self-approval per approval type
 
-**Status:** Accepted (owner decision D-7, 2026-12-13; payroll adjustment rule D-2, 2026-12-13).
+**Status:** Accepted (owner decision D-7, 2026-12-13; payroll adjustment rule D-2, 2026-12-13; stock transfer rule DEC-1, 2026-12-15).
 **Date:** 2026-12-14
 **Related:** `Approvals::SelfApproval`, `Payroll::AdjustmentApproval`, `Business#stock_issue_self_approval`,
 PR #247 (owner-created payroll adjustments stay pending).
@@ -32,17 +32,17 @@ with different owner exceptions, so the product rule had to be written down once
 | Purchase requests | No, **except the business owner**. | `Inventory::PurchaseRequestApproval` |
 | Stock counts | No, **except the business owner**; recorded as an owner self-approval exception. | `StockCountPolicy`, `Inventory::StockCountApprover` |
 | Standard Stock Issue | **Business setting** `stock_issue_self_approval`: `forbidden` (default) or `allowed`; changed only by the owner, audited. Quick Issue approves automatically by design. | `Inventory::StockIssueApproval`, `OrganizationAccess::StockIssueWorkflowSettings` |
-| Stock transfers | **Approved rule (D-7):** regular users never self-approve. The business owner may, only when they hold every permission the transfer and its approval require. | See *Open item* below |
+| Stock transfers | **Owner: always.** Anyone else: **only with the dedicated `self_approve_stock_transfers` permission** (requires `approve_stock_transfers`; no warehouse scope of its own). Never inferred from `approve_stock_transfers` or `create_stock_transfers`. Otherwise a different authorized user approves. The approval audit entry records creator, submitter, approver and the self-approval basis (`owner` / `permission`). | `Inventory::StockTransferAuthorization.may_approve_own?` (approval service, `StockTransferPolicy#approve?`, approvals queue) |
 
 5. **Web and API apply the same rule.** A workflow's rule lives in its policy or service, never in a controller, so
    every surface (web form, bulk action, import, API) reaches the same decision.
 
-## Open item — Stock transfers
+## Stock transfers — decided (DEC-1, 2026-12-15)
 
-The current implementation (`Inventory::StockTransferApproval`, owner decision 2026-11-29) **allows** self-approval for
-any user who holds `approve_stock_transfers` and reaches both warehouses. D-7 states the rule above. The two differ,
-so the transfer rule is **not changed** until the owner confirms which one applies. Because owners implicitly hold
-every permission, D-7 as written means "only the owner may approve their own transfer".
+The earlier implementation (owner decision 2026-11-29) allowed any approver to approve their own transfer, and D-7's
+wording differed. The owner resolved it on 2026-12-15 (DEC-1): the owner may always self-approve; anyone else needs the
+dedicated `self_approve_stock_transfers` permission. Creating, approving and self-approving stay three separate
+capabilities. A transfer is "one's own" when the approver created or submitted it.
 
 ## Consequences
 

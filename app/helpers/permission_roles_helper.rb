@@ -56,7 +56,7 @@ module PermissionRolesHelper
                      void_stock_issues quick_issue_stock],
     stock_transfers: %w[view_stock_transfers create_stock_transfers edit_pending_stock_transfers approve_stock_transfers
                         reject_stock_transfers cancel_stock_transfers dispatch_stock_transfers receive_stock_transfers
-                        resolve_stock_transfer_discrepancies manage_stock_transfers],
+                        resolve_stock_transfer_discrepancies self_approve_stock_transfers manage_stock_transfers],
     counts_adjustments: %w[view_stock_count_reports manage_stock_counts post_stock_counts view_stock_adjustments]
   }.freeze
 

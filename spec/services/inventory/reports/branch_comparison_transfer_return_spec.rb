@@ -13,7 +13,7 @@ RSpec.describe Inventory::Reports::BranchComparison, "transfer returns", type: :
   let(:boss) do
     user_with_stock_permissions(business, :view_stock_transfers, :create_stock_transfers, :approve_stock_transfers,
                                 :dispatch_stock_transfers, :receive_stock_transfers, :resolve_stock_transfer_discrepancies,
-                                name: "Boss")
+                                :self_approve_stock_transfers, name: "Boss")
   end
   let(:today) { BusinessDay.current(context: business) }
 

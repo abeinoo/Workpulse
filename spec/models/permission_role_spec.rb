@@ -126,7 +126,7 @@ RSpec.describe PermissionRole, type: :model do
     it "has 158 total permissions (manage_branch_access retired; 9 stock transfer permissions added)" do
       # Retired (never valid, dropped on save): access_all_warehouses,
       # manage_warehouse_access, manage_stock_receipts, manage_stock_issues.
-      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(160) # +4 catalogue, +4 views, -2 pending retirement (2026-11-29)
+      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(161) # +4 catalogue, +4 views, -2 pending retirement (2026-11-29), +1 self_approve_stock_transfers (DEC-1)
     end
 
     # Stock Issue & Quick Issue authorization: one permission per operation.

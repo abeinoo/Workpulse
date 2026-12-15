@@ -93,7 +93,8 @@ class StockTransferPolicy < ApplicationPolicy
   def approval_check
     return true unless record.is_a?(StockTransfer)
 
-    Inventory::StockTransferWorkflow.approves?(user, record) && yield
+    Inventory::StockTransferWorkflow.approves?(user, record) &&
+      Inventory::StockTransferAuthorization.may_approve_own?(user, record) && yield
   end
 
   # Draft editing / submitting: StockTransferWorkflow.create_reaches? on the

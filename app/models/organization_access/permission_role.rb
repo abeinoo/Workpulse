@@ -68,7 +68,8 @@ class PermissionRole < ApplicationRecord
     # warehouse access.
     stock_transfers:       %w[view_stock_transfers create_stock_transfers approve_stock_transfers
                                edit_pending_stock_transfers reject_stock_transfers cancel_stock_transfers
-                               dispatch_stock_transfers receive_stock_transfers resolve_stock_transfer_discrepancies],
+                               dispatch_stock_transfers receive_stock_transfers resolve_stock_transfer_discrepancies
+                               self_approve_stock_transfers],
     performance:           %w[view_performance_dashboard view_notes view_monthly_reviews
                                view_performance_reports manage_evaluation_templates
                                create_observations manage_reviews finalize_reviews],
@@ -374,9 +375,12 @@ class PermissionRole < ApplicationRecord
   # dropdown, no warehouse): the supplier catalogue permissions (business-wide
   # data); the legacy permissions are in no group at all. manage_products is
   # listed only for its optional exclusion scope (above).
+  # self_approve_stock_transfers (DEC-1) has no warehouse: it only lifts the
+  # "a different person approves" rule; the warehouses still come from
+  # approve_stock_transfers' own scope.
   WAREHOUSE_SCOPABLE_PERMISSIONS = (
     PERMISSION_GROUPS.values_at(:inventory, :stock_issues, :stock_transfers).flatten -
-      %w[view_suppliers manage_suppliers]
+      %w[view_suppliers manage_suppliers self_approve_stock_transfers]
   ).freeze
 
   def self.warehouse_scopable?(perm) = WAREHOUSE_SCOPABLE_PERMISSIONS.include?(perm.to_s)
@@ -525,6 +529,8 @@ class PermissionRole < ApplicationRecord
     # granted on its own.
     "create_stock_transfers"       => %w[view_stock_transfers],
     "approve_stock_transfers"      => %w[view_stock_transfers],
+    # DEC-1: approving one's own transfer is a capability of its own, on top of approving.
+    "self_approve_stock_transfers" => %w[approve_stock_transfers],
     "edit_pending_stock_transfers" => %w[view_stock_transfers],
     "reject_stock_transfers"       => %w[view_stock_transfers],
     "cancel_stock_transfers"       => %w[view_stock_transfers],

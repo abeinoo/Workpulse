@@ -53,7 +53,7 @@ RSpec.describe "Retired inventory permissions", type: :request do
       data_step = %w[organization_access/permission_role.rb organization_access/legacy_inventory_permission_migration.rb]
       code = Dir[Rails.root.join("app/**/*.{rb,erb}")].reject { |file| data_step.any? { file.end_with?(_1) } }
       expect(code.select { |file| retired.any? { live.call(file).match?(/\b#{_1}\b/) } }).to be_empty
-      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(160) # +4 catalogue, +4 views, -2 retired (2026-11-29)
+      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(161) # +4 catalogue, +4 views, -2 retired (2026-11-29), +1 DEC-1
     end
   end
 

@@ -35,7 +35,7 @@ RSpec.describe "Role Edit — live summary and transfer endpoint tags (P6.3)", t
   describe "the live summary's initial values" do
     it "counts enabled, warehouse-scoped, business-wide and each scope kind — every permission on its own scope" do
       expect(count("summary-enabled")).to eq(7)
-      expect(summary.at_css("[data-testid='summary-enabled']").text.squish).to eq(label(:enabled, count: 7, total: 40))
+      expect(summary.at_css("[data-testid='summary-enabled']").text.squish).to eq(label(:enabled, count: 7, total: 41))
       expect(count("summary-scoped")).to eq(6)
       expect(count("summary-business-wide")).to eq(1)          # view_suppliers
       expect(count("summary-branch")).to eq(1)                 # approve_goods_receipts
@@ -119,7 +119,7 @@ RSpec.describe "Role Edit — live summary and transfer endpoint tags (P6.3)", t
         .to include(tag_text(:both, :ar), I18n.t("admin.permission_roles.inventory_sections.transfer_rules.both", locale: :ar))
       expect(summary.text).to include(I18n.t("admin.permission_roles.inventory_sections.summary.title", locale: :ar))
       expect(summary.at_css("[data-testid='summary-enabled']").text.squish)
-        .to eq(I18n.t("admin.permission_roles.inventory_sections.summary.enabled", count: 7, total: 40, locale: :ar))
+        .to eq(I18n.t("admin.permission_roles.inventory_sections.summary.enabled", count: 7, total: 41, locale: :ar))
     end
   end
 

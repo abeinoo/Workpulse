@@ -21,7 +21,8 @@ RSpec.describe "Stock transfer transit workflow (HTTP)", type: :request do
 
   let(:everything) do
     %i[view_stock_transfers create_stock_transfers approve_stock_transfers edit_pending_stock_transfers reject_stock_transfers
-       cancel_stock_transfers dispatch_stock_transfers receive_stock_transfers resolve_stock_transfer_discrepancies]
+       cancel_stock_transfers dispatch_stock_transfers receive_stock_transfers resolve_stock_transfer_discrepancies
+       self_approve_stock_transfers]
   end
   let(:manager)    { role_user(*everything, name: "Manager") }
   let(:dispatcher) { role_user(:view_stock_transfers, :dispatch_stock_transfers, warehouses: [ source ], name: "Dispatcher") }
