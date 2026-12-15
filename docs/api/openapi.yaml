@@ -679,6 +679,20 @@ paths:
         "401": { description: Invalid credentials or inactive user., content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
         "403": { description: Browser request without a valid CSRF token for its session., content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
         "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/csrf:
+    get:
+      tags: [Authentication]
+      operationId: getCsrfToken
+      summary: The caller's own session CSRF token (same-origin browser clients)
+      security: []
+      x-contract: standard
+      description: >-
+        Send it as X-CSRF-Token on every browser write and on POST /api/v1/auth/login. It rotates at sign-in: read it
+        again after logging in. Not readable cross-origin (no CORS). Cache-Control no-store.
+      responses:
+        "200":
+          description: "data: { csrf_token, header: X-CSRF-Token, param: authenticity_token }"
+          content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
   /api/v1/auth/logout:
     delete:
       operationId: logoutSession

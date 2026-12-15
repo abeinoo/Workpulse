@@ -26,6 +26,21 @@ export function csrfTokenFromMeta(): string | null {
   return document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? null;
 }
 
+/**
+ * Fetches the current session's CSRF token from GET /api/v1/auth/csrf (same
+ * origin). Call it before logging in and again after — the token rotates at
+ * sign-in. Returns null when the request fails.
+ */
+export async function fetchCsrfToken(baseUrl = ""): Promise<string | null> {
+  const response = await fetch(`${baseUrl}/api/v1/auth/csrf`, {
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) return null;
+  const body = (await response.json()) as { data?: { csrf_token?: string } };
+  return body.data?.csrf_token ?? null;
+}
+
 export function createWorkPulseClient(options: WorkPulseClientOptions = {}) {
   const client = createClient<paths>({
     baseUrl: options.baseUrl ?? "",
