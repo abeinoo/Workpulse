@@ -136,15 +136,24 @@ module AttachmentHelper
   # association) rather than a named user attachment — ActiveStorage::Attachment
   # has no #attached? method (that only exists on the Attached::One/Many proxy
   # returned by the named accessor), so it must not be used as the presence guard.
+  # The authorized streaming path of a sensitive attachment (ProtectedFilesController).
+  # Accepts an ActiveStorage::Attachment or a has_one_attached proxy.
+  def secure_file_path(attachment, disposition: :inline, variant: nil)
+    attachment = attachment.attachment if attachment.respond_to?(:attachment) && !attachment.is_a?(ActiveStorage::Attachment)
+    token  = ProtectedFilesController.token_for(attachment)
+    params = { variant: variant, disposition: (disposition.to_s == "attachment" ? "attachment" : nil) }.compact
+    protected_file_path(token, **params)
+  end
+
   def document_viewer_tag(attachment)
     return nil unless attachment
     return nil unless (blob = attachment.blob)
 
     if blob.content_type.start_with?("image/")
       content_tag(:div, class: "attachment-viewer attachment-viewer--image") do
-        link_to(rails_blob_path(attachment, disposition: "inline"),
+        link_to(secure_file_path(attachment),
                 target: "_blank", rel: "noopener noreferrer", class: "attachment-viewer__link") do
-          image_tag(url_for(attachment.variant(resize_to_limit: [ 640, 400 ], format: :webp, saver: { quality: 85 })),
+          image_tag(secure_file_path(attachment, variant: "preview"),
                     alt: blob.filename.to_s, class: "attachment-viewer__img", loading: "lazy")
         end
       end
@@ -153,7 +162,7 @@ module AttachmentHelper
         content_tag(:span, "PDF", class: "attachment-viewer__pdf-icon") +
           content_tag(:div, class: "attachment-viewer__pdf-meta") do
             content_tag(:span, blob.filename.to_s, class: "attachment-viewer__pdf-name") +
-              link_to(t("forms.open"), rails_blob_path(attachment, disposition: "inline"),
+              link_to(t("forms.open"), secure_file_path(attachment),
                       target: "_blank", rel: "noopener noreferrer",
                       class: "btn btn-sm btn-ghost")
           end
@@ -164,7 +173,7 @@ module AttachmentHelper
         content_tag(:span, extension, class: "attachment-viewer__pdf-icon") +
           content_tag(:div, class: "attachment-viewer__pdf-meta") do
             content_tag(:span, blob.filename.to_s, class: "attachment-viewer__pdf-name") +
-              link_to(t("forms.download"), rails_blob_path(attachment, disposition: "attachment"),
+              link_to(t("forms.download"), secure_file_path(attachment, disposition: :attachment),
                       class: "btn btn-sm btn-ghost")
           end
       end

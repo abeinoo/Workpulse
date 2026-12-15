@@ -29,7 +29,8 @@ RSpec.describe AttachmentHelper, type: :helper do
 
       expect(html).to be_present
       expect(html).to include("attachment-viewer--image")
-      expect(html).to include(rails_blob_path(invoice, disposition: "inline"))
+      expect(html).to include(helper.secure_file_path(invoice))
+      expect(html).not_to include("/rails/active_storage")
       expect(html).to include('target="_blank"')
     end
 
@@ -48,7 +49,8 @@ RSpec.describe AttachmentHelper, type: :helper do
 
       expect(html).to be_present
       expect(html).to include("attachment-viewer--pdf")
-      expect(html).to include(rails_blob_path(invoice, disposition: "inline"))
+      expect(html).to include(helper.secure_file_path(invoice))
+      expect(html).not_to include("/rails/active_storage")
       expect(html).to include(I18n.t("forms.open"))
     end
 
@@ -69,7 +71,8 @@ RSpec.describe AttachmentHelper, type: :helper do
       html = helper.document_viewer_tag(invoice)
 
       expect(html).to include("attachment-viewer--file")
-      expect(html).to include(rails_blob_path(invoice, disposition: "attachment"))
+      expect(html).to include(ERB::Util.html_escape(helper.secure_file_path(invoice, disposition: :attachment)))
+      expect(html).not_to include("/rails/active_storage")
       expect(html).to include(I18n.t("forms.download"))
     end
 

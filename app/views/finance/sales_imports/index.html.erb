@@ -133,7 +133,7 @@
                   <% end %>
                   <% if import.file.attached? %>
                     <%= link_to t("finance.sales_imports.index.download_file"),
-                          rails_blob_path(import.file, disposition: "attachment"),
+                          secure_file_path(import.file, disposition: :attachment),
                           class: "btn btn-ghost btn-sm" %>
                   <% end %>
                   <% if policy(import).destroy? %>
