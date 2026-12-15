@@ -31,6 +31,7 @@ tags:
   - name: Salary
   - name: Payroll
   - name: Performance
+  - name: Roles
   - name: Reports
   - name: Devices
 
@@ -423,6 +424,45 @@ components:
         note: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    PermissionRoleSummary:
+      type: object
+      required: [id, name, workspace, permissions_count, member_count, updated_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        role_type: { type: [string, "null"], enum: [branch_manager, area_manager, accountant, employee, null] }
+        workspace: { type: string, enum: [employee, management] }
+        permissions_count: { type: integer }
+        member_count: { type: integer }
+        updated_at: { type: string, format: date-time }
+    PermissionRole:
+      allOf:
+        - $ref: "#/components/schemas/PermissionRoleSummary"
+        - type: object
+          required: [permissions, permission_scopes, branch_scopes, warehouse_scopes, manageable, members]
+          properties:
+            permissions: { type: array, items: { type: string } }
+            permission_scopes: { type: object, additionalProperties: { type: string }, description: "permission → self | current_shift_branch | selected_branches | all_branches (warehouse permissions: branch_warehouse | selected_warehouses)" }
+            branch_scopes: { type: object, additionalProperties: { type: array, items: { type: integer } }, description: "permission → branch ids (selected_branches)" }
+            warehouse_scopes: { type: object, additionalProperties: { type: array, items: { type: integer } }, description: "permission → warehouse ids (selected_warehouses)" }
+            manageable: { type: boolean, description: "Whether the caller may edit / delete this role (no role above their own)." }
+            members: { type: array, items: { $ref: "#/components/schemas/PersonRef" } }
+    PermissionRoleInput:
+      type: object
+      required: [permission_role]
+      properties:
+        permission_role:
+          type: object
+          properties:
+            name: { type: string }
+            description: { type: string }
+            role_type: { type: string, enum: [branch_manager, area_manager, accountant, employee] }
+            workspace: { type: string, enum: [employee, management] }
+            permissions: { type: array, items: { type: string } }
+            permission_scopes: { type: object, additionalProperties: { type: string } }
+            branch_scopes: { type: object, additionalProperties: { type: array, items: { type: integer } } }
+            warehouse_scopes: { type: object, additionalProperties: { type: array, items: { type: integer } } }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -3036,6 +3076,217 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/permission_roles:
+    get:
+      tags: [Roles]
+      operationId: listPermissionRoles
+      summary: Permission roles of the business (manage_roles)
+      x-contract: standard
+      responses:
+        "200":
+          description: Roles by name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/PermissionRoleSummary" } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Roles]
+      operationId: createPermissionRole
+      summary: Create a role (manage_roles; nobody grants beyond their own permissions, scopes, branches or warehouses; scope changes audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PermissionRoleInput" }
+      responses:
+        "201":
+          description: The role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PermissionRole" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/permission_roles/catalog:
+    get:
+      tags: [Roles]
+      operationId: getPermissionCatalog
+      summary: The role editor's catalogue — groups, dependencies, scope options, and what the caller may grant (manage_roles)
+      x-contract: standard
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          groups: { type: array, items: { type: object, properties: { key: { type: string }, permissions: { type: array, items: { type: string } } } } }
+                          dependencies: { type: object, additionalProperties: { type: array, items: { type: string } } }
+                          branch_scopable_permissions: { type: array, items: { type: string } }
+                          warehouse_scopable_permissions: { type: array, items: { type: string } }
+                          optional_warehouse_scope_permissions: { type: array, items: { type: string } }
+                          scope_options: { type: object, additionalProperties: { type: array, items: { type: string } } }
+                          role_types: { type: array, items: { type: string } }
+                          workspaces: { type: array, items: { type: string } }
+                          grantable_permissions: { type: array, items: { type: string } }
+                          all_branches_grantable: { type: boolean, description: "all_branches is granted by the owner only." }
+                          branch_options:
+                            type: array
+                            items: { type: object, properties: { id: { type: integer }, name: { type: string }, active: { type: boolean }, grantable_for: { type: array, items: { type: string } } } }
+                          warehouse_options:
+                            type: array
+                            items: { type: object, properties: { id: { type: integer }, name: { type: string }, context: { type: string }, active: { type: boolean }, grantable_for: { type: array, items: { type: string } } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/permission_roles/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Roles]
+      operationId: getPermissionRole
+      summary: One role with its permissions, scopes, selected branches / warehouses and members (manage_roles)
+      x-contract: standard
+      responses:
+        "200":
+          description: The role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PermissionRole" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+    patch:
+      tags: [Roles]
+      operationId: updatePermissionRole
+      summary: Change a role (manage_roles, a role not above the caller's own; same grant rules as create)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PermissionRoleInput" }
+      responses:
+        "200":
+          description: The role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PermissionRole" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Roles]
+      operationId: updatePermissionRoleViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PermissionRoleInput" }
+      responses:
+        "200":
+          description: The role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PermissionRole" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      tags: [Roles]
+      operationId: deletePermissionRole
+      summary: Delete a role without members (manage_roles, a role not above the caller's own)
+      x-contract: standard
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/permission_roles/{id}/assign_user:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Roles]
+      operationId: assignPermissionRoleUser
+      summary: Give a user this role (RoleAssignmentRule; never the owner, never above the caller)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [user_id], properties: { user_id: { type: integer } } }
+      responses:
+        "200":
+          description: The member's new role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          user:
+                            type: object
+                            properties: { id: { type: integer }, full_name: { type: string }, permission_role_id: { type: [integer, "null"] } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/permission_roles/{id}/remove_user:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [Roles]
+      operationId: removePermissionRoleUser
+      summary: Remove this role from a user (RoleAssignmentRule)
+      x-contract: standard
+      parameters:
+        - { name: user_id, in: query, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The member's new role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          user:
+                            type: object
+                            properties: { id: { type: integer }, full_name: { type: string }, permission_role_id: { type: [integer, "null"] } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/performance_reviews:
     get:
       tags: [Performance]

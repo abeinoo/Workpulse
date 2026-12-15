@@ -147,3 +147,12 @@ GET /api/v1/performance_observations/criteria listPerformanceObservationCriteria
 PATCH /api/v1/performance_observations/{id} updatePerformanceObservation
 PUT /api/v1/performance_observations/{id} updatePerformanceObservationViaPut
 DELETE /api/v1/performance_observations/{id} deletePerformanceObservation
+GET /api/v1/permission_roles listPermissionRoles
+POST /api/v1/permission_roles createPermissionRole
+GET /api/v1/permission_roles/catalog getPermissionCatalog
+GET /api/v1/permission_roles/{id} getPermissionRole
+PATCH /api/v1/permission_roles/{id} updatePermissionRole
+PUT /api/v1/permission_roles/{id} updatePermissionRoleViaPut
+DELETE /api/v1/permission_roles/{id} deletePermissionRole
+POST /api/v1/permission_roles/{id}/assign_user assignPermissionRoleUser
+DELETE /api/v1/permission_roles/{id}/remove_user removePermissionRoleUser

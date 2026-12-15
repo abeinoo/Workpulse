@@ -142,6 +142,7 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/admin/registration_(requests|links)_controller\.rb\z}, OA ],
       [ %r{\Aapp/views/admin/registration_(requests|links)/}, OA ],
       [ %r{\Aapp/controllers/api/v1/registration_(links|requests)_controller\.rb\z}, OA ],
+      [ %r{\Aapp/controllers/api/v1/permission_roles_controller\.rb\z}, OA ], # /api/v1 role administration
       [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
       [ %r{\Aapp/helpers/contact_trust_helper\.rb\z}, OA ], # OTP contact trust badges (TQ-1)
 
