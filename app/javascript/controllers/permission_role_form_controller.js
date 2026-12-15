@@ -601,29 +601,43 @@ export default class extends Controller {
     const perm = checkbox.dataset.perm
     if (!perm) return
 
+    // Dependencies can chain (e.g. self_approve_stock_transfers → approve_stock_transfers
+    // → view_stock_transfers), so both directions follow the chain to its end.
     if (checkbox.checked) {
-      // Auto-enable required dependencies.
-      const deps = (this.depsValue[perm] || [])
-      deps.forEach(dep => {
-        const depCb = this._checkboxFor(dep)
-        if (depCb && !depCb.checked) {
-          depCb.checked = true
-          this._syncScopeRow(depCb)
-          this._highlightCard(depCb, "auto-enabled")
-        }
-      })
+      this._enableRequirements(perm, new Set([ perm ]))
     } else {
-      // Auto-disable permissions that depend on this one.
-      const dependents = this._dependentsOf(perm)
-      dependents.forEach(dependent => {
-        const depCb = this._checkboxFor(dependent)
-        if (depCb && depCb.checked) {
-          depCb.checked = false
-          this._syncScopeRow(depCb)
-          this._highlightCard(depCb, "auto-disabled")
-        }
-      })
+      this._disableDependents(perm, new Set([ perm ]))
     }
+  }
+
+  // Auto-enable every permission `perm` requires, transitively.
+  _enableRequirements(perm, seen) {
+    (this.depsValue[perm] || []).forEach(dep => {
+      if (seen.has(dep)) return
+      seen.add(dep)
+      const depCb = this._checkboxFor(dep)
+      if (depCb && !depCb.checked) {
+        depCb.checked = true
+        this._syncScopeRow(depCb)
+        this._highlightCard(depCb, "auto-enabled")
+      }
+      this._enableRequirements(dep, seen)
+    })
+  }
+
+  // Auto-disable every permission that depends on `perm`, transitively.
+  _disableDependents(perm, seen) {
+    this._dependentsOf(perm).forEach(dependent => {
+      if (seen.has(dependent)) return
+      seen.add(dependent)
+      const depCb = this._checkboxFor(dependent)
+      if (depCb && depCb.checked) {
+        depCb.checked = false
+        this._syncScopeRow(depCb)
+        this._highlightCard(depCb, "auto-disabled")
+      }
+      this._disableDependents(dependent, seen)
+    })
   }
 
   // Build the reverse map lazily: dep → [permissions that need it]

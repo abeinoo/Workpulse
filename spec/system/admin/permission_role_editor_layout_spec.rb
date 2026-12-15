@@ -13,7 +13,7 @@ RSpec.describe "Role Edit — editor layout", type: :system do
 
   def collapsed? = page.evaluate_script("document.documentElement.classList.contains('secondary-nav-collapsed')")
   def remembered = page.evaluate_script("localStorage.getItem('secondaryNav')")
-  def summary_label(key, count) = I18n.t("admin.permission_roles.inventory_sections.summary.#{key}", count: count, total: 40)
+  def summary_label(key, count) = I18n.t("admin.permission_roles.inventory_sections.summary.#{key}", count: count, total: 41)
 
   before do
     page.current_window.resize_to(1440, 900) # the secondary navigation is shown from 1280px
