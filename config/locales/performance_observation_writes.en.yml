@@ -1,0 +1,6 @@
+en:
+  performance:
+    observation_writes:
+      employee_out_of_scope: "is not an employee you may record observations for"
+      audit_failed: "The observation was not saved because its audit entry could not be recorded. Please try again."
+      destroy_audit_failed: "The observation was not deleted because the deletion could not be recorded in the audit log. Please try again."

@@ -77,7 +77,12 @@ RSpec.describe "Security: Performance cross-business references", type: :request
   end
 
   describe "performance observations" do
-    before { sign_in api_user_with(business, :view_notes, :create_observations) }
+    # All Branches: the employee must be one the observer may observe
+    # (PerformanceObservationPolicy.observable_employees).
+    before do
+      sign_in api_user_with(business, :view_notes, :create_observations,
+                            scopes: { "view_notes" => "all_branches", "create_observations" => "all_branches" })
+    end
 
     def create_observation(**attributes)
       post performance_observations_path,

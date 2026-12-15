@@ -26,13 +26,13 @@ class Performance::ObservationsController < Performance::BaseController
   end
 
   def create
-    @observation = current_user.business.performance_observations.new(observation_params)
-    @observation.observed_by = current_user
-    authorize @observation
+    authorize current_user.business.performance_observations.new(observed_by: current_user)
+    result = Performance::ObservationSaver.new(actor: current_user, attributes: observation_params).call
 
-    if @observation.save
+    if result.ok?
       redirect_to performance_observations_path, notice: t("performance.observations.created")
     else
+      @observation = result.record
       load_form_data
       render :new, status: :unprocessable_entity
     end
@@ -45,9 +45,12 @@ class Performance::ObservationsController < Performance::BaseController
 
   def update
     authorize @observation
-    if @observation.update(observation_params)
+    result = Performance::ObservationSaver.new(actor: current_user, observation_id: @observation.id,
+                                               attributes: observation_params).call
+    if result.ok?
       redirect_to performance_observations_path, notice: t("performance.observations.updated")
     else
+      @observation = result.record
       load_form_data
       render :edit, status: :unprocessable_entity
     end
@@ -55,8 +58,12 @@ class Performance::ObservationsController < Performance::BaseController
 
   def destroy
     authorize @observation
-    @observation.destroy
-    redirect_to performance_observations_path, notice: t("performance.observations.destroyed")
+    result = Performance::ObservationRemover.new(actor: current_user, observation_id: @observation.id).call
+    if result.ok?
+      redirect_to performance_observations_path, notice: t("performance.observations.destroyed")
+    else
+      redirect_to performance_observation_path(@observation), alert: result.error
+    end
   end
 
   # JSON used by the form's Stimulus controller to refresh the department display
@@ -97,8 +104,7 @@ class Performance::ObservationsController < Performance::BaseController
   # department (or no active template) gets an empty list, and the form blocks
   # creation rather than offering criteria from unrelated departments.
   def criteria_for(employee)
-    template = employee&.department&.evaluation_templates&.active&.ordered&.first
-    template ? template.active_criteria : EvaluationCriterion.none
+    Performance::ObservationCriteria.for(employee)
   end
 
   def observation_params
