@@ -170,6 +170,7 @@ module ArchitectureTools
       # /api/v1/employees (read): the Employees list / profile header.
       [ %r{\Aapp/(controllers/api/v1/employees_controller|serializers/api/v1/employee_serializer)\.rb\z}, WF ],
       [ %r{\Aapp/controllers/api/v1/(shifts|shift_assignments|employee_requests|request_payments)_controller\.rb\z}, WF ],
+      [ %r{\Aapp/controllers/api/v1/performance_(reviews|observations)_controller\.rb\z}, WF ],
       [ %r{\Aapp/views/(shifts|shift_assignments|employee_requests|employee_data_requests|performance|holidays)/}, WF ],
       [ %r{\Aapp/views/admin/(users|employee_insurance_profiles|departments|job_titles|evaluation_templates|shifts|shift_templates|shift_rule_profiles)/}, WF ],
       [ %r{\Aapp/helpers/(employee_data_requests|shift_assignment|shift_template)_helper\.rb\z}, WF ],

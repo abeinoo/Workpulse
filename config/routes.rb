@@ -184,6 +184,10 @@ Rails.application.routes.draw do
         member { patch :release }
       end
 
+      # Performance (read): monthly reviews and observations.
+      resources :performance_reviews,      only: %i[index show]
+      resources :performance_observations, only: %i[index show]
+
       resources :payroll_line_items, only: [] do
         member do
           patch :approve
