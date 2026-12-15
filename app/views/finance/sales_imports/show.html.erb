@@ -24,7 +24,7 @@
       <% end %>
       <% if @sales_import.file.attached? %>
         <%= link_to t("finance.sales_imports.index.download_file"),
-              rails_blob_path(@sales_import.file, disposition: "attachment"),
+              secure_file_path(@sales_import.file, disposition: :attachment),
               class: "btn btn-ghost" %>
       <% end %>
       <%= link_to t("shared.back"), finance_sales_imports_path, class: "btn btn-ghost" %>

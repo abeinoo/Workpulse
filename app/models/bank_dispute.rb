@@ -38,6 +38,8 @@ class BankDispute < ApplicationRecord
   has_many :remaining_deposit_balance_transactions, dependent: :restrict_with_error
 
   has_many_attached :photos
+  # Served only through ProtectedFilesController (authorized, never an Active Storage URL; S-1b).
+  PROTECTED_ATTACHMENTS = %w[photos].freeze
 
   validates :transaction_date, presence: true
   validates :amount, presence: true, numericality: { greater_than: 0 }

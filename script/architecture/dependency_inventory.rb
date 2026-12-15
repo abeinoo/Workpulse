@@ -83,6 +83,8 @@ module ArchitectureTools
       # Domain files kept in shared folders (ownership by content, as already classified).
       [ %r{\Aapp/views/shared/_adjustment_already_paid_section\.html\.erb\z}, AP ], # module-boundaries.md §4.1 G (AP partial)
       [ %r{\Aapp/views/shared/_job_title_select\.html\.erb\z}, WF ],               # workforce_catalog_boundary_spec.rb
+      # Sensitive attachments of several domains, each authorized by its owning record's policy (S-1b).
+      [ %r{\Aapp/controllers/protected_files_controller\.rb\z}, INFRA ],
       [ %r{\Aapp/controllers/api/v1/biometric_base_controller\.rb\z}, AP ],          # device-token base of the punch API (Pilot 1)
 
       # Shared Kernel (§15) and Infrastructure (§16).

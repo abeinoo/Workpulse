@@ -20,6 +20,8 @@ class Expense < ApplicationRecord
   has_many :custody_transactions, dependent: :nullify
 
   has_many_attached :documents
+  # Served only through ProtectedFilesController (authorized, never an Active Storage URL; S-1b).
+  PROTECTED_ATTACHMENTS = %w[documents].freeze
 
   accepts_nested_attributes_for :expense_allocations, allow_destroy: true,
                                 reject_if: ->(attrs) { attrs[:branch_id].blank? }

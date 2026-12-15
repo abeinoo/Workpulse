@@ -50,6 +50,8 @@ class GoodsReceipt < ApplicationRecord
 
   # Supplier invoice(s) for this receipt — kept permanently for the audit trail.
   has_many_attached :invoices
+  # Served only through ProtectedFilesController (authorized, never an Active Storage URL; S-1b).
+  PROTECTED_ATTACHMENTS = %w[invoices].freeze
 
   accepts_nested_attributes_for :items,
                                 allow_destroy: true,

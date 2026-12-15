@@ -39,6 +39,10 @@ Rails.application.routes.draw do
     end
   end
 
+  # Sensitive attachments, streamed through an authorized action (S-1b).
+  get "files/:token(/:variant)", to: "protected_files#show", as: :protected_file,
+                                 constraints: { variant: /preview/ }
+
   # ── API (mobile app) ──────────────────────────────────────────────────────
   namespace :api do
     namespace :v1 do

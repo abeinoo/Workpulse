@@ -88,7 +88,7 @@
           </p>
           <div style="display: flex; flex-wrap: wrap; gap: var(--space-2);">
             <% @dispute.photos.each do |photo| %>
-              <%= link_to rails_blob_path(photo, disposition: "attachment"), class: "btn btn-ghost btn-sm", target: "_blank", rel: "noopener" do %>
+              <%= link_to secure_file_path(photo, disposition: :attachment), class: "btn btn-ghost btn-sm", target: "_blank", rel: "noopener" do %>
                 <%= photo.filename %>
               <% end %>
             <% end %>

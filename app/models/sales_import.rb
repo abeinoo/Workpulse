@@ -2,6 +2,8 @@ class SalesImport < ApplicationRecord
   include AuditLoggable
 
   has_one_attached :file
+  # Served only through ProtectedFilesController (authorized, never an Active Storage URL; S-1b).
+  PROTECTED_ATTACHMENTS = %w[file].freeze
 
   belongs_to :business
   belongs_to :imported_by, class_name: "User"
