@@ -9,6 +9,9 @@ class SalaryPaymentHoldPolicy < ApplicationPolicy
   # The hold must belong to the actor's business. `record` is a hold, persisted
   # or SalaryPaymentHold.new(business_id:, user_id:) for "may I place one?".
 
+  # Collection gate (/api/v1/salary_payment_holds); the rows are limited to
+  # .viewable_employees.
+  def index?   = can?(:view_salary_payment_holds)
   def show?    = hold? && same_business? && self.class.viewable_employees(user).exists?(id: record.user_id)
   def create?  = hold? && same_business? && self.class.manageable_employees(user).exists?(id: record.user_id)
   def release? = create? && record.persisted? && record.active?

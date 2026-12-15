@@ -59,6 +59,9 @@ Unless noted, success = `{success: true, data}`, error = `{success: false, messa
 | `POST /api/v1/adjustments/bulk` | S | #new?; employees in PayrollAdjustmentPolicy.entry_employees; Adjustments::BulkCreateService (all or none; ≤ 500) | 201 standard `{created, batch_id}` | 400 / 403 / 422 row details |
 | `PATCH`/`PUT /api/v1/adjustments/:id` | S | #update? (approved; edit_approved_adjustments); Payroll::AdjustmentEditor (audited; never a finalized period) | 200 standard | 403 / 404 / 422 |
 | `DELETE /api/v1/adjustments/:id` | S | #destroy? (pending; period unlocked) | 200 standard | 403 / 404 |
+| `GET /api/v1/salary_payment_holds` | S | view_salary_payment_holds; rows of SalaryPaymentHoldPolicy.viewable_employees | 200 standard (status active / released / all, user_id) | 400 / 403 |
+| `POST /api/v1/salary_payment_holds`, `PATCH …/:id/release` | S | #create? / #release? (manage_salary_payment_holds in scope); Payroll::SalaryHoldCreator / Releaser (audited; one active hold per employee) | 201 / 200 standard | 403 / 404 / 422 |
+| `GET /api/v1/payroll_periods/:id/bank_transfer_export` | S | PayrollPeriodPolicy#export_payroll_bank_csv? (view_payroll; finalized or paid); entries via policy_scope; salary view audited | 200 text/csv (attachment, no-store) | 403 / 404 |
 | `GET /api/v1/employee_requests` | S | `EmployeeRequestPolicy::Scope` | 200 array | – |
 | `POST /api/v1/employee_requests` | S | created for `current_user` | 201 | 422 `Failed to submit request` + full messages |
 | `PATCH /api/v1/employee_requests/:id/pay` | S | pay_advances (#pay?); request via policy_scope; Requests::Approver.pay (locked re-check; refused while salary on hold) | 200 standard | 403 / 404 / 422 not payable |

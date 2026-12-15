@@ -1580,6 +1580,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/salary_payment_holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salary payment holds of the employees the caller may view (view_salary_payment_holds) */
+        get: operations["listSalaryPaymentHolds"];
+        put?: never;
+        /** Place a salary payment hold (manage_salary_payment_holds; one active hold per employee; audited) */
+        post: operations["createSalaryPaymentHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/salary_payment_holds/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Release an active hold (manage_salary_payment_holds; audited) */
+        patch: operations["releaseSalaryPaymentHold"];
+        trace?: never;
+    };
+    "/api/v1/payroll_periods/{payroll_period_id}/bank_transfer_export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payroll_period_id: components["parameters"]["PayrollPeriodId"];
+            };
+            cookie?: never;
+        };
+        /** Bank-transfer CSV of a finalized or paid period (view_payroll; recorded as a salary view) */
+        get: operations["exportPayrollBankTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll_line_items/{id}/approve": {
         parameters: {
             query?: never;
@@ -1985,6 +2041,25 @@ export interface components {
             reason?: string;
             period_month?: number;
             period_year?: number;
+        };
+        SalaryPaymentHold: {
+            id: number;
+            employee: {
+                id?: number;
+                full_name?: string;
+            };
+            /** Format: date */
+            effective_from: string;
+            reason?: string | null;
+            notes?: string | null;
+            active: boolean;
+            created_by_id?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            released_at?: string | null;
+            released_by_id?: number | null;
+            release_reason?: string | null;
         };
         StandardSuccess: {
             /** @constant */
@@ -5516,6 +5591,136 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Ok"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSalaryPaymentHolds: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                /** @description Default active. */
+                status?: "active" | "released" | "all";
+                user_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Holds, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["SalaryPaymentHold"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    createSalaryPaymentHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    salary_payment_hold: {
+                        user_id: number;
+                        reason: string;
+                        /** Format: date */
+                        effective_from: string;
+                        notes?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The hold. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["SalaryPaymentHold"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    releaseSalaryPaymentHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    release_reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The released hold. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["SalaryPaymentHold"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    exportPayrollBankTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payroll_period_id: components["parameters"]["PayrollPeriodId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file (Content-Disposition attachment; Cache-Control private, no-store). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

@@ -175,6 +175,13 @@ Rails.application.routes.draw do
         end
         resources :payroll_entries,     only: [ :index, :show, :update ]
         resources :payroll_adjustments, only: [ :index, :create, :destroy ]
+        # The bank-transfer CSV of a finalized / paid period (salary view audited).
+        get :bank_transfer_export, to: "payroll_bank_transfer_exports#show"
+      end
+
+      # Salary Payment Holds: list, place, release.
+      resources :salary_payment_holds, only: %i[index create] do
+        member { patch :release }
       end
 
       resources :payroll_line_items, only: [] do

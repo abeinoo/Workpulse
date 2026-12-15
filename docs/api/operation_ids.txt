@@ -134,3 +134,7 @@ PATCH /api/v1/adjustments/{id} updateAdjustment
 PUT /api/v1/adjustments/{id} updateAdjustmentViaPut
 DELETE /api/v1/adjustments/{id} deleteAdjustment
 GET /api/v1/auth/csrf getCsrfToken
+GET /api/v1/salary_payment_holds listSalaryPaymentHolds
+POST /api/v1/salary_payment_holds createSalaryPaymentHold
+PATCH /api/v1/salary_payment_holds/{id}/release releaseSalaryPaymentHold
+GET /api/v1/payroll_periods/{payroll_period_id}/bank_transfer_export exportPayrollBankTransfer

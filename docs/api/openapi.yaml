@@ -359,6 +359,21 @@ components:
         reason: { type: string }
         period_month: { type: integer, minimum: 1, maximum: 12 }
         period_year: { type: integer }
+    SalaryPaymentHold:
+      type: object
+      required: [id, employee, effective_from, active, created_at]
+      properties:
+        id: { type: integer }
+        employee: { type: object, properties: { id: { type: integer }, full_name: { type: string } } }
+        effective_from: { type: string, format: date }
+        reason: { type: [string, "null"] }
+        notes: { type: [string, "null"] }
+        active: { type: boolean }
+        created_by_id: { type: [integer, "null"] }
+        created_at: { type: string, format: date-time }
+        released_at: { type: [string, "null"], format: date-time }
+        released_by_id: { type: [integer, "null"] }
+        release_reason: { type: [string, "null"] }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -2879,6 +2894,96 @@ paths:
       summary: Remove a pending adjustment
       responses:
         "200": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/salary_payment_holds:
+    get:
+      tags: [Payroll]
+      operationId: listSalaryPaymentHolds
+      summary: Salary payment holds of the employees the caller may view (view_salary_payment_holds)
+      x-contract: standard
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: status, in: query, schema: { type: string, enum: [active, released, all] }, description: Default active. }
+        - { name: user_id, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: Holds, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/SalaryPaymentHold" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Payroll]
+      operationId: createSalaryPaymentHold
+      summary: Place a salary payment hold (manage_salary_payment_holds; one active hold per employee; audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [salary_payment_hold]
+              properties:
+                salary_payment_hold:
+                  type: object
+                  required: [user_id, reason, effective_from]
+                  properties: { user_id: { type: integer }, reason: { type: string }, effective_from: { type: string, format: date }, notes: { type: string } }
+      responses:
+        "201":
+          description: The hold.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/SalaryPaymentHold" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/salary_payment_holds/{id}/release:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Payroll]
+      operationId: releaseSalaryPaymentHold
+      summary: Release an active hold (manage_salary_payment_holds; audited)
+      x-contract: standard
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { release_reason: { type: string } } }
+      responses:
+        "200":
+          description: The released hold.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/SalaryPaymentHold" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/payroll_periods/{payroll_period_id}/bank_transfer_export:
+    parameters: [{ $ref: "#/components/parameters/PayrollPeriodId" }]
+    get:
+      tags: [Payroll]
+      operationId: exportPayrollBankTransfer
+      summary: Bank-transfer CSV of a finalized or paid period (view_payroll; recorded as a salary view)
+      responses:
+        "200":
+          description: CSV file (Content-Disposition attachment; Cache-Control private, no-store).
+          content: { text/csv: { schema: { type: string } } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
