@@ -67,7 +67,9 @@ module ArchitectureSpecs
       "app/models/product.rb"                               => "IP: brand / category references (same-business validated, SEC-P6-4/5)",
       "app/policies/brand_policy.rb"                        => "IP: brand authorization",
       "app/policies/product_category_policy.rb"             => "IP: category authorization",
-      "app/helpers/products_index_helper.rb"                => "IP: the Products index brand / category filter chips (read only)"
+      "app/helpers/products_index_helper.rb"                => "IP: the Products index brand / category filter chips (read only)",
+      "app/controllers/api/v1/inventory_products_controller.rb"  => "IP: /api/v1 product list / page (read only; brand / category shown)",
+      "app/controllers/api/v1/inventory_catalogue_controller.rb" => "IP: /api/v1 brand / category lists (read only)"
     }.freeze
 
     # Classified exceptions outside the domain, each limited to its exact line.
