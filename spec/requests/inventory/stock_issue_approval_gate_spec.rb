@@ -107,8 +107,13 @@ RSpec.describe "Inventory::StockIssues approval gate", type: :request do
     end
 
     it "exposes no JSON API route that creates or posts a stock issue" do
-      api_paths = Rails.application.routes.routes.map { |r| r.path.spec.to_s }.grep(%r{\A/api/})
-      expect(api_paths.grep(/stock_issue/)).to be_empty
+      # Read-only API routes (GET) are allowed; any write route must go through
+      # the same approval gate and needs its own API approval-gate spec.
+      write_paths = Rails.application.routes.routes
+        .reject { |r| r.verb.blank? || r.verb.match?(/\A(GET|HEAD)\z/) }
+        .map { |r| r.path.spec.to_s }
+        .grep(%r{\A/api/})
+      expect(write_paths.grep(/stock_issue/)).to be_empty
     end
   end
 
