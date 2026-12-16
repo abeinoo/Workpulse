@@ -58,7 +58,8 @@ module ArchitectureSpecs
       "app/models/goods_receipt.rb"    => "IP: receipts reference the supplier (same-business validated, SEC-P6-1)",
       "app/policies/supplier_policy.rb" => "IP: supplier authorization",
       "app/helpers/inventory_helper.rb" => "IP: product options carry the default supplier for receipt prefill",
-      "app/helpers/product_thumbnail_helper.rb" => "IP: a product picker's selected option carries the default supplier (receipt / PR prefill)"
+      "app/helpers/product_thumbnail_helper.rb" => "IP: a product picker's selected option carries the default supplier (receipt / PR prefill)",
+      "app/controllers/api/v1/goods_receipts_controller.rb" => "IP: /api/v1 receipt list / page shows and filters by the receipt's supplier (read only)"
     }.freeze
 
     # Classified exceptions outside the domain, each limited to its exact line.

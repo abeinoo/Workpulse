@@ -181,7 +181,7 @@ module ArchitectureTools
       [ %r{\Aapp/models/inventory_purchasing/}, IP ],
       [ %r{\Aapp/services/(inventory|laundry)/}, IP ],
       [ %r{\Aapp/controllers/(inventory|laundry)/}, IP ],
-      [ %r{\Aapp/controllers/api/v1/inventory_(products|catalogue|warehouses|reports)_controller\.rb\z}, IP ], # /api/v1 inventory (read)
+      [ %r{\Aapp/controllers/api/v1/(inventory_(products|catalogue|warehouses|reports)|goods_receipts)_controller\.rb\z}, IP ], # /api/v1 inventory (read)
       [ %r{\Aapp/views/(inventory|laundry)/}, IP ],
       [ %r{\Aapp/helpers/(inventory|laundry|product_thumbnail|product_gallery|products_index)_helper\.rb\z}, IP ],
 

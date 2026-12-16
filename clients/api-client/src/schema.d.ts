@@ -1768,6 +1768,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/goods_receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Goods receipts in the caller's receipt view scope (newest first)
+         * @description Full list unless `page`/`per_page` is sent. Dates are ISO 8601 (`YYYY-MM-DD`).
+         */
+        get: operations["listGoodsReceipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/goods_receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One receipt with items and settlement amounts (receipt view or operation permissions, each in its own warehouse scope) */
+        get: operations["getGoodsReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit_failures": {
         parameters: {
             query?: never;
@@ -2692,6 +2731,76 @@ export interface components {
             } | null;
             /** Format: date-time */
             updated_at: string;
+        };
+        GoodsReceipt: {
+            id: number;
+            receipt_number: string;
+            /** Format: date */
+            received_on: string;
+            warehouse: {
+                id?: number;
+                name?: string;
+            };
+            supplier?: {
+                id?: number;
+                name?: string;
+            } | null;
+            /** @enum {string} */
+            status: "draft" | "confirmed";
+            /** @enum {string} */
+            approval_status: "draft" | "pending_approval" | "approved" | "rejected" | "cancelled";
+            /** @enum {string} */
+            receiving_status: "received" | "not_received" | "not_receivable" | "voided";
+            total_value: string;
+            settled_amount: string;
+            remaining_amount: string;
+            /** Format: date-time */
+            voided_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        GoodsReceiptDetail: components["schemas"]["GoodsReceipt"] & {
+            notes?: string | null;
+            funding_source_kind?: string;
+            purchase_request_id?: number | null;
+            /** @enum {string} */
+            financial_status?: "pending_settlement" | "partially_settled" | "settled";
+            created_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            decided_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** Format: date-time */
+            decided_at?: string | null;
+            rejection_reason?: string | null;
+            confirmed_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** Format: date-time */
+            confirmed_at?: string | null;
+            voided_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            void_reason?: string | null;
+            items?: {
+                id?: number;
+                product?: {
+                    id?: number;
+                    name?: string;
+                    sku?: string;
+                };
+                quantity?: string;
+                unit_of_measure?: string | null;
+                unit_cost?: string;
+                total_cost?: string;
+                entered_quantity?: string | null;
+                entered_unit_cost?: string | null;
+            }[];
         };
         StandardSuccess: {
             /** @constant */
@@ -6575,6 +6684,69 @@ export interface operations {
             400: components["responses"]["StandardFailure"];
             401: components["responses"]["StandardFailure"];
             403: components["responses"]["StandardFailure"];
+        };
+    };
+    listGoodsReceipts: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                warehouse_id?: number;
+                supplier_id?: number;
+                approval_status?: "draft" | "pending_approval" | "approved" | "rejected" | "cancelled";
+                receiving_status?: "received" | "not_received" | "not_receivable" | "voided";
+                date_from?: string;
+                date_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Receipts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceipt"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receipt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
         };
     };
     listAuditFailures: {

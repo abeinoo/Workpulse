@@ -526,6 +526,53 @@ components:
         kind: { type: [string, "null"], enum: [central, branch, transit, null] }
         location: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
         updated_at: { type: string, format: date-time }
+    GoodsReceipt:
+      type: object
+      required: [id, receipt_number, received_on, warehouse, status, approval_status, receiving_status, total_value, settled_amount, remaining_amount, created_at]
+      properties:
+        id: { type: integer }
+        receipt_number: { type: string }
+        received_on: { type: string, format: date }
+        warehouse: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+        supplier: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+        status: { type: string, enum: [draft, confirmed] }
+        approval_status: { type: string, enum: [draft, pending_approval, approved, rejected, cancelled] }
+        receiving_status: { type: string, enum: [received, not_received, not_receivable, voided] }
+        total_value: { type: string }
+        settled_amount: { type: string }
+        remaining_amount: { type: string }
+        voided_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+    GoodsReceiptDetail:
+      allOf:
+        - $ref: "#/components/schemas/GoodsReceipt"
+        - type: object
+          properties:
+            notes: { type: [string, "null"] }
+            funding_source_kind: { type: string }
+            purchase_request_id: { type: [integer, "null"] }
+            financial_status: { type: string, enum: [pending_settlement, partially_settled, settled] }
+            created_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            decided_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            decided_at: { type: [string, "null"], format: date-time }
+            rejection_reason: { type: [string, "null"] }
+            confirmed_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            confirmed_at: { type: [string, "null"], format: date-time }
+            voided_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            void_reason: { type: [string, "null"] }
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  product: { type: object, properties: { id: { type: integer }, name: { type: string }, sku: { type: string } } }
+                  quantity: { type: string }
+                  unit_of_measure: { type: [string, "null"] }
+                  unit_cost: { type: string }
+                  total_cost: { type: string }
+                  entered_quantity: { type: [string, "null"] }
+                  entered_unit_cost: { type: [string, "null"] }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -3307,6 +3354,53 @@ paths:
         "400": { $ref: "#/components/responses/StandardFailure" }
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/goods_receipts:
+    get:
+      tags: [Inventory]
+      operationId: listGoodsReceipts
+      summary: Goods receipts in the caller's receipt view scope (newest first)
+      x-contract: standard
+      description: Full list unless `page`/`per_page` is sent. Dates are ISO 8601 (`YYYY-MM-DD`).
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: warehouse_id, in: query, schema: { type: integer } }
+        - { name: supplier_id, in: query, schema: { type: integer } }
+        - { name: approval_status, in: query, schema: { type: string, enum: [draft, pending_approval, approved, rejected, cancelled] } }
+        - { name: receiving_status, in: query, schema: { type: string, enum: [received, not_received, not_receivable, voided] } }
+        - { name: date_from, in: query, schema: { type: string, format: date } }
+        - { name: date_to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Receipts.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/GoodsReceipt" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/goods_receipts/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Inventory]
+      operationId: getGoodsReceipt
+      summary: One receipt with items and settlement amounts (receipt view or operation permissions, each in its own warehouse scope)
+      x-contract: standard
+      responses:
+        "200":
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/audit_failures:
     get:
       tags: [Audit]
