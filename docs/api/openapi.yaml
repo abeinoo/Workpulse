@@ -3529,6 +3529,82 @@ paths:
                   - properties: { data: { type: array, items: { $ref: "#/components/schemas/PerformanceReview" } } }
         "400": { $ref: "#/components/responses/StandardFailure" }
         "401": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Performance]
+      operationId: createPerformanceReview
+      summary: Create a review (manage_reviews; the employee inside manage_reviews' own scope; audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [performance_review], properties: { performance_review: { type: object, properties: { employee_id: { type: integer }, department_id: { type: integer }, review_year: { type: integer }, review_month: { type: integer, minimum: 1, maximum: 12 }, review_period: { type: string }, notes: { type: string }, performance_review_scores_attributes: { type: array, items: { type: object, properties: { id: { type: integer }, evaluation_criterion_id: { type: integer }, score: { type: integer, minimum: 1, maximum: 5 }, _destroy: { type: boolean } } } } } } } }
+      responses:
+        "201":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceReviewDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/performance_reviews/employees:
+    get:
+      tags: [Performance]
+      operationId: listReviewableEmployees
+      summary: Active employees the caller may review (manage_reviews' own scope, plus the caller)
+      x-contract: standard
+      responses:
+        "200":
+          description: Employees.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { type: object, properties: { id: { type: integer }, full_name: { type: string }, department_id: { type: [integer, "null"] } } } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/performance_reviews/composer:
+    get:
+      tags: [Performance]
+      operationId: getPerformanceReviewComposer
+      summary: The scoring sheet for an employee and month — criteria of the active template with the month's observation counts
+      x-contract: standard
+      parameters:
+        - { name: employee_id, in: query, required: true, schema: { type: integer } }
+        - { name: review_year, in: query, required: true, schema: { type: integer } }
+        - { name: review_month, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 12 } }
+      responses:
+        "200":
+          description: The sheet (template false = the department has no active template).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          employee_id: { type: integer }
+                          department_id: { type: [integer, "null"] }
+                          template: { type: boolean }
+                          criteria:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                criterion: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+                                observations: { type: object, properties: { positive: { type: integer }, negative: { type: integer }, neutral: { type: integer } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/performance_reviews/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -3547,6 +3623,103 @@ paths:
                   - properties: { data: { $ref: "#/components/schemas/PerformanceReviewDetail" } }
         "401": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
+    patch:
+      tags: [Performance]
+      operationId: updatePerformanceReview
+      summary: Edit a review that is not finalized (manage_reviews; employee inside its own scope; audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [performance_review], properties: { performance_review: { type: object, properties: { employee_id: { type: integer }, department_id: { type: integer }, review_year: { type: integer }, review_month: { type: integer, minimum: 1, maximum: 12 }, review_period: { type: string }, notes: { type: string }, performance_review_scores_attributes: { type: array, items: { type: object, properties: { id: { type: integer }, evaluation_criterion_id: { type: integer }, score: { type: integer, minimum: 1, maximum: 5 }, _destroy: { type: boolean } } } } } } } }
+      responses:
+        "200":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceReviewDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Performance]
+      operationId: updatePerformanceReviewViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [performance_review], properties: { performance_review: { type: object, properties: { employee_id: { type: integer }, department_id: { type: integer }, review_year: { type: integer }, review_month: { type: integer, minimum: 1, maximum: 12 }, review_period: { type: string }, notes: { type: string }, performance_review_scores_attributes: { type: array, items: { type: object, properties: { id: { type: integer }, evaluation_criterion_id: { type: integer }, score: { type: integer, minimum: 1, maximum: 5 }, _destroy: { type: boolean } } } } } } } }
+      responses:
+        "200":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceReviewDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      tags: [Performance]
+      operationId: deletePerformanceReview
+      summary: Delete a review that is not finalized (manage_reviews; employee inside its own scope; audited with a snapshot)
+      x-contract: standard
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/performance_reviews/{id}/submit:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Performance]
+      operationId: submitPerformanceReview
+      summary: Submit a draft (manage_reviews; employee inside its own scope; audited)
+      x-contract: standard
+      responses:
+        "200":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceReviewDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/performance_reviews/{id}/finalize:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Performance]
+      operationId: finalizePerformanceReview
+      summary: Finalize (lock) a review (finalize_reviews; employee inside finalize_reviews' own scope — never manage_reviews'; audited)
+      x-contract: standard
+      responses:
+        "200":
+          description: The review.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/PerformanceReviewDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/performance_observations:
     get:
       tags: [Performance]

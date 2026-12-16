@@ -71,7 +71,7 @@ class Performance::ReviewsController < Performance::BaseController
     )
     authorize @review
 
-    @employees = selectable_employees
+    @employees = reviewable_employees
 
     if @review.employee_id.present?
       @review.department_id = @review.employee&.department_id
@@ -81,15 +81,15 @@ class Performance::ReviewsController < Performance::BaseController
   end
 
   def create
-    @review = current_user.business.performance_reviews.new(review_params)
-    @review.reviewer = current_user
-    authorize @review
+    authorize current_user.business.performance_reviews.new(employee_id: review_params[:employee_id])
+    result = Performance::ReviewSaver.new(actor: current_user, attributes: review_params).call
 
-    if @review.save
-      redirect_to performance_review_path(@review), notice: t("performance.reviews.created")
+    if result.ok?
+      redirect_to performance_review_path(result.record), notice: t("performance.reviews.created")
     else
-      @employees = selectable_employees
-      @composer  = composer_for(@review)
+      @review    = result.record
+      @employees = reviewable_employees
+      @composer  = composer_for(@review) if @review.employee
       render :new, status: :unprocessable_entity
     end
   end
@@ -102,9 +102,11 @@ class Performance::ReviewsController < Performance::BaseController
 
   def update
     authorize @review
-    if @review.update(review_params)
+    result = Performance::ReviewSaver.new(actor: current_user, review_id: @review.id, attributes: review_params).call
+    if result.ok?
       redirect_to performance_review_path(@review), notice: t("performance.reviews.updated")
     else
+      @review   = result.record
       @composer = composer_for(@review)
       render :edit, status: :unprocessable_entity
     end
@@ -112,19 +114,21 @@ class Performance::ReviewsController < Performance::BaseController
 
   def submit
     authorize @review
-    @review.update(status: "submitted")
-    redirect_to performance_review_path(@review), notice: t("performance.reviews.submitted")
+    result = Performance::ReviewSubmitter.new(actor: current_user, review_id: @review.id).call
+    redirect_to performance_review_path(@review), **(result.ok? ? { notice: t("performance.reviews.submitted") } : { alert: result.error })
   end
 
   def finalize
     authorize @review
-    @review.finalize!
-    redirect_to performance_review_path(@review), notice: t("performance.reviews.finalized")
+    result = Performance::ReviewFinalizer.new(actor: current_user, review_id: @review.id).call
+    redirect_to performance_review_path(@review), **(result.ok? ? { notice: t("performance.reviews.finalized") } : { alert: result.error })
   end
 
   def destroy
     authorize @review, :update?
-    @review.destroy
+    result = Performance::ReviewRemover.new(actor: current_user, review_id: @review.id).call
+    return redirect_to(performance_review_path(@review), alert: result.error) unless result.ok?
+
     redirect_to performance_reviews_path, notice: t("performance.reviews.destroyed")
   end
 
@@ -146,6 +150,12 @@ class Performance::ReviewsController < Performance::BaseController
   def filter_params
     params.permit(:from_date, :to_date, :branch_id, :department_id, :employee_id, :status, :reviewer_id)
           .to_h.symbolize_keys
+  end
+
+  # The review picker: employees manage_reviews' own scope reaches, plus the
+  # reviewer (DEC-Review) — active ones only, as before.
+  def reviewable_employees
+    PerformanceReviewPolicy.employees_for(current_user, :manage_reviews).active.order(:first_name, :last_name)
   end
 
   def set_review

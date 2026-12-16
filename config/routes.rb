@@ -203,8 +203,17 @@ Rails.application.routes.draw do
         end
       end
 
-      # Performance: monthly reviews (read); observations (read + write).
-      resources :performance_reviews,      only: %i[index show]
+      # Performance: monthly reviews and observations (read + write).
+      resources :performance_reviews, only: %i[index show create update destroy] do
+        collection do
+          get :employees
+          get :composer
+        end
+        member do
+          patch :submit
+          patch :finalize
+        end
+      end
       resources :performance_observations, only: %i[index show create update destroy] do
         collection { get :criteria }
       end

@@ -9,8 +9,16 @@ RSpec.describe "Characterization: performance reviews", type: :request do
   let!(:owner)     { create(:user, :owner, business: business) }
   let(:department) { create(:department, business: business) }
   let(:employee)   { create(:user, business: business, department: department) }
-  let(:manager)    { api_user_with(business, :view_monthly_reviews, :manage_reviews, scopes: { "view_monthly_reviews" => "all_branches" }) }
-  let(:finalizer)  { api_user_with(business, :view_monthly_reviews, :manage_reviews, :finalize_reviews, scopes: { "view_monthly_reviews" => "all_branches" }) }
+  # All Branches: each review action enforces its own permission's employee scope (DEC-Review).
+  let(:manager) do
+    api_user_with(business, :view_monthly_reviews, :manage_reviews,
+                  scopes: { "view_monthly_reviews" => "all_branches", "manage_reviews" => "all_branches" })
+  end
+  let(:finalizer) do
+    api_user_with(business, :view_monthly_reviews, :manage_reviews, :finalize_reviews,
+                  scopes: { "view_monthly_reviews" => "all_branches", "manage_reviews" => "all_branches",
+                            "finalize_reviews" => "all_branches" })
+  end
 
   def review(status: "draft", month: 1, for_employee: employee)
     create(:performance_review, business: business, department: department, employee: for_employee,

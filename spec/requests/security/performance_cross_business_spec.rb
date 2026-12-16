@@ -43,15 +43,21 @@ RSpec.describe "Security: Performance cross-business references", type: :request
   end
 
   describe "performance reviews" do
-    before { sign_in api_user_with(business, :view_monthly_reviews, :manage_reviews) }
+    # All Branches: the employee must also be inside manage_reviews' own scope (DEC-Review).
+    before do
+      sign_in api_user_with(business, :view_monthly_reviews, :manage_reviews,
+                            scopes: { "view_monthly_reviews" => "all_branches", "manage_reviews" => "all_branches" })
+    end
 
     def create_review(**attributes)
       post performance_reviews_path, params: { performance_review: { review_year: 2026, review_month: 5 }.merge(attributes) }
     end
 
-    it "rejects another business's employee (422, nothing saved)" do
+    # Refused before validation since DEC-Review: another business's employee is
+    # never inside manage_reviews' employee scope (not authorized → root).
+    it "rejects another business's employee (nothing saved)" do
       expect { create_review(employee_id: foreign_employee.id, department_id: department.id) }.not_to change(PerformanceReview, :count)
-      expect(response).to have_http_status(:unprocessable_content)
+      expect(response).to redirect_to(root_path)
     end
 
     it "rejects another business's department" do
