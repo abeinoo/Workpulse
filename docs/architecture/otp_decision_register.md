@@ -94,7 +94,7 @@ Design and behaviour: [`otp_channel_fallback.md`](otp_channel_fallback.md). Migr
 |---|---|
 | CP-0 | Phone codes go by **WhatsApp by default**; **automatic SMS fallback** only on a definitive WhatsApp failure. Never on "pending" or "slow"; never both channels at once |
 | CP-A | Same challenge. An immediate rejection reuses the code still in memory. A later rejection (provider callback) invalidates the previous code and the SMS carries a new one, so two codes are never valid at once. The fallback is system-initiated and does not count as a user resend. Codes stay HMAC-only (never stored in plaintext or encrypted) |
-| CP-B | Migration **prepared only**: it was reviewed on a disposable test database. Running it in Development or Production needs explicit approval of the exact SQL and the execution plan |
+| CP-B | Migration reviewed on a disposable test database. Development execution was approved and done on 2026-12-16 (exact reviewed file verified by SHA-256; all constraints and indexes verified valid). Production execution needs its own explicit approval |
 | CP-C | Every WhatsApp and SMS attempt counts towards the unchanged 5 / hour and 10 / day caps per destination. Recipient-specific failures (e.g. the number is not on WhatsApp) never count towards the WhatsApp circuit breaker; provider-wide failures do. If WhatsApp is unavailable before the start, the code goes by SMS directly |
 | CP-D | `channel` is optional for phone OTP requests (default WhatsApp when available); `delivery_state` (and `delivery_channel`) are added to OTP responses; OpenAPI and the pinned TypeScript client are updated |
 | CP-E | **Not approved:** real providers, credentials, a public webhook, real phone delivery. The work stays provider-neutral on the fake adapter |

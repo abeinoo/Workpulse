@@ -1,7 +1,6 @@
 # Migration review package: `20261216100000_add_delivery_tracking_for_channel_fallback`
 
-**Status: prepared and reviewed on a disposable test database only. NOT executed in Development or Production.**
-Running it anywhere needs the owner's explicit approval of this SQL and of the execution plan (decision CP-B).
+**Status:** reviewed on a disposable test database, then **applied to `work_pulse_development`** on 2026-12-16 at 22:27 EET with explicit owner approval for Development only (§9). **NOT executed in Production**: that needs its own explicit approval (decision CP-B).
 
 - File: `db/migrate/20261216100000_add_delivery_tracking_for_channel_fallback.rb`
 - Purpose: delivery tracking for the WhatsApp → SMS channel policy ([`otp_channel_fallback.md`](otp_channel_fallback.md)).
@@ -127,7 +126,7 @@ ignores the new columns. Keep the schema, as decided for the durable audit table
 | Environment | Rows affected | Notes |
 |---|---|---|
 | Disposable test DB | 0 | Applied, rolled back, re-applied and re-run (every step skipped); all 9 constraints `convalidated = t`, all 5 indexes `indisvalid = t` |
-| Development (`work_pulse_development`, read-only check 2026-12-16) | 0 (`messaging_deliveries` 0 rows, `verification_challenges` 0 rows) | At `20261214100000`; this migration is **not** applied |
+| Development (`work_pulse_development`, read-only check 2026-12-16) | 0 (`messaging_deliveries` 0 rows, `verification_challenges` 0 rows) Was at `20261214100000`; applied on 2026-12-16 (§9). Row counts unchanged except the new empty table and one `schema_migrations` row |
 | Production | 0 | Neither table exists until the OTP migrations (`20261210100000`…) are applied. They run first, in version order, in the same `db:migrate` |
 
 There is no backfill and no data rewrite. Existing rows keep NULL / 0. Code reads a NULL `delivery_state` as
@@ -193,3 +192,19 @@ SELECT c.relname, i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.inde
                      'index_messaging_deliveries_on_fallback_of_id', 'index_verification_challenges_on_last_delivery_id',
                      'index_messaging_delivery_events_on_provider_event'); -- expect 5 rows, all t
 ```
+
+## 9. Development execution record (2026-12-16)
+
+- **Approval:** owner, explicit, for Development and this migration only.
+- **Pre-checks:**
+  - The branch `feature/otp-whatsapp-sms-fallback` was at `f8d36b8babb35d012df30b413a7cefbb2e8a6af6`, which was PR #280's head.
+  - The migration file's SHA-256 was `d00d5d31f2411fdf24d6672bd201389f507c3c44b7c969b9d42968bc26dbe0c6`, both locally and at the PR head.
+  - It was the only pending migration. Development also holds the known inert version `1`, which has no migration file.
+- **Backup:** `pg_dump -Fc`, verified readable with `pg_restore -l` (data for all 162 tables), kept in the local DB maintenance folder.
+- **Run:** `bin/rails db:migrate` from the reviewed branch at 22:27 EET; exit 0. The dev server was not restarted.
+- **Verification (§8):**
+  - the version is recorded;
+  - 9 of 9 constraints are validated;
+  - 5 of 5 unique indexes are valid and ready; there is no invalid index anywhere;
+  - `messaging_delivery_events` exists, owned by the application role, with 0 rows;
+  - row counts are unchanged in every table except the new table and one more `schema_migrations` row.

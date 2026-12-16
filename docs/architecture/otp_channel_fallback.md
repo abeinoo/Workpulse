@@ -1,7 +1,7 @@
 # OTP channel policy: WhatsApp by default, automatic SMS fallback
 
 Status: implemented provider-neutral, on the fake adapter (decisions CP-0…CP-E in
-[`otp_decision_register.md`](otp_decision_register.md) §4c). The migration is **prepared, not executed**; see
+[`otp_decision_register.md`](otp_decision_register.md) §4c). The migration is **applied in Development only** (owner-approved, 2026-12-16), not in Production; see
 [`otp_channel_fallback_migration_review.md`](otp_channel_fallback_migration_review.md).
 Production is unchanged: no provider, no credentials, no webhook, every channel off.
 
