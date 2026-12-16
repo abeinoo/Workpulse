@@ -1807,6 +1807,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/goods_receipts/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Submit a draft or rejected receipt for approval (create_goods_receipts / manage_inventory) */
+        patch: operations["submitGoodsReceipt"];
+        trace?: never;
+    };
+    "/api/v1/inventory/goods_receipts/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Approve a pending receipt (approve_goods_receipts / manage_inventory; self-approval and warehouse reach checked by the service) */
+        patch: operations["approveGoodsReceipt"];
+        trace?: never;
+    };
+    "/api/v1/inventory/goods_receipts/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Reject a pending receipt with a reason (approve_goods_receipts / manage_inventory) */
+        patch: operations["rejectGoodsReceipt"];
+        trace?: never;
+    };
+    "/api/v1/inventory/goods_receipts/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Confirm an approved receipt — posts the stock (confirm_goods_receipts / manage_inventory) */
+        patch: operations["confirmGoodsReceipt"];
+        trace?: never;
+    };
+    "/api/v1/inventory/goods_receipts/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Void a confirmed or approved receipt with a reason (void_goods_receipts / manage_inventory) */
+        patch: operations["voidGoodsReceipt"];
+        trace?: never;
+    };
+    "/api/v1/inventory/goods_receipts/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Cancel a not-yet-approved receipt with a reason (create_goods_receipts / manage_inventory) */
+        patch: operations["cancelGoodsReceipt"];
+        trace?: never;
+    };
     "/api/v1/audit_failures": {
         parameters: {
             query?: never;
@@ -6747,6 +6861,192 @@ export interface operations {
             401: components["responses"]["StandardFailure"];
             403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
+        };
+    };
+    submitGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receipt after the transition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    approveGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receipt after the transition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    rejectGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rejection_reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The receipt after the transition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    confirmGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The receipt after the transition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    voidGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    void_reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The receipt after the transition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    cancelGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cancellation_reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The receipt after the transition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
         };
     };
     listAuditFailures: {

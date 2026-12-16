@@ -175,3 +175,9 @@ GET /api/v1/inventory/warehouses/{id} getInventoryWarehouse
 GET /api/v1/inventory/reports/current_stock getInventoryCurrentStockReport
 GET /api/v1/inventory/goods_receipts listGoodsReceipts
 GET /api/v1/inventory/goods_receipts/{id} getGoodsReceipt
+PATCH /api/v1/inventory/goods_receipts/{id}/submit submitGoodsReceipt
+PATCH /api/v1/inventory/goods_receipts/{id}/approve approveGoodsReceipt
+PATCH /api/v1/inventory/goods_receipts/{id}/reject rejectGoodsReceipt
+PATCH /api/v1/inventory/goods_receipts/{id}/confirm confirmGoodsReceipt
+PATCH /api/v1/inventory/goods_receipts/{id}/void voidGoodsReceipt
+PATCH /api/v1/inventory/goods_receipts/{id}/cancel cancelGoodsReceipt

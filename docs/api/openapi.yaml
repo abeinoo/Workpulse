@@ -3401,6 +3401,141 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/goods_receipts/{id}/submit:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Inventory]
+      operationId: submitGoodsReceipt
+      summary: Submit a draft or rejected receipt for approval (create_goods_receipts / manage_inventory)
+      x-contract: standard
+      responses:
+        "200":
+          description: The receipt after the transition.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/goods_receipts/{id}/approve:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Inventory]
+      operationId: approveGoodsReceipt
+      summary: Approve a pending receipt (approve_goods_receipts / manage_inventory; self-approval and warehouse reach checked by the service)
+      x-contract: standard
+      responses:
+        "200":
+          description: The receipt after the transition.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/goods_receipts/{id}/reject:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Inventory]
+      operationId: rejectGoodsReceipt
+      summary: Reject a pending receipt with a reason (approve_goods_receipts / manage_inventory)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [rejection_reason], properties: { rejection_reason: { type: string } } }
+      responses:
+        "200":
+          description: The receipt after the transition.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/goods_receipts/{id}/confirm:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Inventory]
+      operationId: confirmGoodsReceipt
+      summary: Confirm an approved receipt — posts the stock (confirm_goods_receipts / manage_inventory)
+      x-contract: standard
+      responses:
+        "200":
+          description: The receipt after the transition.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/goods_receipts/{id}/void:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Inventory]
+      operationId: voidGoodsReceipt
+      summary: Void a confirmed or approved receipt with a reason (void_goods_receipts / manage_inventory)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [void_reason], properties: { void_reason: { type: string } } }
+      responses:
+        "200":
+          description: The receipt after the transition.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/goods_receipts/{id}/cancel:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Inventory]
+      operationId: cancelGoodsReceipt
+      summary: Cancel a not-yet-approved receipt with a reason (create_goods_receipts / manage_inventory)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [cancellation_reason], properties: { cancellation_reason: { type: string } } }
+      responses:
+        "200":
+          description: The receipt after the transition.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/audit_failures:
     get:
       tags: [Audit]

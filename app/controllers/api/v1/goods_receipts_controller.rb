@@ -8,8 +8,15 @@ module Api
     # own permission, each with its own warehouse scope
     # (Inventory::WarehousePermissions.lookup) — then GoodsReceiptPolicy#show?.
     # Another business's or an out-of-scope receipt is a 404. Amounts are the
-    # page's own (items, total, settled / remaining, financial status); writes and
-    # settlement history come in later slices through the existing services.
+    # page's own (items, total, settled / remaining, financial status).
+    #
+    # Lifecycle (the web actions, unchanged): each looks the receipt up through
+    # its own operation's permissions (as the web controller), authorizes the
+    # matching GoodsReceiptPolicy rule and calls the existing service by id —
+    # GoodsReceiptApproval (submit / approve / reject; self-approval and warehouse
+    # reach re-checked there), GoodsReceiptConfirmationService (confirm: posts the
+    # stock) and GoodsReceiptVoider (void; cancel with the create permissions). A
+    # refused transition is 422 with the service's message.
     class GoodsReceiptsController < BaseController
       standard_api_contract!
 
@@ -40,16 +47,68 @@ module Api
       end
 
       def show
-        permissions = ::Inventory::WarehousePermissions.lookup(:goods_receipt, :show)
-        receipt = GoodsReceiptPolicy::Scope.new(current_user, GoodsReceipt).resolve_for(permissions)
-                                           .includes(:supplier, :warehouse, :created_by, :decided_by, :confirmed_by,
-                                                     :voided_by, items: :product)
-                                           .find(params[:id])
+        receipt = find_for(:show)
         authorize receipt
-        render_api_success(detail(receipt))
+        render_api_success(detail(reloaded(receipt.id)))
+      end
+
+      def submit
+        transition(:create, :submit_for_approval?) do |receipt|
+          ::Inventory::GoodsReceiptApproval.new(goods_receipt_id: receipt.id, actor: current_user).submit!
+        end
+      end
+
+      def approve
+        transition(:approve, :approve?) do |receipt|
+          ::Inventory::GoodsReceiptApproval.new(goods_receipt_id: receipt.id, actor: current_user).approve!
+        end
+      end
+
+      def reject
+        transition(:approve, :reject?) do |receipt|
+          ::Inventory::GoodsReceiptApproval.new(goods_receipt_id: receipt.id, actor: current_user)
+                                           .reject!(reason: params[:rejection_reason])
+        end
+      end
+
+      def confirm
+        transition(:confirm, :confirm?) do |receipt|
+          ::Inventory::GoodsReceiptConfirmationService.new(goods_receipt_id: receipt.id, actor: current_user).call
+        end
+      end
+
+      def void
+        transition(:void, :void?) do |receipt|
+          ::Inventory::GoodsReceiptVoider.new(goods_receipt_id: receipt.id, actor: current_user, reason: params[:void_reason]).call
+        end
+      end
+
+      def cancel
+        transition(:create, :cancel?) do |receipt|
+          ::Inventory::GoodsReceiptVoider.new(goods_receipt_id: receipt.id, actor: current_user, reason: params[:cancellation_reason],
+                                              permissions: ::Inventory::WarehousePermissions::RECEIPTS[:create]).call
+        end
       end
 
       private
+
+      def find_for(operation)
+        permissions = ::Inventory::WarehousePermissions.lookup(:goods_receipt, operation)
+        GoodsReceiptPolicy::Scope.new(current_user, GoodsReceipt).resolve_for(permissions).find(params[:id])
+      end
+
+      def transition(operation, rule)
+        receipt = find_for(operation)
+        authorize receipt, rule
+        result = yield receipt
+        return render_api_error(:business_rule_violation, message: result.error.presence || I18n.t("api.errors.business_rule_violation")) unless result.ok?
+
+        render_api_success(detail(reloaded(receipt.id)))
+      end
+
+      def reloaded(id)
+        GoodsReceipt.includes(:supplier, :warehouse, :created_by, :decided_by, :confirmed_by, :voided_by, items: :product).find(id)
+      end
 
       def bad_request = render_api_error(:bad_request, message: I18n.t("api.errors.bad_request"))
 
