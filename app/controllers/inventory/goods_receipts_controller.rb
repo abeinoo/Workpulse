@@ -91,15 +91,12 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
     authorize @goods_receipt
     ensure_warehouses_accessible!(@goods_receipt.warehouse_id, permissions: Inventory::WarehousePermissions::RECEIPTS[:create])
 
-    # Re-derive from the DB rather than trusting the submitted id alone — the
-    # GoodsReceipt model validation (purchase_request_supplier_matches) is the
-    # hard guard, this just makes sure @purchase_request is set for re-rendering
-    # the "from Purchase Request" banner on a validation failure.
+    # The linked request must be one the user may receive against — the New
+    # Receipt form's own rule (INV-GR-1); the model validations
+    # (purchase_request_supplier_matches, line groups) stay the hard data guard.
     if @goods_receipt.purchase_request_id.present?
-      @purchase_request = Pundit::PolicyFinder.new(PurchaseRequest).scope!.new(current_user, PurchaseRequest)
-                                              .resolve_for(Inventory::WarehousePermissions.lookup(:purchase_request, :receive))
-                                              .includes(RECEIVING_INCLUDES).find_by(id: @goods_receipt.purchase_request_id)
-      @receipt_supplier_options = receipt_supplier_options(@purchase_request) if @purchase_request
+      @purchase_request = authorize_receivable_request!(@goods_receipt.purchase_request_id)
+      @receipt_supplier_options = receipt_supplier_options(@purchase_request)
     end
 
     result = Inventory::GoodsReceiptDraftService.new(@goods_receipt, actor: current_user).call
@@ -123,6 +120,10 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
     authorize @goods_receipt
     @goods_receipt.assign_attributes(receipt_params)
     ensure_warehouses_accessible!(@goods_receipt.warehouse_id, permissions: Inventory::WarehousePermissions::RECEIPTS[:create])
+    # Linking (or moving) a draft to a request: the same rule as on create (INV-GR-1).
+    if @goods_receipt.purchase_request_id.present? && @goods_receipt.will_save_change_to_purchase_request_id?
+      authorize_receivable_request!(@goods_receipt.purchase_request_id)
+    end
 
     result = Inventory::GoodsReceiptDraftService.new(@goods_receipt, actor: current_user).call
     if result.ok?
@@ -258,6 +259,16 @@ class Inventory::GoodsReceiptsController < Inventory::BaseController
   # both authorization (create_goods_receipts, same as any other receipt) and
   # the business rule that it must still have something outstanding
   # (PurchaseRequestPolicy#create_goods_receipt?).
+  # A request id submitted with a receipt: found through the receive lookup and
+  # authorized like the New Receipt form (PurchaseRequestPolicy#create_goods_receipt?).
+  def authorize_receivable_request!(id)
+    purchase_request = PurchaseRequestPolicy.receivable_request(current_user, id, includes: RECEIVING_INCLUDES)
+    raise Pundit::NotAuthorizedError unless purchase_request
+
+    authorize purchase_request, :create_goods_receipt?
+    purchase_request
+  end
+
   def find_receivable_purchase_request(id)
     purchase_request = find_inventory_document(PurchaseRequest, :purchase_request, :receive, id: id, includes: RECEIVING_INCLUDES)
     authorize purchase_request, :create_goods_receipt?

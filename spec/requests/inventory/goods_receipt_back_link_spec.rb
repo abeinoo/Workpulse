@@ -82,11 +82,15 @@ RSpec.describe "New Goods Receipt — Back link", type: :request do
     foreign.items.build(product: other.products.create!(name: "P", sku: "P-1"), quantity: 1, unit_price: 5)
     foreign.save!
 
-    post inventory_goods_receipts_path, params: {
-      goods_receipt: { purchase_request_id: foreign.id, supplier_id: supplier.id, warehouse_id: warehouse.id, received_on: "" }
-    }
+    # Since INV-GR-1 a request outside the user's receive scope (here: another
+    # business's) is refused before anything is rendered or saved.
+    expect {
+      post inventory_goods_receipts_path, params: {
+        goods_receipt: { purchase_request_id: foreign.id, supplier_id: supplier.id, warehouse_id: warehouse.id, received_on: "" }
+      }
+    }.not_to change(GoodsReceipt, :count)
 
-    expect(back_link.first).to eq(inventory_goods_receipts_path)
+    expect(response).to redirect_to(root_path)
     expect(response.body).not_to include(inventory_purchase_request_path(foreign))
   end
 
