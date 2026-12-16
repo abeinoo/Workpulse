@@ -1924,6 +1924,45 @@ export interface paths {
         patch: operations["cancelGoodsReceipt"];
         trace?: never;
     };
+    "/api/v1/inventory/stock_issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock issues in the caller's issue view scope (newest first; unfinished imports excluded)
+         * @description Full list unless `page`/`per_page` is sent. Dates are ISO 8601.
+         */
+        get: operations["listStockIssues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock_issues/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One issue with items, people and (while pending) stock availability */
+        get: operations["getStockIssue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit_failures": {
         parameters: {
             query?: never;
@@ -2918,6 +2957,105 @@ export interface components {
                 entered_quantity?: string | null;
                 entered_unit_cost?: string | null;
             }[];
+        };
+        StockIssue: {
+            id: number;
+            issue_number: string;
+            /** Format: date */
+            issued_on: string;
+            /** @enum {string} */
+            status: "draft" | "pending_approval" | "approved" | "rejected" | "issued" | "cancelled";
+            voided: boolean;
+            /** @enum {string} */
+            workflow: "standard" | "quick_issue";
+            warehouse: {
+                id?: number;
+                name?: string;
+            };
+            branch?: {
+                id?: number;
+                name?: string;
+            } | null;
+            issue_reason?: string | null;
+            cost_attribution?: string | null;
+            created_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** @description Posted cost once issued; before that an estimate at the current average cost. */
+            total_value: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        StockIssueDetail: components["schemas"]["StockIssue"] & {
+            notes?: string | null;
+            issue_reason_note?: string | null;
+            warehouse_source?: string;
+            submitted_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** Format: date-time */
+            submitted_at?: string | null;
+            approved_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** Format: date-time */
+            approved_at?: string | null;
+            rejected_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** Format: date-time */
+            rejected_at?: string | null;
+            rejection_reason?: string | null;
+            issued_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** Format: date-time */
+            issued_at?: string | null;
+            cancelled_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** Format: date-time */
+            cancelled_at?: string | null;
+            cancellation_reason?: string | null;
+            voided_by?: {
+                id?: number;
+                full_name?: string;
+            } | null;
+            /** Format: date-time */
+            voided_at?: string | null;
+            void_reason?: string | null;
+            items?: {
+                id?: number;
+                product?: {
+                    id?: number;
+                    name?: string;
+                    sku?: string;
+                };
+                quantity?: string;
+                unit_of_measure?: string | null;
+                entered_quantity?: string | null;
+                /** @description null when the product has no cost history */
+                unit_cost?: string | null;
+                total_cost?: string | null;
+            }[];
+            /** @description Present while the issue can still be approved or confirmed. */
+            availability?: {
+                product?: {
+                    id?: number;
+                    name?: string;
+                };
+                requested?: string;
+                on_hand?: string;
+                reserved?: string;
+                available?: string;
+                shortfall?: boolean;
+            }[] | null;
         };
         StandardSuccess: {
             /** @constant */
@@ -7204,6 +7342,74 @@ export interface operations {
             403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
             422: components["responses"]["StandardFailure"];
+        };
+    };
+    listStockIssues: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                warehouse_id?: number;
+                branch_id?: number;
+                workflow_status?: "draft" | "pending_approval" | "approved" | "rejected" | "issued" | "cancelled";
+                status?: "active" | "voided";
+                created_by_id?: number;
+                approved_by_id?: number;
+                issued_by_id?: number;
+                from?: string;
+                to?: string;
+                /** @description Issue number, branch, warehouse, or a product SKU / name. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["StockIssue"][];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getStockIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["StockIssueDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
         };
     };
     listAuditFailures: {
