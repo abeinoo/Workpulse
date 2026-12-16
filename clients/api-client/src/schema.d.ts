@@ -1636,6 +1636,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Products with on-hand stock in the caller's Products warehouse reach (view_products or manage_inventory)
+         * @description Full list unless `page`/`per_page` is sent, by name. `warehouse_id` narrows the stock context to one reachable
+         *     warehouse (another warehouse is 403); products excluded from the context are not listed.
+         */
+        get: operations["listInventoryProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One product; cost, stock per warehouse and stock value only with stock valuation */
+        get: operations["getInventoryProduct"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brands of the business (view_products or manage_inventory) */
+        get: operations["listInventoryBrands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/product_categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product categories of the business (view_products or manage_inventory) */
+        get: operations["listInventoryProductCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit_failures": {
         parameters: {
             query?: never;
@@ -2430,6 +2504,46 @@ export interface components {
             /** Format: date-time */
             resolved_at?: string | null;
             audit_log_id?: number | null;
+        };
+        InventoryProduct: {
+            id: number;
+            name: string;
+            sku: string;
+            active: boolean;
+            track_inventory: boolean;
+            unit_of_measure: string;
+            /** @description Decimal string. */
+            measure_amount?: string | null;
+            brand?: {
+                id?: number;
+                name?: string;
+            } | null;
+            category?: {
+                id?: number;
+                name?: string;
+            } | null;
+            barcodes: {
+                barcode?: string;
+                primary?: boolean;
+            }[];
+            /** Format: date-time */
+            archived_at?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        InventoryProductDetail: components["schemas"]["InventoryProduct"] & {
+            average_cost_price?: string;
+            last_purchase_price?: string | null;
+            stock_by_warehouse?: {
+                warehouse?: {
+                    id?: number;
+                    name?: string;
+                };
+                quantity?: string;
+            }[];
+            in_transit?: string;
+            on_hand?: string;
+            stock_value?: string;
         };
         StandardSuccess: {
             /** @constant */
@@ -6094,6 +6208,132 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listInventoryProducts: {
+        parameters: {
+            query?: {
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+                /** @description Default active. */
+                status?: "active" | "archived" | "all";
+                warehouse_id?: number;
+                brand_id?: number;
+                category_id?: number;
+                /** @description Name */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Products. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: (components["schemas"]["InventoryProduct"] & {
+                            /** @description Decimal string in the warehouse context. */
+                            on_hand?: string;
+                        })[];
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getInventoryProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The product. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["InventoryProductDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    listInventoryBrands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Brands by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            id?: number;
+                            name?: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    listInventoryProductCategories: {
+        parameters: {
+            query?: {
+                /** @description Default false (active only). */
+                include_inactive?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Categories by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            id?: number;
+                            name?: string;
+                            description?: string | null;
+                            active?: boolean;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
         };
     };
     listAuditFailures: {
