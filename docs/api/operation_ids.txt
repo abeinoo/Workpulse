@@ -158,3 +158,11 @@ POST /api/v1/permission_roles/{id}/assign_user assignPermissionRoleUser
 DELETE /api/v1/permission_roles/{id}/remove_user removePermissionRoleUser
 GET /api/v1/audit_failures listAuditFailures
 GET /api/v1/audit_failures/{id} getAuditFailure
+POST /api/v1/performance_reviews createPerformanceReview
+GET /api/v1/performance_reviews/employees listReviewableEmployees
+GET /api/v1/performance_reviews/composer getPerformanceReviewComposer
+PATCH /api/v1/performance_reviews/{id} updatePerformanceReview
+PUT /api/v1/performance_reviews/{id} updatePerformanceReviewViaPut
+DELETE /api/v1/performance_reviews/{id} deletePerformanceReview
+PATCH /api/v1/performance_reviews/{id}/submit submitPerformanceReview
+PATCH /api/v1/performance_reviews/{id}/finalize finalizePerformanceReview

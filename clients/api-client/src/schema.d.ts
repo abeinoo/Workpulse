@@ -1786,6 +1786,41 @@ export interface paths {
          */
         get: operations["listPerformanceReviews"];
         put?: never;
+        /** Create a review (manage_reviews; the employee inside manage_reviews' own scope; audited) */
+        post: operations["createPerformanceReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance_reviews/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active employees the caller may review (manage_reviews' own scope, plus the caller) */
+        get: operations["listReviewableEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance_reviews/composer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The scoring sheet for an employee and month — criteria of the active template with the month's observation counts */
+        get: operations["getPerformanceReviewComposer"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1804,12 +1839,53 @@ export interface paths {
         };
         /** One review with its criterion scores (view_monthly_reviews in scope, or the caller's own finalized review) */
         get: operations["getPerformanceReview"];
+        /** Alias of PATCH */
+        put: operations["updatePerformanceReviewViaPut"];
+        post?: never;
+        /** Delete a review that is not finalized (manage_reviews; employee inside its own scope; audited with a snapshot) */
+        delete: operations["deletePerformanceReview"];
+        options?: never;
+        head?: never;
+        /** Edit a review that is not finalized (manage_reviews; employee inside its own scope; audited) */
+        patch: operations["updatePerformanceReview"];
+        trace?: never;
+    };
+    "/api/v1/performance_reviews/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Submit a draft (manage_reviews; employee inside its own scope; audited) */
+        patch: operations["submitPerformanceReview"];
+        trace?: never;
+    };
+    "/api/v1/performance_reviews/{id}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Finalize (lock) a review (finalize_reviews; employee inside finalize_reviews' own scope — never manage_reviews'; audited) */
+        patch: operations["finalizePerformanceReview"];
         trace?: never;
     };
     "/api/v1/performance_observations": {
@@ -6504,6 +6580,124 @@ export interface operations {
             401: components["responses"]["StandardFailure"];
         };
     };
+    createPerformanceReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    performance_review: {
+                        employee_id?: number;
+                        department_id?: number;
+                        review_year?: number;
+                        review_month?: number;
+                        review_period?: string;
+                        notes?: string;
+                        performance_review_scores_attributes?: {
+                            id?: number;
+                            evaluation_criterion_id?: number;
+                            score?: number;
+                            _destroy?: boolean;
+                        }[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The review. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceReviewDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    listReviewableEmployees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            id?: number;
+                            full_name?: string;
+                            department_id?: number | null;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getPerformanceReviewComposer: {
+        parameters: {
+            query: {
+                employee_id: number;
+                review_year: number;
+                review_month: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sheet (template false = the department has no active template). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            employee_id?: number;
+                            department_id?: number | null;
+                            template?: boolean;
+                            criteria?: {
+                                criterion?: {
+                                    id?: number;
+                                    name?: string;
+                                };
+                                observations?: {
+                                    positive?: number;
+                                    negative?: number;
+                                    neutral?: number;
+                                };
+                            }[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
     getPerformanceReview: {
         parameters: {
             query?: never;
@@ -6528,6 +6722,174 @@ export interface operations {
             };
             401: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
+        };
+    };
+    updatePerformanceReviewViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    performance_review: {
+                        employee_id?: number;
+                        department_id?: number;
+                        review_year?: number;
+                        review_month?: number;
+                        review_period?: string;
+                        notes?: string;
+                        performance_review_scores_attributes?: {
+                            id?: number;
+                            evaluation_criterion_id?: number;
+                            score?: number;
+                            _destroy?: boolean;
+                        }[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceReviewDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    deletePerformanceReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updatePerformanceReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    performance_review: {
+                        employee_id?: number;
+                        department_id?: number;
+                        review_year?: number;
+                        review_month?: number;
+                        review_period?: string;
+                        notes?: string;
+                        performance_review_scores_attributes?: {
+                            id?: number;
+                            evaluation_criterion_id?: number;
+                            score?: number;
+                            _destroy?: boolean;
+                        }[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceReviewDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    submitPerformanceReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceReviewDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    finalizePerformanceReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["PerformanceReviewDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
         };
     };
     listPerformanceObservations: {

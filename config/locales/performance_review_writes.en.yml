@@ -1,0 +1,9 @@
+en:
+  performance:
+    review_writes:
+      not_permitted: "You do not have permission to do this."
+      employee_out_of_scope: "This employee is outside the scope of your review permission."
+      finalized: "A finalized review cannot be changed."
+      not_draft: "Only a draft review can be submitted."
+      audit_failed: "The review was not changed because its audit entry could not be recorded. Please try again."
+      self_finalize: "You cannot finalize a review about yourself. Another reviewer with the finalize permission must approve it."
