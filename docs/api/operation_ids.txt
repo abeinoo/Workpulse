@@ -166,3 +166,7 @@ PUT /api/v1/performance_reviews/{id} updatePerformanceReviewViaPut
 DELETE /api/v1/performance_reviews/{id} deletePerformanceReview
 PATCH /api/v1/performance_reviews/{id}/submit submitPerformanceReview
 PATCH /api/v1/performance_reviews/{id}/finalize finalizePerformanceReview
+GET /api/v1/inventory/products listInventoryProducts
+GET /api/v1/inventory/products/{id} getInventoryProduct
+GET /api/v1/inventory/brands listInventoryBrands
+GET /api/v1/inventory/product_categories listInventoryProductCategories

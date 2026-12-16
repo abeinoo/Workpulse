@@ -184,6 +184,13 @@ Rails.application.routes.draw do
         member { patch :release }
       end
 
+      # Inventory catalogue (read): products, brands, product categories.
+      scope "inventory", as: "inventory" do
+        resources :products, only: %i[index show], controller: "inventory_products"
+        get "brands",             to: "inventory_catalogue#brands"
+        get "product_categories", to: "inventory_catalogue#product_categories"
+      end
+
       # Audit-failure dashboard (R3.1, monitor_audit_failures): read-only.
       resources :audit_failures, only: %i[index show]
 

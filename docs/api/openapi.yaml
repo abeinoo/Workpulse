@@ -33,6 +33,7 @@ tags:
   - name: Performance
   - name: Roles
   - name: Audit
+  - name: Inventory
   - name: Reports
   - name: Devices
 
@@ -484,6 +485,36 @@ components:
         escalated_at: { type: [string, "null"], format: date-time }
         resolved_at: { type: [string, "null"], format: date-time }
         audit_log_id: { type: [integer, "null"] }
+    InventoryProduct:
+      type: object
+      required: [id, name, sku, active, track_inventory, unit_of_measure, barcodes, updated_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        sku: { type: string }
+        active: { type: boolean }
+        track_inventory: { type: boolean }
+        unit_of_measure: { type: string }
+        measure_amount: { type: [string, "null"], description: Decimal string. }
+        brand: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+        category: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+        barcodes: { type: array, items: { type: object, properties: { barcode: { type: string }, primary: { type: boolean } } } }
+        archived_at: { type: [string, "null"], format: date-time }
+        updated_at: { type: string, format: date-time }
+    InventoryProductDetail:
+      allOf:
+        - $ref: "#/components/schemas/InventoryProduct"
+        - type: object
+          description: The valuation fields are present only with view_stock_valuation or manage_inventory.
+          properties:
+            average_cost_price: { type: string }
+            last_purchase_price: { type: [string, "null"] }
+            stock_by_warehouse:
+              type: array
+              items: { type: object, properties: { warehouse: { type: object, properties: { id: { type: integer }, name: { type: string } } }, quantity: { type: string } } }
+            in_transit: { type: string }
+            on_hand: { type: string }
+            stock_value: { type: string }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -3097,6 +3128,100 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/inventory/products:
+    get:
+      tags: [Inventory]
+      operationId: listInventoryProducts
+      summary: Products with on-hand stock in the caller's Products warehouse reach (view_products or manage_inventory)
+      x-contract: standard
+      description: |
+        Full list unless `page`/`per_page` is sent, by name. `warehouse_id` narrows the stock context to one reachable
+        warehouse (another warehouse is 403); products excluded from the context are not listed.
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: status, in: query, schema: { type: string, enum: [active, archived, all] }, description: Default active. }
+        - { name: warehouse_id, in: query, schema: { type: integer } }
+        - { name: brand_id, in: query, schema: { type: integer } }
+        - { name: category_id, in: query, schema: { type: integer } }
+        - { name: q, in: query, schema: { type: string }, description: Name, SKU or barcode. }
+      responses:
+        "200":
+          description: Products.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: "#/components/schemas/InventoryProduct"
+                            - type: object
+                              properties: { on_hand: { type: string, description: Decimal string in the warehouse context. } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/products/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Inventory]
+      operationId: getInventoryProduct
+      summary: One product; cost, stock per warehouse and stock value only with stock valuation
+      x-contract: standard
+      responses:
+        "200":
+          description: The product.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/InventoryProductDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/brands:
+    get:
+      tags: [Inventory]
+      operationId: listInventoryBrands
+      summary: Brands of the business (view_products or manage_inventory)
+      x-contract: standard
+      responses:
+        "200":
+          description: Brands by name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string } } } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/product_categories:
+    get:
+      tags: [Inventory]
+      operationId: listInventoryProductCategories
+      summary: Product categories of the business (view_products or manage_inventory)
+      x-contract: standard
+      parameters:
+        - { name: include_inactive, in: query, schema: { type: string, enum: ["true", "false"] }, description: Default false (active only). }
+      responses:
+        "200":
+          description: Categories by name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: array
+                        items: { type: object, properties: { id: { type: integer }, name: { type: string }, description: { type: [string, "null"] }, active: { type: boolean } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/audit_failures:
     get:
       tags: [Audit]
