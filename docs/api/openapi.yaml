@@ -573,6 +573,70 @@ components:
                   total_cost: { type: string }
                   entered_quantity: { type: [string, "null"] }
                   entered_unit_cost: { type: [string, "null"] }
+    StockIssue:
+      type: object
+      required: [id, issue_number, issued_on, status, voided, workflow, warehouse, total_value, created_at]
+      properties:
+        id: { type: integer }
+        issue_number: { type: string }
+        issued_on: { type: string, format: date }
+        status: { type: string, enum: [draft, pending_approval, approved, rejected, issued, cancelled] }
+        voided: { type: boolean }
+        workflow: { type: string, enum: [standard, quick_issue] }
+        warehouse: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+        branch: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+        issue_reason: { type: [string, "null"] }
+        cost_attribution: { type: [string, "null"] }
+        created_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+        total_value: { type: string, description: "Posted cost once issued; before that an estimate at the current average cost." }
+        created_at: { type: string, format: date-time }
+    StockIssueDetail:
+      allOf:
+        - $ref: "#/components/schemas/StockIssue"
+        - type: object
+          properties:
+            notes: { type: [string, "null"] }
+            issue_reason_note: { type: [string, "null"] }
+            warehouse_source: { type: string }
+            submitted_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            submitted_at: { type: [string, "null"], format: date-time }
+            approved_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            approved_at: { type: [string, "null"], format: date-time }
+            rejected_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            rejected_at: { type: [string, "null"], format: date-time }
+            rejection_reason: { type: [string, "null"] }
+            issued_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            issued_at: { type: [string, "null"], format: date-time }
+            cancelled_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            cancelled_at: { type: [string, "null"], format: date-time }
+            cancellation_reason: { type: [string, "null"] }
+            voided_by: { type: [object, "null"], properties: { id: { type: integer }, full_name: { type: string } } }
+            voided_at: { type: [string, "null"], format: date-time }
+            void_reason: { type: [string, "null"] }
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  product: { type: object, properties: { id: { type: integer }, name: { type: string }, sku: { type: string } } }
+                  quantity: { type: string }
+                  unit_of_measure: { type: [string, "null"] }
+                  entered_quantity: { type: [string, "null"] }
+                  unit_cost: { type: [string, "null"], description: "null when the product has no cost history" }
+                  total_cost: { type: [string, "null"] }
+            availability:
+              type: [array, "null"]
+              description: "Present while the issue can still be approved or confirmed."
+              items:
+                type: object
+                properties:
+                  product: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+                  requested: { type: string }
+                  on_hand: { type: string }
+                  reserved: { type: string }
+                  available: { type: string }
+                  shortfall: { type: boolean }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -3605,6 +3669,57 @@ paths:
         "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
         "422": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/stock_issues:
+    get:
+      tags: [Inventory]
+      operationId: listStockIssues
+      summary: Stock issues in the caller's issue view scope (newest first; unfinished imports excluded)
+      x-contract: standard
+      description: Full list unless `page`/`per_page` is sent. Dates are ISO 8601.
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+        - { name: warehouse_id, in: query, schema: { type: integer } }
+        - { name: branch_id, in: query, schema: { type: integer } }
+        - { name: workflow_status, in: query, schema: { type: string, enum: [draft, pending_approval, approved, rejected, issued, cancelled] } }
+        - { name: status, in: query, schema: { type: string, enum: [active, voided] } }
+        - { name: created_by_id, in: query, schema: { type: integer } }
+        - { name: approved_by_id, in: query, schema: { type: integer } }
+        - { name: issued_by_id, in: query, schema: { type: integer } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, schema: { type: string }, description: "Issue number, branch, warehouse, or a product SKU / name." }
+      responses:
+        "200":
+          description: Issues.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/StockIssue" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/stock_issues/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Inventory]
+      operationId: getStockIssue
+      summary: One issue with items, people and (while pending) stock availability
+      x-contract: standard
+      responses:
+        "200":
+          description: The issue.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/StockIssueDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/audit_failures:
     get:
       tags: [Audit]
