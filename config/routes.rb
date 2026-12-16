@@ -191,7 +191,7 @@ Rails.application.routes.draw do
         get "product_categories", to: "inventory_catalogue#product_categories"
         resources :warehouses, only: %i[index show], controller: "inventory_warehouses"
         get "reports/current_stock", to: "inventory_reports#current_stock", as: :current_stock_report
-        resources :goods_receipts, only: %i[index show] do
+        resources :goods_receipts, only: %i[index show create update] do
           member do
             patch :submit
             patch :approve

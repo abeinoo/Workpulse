@@ -3382,6 +3382,29 @@ paths:
         "400": { $ref: "#/components/responses/StandardFailure" }
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
+    post:
+      tags: [Inventory]
+      operationId: createGoodsReceipt
+      summary: Create a draft receipt (create_goods_receipts / manage_inventory; warehouse in that scope; audited)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [goods_receipt], properties: { goods_receipt: { type: object, properties: { warehouse_id: { type: integer }, supplier_id: { type: integer }, received_on: { type: string, format: date }, notes: { type: string }, funding_source_kind: { type: string, description: "e.g. supplier_credit or employee_custody (the caller's own custody account)" }, purchase_request_id: { type: integer, description: "A request the caller may receive against" }, items_attributes: { type: array, items: { type: object, properties: { id: { type: integer }, product_id: { type: integer }, quantity: { type: string }, unit_cost: { type: string }, purchase_request_item_id: { type: integer }, _destroy: { type: boolean } } } } } } } }
+      responses:
+        "201":
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/inventory/goods_receipts/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -3401,6 +3424,52 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
+    patch:
+      tags: [Inventory]
+      operationId: updateGoodsReceipt
+      summary: Edit a draft or rejected receipt (same rules as create)
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [goods_receipt], properties: { goods_receipt: { type: object, properties: { warehouse_id: { type: integer }, supplier_id: { type: integer }, received_on: { type: string, format: date }, notes: { type: string }, funding_source_kind: { type: string, description: "e.g. supplier_credit or employee_custody (the caller's own custody account)" }, purchase_request_id: { type: integer, description: "A request the caller may receive against" }, items_attributes: { type: array, items: { type: object, properties: { id: { type: integer }, product_id: { type: integer }, quantity: { type: string }, unit_cost: { type: string }, purchase_request_item_id: { type: integer }, _destroy: { type: boolean } } } } } } } }
+      responses:
+        "200":
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+    put:
+      tags: [Inventory]
+      operationId: updateGoodsReceiptViaPut
+      summary: Alias of PATCH
+      x-contract: standard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [goods_receipt], properties: { goods_receipt: { type: object, properties: { warehouse_id: { type: integer }, supplier_id: { type: integer }, received_on: { type: string, format: date }, notes: { type: string }, funding_source_kind: { type: string, description: "e.g. supplier_credit or employee_custody (the caller's own custody account)" }, purchase_request_id: { type: integer, description: "A request the caller may receive against" }, items_attributes: { type: array, items: { type: object, properties: { id: { type: integer }, product_id: { type: integer }, quantity: { type: string }, unit_cost: { type: string }, purchase_request_item_id: { type: integer }, _destroy: { type: boolean } } } } } } } }
+      responses:
+        "200":
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/GoodsReceiptDetail" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/inventory/goods_receipts/{id}/submit:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     patch:

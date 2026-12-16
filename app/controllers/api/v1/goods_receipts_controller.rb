@@ -17,6 +17,14 @@ module Api
     # reach re-checked there), GoodsReceiptConfirmationService (confirm: posts the
     # stock) and GoodsReceiptVoider (void; cancel with the create permissions). A
     # refused transition is 422 with the service's message.
+    #
+    # Drafts (create / update): built and saved as the web form does —
+    # GoodsReceiptPolicy#create? / #update?, the warehouse inside the create
+    # permissions' own scope, a linked purchase request the caller may receive
+    # against (PurchaseRequestPolicy.receivable_request + #create_goods_receipt?),
+    # then Inventory::GoodsReceiptDraftService (warehouse reach re-checked, the
+    # actor's own custody account for employee custody, audited). Invoice files
+    # are attached on the web form for now.
     class GoodsReceiptsController < BaseController
       standard_api_contract!
 
@@ -50,6 +58,20 @@ module Api
         receipt = find_for(:show)
         authorize receipt
         render_api_success(detail(reloaded(receipt.id)))
+      end
+
+      def create
+        receipt = current_user.business.goods_receipts.build(receipt_params)
+        receipt.created_by = current_user
+        authorize receipt
+        save_draft(receipt, status: :created)
+      end
+
+      def update
+        receipt = find_for(:create)
+        authorize receipt
+        receipt.assign_attributes(receipt_params)
+        save_draft(receipt)
       end
 
       def submit
@@ -91,6 +113,32 @@ module Api
       end
 
       private
+
+      def receipt_params
+        params.require(:goods_receipt).permit(
+          :warehouse_id, :supplier_id, :received_on, :notes, :funding_source_kind, :purchase_request_id,
+          items_attributes: %i[id product_id quantity unit_cost purchase_request_item_id _destroy]
+        )
+      end
+
+      def save_draft(receipt, status: :ok)
+        return render_validation_errors(receipt.tap(&:validate)) if receipt.warehouse_id.blank?
+
+        reach = current_user.inventory_warehouse_ids(*::Inventory::WarehousePermissions::RECEIPTS[:create])
+        raise Pundit::NotAuthorizedError unless reach.nil? || reach.include?(receipt.warehouse_id)
+
+        if receipt.purchase_request_id.present? && (receipt.new_record? || receipt.will_save_change_to_purchase_request_id?)
+          purchase_request = PurchaseRequestPolicy.receivable_request(current_user, receipt.purchase_request_id)
+          raise Pundit::NotAuthorizedError unless purchase_request
+
+          authorize purchase_request, :create_goods_receipt?
+        end
+
+        result = ::Inventory::GoodsReceiptDraftService.new(receipt, actor: current_user).call
+        return render_validation_errors(result.receipt) unless result.ok?
+
+        render_api_success(detail(reloaded(result.receipt.id)), status: status)
+      end
 
       def find_for(operation)
         permissions = ::Inventory::WarehousePermissions.lookup(:goods_receipt, operation)

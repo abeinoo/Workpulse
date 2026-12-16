@@ -1781,7 +1781,8 @@ export interface paths {
          */
         get: operations["listGoodsReceipts"];
         put?: never;
-        post?: never;
+        /** Create a draft receipt (create_goods_receipts / manage_inventory; warehouse in that scope; audited) */
+        post: operations["createGoodsReceipt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1799,12 +1800,14 @@ export interface paths {
         };
         /** One receipt with items and settlement amounts (receipt view or operation permissions, each in its own warehouse scope) */
         get: operations["getGoodsReceipt"];
-        put?: never;
+        /** Alias of PATCH */
+        put: operations["updateGoodsReceiptViaPut"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Edit a draft or rejected receipt (same rules as create) */
+        patch: operations["updateGoodsReceipt"];
         trace?: never;
     };
     "/api/v1/inventory/goods_receipts/{id}/submit": {
@@ -6836,6 +6839,56 @@ export interface operations {
             403: components["responses"]["StandardFailure"];
         };
     };
+    createGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    goods_receipt: {
+                        warehouse_id?: number;
+                        supplier_id?: number;
+                        /** Format: date */
+                        received_on?: string;
+                        notes?: string;
+                        /** @description e.g. supplier_credit or employee_custody (the caller's own custody account) */
+                        funding_source_kind?: string;
+                        /** @description A request the caller may receive against */
+                        purchase_request_id?: number;
+                        items_attributes?: {
+                            id?: number;
+                            product_id?: number;
+                            quantity?: string;
+                            unit_cost?: string;
+                            purchase_request_item_id?: number;
+                            _destroy?: boolean;
+                        }[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The receipt. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
     getGoodsReceipt: {
         parameters: {
             query?: never;
@@ -6861,6 +6914,110 @@ export interface operations {
             401: components["responses"]["StandardFailure"];
             403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
+        };
+    };
+    updateGoodsReceiptViaPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    goods_receipt: {
+                        warehouse_id?: number;
+                        supplier_id?: number;
+                        /** Format: date */
+                        received_on?: string;
+                        notes?: string;
+                        /** @description e.g. supplier_credit or employee_custody (the caller's own custody account) */
+                        funding_source_kind?: string;
+                        /** @description A request the caller may receive against */
+                        purchase_request_id?: number;
+                        items_attributes?: {
+                            id?: number;
+                            product_id?: number;
+                            quantity?: string;
+                            unit_cost?: string;
+                            purchase_request_item_id?: number;
+                            _destroy?: boolean;
+                        }[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The receipt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+        };
+    };
+    updateGoodsReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    goods_receipt: {
+                        warehouse_id?: number;
+                        supplier_id?: number;
+                        /** Format: date */
+                        received_on?: string;
+                        notes?: string;
+                        /** @description e.g. supplier_credit or employee_custody (the caller's own custody account) */
+                        funding_source_kind?: string;
+                        /** @description A request the caller may receive against */
+                        purchase_request_id?: number;
+                        items_attributes?: {
+                            id?: number;
+                            product_id?: number;
+                            quantity?: string;
+                            unit_cost?: string;
+                            purchase_request_item_id?: number;
+                            _destroy?: boolean;
+                        }[];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The receipt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["GoodsReceiptDetail"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
         };
     };
     submitGoodsReceipt: {

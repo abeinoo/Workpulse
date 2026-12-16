@@ -60,6 +60,16 @@ class PurchaseRequestPolicy < ApplicationPolicy
   def create_goods_receipt? = (can?(:manage_inventory) || can?(:create_goods_receipts)) &&
                               (!record.is_a?(PurchaseRequest) || record.receivable?)
 
+  # The purchase request `id` as `user` may receive against it: looked up
+  # through the receive operation's permissions, each in its own warehouse scope
+  # (Inventory::WarehousePermissions.lookup), or nil. Callers still authorize
+  # #create_goods_receipt? — the New Receipt form's rule, also applied when a
+  # receipt is saved with (or moved to) a request (web and /api/v1, INV-GR-1).
+  def self.receivable_request(user, id, includes: [])
+    permissions = Inventory::WarehousePermissions.lookup(:purchase_request, :receive)
+    Scope.new(user, PurchaseRequest).resolve_for(permissions).includes(includes).find_by(id: id)
+  end
+
   private
 
   def reviewer? = can?(:manage_inventory) || can?(:approve_purchase_requests)

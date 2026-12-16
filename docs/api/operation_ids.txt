@@ -181,3 +181,6 @@ PATCH /api/v1/inventory/goods_receipts/{id}/reject rejectGoodsReceipt
 PATCH /api/v1/inventory/goods_receipts/{id}/confirm confirmGoodsReceipt
 PATCH /api/v1/inventory/goods_receipts/{id}/void voidGoodsReceipt
 PATCH /api/v1/inventory/goods_receipts/{id}/cancel cancelGoodsReceipt
+POST /api/v1/inventory/goods_receipts createGoodsReceipt
+PATCH /api/v1/inventory/goods_receipts/{id} updateGoodsReceipt
+PUT /api/v1/inventory/goods_receipts/{id} updateGoodsReceiptViaPut
