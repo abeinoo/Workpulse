@@ -191,7 +191,16 @@ Rails.application.routes.draw do
         get "product_categories", to: "inventory_catalogue#product_categories"
         resources :warehouses, only: %i[index show], controller: "inventory_warehouses"
         get "reports/current_stock", to: "inventory_reports#current_stock", as: :current_stock_report
-        resources :goods_receipts, only: %i[index show]
+        resources :goods_receipts, only: %i[index show] do
+          member do
+            patch :submit
+            patch :approve
+            patch :reject
+            patch :confirm
+            patch :void
+            patch :cancel
+          end
+        end
       end
 
       # Audit-failure dashboard (R3.1, monitor_audit_failures): read-only.
