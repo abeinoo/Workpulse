@@ -1,12 +1,28 @@
 module Verification
-  # Generates and delivers the current code of one challenge (§12 of the design).
+  # Generates and delivers the current code of one challenge (§12 of the design;
+  # channel policy: docs/architecture/otp_channel_fallback.md).
   #
   # The only argument is the challenge id — a code never enters the queue. Under
   # the challenge row lock the job checks the challenge still needs a code,
-  # applies the silent per-destination caps (D17), generates the code, stores its
-  # HMAC and commits; only then is the code handed to Messaging, from a local
-  # variable. A transient failure clears the digest (no undelivered code stays
-  # valid) and retries with a NEW code while the challenge is still valid.
+  # generates it, stores its HMAC and commits; then, under the per-destination
+  # lock, it applies the silent per-destination caps (D17) and hands the code to
+  # Messaging from a local variable.
+  #
+  # WhatsApp → SMS fallback (owner-approved 2026-12-16):
+  #   * WhatsApp rejects the message at once (definitive failure, or the channel
+  #     became unavailable) → the SAME code goes out by SMS in this job, after
+  #     the caps are checked again; the attempts are strictly sequential;
+  #   * WhatsApp accepted the message → nothing more here; "pending" or "slow"
+  #     never triggers SMS. A later definitive failure arrives as a provider
+  #     callback (Verification::DeliveryStatus), which invalidates the code and
+  #     re-enqueues this job on SMS with a new code;
+  #   * transient failures (outcome unknown) retry on the same channel with a
+  #     new code (RETRY_WAITS); when WhatsApp's retries are exhausted the next
+  #     attempt goes by SMS;
+  #   * at most one fallback per send (fallback_at; unique fallback_of_id), and
+  #     it never consumes a user resend.
+  # Both channels failing leaves the challenge pending with no valid code and
+  # delivery_state "failed": the user may resend (cooldowns and limits apply).
   class DeliverCodeJob < ApplicationJob
     queue_as :otp
 
@@ -14,23 +30,18 @@ module Verification
     CATEGORY   = "verification".freeze
     RETRY_WAITS = [ 10.seconds, 30.seconds ].freeze
 
+    Plan = Data.define(:channel, :idempotency_key, :fallback_of_id, :fallback_reason)
+    # final: the last Messaging::DeliveryResult; channel: its channel;
+    # fallback_reason: set when this job fell back to SMS.
+    Outcome = Data.define(:final, :channel, :fallback_reason, :capped)
+
     def perform(challenge_id, attempt = 1)
-      challenge, code = prepare(challenge_id)
+      challenge, code, plan = prepare(challenge_id)
       return unless code
 
-      result = with_destination_lock(challenge.destination_digest) do
-        next :capped if destination_capped?(challenge)
-
-        Messaging.deliver(
-          channel: challenge.channel, destination: challenge.destination, template: TEMPLATE, category: CATEGORY,
-          locale: challenge.locale, business_id: challenge.business_id,
-          variables: { code: code, minutes: (Policy.validity(challenge.channel) / 60).to_i }
-        )
-      end
+      outcome = with_destination_lock(challenge.destination_digest) { send_code(challenge, code, plan) }
       code = nil # rubocop:disable Lint/UselessAssignment -- drop the reference as early as possible
-      return clear_code(challenge_id, challenge.code_digest) if result == :capped
-
-      handle_failure(challenge_id, challenge.code_digest, attempt) unless result.sent?
+      finish(challenge_id, challenge.code_digest, outcome, attempt)
     end
 
     private
@@ -38,19 +49,129 @@ module Verification
     def prepare(challenge_id)
       Challenge.transaction do
         challenge = Challenge.lock.find_by(id: challenge_id)
-        next [ nil, nil ] unless deliverable?(challenge)
+        next [ nil, nil, nil ] unless deliverable?(challenge)
 
-        code = Codes.generate
-        now  = Time.current
+        code    = Codes.generate
+        now     = Time.current
+        channel = challenge.delivery_channel || challenge.channel
+        number  = challenge.deliveries_count + 1
+        plan    = Plan.new(channel: channel, idempotency_key: idempotency_key(challenge, number),
+                           fallback_of_id: pending_fallback_of(challenge), fallback_reason: challenge.fallback_reason)
         challenge.update!(code_digest: Codes.digest(challenge, code), code_issued_at: now,
-                          code_expires_at: now + Policy.validity(challenge.channel))
-        [ challenge, code ]
+                          code_expires_at: now + Policy.validity(channel), deliveries_count: number,
+                          delivery_channel: channel)
+        [ challenge, code, plan ]
       end
     end
 
+    # Pending, real, needing a code, still alive and expecting a delivery (a
+    # challenge whose delivery already failed waits for a user resend).
     def deliverable?(challenge)
       challenge.present? && challenge.pending? && !challenge.decoy && challenge.code_digest.nil? &&
-        challenge.destination.present? && !challenge.lifetime_over?
+        challenge.destination.present? && !challenge.lifetime_over? &&
+        [ nil, "queued" ].include?(challenge.delivery_state)
+    end
+
+    # A fallback scheduled by finish or by a provider callback replaces the
+    # failed WhatsApp delivery that is still the challenge's last one.
+    def pending_fallback_of(challenge)
+      return nil unless challenge.fallback_used? && challenge.last_delivery_id
+
+      Messaging::Delivery.where(id: challenge.last_delivery_id, channel: FALLBACK_CHANNELS.keys).pick(:id)
+    end
+
+    # One key per provider send; derived from the random public id, never
+    # revealing it.
+    def idempotency_key(challenge, number)
+      "otp-#{Digest::SHA256.hexdigest("#{challenge.public_id}:#{number}")[0, 40]}"
+    end
+
+    def send_code(challenge, code, plan)
+      return Outcome.new(final: nil, channel: plan.channel, fallback_reason: nil, capped: true) if destination_capped?(challenge)
+
+      result = deliver(challenge, code, plan.channel, plan.idempotency_key, plan.fallback_of_id, plan.fallback_reason)
+      fallback = FALLBACK_CHANNELS[plan.channel]
+      unless fallback && !challenge.fallback_used? && immediate_rejection?(result) &&
+             Messaging.deliverable?(fallback, challenge.destination)
+        return Outcome.new(final: result, channel: plan.channel, fallback_reason: nil, capped: false)
+      end
+
+      reason = fallback_reason(plan.channel, result)
+      return Outcome.new(final: result, channel: plan.channel, fallback_reason: nil, capped: true) if destination_capped?(challenge)
+
+      # Same code (still in memory, still the only valid one), new channel.
+      second = deliver(challenge, code, fallback, "#{plan.idempotency_key}-#{fallback}", result.delivery_id, reason)
+      Outcome.new(final: second, channel: fallback, fallback_reason: reason, capped: false)
+    end
+
+    def deliver(challenge, code, channel, idempotency_key, fallback_of_id, fallback_reason)
+      Messaging.deliver(
+        channel: channel, destination: challenge.destination, template: TEMPLATE, category: CATEGORY,
+        locale: challenge.locale, business_id: challenge.business_id,
+        variables: { code: code, minutes: (Policy.validity(channel) / 60).to_i },
+        idempotency_key: idempotency_key, fallback_of_id: fallback_of_id, fallback_reason: fallback_reason
+      )
+    end
+
+    # WhatsApp said a final "no" (or was not usable at all): no message can
+    # arrive on it, so SMS is safe to send now.
+    def immediate_rejection?(result)
+      result.definitive_failure? || result.skipped?
+    end
+
+    def fallback_reason(channel, result)
+      kind = result.skipped? ? "unavailable" : result.failure_kind
+      "#{channel}_#{kind}"
+    end
+
+    # Records the outcome under the challenge lock, unless a resend or a
+    # cancellation already replaced this code.
+    def finish(challenge_id, digest, outcome, attempt)
+      next_job = nil
+      Challenge.transaction do
+        challenge = Challenge.lock.find_by(id: challenge_id)
+        next unless challenge&.pending? && challenge.code_digest == digest
+
+        now   = Time.current
+        attrs = { delivery_channel: outcome.channel }
+        attrs[:last_delivery_id] = outcome.final.delivery_id if outcome.final&.delivery_id
+        attrs.merge!(fallback_at: now, fallback_reason: outcome.fallback_reason) if outcome.fallback_reason
+
+        if outcome.capped
+          # The generated code was never sent, so it must not stay valid.
+          challenge.update!(attrs.merge(code_digest: nil, code_issued_at: nil, delivery_state: "failed"))
+        elsif outcome.final.sent?
+          challenge.update!(attrs.merge(delivery_state: "submitted"))
+        else
+          next_job = after_failure(challenge, attrs, outcome, attempt, now)
+        end
+      end
+      self.class.set(wait: next_job[:wait]).perform_later(challenge_id, next_job[:attempt]) if next_job
+    end
+
+    # No undelivered code stays valid. Then: retry the same channel while a
+    # transient failure has retries left; else fall back once from WhatsApp to
+    # SMS; else the delivery has failed.
+    def after_failure(challenge, attrs, outcome, attempt, now)
+      attrs = attrs.merge(code_digest: nil, code_issued_at: nil)
+      retry_wait = RETRY_WAITS[attempt - 1]
+      fallback   = FALLBACK_CHANNELS[outcome.channel]
+
+      if challenge.lifetime_over?
+        challenge.update!(attrs.merge(delivery_state: "failed"))
+        nil
+      elsif outcome.final.failure_kind&.to_sym == :transient && retry_wait
+        challenge.update!(attrs.merge(delivery_state: "queued"))
+        { wait: retry_wait, attempt: attempt + 1 }
+      elsif fallback && !challenge.fallback_used? && !attrs.key?(:fallback_at) &&
+            Messaging.deliverable?(fallback, challenge.destination)
+        challenge.update!(attrs.merge(delivery_state: "queued", delivery_channel: fallback, fallback_at: now,
+                                      fallback_reason: fallback_reason(outcome.channel, outcome.final)))
+        { wait: nil, attempt: 1 }
+      else
+        challenge.update!(attrs.merge(delivery_state: "failed"))
+        nil
+      end
     end
 
     # One sender at a time per destination (session advisory lock): the cap
@@ -69,31 +190,13 @@ module Verification
       connection&.execute("SELECT pg_advisory_unlock(#{LOCK_NAMESPACE}, #{key})") if key
     end
 
-    # Capped: the generated code was never sent, so it must not stay valid.
-    def clear_code(challenge_id, digest)
-      Challenge.where(id: challenge_id, code_digest: digest).update_all(code_digest: nil, code_issued_at: nil)
-    end
-
-    # Silent: counted on the destination across all challenges, so the answer
-    # the user saw (and a decoy's) is unaffected.
+    # Silent: counted on the destination across all challenges and channels
+    # (every WhatsApp and SMS attempt counts), so the answer the user saw (and
+    # a decoy's) is unaffected.
     def destination_capped?(challenge)
       digest = challenge.destination_digest
       Messaging::Delivery.attempts_to(destination_digest: digest, category: CATEGORY, since: 1.hour.ago) >= Policy::DESTINATION_PER_HOUR ||
         Messaging::Delivery.attempts_to(destination_digest: digest, category: CATEGORY, since: 1.day.ago) >= Policy::DESTINATION_PER_DAY
-    end
-
-    # Clears this attempt's digest (unless a resend already replaced it) and
-    # retries while the challenge can still be used.
-    def handle_failure(challenge_id, digest, attempt)
-      retry_wait = nil
-      Challenge.transaction do
-        challenge = Challenge.lock.find_by(id: challenge_id)
-        next unless challenge&.pending? && challenge.code_digest == digest
-
-        challenge.update!(code_digest: nil, code_issued_at: nil)
-        retry_wait = RETRY_WAITS[attempt - 1] unless challenge.lifetime_over?
-      end
-      self.class.set(wait: retry_wait).perform_later(challenge_id, attempt + 1) if retry_wait
     end
   end
 end

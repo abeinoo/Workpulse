@@ -132,6 +132,8 @@ direct_nullable:
       A NOT NULL constraint needs a reviewed migration.
 
 indirect:
+  # Infrastructure — provider status callbacks belong to their delivery attempt (channel fallback, 2026-12-16).
+  messaging_delivery_events:     { via: delivery_id, parent: messaging_deliveries }
   # Organization & Access / Workforce — owned through the account (users).
   advances:                      { via: user_id, parent: users }
   attendance_records:            { via: user_id, parent: users }

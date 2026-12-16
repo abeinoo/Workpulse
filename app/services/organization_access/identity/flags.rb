@@ -29,7 +29,7 @@ module OrganizationAccess
 
       # Channels a flow may offer for an identifier kind right now.
       def channels_for(kind)
-        candidates = kind.to_sym == :email ? %w[email] : Messaging::PHONE_CHANNELS
+        candidates = kind.to_sym == :email ? %w[email] : %w[whatsapp sms] # WhatsApp first (default channel)
         candidates.select { |channel| Messaging.live?(channel) && Messaging.available?(channel) }
       end
 

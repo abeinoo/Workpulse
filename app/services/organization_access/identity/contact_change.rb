@@ -30,7 +30,7 @@ module OrganizationAccess
 
         destination = Destination.canonical(new_value, business: user.business)
         return failure(:invalid_destination) if destination.nil? || kind_of(destination) != kind
-        return failure(:invalid_channel) unless Destination.channels_for_kind(Destination.kind_of(destination)).include?(channel.to_s)
+        return failure(:invalid_channel) unless channel.blank? || Destination.channels_for_kind(Destination.kind_of(destination)).include?(channel.to_s)
         return failure(:change_refused) unless user.valid_password?(current_password.to_s)
         return failure(:change_refused) if unchanged?(user, kind, destination) || taken?(destination, except: user)
 

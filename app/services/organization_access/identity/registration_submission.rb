@@ -26,7 +26,7 @@ module OrganizationAccess
 
         destination = Destination.canonical(identifier, business: link.business)
         return failure(:invalid_destination) if destination.nil?
-        return failure(:invalid_channel) unless Destination.channels_for_kind(Destination.kind_of(destination)).include?(channel.to_s)
+        return failure(:invalid_channel) unless channel.blank? || Destination.channels_for_kind(Destination.kind_of(destination)).include?(channel.to_s)
 
         wrap Verification.issue(purpose: PURPOSE, channel: channel, destination: destination, locale: locale,
                                 business_id: link.business_id)

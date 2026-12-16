@@ -16,9 +16,13 @@ module OrganizationAccess
       def issue(identifier:, channel:, purpose:, locale:, account: nil)
         typed = identifier.to_s.strip
         kind  = Destination.kind_of(typed)
-        channel = channel.to_s
+        requested = channel.to_s.presence
         return failure(:invalid_destination) unless plausible?(typed, kind)
-        return failure(:invalid_channel) unless Destination.channels_for_kind(kind).include?(channel)
+        return failure(:invalid_channel) unless requested.nil? || Destination.channels_for_kind(kind).include?(requested)
+
+        # Account-independent: blank or WhatsApp → WhatsApp when available, else
+        # SMS (channel policy 2026-12-16); real and decoy get the same channel.
+        channel = Verification.preferred_channel(kind, requested)
         return failure(:channel_unavailable) unless Messaging.available?(channel)
 
         # The same account-independent supersede key for real and decoy

@@ -9,14 +9,18 @@ module Messaging
       class << self
         def provider_name = "action_mailer"
         def live_capable? = true
+        def status_callbacks? = false
 
-        def deliver(channel:, destination:, message:)
+        # idempotency_key: accepted for the adapter interface; SMTP has none.
+        def deliver(channel:, destination:, message:, idempotency_key: nil)
           quietly do
             Messaging::Mailer.plain_message(to: destination, subject: message.subject, body: message.body,
                                       from: Messaging::Config.channel("email").sender).deliver_now
           end
           DeliveryResult.new(status: :sent, retryable: false, error_code: nil)
         rescue Net::SMTPFatalError, Net::SMTPSyntaxError, ArgumentError => e
+          # A permanent SMTP error may be provider-wide (e.g. authentication), so
+          # it keeps counting towards the circuit breaker (failure_kind :provider).
           DeliveryResult.new(status: :failed, retryable: false, error_code: "rejected:#{e.class.name}")
         rescue StandardError => e
           DeliveryResult.new(status: :failed, retryable: true, error_code: "unreachable:#{e.class.name}")
