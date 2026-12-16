@@ -515,6 +515,17 @@ components:
             in_transit: { type: string }
             on_hand: { type: string }
             stock_value: { type: string }
+    InventoryWarehouse:
+      type: object
+      required: [id, name, status, updated_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: [string, "null"] }
+        status: { type: string }
+        kind: { type: [string, "null"], enum: [central, branch, transit, null] }
+        location: { type: [object, "null"], properties: { id: { type: integer }, name: { type: string } } }
+        updated_at: { type: string, format: date-time }
     StandardSuccess:
       type: object
       required: [success, data, meta, request_id]
@@ -3220,6 +3231,80 @@ paths:
                       data:
                         type: array
                         items: { type: object, properties: { id: { type: integer }, name: { type: string }, description: { type: [string, "null"] }, active: { type: boolean } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/warehouses:
+    get:
+      tags: [Inventory]
+      operationId: listInventoryWarehouses
+      summary: Operational warehouses within the caller's view_warehouses / manage_inventory scope
+      x-contract: standard
+      responses:
+        "200":
+          description: Warehouses by name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { type: array, items: { $ref: "#/components/schemas/InventoryWarehouse" } } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/warehouses/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Inventory]
+      operationId: getInventoryWarehouse
+      summary: One warehouse in the caller's scope (another is 404)
+      x-contract: standard
+      responses:
+        "200":
+          description: The warehouse.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties: { data: { $ref: "#/components/schemas/InventoryWarehouse" } }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/inventory/reports/current_stock:
+    get:
+      tags: [Inventory]
+      operationId: getInventoryCurrentStockReport
+      summary: Current stock per tracked product in the view_inventory_reports warehouse scope
+      x-contract: standard
+      description: |
+        On-hand from the movement ledger, last cost, average unit cost and stock value per active tracked product.
+        `warehouse_id` narrows to one warehouse; one outside the caller's scope gives zero stock (as on the web report).
+        `meta.total_value` and `meta.out_of_stock_count` summarise the result.
+      parameters:
+        - { name: warehouse_id, in: query, schema: { type: integer } }
+        - { name: stock_status, in: query, schema: { type: string, enum: [in_stock, out_of_stock] } }
+      responses:
+        "200":
+          description: Rows by product name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            product: { type: object, properties: { id: { type: integer }, name: { type: string }, sku: { type: string } } }
+                            on_hand: { type: string }
+                            last_cost: { type: [string, "null"] }
+                            unit_cost: { type: [string, "null"] }
+                            stock_value: { type: string }
+                      meta:
+                        type: object
+                        properties: { total_value: { type: string }, out_of_stock_count: { type: integer } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/audit_failures:

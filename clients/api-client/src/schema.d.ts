@@ -1710,6 +1710,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operational warehouses within the caller's view_warehouses / manage_inventory scope */
+        get: operations["listInventoryWarehouses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/warehouses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One warehouse in the caller's scope (another is 404) */
+        get: operations["getInventoryWarehouse"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/reports/current_stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current stock per tracked product in the view_inventory_reports warehouse scope
+         * @description On-hand from the movement ledger, last cost, average unit cost and stock value per active tracked product.
+         *     `warehouse_id` narrows to one warehouse; one outside the caller's scope gives zero stock (as on the web report).
+         *     `meta.total_value` and `meta.out_of_stock_count` summarise the result.
+         */
+        get: operations["getInventoryCurrentStockReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit_failures": {
         parameters: {
             query?: never;
@@ -2620,6 +2678,20 @@ export interface components {
             in_transit?: string;
             on_hand?: string;
             stock_value?: string;
+        };
+        InventoryWarehouse: {
+            id: number;
+            name: string;
+            description?: string | null;
+            status: string;
+            /** @enum {string|null} */
+            kind?: "central" | "branch" | "transit" | null;
+            location?: {
+                id?: number;
+                name?: string;
+            } | null;
+            /** Format: date-time */
+            updated_at: string;
         };
         StandardSuccess: {
             /** @constant */
@@ -6408,6 +6480,99 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    listInventoryWarehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Warehouses by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["InventoryWarehouse"][];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getInventoryWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warehouse. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["InventoryWarehouse"];
+                    };
+                };
+            };
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    getInventoryCurrentStockReport: {
+        parameters: {
+            query?: {
+                warehouse_id?: number;
+                stock_status?: "in_stock" | "out_of_stock";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rows by product name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: {
+                            product?: {
+                                id?: number;
+                                name?: string;
+                                sku?: string;
+                            };
+                            on_hand?: string;
+                            last_cost?: string | null;
+                            unit_cost?: string | null;
+                            stock_value?: string;
+                        }[];
+                        meta?: {
+                            total_value?: string;
+                            out_of_stock_count?: number;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
             401: components["responses"]["StandardFailure"];
             403: components["responses"]["StandardFailure"];
         };

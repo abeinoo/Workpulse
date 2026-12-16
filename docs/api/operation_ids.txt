@@ -170,3 +170,6 @@ GET /api/v1/inventory/products listInventoryProducts
 GET /api/v1/inventory/products/{id} getInventoryProduct
 GET /api/v1/inventory/brands listInventoryBrands
 GET /api/v1/inventory/product_categories listInventoryProductCategories
+GET /api/v1/inventory/warehouses listInventoryWarehouses
+GET /api/v1/inventory/warehouses/{id} getInventoryWarehouse
+GET /api/v1/inventory/reports/current_stock getInventoryCurrentStockReport
