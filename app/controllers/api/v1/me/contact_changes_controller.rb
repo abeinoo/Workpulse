@@ -20,7 +20,7 @@ module Api
 
         def create
           result = service.start(user: current_user, kind: params.require(:kind), new_value: params.require(:new_value),
-                                 current_password: params.require(:current_password), channel: params.require(:channel),
+                                 current_password: params.require(:current_password), channel: params[:channel].presence,
                                  locale: I18n.locale)
           result.ok? ? render_otp_handle(result.record, purpose: PURPOSE) : render_contact_change_failure(result)
         end

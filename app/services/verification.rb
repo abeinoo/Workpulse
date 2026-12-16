@@ -16,17 +16,39 @@
 #   * decoys behave exactly like real challenges for visible limits but are
 #     never delivered and never verify, so callers can answer unknown
 #     identifiers identically.
+#
+# Channel policy (owner-approved 2026-12-16, docs/architecture/otp_channel_fallback.md):
+#   * phone codes go by WhatsApp by default; by SMS when WhatsApp is not
+#     available (or not allowed for the destination's country) at the start;
+#   * a definitive WhatsApp failure falls back to SMS automatically, on the
+#     same challenge, once per send — never both channels at once, never while
+#     WhatsApp is merely pending or slow, and never as a user resend;
+#   * an immediate rejection reuses the code still in memory; a later
+#     rejection (provider callback) invalidates the code and the SMS carries a
+#     new one, so only one code is ever valid.
 module Verification
   CHANNEL_KINDS = { "sms" => :phone, "whatsapp" => :phone, "email" => :email }.freeze
+  DEFAULT_PHONE_CHANNEL = "whatsapp".freeze
+  FALLBACK_CHANNELS = { "whatsapp" => "sms" }.freeze
+  DELIVERY_STATES = %w[queued submitted delivered failed].freeze
+
+  # Purposes that may answer with a decoy (anonymous starts): their handles
+  # never disclose delivery progress or the delivery channel, which would
+  # otherwise tell a real challenge from a decoy.
+  UNDISCLOSED_DELIVERY_PURPOSES = %w[account_activation password_recovery].freeze
 
   Result = Struct.new(:ok, :record, :error, :retry_after, keyword_init: true) do
     def ok? = ok
   end
 
+  # channel: the channel the challenge was started (or last resent) on.
+  # delivery_state / delivery_channel: progress of the current code (masked
+  # for UNDISCLOSED_DELIVERY_PURPOSES: always "queued" and `channel`).
   Handle = Data.define(:public_id, :purpose, :channel, :destination_hint, :expires_at, :resend_available_at,
-                       :resends_remaining)
+                       :resends_remaining, :delivery_state, :delivery_channel)
 
   # In-memory only; never serialized into a session, a job or a response.
+  # channel: the channel the verified code was delivered on (SMS after a fallback).
   Proof = Data.define(:challenge_id, :public_id, :purpose, :channel, :subject_type, :subject_id,
                       :destination_digest, :business_id)
 
@@ -38,18 +60,26 @@ module Verification
   # pass the account-independent lookup key, e.g. the typed identifier); the
   # destination is always a supersede key too. Real and decoy challenges follow
   # exactly the same rule (audit H1).
-  def issue(purpose:, channel:, destination:, locale:, subject: nil, business_id: nil, decoy: false, supersede_key: nil)
+  #
+  # channel: optional. Blank means the default for the destination's kind
+  # (phone: WhatsApp, or SMS when WhatsApp is unavailable; email: email).
+  def issue(purpose:, destination:, locale:, channel: nil, subject: nil, business_id: nil, decoy: false, supersede_key: nil)
     purpose = purpose.to_s
-    channel = channel.to_s
     raise ArgumentError, "unknown verification purpose" unless Challenge::PURPOSES.include?(purpose)
     return failure(:channel_unavailable) unless EncryptionReadiness.ready?
-    return failure(:invalid_destination) unless CHANNEL_KINDS.key?(channel) && kind_matches?(channel, destination)
-    # A decoy is never delivered, so only its shape matters.
-    return failure(:invalid_destination) unless decoy || Messaging.deliverable?(channel, destination)
-    return failure(:channel_unavailable) unless Messaging.available?(channel)
 
-    challenge = create_challenge(purpose, channel, destination.to_s, locale, subject, business_id, decoy,
-                                 supersede_key.presence || destination.to_s)
+    requested = channel.to_s.presence
+    kind = requested ? CHANNEL_KINDS[requested] : destination_kind(destination)
+    return failure(:invalid_destination) unless kind && kind_matches?(kind, destination)
+
+    channel = preferred_channel(kind, requested)
+    # A decoy is never delivered, so only its shape matters.
+    delivery_channel = decoy ? channel : start_channel(channel, destination)
+    return failure(:invalid_destination) unless delivery_channel
+    return failure(:channel_unavailable) unless Messaging.available?(delivery_channel)
+
+    challenge = create_challenge(purpose, channel, delivery_channel, destination.to_s, locale, subject, business_id,
+                                 decoy, supersede_key.presence || destination.to_s)
     enqueue_delivery(challenge)
     success(handle_for(challenge))
   end
@@ -114,9 +144,31 @@ module Verification
 
   def kind_of(channel) = CHANNEL_KINDS.fetch(channel.to_s)
 
+  # The channel a start or resend uses for an identifier kind (:phone /
+  # :email), account-independent: an explicit SMS or email request is kept; a
+  # blank or WhatsApp request gets WhatsApp when it is available, else SMS.
+  def preferred_channel(kind, requested = nil)
+    return "email" if kind.to_sym == :email
+    return "sms" if requested.to_s == "sms"
+
+    Messaging.available?(DEFAULT_PHONE_CHANNEL) ? DEFAULT_PHONE_CHANNEL : "sms"
+  end
+
   # ── internals ─────────────────────────────────────────────────────────────
 
-  def create_challenge(purpose, channel, destination, locale, subject, business_id, decoy, supersede_key)
+  # The channel the first code goes out on for a real destination: the
+  # preferred channel when the destination's country is allowed on it,
+  # otherwise its fallback channel when that one is allowed and available
+  # (C: "WhatsApp unavailable before starting → SMS directly"); nil when the
+  # destination cannot be delivered to.
+  def start_channel(channel, destination)
+    return channel if Messaging.deliverable?(channel, destination)
+
+    fallback = FALLBACK_CHANNELS[channel]
+    fallback if fallback && Messaging.deliverable?(fallback, destination) && Messaging.available?(fallback)
+  end
+
+  def create_challenge(purpose, channel, delivery_channel, destination, locale, subject, business_id, decoy, supersede_key)
     digest = Messaging.destination_digest(destination)
     key_digest = Messaging.destination_digest("supersede:#{supersede_key}")
     now    = Time.current
@@ -131,6 +183,7 @@ module Verification
                  .update_all(status: "cancelled", cancel_reason: "superseded", destination: nil, updated_at: now)
         Challenge.create!(
           public_id: SecureRandom.uuid, purpose: purpose, channel: channel, destination_digest: digest,
+          delivery_channel: delivery_channel, delivery_state: "queued",
           supersede_key_digest: key_digest,
           destination: decoy ? nil : destination, destination_hint: hint(destination),
           subject: decoy ? nil : subject, business_id: decoy ? nil : business_id,
@@ -156,13 +209,17 @@ module Verification
     available_at = challenge.resend_available_at
     return failure(:cooldown, retry_after: (available_at - now).ceil) if now < available_at
 
-    new_channel = channel.presence || challenge.channel
-    return failure(:invalid_channel) unless CHANNEL_KINDS.key?(new_channel) && kind_of(new_channel) == kind_of(challenge.channel)
-    return failure(:channel_unavailable) unless Messaging.available?(new_channel)
-    return failure(:channel_unavailable) unless challenge.decoy || Messaging.deliverable?(new_channel, challenge.destination)
+    requested = channel.presence || challenge.channel
+    return failure(:invalid_channel) unless CHANNEL_KINDS.key?(requested) && kind_of(requested) == kind_of(challenge.channel)
 
+    new_channel = preferred_channel(kind_of(requested), requested)
+    delivery_channel = challenge.decoy ? new_channel : start_channel(new_channel, challenge.destination)
+    return failure(:channel_unavailable) unless delivery_channel && Messaging.available?(delivery_channel)
+
+    # A user resend starts a new send: its own WhatsApp → SMS fallback allowance.
     challenge.update!(channel: new_channel, resends_count: challenge.resends_count + 1, last_sent_at: now,
-                      code_digest: nil, code_issued_at: nil, code_expires_at: now + Policy.validity(new_channel))
+                      code_digest: nil, code_issued_at: nil, code_expires_at: now + Policy.validity(delivery_channel),
+                      delivery_channel: delivery_channel, delivery_state: "queued", fallback_at: nil, fallback_reason: nil)
     success(challenge)
   end
 
@@ -209,10 +266,12 @@ module Verification
     DeliverCodeJob.perform_later(challenge.id)
   end
 
-  def kind_matches?(channel, destination)
+  def kind_matches?(kind, destination)
     value = destination.to_s
-    kind_of(channel) == :email ? value.include?("@") : value.start_with?("+")
+    kind == :email ? value.include?("@") : value.start_with?("+")
   end
+
+  def destination_kind(destination) = destination.to_s.include?("@") ? :email : :phone
 
   def hint(destination)
     value = destination.to_s
@@ -227,21 +286,25 @@ module Verification
   end
 
   def handle_for(challenge)
+    disclose = UNDISCLOSED_DELIVERY_PURPOSES.exclude?(challenge.purpose)
     Handle.new(public_id: challenge.public_id, purpose: challenge.purpose, channel: challenge.channel,
                destination_hint: challenge.destination_hint, expires_at: challenge.code_expires_at,
-               resend_available_at: challenge.resend_available_at, resends_remaining: challenge.resends_remaining)
+               resend_available_at: challenge.resend_available_at, resends_remaining: challenge.resends_remaining,
+               delivery_state: disclose ? challenge.current_delivery_state : "queued",
+               delivery_channel: disclose ? (challenge.delivery_channel || challenge.channel) : challenge.channel)
   end
 
   def proof_for(challenge)
     Proof.new(challenge_id: challenge.id, public_id: challenge.public_id, purpose: challenge.purpose,
-              channel: challenge.channel, subject_type: challenge.subject_type, subject_id: challenge.subject_id,
+              channel: challenge.delivery_channel || challenge.channel,
+              subject_type: challenge.subject_type, subject_id: challenge.subject_id,
               destination_digest: challenge.destination_digest, business_id: challenge.business_id)
   end
 
   def success(record) = Result.new(ok: true, record: record)
   def failure(error, retry_after: nil) = Result.new(ok: false, error: error, retry_after: retry_after)
 
-  private_class_method :create_challenge, :resend_locked, :verify_locked, :expire_if_over!, :normalize_code,
+  private_class_method :create_challenge, :start_channel, :destination_kind, :resend_locked, :verify_locked, :expire_if_over!, :normalize_code,
                        :enqueue_delivery, :kind_matches?, :hint,
                        :handle_for, :proof_for, :success, :failure
 end

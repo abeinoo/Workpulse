@@ -33,18 +33,12 @@ module Api
         end
 
         result = submission.start(link: link, first_name: params.require(:first_name), last_name: params.require(:last_name),
-                                  identifier: identifier, channel: params.require(:channel), locale: I18n.locale)
+                                  identifier: identifier, channel: params[:channel].presence, locale: I18n.locale)
         return render_otp_failure(result) unless result.ok?
 
         handle = result.record
-        render_api_success({
-          challenge_token:     registration_token_for(handle.public_id, link.id, params[:first_name], params[:last_name]),
-          channel:             handle.channel,
-          destination_hint:    handle.destination_hint,
-          expires_at:          handle.expires_at&.iso8601,
-          resend_available_at: handle.resend_available_at&.iso8601,
-          resends_remaining:   handle.resends_remaining
-        }, status: :accepted)
+        token = registration_token_for(handle.public_id, link.id, params[:first_name], params[:last_name])
+        render_api_success(otp_handle_payload(handle, challenge_token: token), status: :accepted)
       end
 
       def resend
@@ -54,10 +48,7 @@ module Api
         result = submission.resend(public_id: payload["public_id"], channel: params[:channel].presence)
         return render_otp_failure(result) unless result.ok?
 
-        render_api_success({ challenge_token: params[:challenge_token], channel: result.record.channel,
-                             destination_hint: result.record.destination_hint, expires_at: result.record.expires_at&.iso8601,
-                             resend_available_at: result.record.resend_available_at&.iso8601,
-                             resends_remaining: result.record.resends_remaining }, status: :accepted)
+        render_api_success(otp_handle_payload(result.record, challenge_token: params[:challenge_token]), status: :accepted)
       end
 
       def verify

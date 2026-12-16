@@ -30,7 +30,7 @@ module Api
             return render_otp_error(:captcha_required, retry_after: 3600)
           end
 
-          result = flow.start(identifier: params.require(:identifier), channel: params.require(:channel), locale: I18n.locale)
+          result = flow.start(identifier: params.require(:identifier), channel: params[:channel].presence, locale: I18n.locale)
           result.ok? ? render_otp_handle(result.record, purpose: PURPOSE) : render_otp_failure(result)
         end
 

@@ -14,10 +14,15 @@ module Verification
     # Polymorphic subject (a User, …) — no domain constant is referenced here.
     belongs_to :subject, polymorphic: true, optional: true
 
+    # The delivery attempt that carries (or last tried to carry) the current code.
+    belongs_to :last_delivery, class_name: "Messaging::Delivery", optional: true
+
     validates :public_id, :destination_digest, :destination_hint, :locale, :last_sent_at, presence: true
     validates :purpose, inclusion: { in: PURPOSES }
     validates :channel, inclusion: { in: Messaging::CHANNELS }
     validates :status, inclusion: { in: STATUSES }
+    validates :delivery_channel, inclusion: { in: Messaging::CHANNELS }, allow_nil: true
+    validates :delivery_state, inclusion: { in: Verification::DELIVERY_STATES }, allow_nil: true
 
     scope :open_states, -> { where(status: OPEN) }
 
@@ -32,6 +37,14 @@ module Verification
     def resend_available_at = last_sent_at + Policy.cooldown_after(resends_count)
 
     def resends_remaining = Policy::MAX_RESENDS - resends_count
+
+    # Challenges created before delivery tracking have no state: a stored code
+    # digest means a code went out.
+    def current_delivery_state
+      delivery_state || (code_digest.present? ? "submitted" : "queued")
+    end
+
+    def fallback_used? = fallback_at.present?
 
     # Terminal transition that also drops the encrypted destination.
     def finish!(status, **attributes)

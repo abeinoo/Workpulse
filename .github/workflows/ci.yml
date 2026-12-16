@@ -106,12 +106,21 @@ jobs:
   # Failing example IDs are written to tmp/rspec-failures.txt and uploaded, so a
   # run can be compared by exact ID with the documented baseline
   # (docs/architecture/*-baseline-failures.txt). Known failures are not skipped.
+  #
+  # The PostgreSQL service image is the Docker Official Image `postgres:16-alpine`
+  # pulled anonymously from its ECR Public mirror (public.ecr.aws/docker/library,
+  # published by Docker; identical manifest digest to Docker Hub's). On
+  # 2026-12-16 every anonymous Docker Hub pull from the hosted runners failed
+  # with "unauthorized: incorrect username or password" / "too many failed login
+  # attempts" although this workflow sends no Docker credentials (no login step,
+  # no secrets): a runner-side Docker Hub authentication fault the repository
+  # cannot fix. Same image and version, no credentials, no secrets.
   test:
     runs-on: ubuntu-24.04
 
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine # same Docker Official Image; see the note above `test`
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -160,7 +169,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine # same Docker Official Image; see the note above `test`
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

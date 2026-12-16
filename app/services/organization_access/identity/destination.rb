@@ -34,7 +34,8 @@ module OrganizationAccess
       def digest(canonical_value) = Verification.digest_destination(canonical_value)
 
       # Channels valid for a kind (user_choice among these).
-      def channels_for_kind(kind) = kind.to_sym == :email ? %w[email] : Messaging::PHONE_CHANNELS
+      # Phone: WhatsApp first (the default channel, policy 2026-12-16), then SMS.
+      def channels_for_kind(kind) = kind.to_sym == :email ? %w[email] : %w[whatsapp sms]
     end
   end
 end

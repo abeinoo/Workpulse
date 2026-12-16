@@ -15,14 +15,25 @@ module Api
         def render_otp_error(error, retry_after: nil) = render_otp_failure(Failure.new(error: error, retry_after: retry_after))
 
         def render_otp_handle(handle, purpose:, status: :accepted)
-          render_api_success({
-            challenge_token:     OrganizationAccess::Identity::ChallengeToken.generate(handle.public_id, purpose: purpose),
+          token = OrganizationAccess::Identity::ChallengeToken.generate(handle.public_id, purpose: purpose)
+          render_api_success(otp_handle_payload(handle, challenge_token: token), status: status)
+        end
+
+        # delivery_state / delivery_channel: progress of the current code
+        # (queued | submitted | delivered | failed; the channel actually used,
+        # SMS after a WhatsApp fallback). Anonymous flows (activation) always
+        # answer "queued" and the started channel, for real and decoy alike.
+        def otp_handle_payload(handle, challenge_token:)
+          {
+            challenge_token:     challenge_token,
             channel:             handle.channel,
+            delivery_channel:    handle.delivery_channel,
+            delivery_state:      handle.delivery_state,
             destination_hint:    handle.destination_hint,
             expires_at:          handle.expires_at&.iso8601,
             resend_available_at: handle.resend_available_at&.iso8601,
             resends_remaining:   handle.resends_remaining
-          }, status: status)
+          }
         end
 
         def render_otp_failure(result)

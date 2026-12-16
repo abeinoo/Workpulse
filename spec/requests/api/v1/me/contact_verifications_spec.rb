@@ -21,8 +21,9 @@ RSpec.describe "API OTP contact verification", type: :request do
     end
     expect(response).to have_http_status(:accepted)
     data = json["data"]
-    expect(data.keys).to contain_exactly("challenge_token", "channel", "destination_hint", "expires_at",
-                                         "resend_available_at", "resends_remaining")
+    expect(data.keys).to contain_exactly("challenge_token", "channel", "delivery_channel", "delivery_state",
+                                         "destination_hint", "expires_at", "resend_available_at", "resends_remaining")
+    expect(data.values_at("channel", "delivery_channel", "delivery_state")).to eq(%w[sms sms queued])
     code = otp_code_sent_to("+201012345678")
     expect(response.body).not_to include(code)
 
@@ -51,5 +52,30 @@ RSpec.describe "API OTP contact verification", type: :request do
     post "/api/v1/me/contact_verifications", params: { kind: "phone_number", channel: "sms" }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
     expect(json.dig("error", "details", 0, "code")).to eq("otp.unavailable")
+  end
+
+  describe "channel policy (WhatsApp default, SMS fallback)" do
+    it "defaults a phone code to WhatsApp when no channel is given and reports delivery_state" do
+      sign_in user
+      post "/api/v1/me/contact_verifications", params: { kind: "phone_number" }, as: :json
+      expect(response).to have_http_status(:accepted)
+      expect(json["data"].values_at("channel", "delivery_channel", "delivery_state")).to eq(%w[whatsapp whatsapp queued])
+    end
+
+    it "allows a controlled SMS resend after both channels failed" do
+      sign_in user
+      Messaging::Adapters::Fake.fail_next!(2, retryable: false, failure_kind: :recipient)
+      perform_enqueued_jobs { post "/api/v1/me/contact_verifications", params: { kind: "phone_number" }, as: :json }
+      token = json.dig("data", "challenge_token")
+
+      travel 61.seconds do
+        perform_enqueued_jobs do
+          post "/api/v1/me/contact_verifications/resend", params: { challenge_token: token, channel: "sms" }, as: :json
+        end
+      end
+      expect(response).to have_http_status(:accepted)
+      expect(json["data"].values_at("channel", "delivery_channel", "delivery_state")).to eq(%w[sms sms queued])
+      expect(otp_code_sent_to("+201012345678")).to be_present
+    end
   end
 end

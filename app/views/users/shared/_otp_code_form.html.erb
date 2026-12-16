@@ -1,11 +1,19 @@
 <%# One-time-code entry + resend / channel switch (OTP §9). Locals:
-    handle:       Verification::Handle (channel, hint, resend availability)
+    handle:       Verification::Handle (channel, delivery state, hint, resend availability)
     confirm_url:  POST target with otp_code
     resend_url:   POST target with optional channel
     channels:     channels the user may switch to (same identifier kind) %>
 <p class="form-hint" style="margin-bottom: var(--space-3);">
-  <%= t("otp.form.sent_to", hint: handle.destination_hint, channel: t("otp.channels.#{handle.channel}")) %>
+  <%= t("otp.form.sent_to", hint: handle.destination_hint, channel: t("otp.channels.#{handle.delivery_channel}")) %>
+  <% if handle.delivery_channel == "whatsapp" %>
+    <%= t("otp.form.sms_fallback_hint") %>
+  <% elsif handle.delivery_channel != handle.channel %>
+    <%= t("otp.form.fell_back_to", channel: t("otp.channels.#{handle.delivery_channel}"), from: t("otp.channels.#{handle.channel}")) %>
+  <% end %>
 </p>
+<% if handle.delivery_state == "failed" %>
+  <div class="alert alert-warning" role="alert" style="margin-bottom: var(--space-3);"><%= t("otp.form.delivery_failed") %></div>
+<% end %>
 
 <%= form_with url: confirm_url, method: :post, class: "form-card", data: { turbo: false } do |f| %>
   <div class="form-group form-group--full">

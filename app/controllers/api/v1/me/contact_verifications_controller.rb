@@ -21,7 +21,7 @@ module Api
 
         def create
           result = OrganizationAccess::Identity::ContactVerification.start(
-            user: current_user, kind: params.require(:kind), channel: params.require(:channel), locale: I18n.locale
+            user: current_user, kind: params.require(:kind), channel: params[:channel].presence, locale: I18n.locale
           )
           result.ok? ? render_otp_handle(result.record, purpose: PURPOSE) : render_otp_failure(result)
         end

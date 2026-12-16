@@ -8,10 +8,11 @@
 
   <fieldset class="form-group">
     <legend class="form-label"><%= t("otp.form.channel_label") %></legend>
-    <% %w[sms whatsapp email].each_with_index do |channel, index| %>
+    <%# "" = automatic: WhatsApp for a phone number (SMS when WhatsApp cannot be used), email for an address. %>
+    <% ["", "whatsapp", "sms", "email"].each_with_index do |channel, index| %>
       <label class="form-check" style="display: inline-flex; gap: var(--space-1); margin-inline-end: var(--space-3);">
         <%= f.radio_button :channel, channel, checked: index.zero? %>
-        <%= t("otp.channels.#{channel}") %>
+        <%= channel.empty? ? t("otp.channels.automatic") : t("otp.channels.#{channel}") %>
       </label>
     <% end %>
     <p class="form-hint"><%= t("otp.form.channel_hint") %></p>

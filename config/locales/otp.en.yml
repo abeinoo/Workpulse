@@ -29,12 +29,16 @@ en:
     code_sent: "We sent a verification code to %{hint}."
     code_resent: "We sent a new verification code to %{hint}."
     channels:
+      automatic: "Automatic"
       sms: "SMS"
       whatsapp: "WhatsApp"
       email: "Email"
     form:
       channel_label: "Send the code by"
-      channel_hint: "SMS and WhatsApp go to a phone number, Email to an email address."
+      channel_hint: "Automatic sends a phone code by WhatsApp, or by SMS if WhatsApp can't deliver it. SMS and WhatsApp go to a phone number, Email to an email address."
+      sms_fallback_hint: "If WhatsApp can't deliver it, we'll send it by SMS automatically."
+      fell_back_to: "%{from} couldn't deliver it, so we sent it by %{channel}."
+      delivery_failed: "We couldn't deliver the code. Wait a moment, then send a new code."
       sent_to: "Enter the code we sent by %{channel} to %{hint}."
       code_label: "Verification code"
       code_hint: "The 6-digit code. Never share it with anyone."

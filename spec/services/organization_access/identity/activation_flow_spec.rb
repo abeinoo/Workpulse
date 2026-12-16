@@ -72,7 +72,11 @@ RSpec.describe OrganizationAccess::Identity::ActivationFlow do
     def expect_decoy(identifier, channel: "sms")
       result = start(identifier, channel: channel)
       expect(result).to be_ok
-      expect(result.record.to_h.keys).to eq(%i[public_id purpose channel destination_hint expires_at resend_available_at resends_remaining])
+      expect(result.record.to_h.keys).to eq(%i[public_id purpose channel destination_hint expires_at resend_available_at
+                                               resends_remaining delivery_state delivery_channel])
+      # Anonymous flows never disclose delivery progress (decoy parity).
+      expect(result.record.delivery_state).to eq("queued")
+      expect(result.record.delivery_channel).to eq(result.record.channel)
       expect(Messaging::Adapters::Fake.inbox).to be_empty
       expect(Verification::Challenge.find_by(public_id: result.record.public_id).decoy).to be(true)
       result

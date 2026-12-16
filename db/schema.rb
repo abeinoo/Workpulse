@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -1254,12 +1254,36 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
     t.string "error_code"
     t.bigint "business_id"
     t.datetime "created_at", null: false
+    t.string "provider_message_id"
+    t.string "idempotency_key"
+    t.string "failure_kind"
+    t.bigint "fallback_of_id"
+    t.string "fallback_reason"
     t.index ["business_id"], name: "index_messaging_deliveries_on_business_id"
     t.index ["channel", "created_at"], name: "index_messaging_deliveries_on_channel_and_created_at"
     t.index ["created_at"], name: "index_messaging_deliveries_on_created_at"
     t.index ["destination_digest", "category", "created_at"], name: "index_messaging_deliveries_on_destination_category_created"
+    t.index ["fallback_of_id"], name: "index_messaging_deliveries_on_fallback_of_id", unique: true, where: "(fallback_of_id IS NOT NULL)"
+    t.index ["idempotency_key"], name: "index_messaging_deliveries_on_idempotency_key", unique: true, where: "(idempotency_key IS NOT NULL)"
+    t.index ["provider", "provider_message_id"], name: "index_messaging_deliveries_on_provider_message_id", unique: true, where: "(provider_message_id IS NOT NULL)"
     t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "messaging_deliveries_channel_check"
+    t.check_constraint "failure_kind IS NULL OR (failure_kind::text = ANY (ARRAY['recipient'::character varying, 'provider'::character varying, 'transient'::character varying]::text[]))", name: "messaging_deliveries_failure_kind_check"
     t.check_constraint "status::text = ANY (ARRAY['sent'::character varying, 'failed'::character varying, 'skipped'::character varying]::text[])", name: "messaging_deliveries_status_check"
+  end
+
+  create_table "messaging_delivery_events", force: :cascade do |t|
+    t.bigint "delivery_id", null: false
+    t.string "provider", null: false
+    t.string "provider_event_id", null: false
+    t.string "status", null: false
+    t.string "failure_kind"
+    t.string "error_code"
+    t.datetime "occurred_at", null: false
+    t.datetime "created_at", null: false
+    t.index ["delivery_id"], name: "index_messaging_delivery_events_on_delivery_id"
+    t.index ["provider", "provider_event_id"], name: "index_messaging_delivery_events_on_provider_event", unique: true
+    t.check_constraint "failure_kind IS NULL OR (failure_kind::text = ANY (ARRAY['recipient'::character varying, 'provider'::character varying, 'transient'::character varying]::text[]))", name: "messaging_delivery_events_failure_kind_check"
+    t.check_constraint "status::text = ANY (ARRAY['accepted'::character varying, 'delivered'::character varying, 'read'::character varying, 'failed'::character varying]::text[])", name: "messaging_delivery_events_status_check"
   end
 
   create_table "notifications", force: :cascade do |t|
@@ -3150,8 +3174,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
     t.datetime "consumed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "delivery_channel"
+    t.string "delivery_state"
+    t.bigint "last_delivery_id"
+    t.datetime "fallback_at"
+    t.string "fallback_reason"
+    t.integer "deliveries_count", default: 0, null: false
     t.index ["business_id"], name: "index_verification_challenges_on_business_id"
     t.index ["created_at"], name: "index_verification_challenges_on_created_at"
+    t.index ["last_delivery_id"], name: "index_verification_challenges_on_last_delivery_id", unique: true, where: "(last_delivery_id IS NOT NULL)"
     t.index ["public_id"], name: "index_verification_challenges_on_public_id", unique: true
     t.index ["purpose", "destination_digest"], name: "index_verification_challenges_one_pending_per_destination", unique: true, where: "((status)::text = 'pending'::text)"
     t.index ["purpose", "supersede_key_digest"], name: "index_verification_challenges_one_pending_per_supersede_key", unique: true, where: "((status)::text = 'pending'::text)"
@@ -3160,6 +3191,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
     t.check_constraint "attempts_count >= 0 AND attempts_count <= 5", name: "verification_challenges_attempts_check"
     t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "verification_challenges_channel_check"
     t.check_constraint "decoy = false OR destination IS NULL AND subject_id IS NULL", name: "verification_challenges_decoy_check"
+    t.check_constraint "deliveries_count >= 0", name: "verification_challenges_deliveries_count_check"
+    t.check_constraint "delivery_channel IS NULL OR (delivery_channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[]))", name: "verification_challenges_delivery_channel_check"
+    t.check_constraint "delivery_state IS NULL OR (delivery_state::text = ANY (ARRAY['queued'::character varying, 'submitted'::character varying, 'delivered'::character varying, 'failed'::character varying]::text[]))", name: "verification_challenges_delivery_state_check"
     t.check_constraint "purpose::text = ANY (ARRAY['account_activation'::character varying, 'password_recovery'::character varying, 'contact_verification'::character varying, 'contact_change'::character varying, 'registration'::character varying]::text[])", name: "verification_challenges_purpose_check"
     t.check_constraint "resends_count >= 0 AND resends_count <= 3", name: "verification_challenges_resends_check"
     t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'verified'::character varying, 'consumed'::character varying, 'expired'::character varying, 'locked'::character varying, 'cancelled'::character varying]::text[])", name: "verification_challenges_status_check"
@@ -3404,6 +3438,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
   add_foreign_key "laundry_standard_cost_rates", "towel_types"
   add_foreign_key "laundry_standard_cost_rates", "users", column: "created_by_id"
   add_foreign_key "messaging_deliveries", "businesses"
+  add_foreign_key "messaging_deliveries", "messaging_deliveries", column: "fallback_of_id", name: "fk_messaging_deliveries_fallback_of", on_delete: :nullify
+  add_foreign_key "messaging_delivery_events", "messaging_deliveries", column: "delivery_id", name: "fk_messaging_delivery_events_delivery", on_delete: :cascade
   add_foreign_key "notifications", "users"
   add_foreign_key "obligation_deductions", "employee_obligations"
   add_foreign_key "obligation_deductions", "payroll_periods"
@@ -3696,6 +3732,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
   add_foreign_key "users", "departments"
   add_foreign_key "users", "permission_roles", on_delete: :nullify
   add_foreign_key "verification_challenges", "businesses"
+  add_foreign_key "verification_challenges", "messaging_deliveries", column: "last_delivery_id", name: "fk_verification_challenges_last_delivery", on_delete: :nullify
   add_foreign_key "warehouse_assignments", "users"
   add_foreign_key "warehouse_assignments", "warehouses"
   add_foreign_key "warehouse_branch_supplies", "branches"

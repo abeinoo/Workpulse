@@ -3066,6 +3066,33 @@ export interface components {
             };
             request_id: string;
         };
+        /** @description A one-time-code challenge. Never contains a code. Phone codes go by WhatsApp by default and fall back to SMS automatically on a definitive WhatsApp failure (same challenge, no resend consumed). Anonymous flows (account activation) never disclose delivery progress: delivery_state is always "queued" and delivery_channel equals channel. */
+        OtpChallengeData: {
+            /** @description Signed */
+            challenge_token: string;
+            /**
+             * @description Channel the challenge was started (or last resent) on.
+             * @enum {string}
+             */
+            channel: "sms" | "whatsapp" | "email";
+            /**
+             * @description Channel the current code was (or is being) delivered on; sms after a WhatsApp fallback.
+             * @enum {string}
+             */
+            delivery_channel: "sms" | "whatsapp" | "email";
+            /**
+             * @description queued — being sent; submitted — accepted by the provider; delivered — the provider confirmed delivery; failed — no channel could deliver the code (no code is valid; resend after the cooldown).
+             * @enum {string}
+             */
+            delivery_state: "queued" | "submitted" | "delivered" | "failed";
+            /** @description Masked destination. */
+            destination_hint: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** Format: date-time */
+            resend_available_at: string;
+            resends_remaining: number;
+        };
         StandardError: {
             /** @constant */
             success: false;
@@ -3386,13 +3413,15 @@ export interface components {
                 "application/json": components["schemas"]["StandardError"];
             };
         };
-        /** @description One-time code requested (standard envelope). data — challenge_token (signed, purpose-scoped, 30 min), channel, destination_hint (masked), expires_at, resend_available_at, resends_remaining. Never a code. */
+        /** @description One-time code requested (standard envelope; data is an OtpChallengeData). Never a code. */
         OtpChallenge: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["StandardSuccess"];
+                "application/json": components["schemas"]["StandardSuccess"] & {
+                    data?: components["schemas"]["OtpChallengeData"];
+                };
             };
         };
     };
@@ -3536,8 +3565,11 @@ export interface operations {
                     last_name: string;
                     phone_number?: string;
                     email?: string;
-                    /** @enum {string} */
-                    channel: "sms" | "whatsapp" | "email";
+                    /**
+                     * @description Optional. Omitted — phone: WhatsApp (SMS when WhatsApp is unavailable), email: email. whatsapp — WhatsApp, or SMS when WhatsApp is unavailable. sms / email — that channel only.
+                     * @enum {string}
+                     */
+                    channel?: "sms" | "whatsapp" | "email";
                     captcha_token?: string;
                 };
             };
@@ -3604,8 +3636,11 @@ export interface operations {
                 "application/json": {
                     /** @description Phone number or email. */
                     identifier: string;
-                    /** @enum {string} */
-                    channel: "sms" | "whatsapp" | "email";
+                    /**
+                     * @description Optional. Omitted — phone: WhatsApp (SMS when WhatsApp is unavailable), email: email. whatsapp — WhatsApp, or SMS when WhatsApp is unavailable. sms / email — that channel only.
+                     * @enum {string}
+                     */
+                    channel?: "sms" | "whatsapp" | "email";
                     captcha_token?: string;
                 };
             };
@@ -4681,8 +4716,11 @@ export interface operations {
                     kind: "phone_number" | "email";
                     new_value: string;
                     current_password: string;
-                    /** @enum {string} */
-                    channel: "sms" | "whatsapp" | "email";
+                    /**
+                     * @description Optional. Omitted — phone: WhatsApp (SMS when WhatsApp is unavailable), email: email. whatsapp — WhatsApp, or SMS when WhatsApp is unavailable. sms / email — that channel only.
+                     * @enum {string}
+                     */
+                    channel?: "sms" | "whatsapp" | "email";
                 };
             };
         };
@@ -4750,8 +4788,11 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     kind: "phone_number" | "email";
-                    /** @enum {string} */
-                    channel: "sms" | "whatsapp" | "email";
+                    /**
+                     * @description Optional. Omitted — phone: WhatsApp (SMS when WhatsApp is unavailable), email: email. whatsapp — WhatsApp, or SMS when WhatsApp is unavailable. sms / email — that channel only.
+                     * @enum {string}
+                     */
+                    channel?: "sms" | "whatsapp" | "email";
                 };
             };
         };
