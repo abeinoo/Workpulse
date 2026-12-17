@@ -14,7 +14,11 @@ module WorkPulse
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     # Common ones are `templates`, `generators`, or `middleware`, for example.
-    config.autoload_lib(ignore: %w[assets development tasks])
+    config.autoload_lib(ignore: %w[assets development middleware tasks])
+
+    # Provider webhooks: no request parameter value reaches the logs.
+    require_relative "../lib/middleware/webhook_parameter_filter"
+    config.middleware.insert_before 0, Middleware::WebhookParameterFilter
 
     # Configuration for the application, engines, and railties goes here.
     #

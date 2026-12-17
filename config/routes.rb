@@ -242,6 +242,11 @@ Rails.application.routes.draw do
 
   get "up" => "rails/health#show", as: :rails_health_check
 
+  # Provider webhooks (outside /api; authenticated only by the provider's own
+  # scheme — Webhooks::MetaWhatsappController, owner decision D5 2026-12-17).
+  get  "webhooks/meta/whatsapp" => "webhooks/meta_whatsapp#verify",  as: :meta_whatsapp_webhook, format: false
+  post "webhooks/meta/whatsapp" => "webhooks/meta_whatsapp#receive", format: false
+
   # Business audit-failure dashboard (R3.1): read-only, monitor_audit_failures.
   resources :audit_failures, only: [ :index, :show ]
 

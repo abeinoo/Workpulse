@@ -89,23 +89,60 @@ deleted delivery become NULL.
 - Not added: a status-read endpoint. Without one, an API client sees the delivery state only in start and resend
   responses. Polling needs new public operations, which need separate approval (§7).
 
-## 6. Webhook security requirements (for the provider approval, CP-E)
+## 6. Webhook security (CP-E; Meta WhatsApp, owner decisions D1–D5, 2026-12-17)
 
-The intake is built and tested, but no HTTP route exists yet. When a provider is approved, its endpoint must:
+The first provider endpoint is the **Meta WhatsApp Cloud API** webhook (`Webhooks::MetaWhatsappController`, outside
+`/api`, D5). It is implemented and tested but **not live**: no credentials exist, nothing is deployed, and no Meta
+callback URL is configured. Owner configuration steps: [`docs/operations/meta_whatsapp_configuration.md`](../operations/meta_whatsapp_configuration.md).
 
-1. pass the **raw** request body and headers to `StatusCallbacks.ingest` before any parsing;
-2. authenticate with the provider's scheme in the adapter: an HMAC signature over timestamp and body, compared in
-   constant time, with a replay window of at most 5 minutes (as the fake adapter does);
-3. keep the signing secret only in `Rails.application.credentials.messaging.<provider>`;
-4. answer 401 on `:invalid_signature`, and 2xx otherwise. Answer 5xx when `listener_errors > 0`, so that the provider
-   retries; listeners are idempotent;
-5. skip CSRF and session handling, be rate limited per IP, keep request bodies out of logs (filter parameters), and be
-   listed in the authorization-enforcement pin.
+| Route | Authentication | Answers |
+|---|---|---|
+| `GET /webhooks/meta/whatsapp` | Subscription handshake only: `hub.mode=subscribe` and `hub.verify_token` equal, in constant time, to `messaging.meta_whatsapp.webhook_verify_token`; `hub.challenge` must be 1–128 of `[A-Za-z0-9_-]` | 200 with the challenge as `text/plain`; 400 when a parameter is missing; 403 otherwise (including when no token is configured) |
+| `POST /webhooks/meta/whatsapp` | `X-Hub-Signature-256: sha256=<hex>`, HMAC-SHA256 of the **raw** body keyed with the Meta App Secret (`messaging.meta_whatsapp.app_secret`), compared in constant time **before** the body is parsed | 401 invalid or missing signature · 404 no App Secret configured · 413 body over 256 KiB · 415 not `application/json` · 411 no `Content-Length` · 500 when a listener failed (Meta retries; listeners are idempotent) · 200 otherwise. Every response body is empty |
+
+The verify token never authenticates a POST, and the App Secret never authenticates the GET. IP addresses are not
+used as authentication.
+
+**Replay protection (D3).** Meta signs the body only; its webhook carries no signed timestamp, and Meta retries an
+unacknowledged notification for up to 7 days. A timestamp window would therefore be fictitious and is deliberately
+**not** implemented (this replaces the earlier "replay window of at most 5 minutes" requirement, which still applies
+to the fake adapter). Replay safety comes from idempotency instead: every status becomes one event with
+`provider_event_id = "<wamid>:<status>"`, recorded once under the unique index on `(provider, provider_event_id)`;
+a replayed or retried notification records nothing new, and `Verification::DeliveryStatus` is idempotent and ignores
+out-of-order or superseded updates.
+
+**Status mapping.** Meta `sent` → `accepted` (never a reason to fall back), `delivered`, `read`, `failed`. A failure is
+classified by Meta's numeric error code: recipient-specific codes (130403, 131021, 131026, 131047, 131049, 131050,
+131056) never count towards the WhatsApp circuit breaker; temporary codes (2, 4, 80007, 130429, 131000, 131016,
+131057, 133004) are transient; every other or missing code is provider-wide. Only `meta:<numeric code>` is
+recorded — never Meta's message text or details.
+
+**Incoming user messages (D4)** are acknowledged with 200 and dropped: not stored, not answered. Other webhook fields,
+other objects, unknown statuses, and an authentic body that is malformed or nested deeper than 20 levels are
+acknowledged without recording anything.
+
+**Hardening.** `ActionController::API` (no session, cookie, CSRF token, Devise or Pundit); no parameter wrapping;
+rate limits per IP (GET 30 / hour, POST 600 / minute, via `Api::RateLimitStore`); `Middleware::WebhookParameterFilter`
+replaces the parameter filter for `/webhooks/*` so the Rails request log shows every parameter value — and the
+query string in the logged path — as `[FILTERED]`. The controller writes one line, with outcome counts only. The
+webhook is outside `/api`, so it is not in the API authorization-enforcement register; its two actions and their
+authentication are pinned in `spec/requests/webhooks/meta_whatsapp_spec.rb`.
+
+**Sending adapter (D1).** `Messaging::Adapters::MetaWhatsapp#deliver` posts an approved WhatsApp *authentication*
+template (code as the body parameter and the copy-code button parameter). It is **disabled**: it is live-capable only
+when the access token, phone number id, API version, template name and template language are all configured, and no
+channel in `config/messaging.yml` selects it. Its HTTP transport refuses to run in the test environment.
+
+Secrets live only in `Rails.application.credentials.messaging.meta_whatsapp` (D2); non-secret settings (API version,
+template name and language) in `config/messaging.yml` `providers.meta_whatsapp`, left blank until the owner approves
+them.
 
 ## 7. Open items, each needing separate approval
 
-- **Providers and credentials (CP-E):** WhatsApp Business Solution Provider (BSP) and SMS provider choice, adapters,
-  approved WhatsApp templates, the public webhook route, and smoke tests before `live: true`.
+- **Providers and credentials (CP-E):** the Meta WhatsApp webhook and a disabled sending adapter are implemented
+  (§6). Still to approve separately: Meta credentials, the authentication template name and language, the API
+  version, deploying the webhook, the public callback URL and its registration in Meta, the SMS provider, smoke tests,
+  and selecting the adapter / `live: true`.
 - **Running the migration** in Development and then Production (CP-B).
 - **Optional:** `GET` status endpoints for authenticated and registration challenges, so clients can show "delivered" or
   "failed" without a resend.
@@ -132,3 +169,19 @@ The intake is built and tested, but no HTTP route exists yet. When a provider is
   - listener dispatch, and error reports that give the class name only.
 - `spec/requests/api/v1/me/contact_verifications_spec.rb` covers the omitted channel → WhatsApp with `delivery_state`,
   and the resend after both channels fail.
+- `spec/requests/webhooks/meta_whatsapp_spec.rb` (Meta webhook) covers:
+  - the GET handshake: valid token, wrong token, wrong mode, malformed challenge, missing parameters, no token
+    configured, rate limit, no cookie, nothing in the logs;
+  - POST signatures: missing, malformed, wrong secret, tampered body; malformed JSON with an invalid (401) and a
+    valid (200) signature; 404 without an App Secret; 413, 415; 500 on a listener error;
+  - duplicate (retried) notifications recorded once; sent / delivered / read in any order; unknown message ids;
+    incoming user messages dropped; other fields and unexpected shapes acknowledged;
+  - no secret, signature, payload value, wamid or phone number in any log line;
+  - the circuit breaker: recipient vs. provider failures;
+  - end to end with WhatsApp routed through the Meta adapter (configuration and HTTP stubbed): delivered → no SMS;
+    `sent` only → no fallback; a late failure → old code invalid, one new SMS code, no resend, even when Meta retries
+    the notification; a failure after delivery → ignored.
+- `spec/services/messaging/adapters/meta_whatsapp_spec.rb` covers the disabled default (registered, selected by no
+  channel, not live-capable, blank settings, no network in test), the template request, error-code classification,
+  network failures, and the status parser.
+- `spec/lib/middleware/webhook_parameter_filter_spec.rb` covers the log filter for `/webhooks/*` only.

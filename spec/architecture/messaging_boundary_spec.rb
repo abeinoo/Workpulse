@@ -26,7 +26,8 @@ RSpec.describe "Messaging boundary" do
   end
 
   it "has no logging adapter (owner decision: a message must never be printed or logged)" do
-    expect(Messaging::Adapters::REGISTRY.keys).to contain_exactly("fake", "email")
+    # meta_whatsapp: Meta WhatsApp Cloud API (owner decision D1, 2026-12-17) — selected by no channel.
+    expect(Messaging::Adapters::REGISTRY.keys).to contain_exactly("fake", "email", "meta_whatsapp")
     adapter_code = Dir[Rails.root.join("app/services/messaging/adapters/*.rb")].map { |f| File.read(f) }.join
     expect(adapter_code).not_to match(/Rails\.logger|logger\.(info|debug|warn|error)|\bputs\b|\bp\(/)
   end
