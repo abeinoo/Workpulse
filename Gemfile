@@ -20,6 +20,8 @@ gem "stimulus-rails"
 gem "jbuilder"
 gem "devise"
 gem "pundit"
+# Google Sign-In: OIDC ID-token signature and claim verification (docs/architecture/google_sign_in.md).
+gem "jwt", "~> 3.1"
 gem "phonelib"
 # Server-side QR codes for business registration links (OTP TQ-7)
 gem "rqrcode", "~> 3.1"

@@ -3526,6 +3526,7 @@ en:
       business_rule_violation: "The request could not be completed."
       rate_limited: "Too many requests. Please try again later."
       internal_error: "Something went wrong. Please try again."
+      service_unavailable: "A sign-in provider is temporarily unavailable. Please try again shortly, or sign in with your password."
       invalid_pagination: "page and per_page must be positive whole numbers."
       invalid_filter_format: "filter must be given as filter[name]=value."
       unknown_filter: "Unknown filter: %{name}."

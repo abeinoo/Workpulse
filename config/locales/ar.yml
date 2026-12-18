@@ -3533,6 +3533,7 @@ ar:
       business_rule_violation: "تعذر إتمام الطلب."
       rate_limited: "عدد كبير جداً من الطلبات. يرجى المحاولة لاحقاً."
       internal_error: "حدث خطأ ما. يرجى المحاولة مرة أخرى."
+      service_unavailable: "مزوّد تسجيل الدخول غير متاح مؤقتاً. يرجى المحاولة بعد قليل، أو تسجيل الدخول بكلمة المرور."
       invalid_pagination: "يجب أن تكون قيم page و per_page أعداداً صحيحة موجبة."
       invalid_filter_format: "يجب إرسال عوامل التصفية بصيغة filter[name]=value."
       unknown_filter: "عامل تصفية غير معروف: %{name}."

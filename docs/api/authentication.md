@@ -54,6 +54,22 @@ mobile app has moved to tokens (T-7). Design: `docs/api/token-authentication-des
 | Storage | keyed HMAC digests only; plaintext tokens exist only in the issuing response (and, for the 10-second refresh grace window, AR-encrypted on the used refresh-token row). Ended sessions are kept 1 year; their IP is erased after 90 days (T-6). |
 | Client rules | keep tokens in iOS Keychain / Android Keystore; never log them; HTTPS only. |
 
+## 1c. Google Sign-In (G-1…G-6, 2026-12-18)
+
+Off by default (`config/google_sign_in.yml`); every endpoint answers 404 until enabled. Design:
+`docs/architecture/google_sign_in.md`; client guide: `docs/api/google-sign-in-integration.md`.
+
+| Aspect | Behaviour |
+|---|---|
+| Nonce | `POST /api/v1/auth/google/nonce { purpose: sign_in \| link }` → `201 { nonce, purpose, expires_at }`. Single use, 10 minutes; `link` needs a signed-in user and is bound to them. |
+| Cookie sign-in | `POST /api/v1/auth/google/session { id_token, nonce }` → `200 { user: <the /auth/login payload> }`. Same Devise `sign_in`, CSRF rotation, browser login-CSRF rule and logout as `/auth/login`. |
+| Token sign-in | `POST /api/v1/auth/google/tokens { id_token, nonce, device }` → `201`, the `/auth/tokens` body (same issuer, lifetimes, refresh, revocation). |
+| Verification | Google ID token only (never an access token), verified by the `jwt` gem against Google's JWKS: RS256, `iss`, `aud` ∈ configured client ids, `exp`/`iat`/`nbf`, `nonce`. No client secret is used. |
+| Account | Only an account **already linked** to the token's `sub` signs in, and only if `active_for_authentication?` and not pending activation. No account is created or linked by email. |
+| Failure | One `401 unauthenticated` "Invalid credentials" for every refusal (no enumeration). `503 service_unavailable` (`Retry-After: 30`) when Google's keys cannot be obtained. |
+| Linking | `GET /api/v1/me/external_identities`; `POST /api/v1/me/external_identities/google { id_token, nonce, password }`; `DELETE … { password }`. Password re-entry; audited (`external_identity_linked` / `_unlinked`, fail-closed); unlinking keeps every session. |
+| Rate limits | nonce 30 / 15 min / IP; sign-in 20 / 5 min / IP (each endpoint); link + unlink 10 / 15 min / user. |
+
 ## 2. Device realm — biometric device token
 
 Used only by `POST /api/v1/attendance/punch`.

@@ -123,7 +123,7 @@ module ArchitectureTools
 
       # Organization & Access (§4).
       [ %r{\Aapp/models/organization_access/}, OA ],
-      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|api_session|api_access_token|api_refresh_token)\.rb\z}, OA ],
+      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|api_session|api_access_token|api_refresh_token|external_identity|external_identity_nonce)\.rb\z}, OA ],
       [ %r{\Aapp/services/(organization_access|users|approvals)/}, OA ],
       [ %r{\Aapp/jobs/organization_access/}, OA ],
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
@@ -206,7 +206,7 @@ module ArchitectureTools
     # (constants, not files: a model file maps through its constant).
     MODEL_OWNERS = {
       OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope BusinessRegistrationLink
-               RegistrationRequest ApiSession ApiAccessToken ApiRefreshToken],
+               RegistrationRequest ApiSession ApiAccessToken ApiRefreshToken ExternalIdentity ExternalIdentityNonce],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest
                EvaluationTemplate EvaluationCriterion PerformanceReview PerformanceReviewScore PerformanceObservation

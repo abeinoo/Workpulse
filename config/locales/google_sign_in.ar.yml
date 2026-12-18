@@ -1,0 +1,12 @@
+ar:
+  google_sign_in:
+    errors:
+      invalid_credentials: "بيانات الدخول غير صحيحة"
+      token_invalid: "تعذر التحقق من تسجيل الدخول عبر Google. يرجى المحاولة مرة أخرى."
+      password_invalid: "كلمة المرور غير صحيحة."
+      email_unverified: "البريد الإلكتروني لحساب Google هذا غير موثّق."
+      already_linked: "لا يمكن ربط حساب Google هذا. هو أو حساب Google آخر مرتبط بالفعل."
+      not_linked: "لا يوجد حساب Google مرتبط بحسابك."
+      last_sign_in_method: "لا يمكن إلغاء ربط Google لأن حسابك لا يملك طريقة أخرى لتسجيل الدخول."
+      link_failed: "تعذر تسجيل التغيير. يرجى المحاولة مرة أخرى."
+      unavailable: "تسجيل الدخول عبر Google غير متاح مؤقتاً. يرجى المحاولة بعد قليل، أو تسجيل الدخول بكلمة المرور."

@@ -54,6 +54,7 @@ direct:
   - expense_tags
   - expense_types
   - expenses
+  - external_identities
   - financial_adjustments
   - goods_receipts
   - holidays
@@ -217,6 +218,10 @@ infrastructure:
     reason: Derived image variants of a blob (same ownership rule as active_storage_blobs).
   solid_cable_messages:              { reason: Solid Cable pub/sub transport (no Turbo / Action Cable broadcasts exist today). }
   messaging_channel_states:          { reason: Messaging circuit-breaker state, one row per channel; no business data. }
+  external_identity_nonces:
+    reason: >-
+      Single-use Google Sign-In nonces (10 minutes); keyed digests only. A sign-in nonce is anonymous and a link
+      nonce carries only a keyed digest of the requesting user, so no row holds business data.
   solid_cache_entries:               { reason: Solid Cache store; tenant-relevant keys must include the business id. }
   solid_queue_blocked_executions:    { reason: Solid Queue job state. }
   solid_queue_claimed_executions:    { reason: Solid Queue job state. }

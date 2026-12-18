@@ -686,7 +686,8 @@ components:
             code:
               type: string
               enum: [bad_request, unauthenticated, forbidden, not_found, conflict,
-                     validation_failed, business_rule_violation, rate_limited, internal_error]
+                     validation_failed, business_rule_violation, rate_limited, internal_error,
+                     service_unavailable]
             message: { type: string }
             details:
               type: array
@@ -2070,6 +2071,157 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/StandardOk" }
         "401": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/google/nonce:
+    post:
+      operationId: createGoogleSignInNonce
+      tags: [Authentication]
+      summary: Single-use OIDC nonce (10 minutes) to pass to Google before a Google sign-in or link
+      security: []
+      description: >-
+        purpose=sign_in is public; purpose=link needs a signed-in user (cookie or Bearer) and the nonce is bound to
+        that user. Pass the returned nonce to Google Identity Services / the native Google SDK as the `nonce`
+        parameter and send it back with the ID token. 404 while Google Sign-In is disabled. Never cached.
+        Rate limit 30 / 15 minutes per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose]
+              properties:
+                purpose: { type: string, enum: [sign_in, link] }
+      responses:
+        "201":
+          description: Nonce issued. data = { nonce, purpose, expires_at }.
+          content: { application/json: { schema: { $ref: "#/components/schemas/StandardSuccess" } } }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/google/session:
+    post:
+      operationId: loginWithGoogleSession
+      tags: [Authentication]
+      summary: Google Sign-In into the Devise session cookie (same session, payload and logout as /auth/login)
+      security: []
+      description: >-
+        Verifies the Google ID token (signature, iss, aud, exp, iat, nonce) and signs in the account LINKED to its
+        `sub`. Never creates or auto-links an account. Every refusal (invalid or expired token, wrong audience or
+        issuer, used or unknown nonce, unlinked Google account, deactivated or not yet activated account) is the same
+        401 "Invalid credentials". A browser needs its session's CSRF token, as for /auth/login; the CSRF token
+        rotates on success. data = { user: <the /auth/login payload> }. 503 service_unavailable (Retry-After) when
+        Google's signing keys cannot be obtained. Rate limit 20 / 5 minutes per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_token, nonce]
+              properties:
+                id_token: { type: string, description: Google ID token (JWT). Never an access token. }
+                nonce: { type: string, description: The nonce from POST /api/v1/auth/google/nonce (purpose sign_in). }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+        "503": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/google/tokens:
+    post:
+      operationId: createApiTokensWithGoogle
+      tags: [Authentication]
+      summary: Google Sign-In into the API token realm (same body, lifetimes, refresh and logout as /auth/tokens)
+      security: []
+      description: >-
+        Same verification and refusals as /auth/google/session; issues an API session through the existing token
+        issuer (no cookie). 404 while API tokens or Google Sign-In are disabled. Rate limit 20 / 5 minutes per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_token, nonce]
+              properties:
+                id_token: { type: string }
+                nonce: { type: string }
+                device:
+                  type: object
+                  properties:
+                    name: { type: string }
+                    platform: { type: string, enum: [ios, android, web, other] }
+                    app_version: { type: string }
+                    install_id: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+        "503": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/external_identities:
+    get:
+      operationId: listMyExternalIdentities
+      tags: [Authentication]
+      summary: The signed-in user's live Google link (provider, email, linked_at, last_sign_in_at)
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/external_identities/google:
+    post:
+      operationId: linkMyGoogleAccount
+      tags: [Authentication]
+      summary: Link a Google account to the signed-in account (current password + ID token with a link nonce)
+      description: >-
+        Errors (details[0].code): google.password_invalid, google.token_invalid, google.email_unverified (422);
+        google.already_linked (409 — this Google account, or another one, is already linked); google.unavailable (503).
+        Rate limit 10 / 15 minutes per user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_token, nonce, password]
+              properties:
+                id_token: { type: string }
+                nonce: { type: string, description: From POST /api/v1/auth/google/nonce with purpose link. }
+                password: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+        "503": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      operationId: unlinkMyGoogleAccount
+      tags: [Authentication]
+      summary: Unlink the signed-in account's Google account (current password); existing sessions stay valid
+      description: >-
+        Errors (details[0].code): google.password_invalid, google.last_sign_in_method (422); google.not_linked (404).
+        Rate limit 10 / 15 minutes per user (shared with link).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/sessions:
     get:
       operationId: listApiSessions

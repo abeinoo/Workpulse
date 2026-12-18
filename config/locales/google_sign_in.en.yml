@@ -1,0 +1,12 @@
+en:
+  google_sign_in:
+    errors:
+      invalid_credentials: "Invalid credentials"
+      token_invalid: "The Google sign-in could not be verified. Please try again."
+      password_invalid: "The password is incorrect."
+      email_unverified: "This Google account's email address is not verified."
+      already_linked: "This Google account cannot be linked. It, or another Google account, is already linked."
+      not_linked: "No Google account is linked to your account."
+      last_sign_in_method: "Google cannot be unlinked because your account has no other way to sign in."
+      link_failed: "The change could not be recorded. Please try again."
+      unavailable: "Google sign-in is temporarily unavailable. Please try again shortly, or sign in with your password."

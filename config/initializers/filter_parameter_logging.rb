@@ -13,5 +13,7 @@ Rails.application.config.filter_parameters += [
   # One-time codes (OTP design §12): `otp_code` is already covered by :otp; a
   # bare `code` parameter is filtered by exact name (a partial :code would also
   # hide employee_code, country_code, … and change model #inspect output).
-  /\Acode\z/i
+  /\Acode\z/i,
+  # Google Sign-In: the single-use OIDC nonce (the ID token is covered by :token).
+  :nonce
 ]

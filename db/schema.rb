@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -892,6 +892,41 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_100000) do
     t.index ["source_recurring_expense_id"], name: "index_expenses_on_source_recurring_expense_id"
     t.index ["voided_by_id"], name: "index_expenses_on_voided_by_id"
     t.check_constraint "NOT unallocated OR branch_id IS NULL AND is_shared = false AND source_payroll_period_id IS NOT NULL", name: "expenses_unallocated_payroll_only"
+  end
+
+  create_table "external_identities", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "user_id", null: false
+    t.string "provider", null: false
+    t.string "subject", limit: 255, null: false
+    t.string "email"
+    t.datetime "linked_at", null: false
+    t.datetime "last_sign_in_at"
+    t.datetime "unlinked_at"
+    t.bigint "unlinked_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_external_identities_on_business_id"
+    t.index ["provider", "subject"], name: "index_external_identities_one_live_per_subject", unique: true, where: "(unlinked_at IS NULL)"
+    t.index ["unlinked_by_id"], name: "index_external_identities_on_unlinked_by_id"
+    t.index ["user_id", "business_id"], name: "index_external_identities_on_user_and_business"
+    t.index ["user_id", "provider"], name: "index_external_identities_one_live_per_user", unique: true, where: "(unlinked_at IS NULL)"
+    t.check_constraint "provider::text = 'google'::text", name: "external_identities_provider_check"
+    t.check_constraint "subject::text <> ''::text", name: "external_identities_subject_present"
+    t.check_constraint "unlinked_by_id IS NULL OR unlinked_at IS NOT NULL", name: "external_identities_unlink_pair"
+  end
+
+  create_table "external_identity_nonces", force: :cascade do |t|
+    t.string "nonce_digest", limit: 64, null: false
+    t.string "purpose", null: false
+    t.string "user_binding", limit: 64
+    t.datetime "expires_at", null: false
+    t.datetime "consumed_at"
+    t.datetime "created_at", null: false
+    t.index ["expires_at"], name: "index_external_identity_nonces_on_expires_at"
+    t.index ["nonce_digest"], name: "index_external_identity_nonces_on_nonce_digest", unique: true
+    t.check_constraint "(purpose::text = 'link'::text) = (user_binding IS NOT NULL)", name: "external_identity_nonces_link_binding"
+    t.check_constraint "purpose::text = ANY (ARRAY['sign_in'::character varying, 'link'::character varying]::text[])", name: "external_identity_nonces_purpose_check"
   end
 
   create_table "financial_adjustments", force: :cascade do |t|
@@ -3141,6 +3176,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_100000) do
     t.index ["business_id"], name: "index_users_on_business_id"
     t.index ["department_id"], name: "index_users_on_department_id"
     t.index ["email"], name: "index_users_on_email", unique: true
+    t.index ["id", "business_id"], name: "index_users_on_id_and_business_id", unique: true
     t.index ["identity_card_number"], name: "index_users_on_identity_card_number", unique: true
     t.index ["permission_role_id"], name: "index_users_on_permission_role_id"
     t.index ["phone_number"], name: "index_users_on_phone_number", unique: true
@@ -3378,6 +3414,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_100000) do
   add_foreign_key "expenses", "users", column: "cancelled_by_id"
   add_foreign_key "expenses", "users", column: "created_by_id"
   add_foreign_key "expenses", "users", column: "voided_by_id"
+  add_foreign_key "external_identities", "businesses"
+  add_foreign_key "external_identities", "users", column: "unlinked_by_id", on_delete: :nullify
+  add_foreign_key "external_identities", "users", column: ["user_id", "business_id"], primary_key: ["id", "business_id"], name: "fk_external_identities_user_same_business", on_delete: :cascade
   add_foreign_key "financial_adjustments", "businesses"
   add_foreign_key "financial_adjustments", "users", column: "actor_id"
   add_foreign_key "financial_adjustments", "users", column: "approved_by_id"
