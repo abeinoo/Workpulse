@@ -3,8 +3,8 @@ module Messaging
   # docs/architecture/otp_channel_fallback.md).
   #
   #   ingest(adapter_name:, raw_body:, headers:)
-  #     1. the adapter authenticates the callback (signature over the raw body
-  #        and a timestamp) BEFORE anything is parsed or stored — an invalid
+  #     1. the adapter authenticates the callback (its provider's signature over
+  #        the raw body) BEFORE anything is parsed or stored — an invalid
   #        callback changes nothing and is answered :invalid_signature;
   #     2. each event is matched to its delivery by (provider, provider message
   #        id) and recorded once in messaging_delivery_events — a repeated
@@ -16,8 +16,8 @@ module Messaging
   #        callback the provider retries after a listener error is safe and
   #        completes the work.
   #
-  # Nothing here logs; listener errors are reported by class name only. The
-  # HTTP endpoint that calls ingest is added together with an approved provider.
+  # Nothing here logs; listener errors are reported by class name only. HTTP
+  # endpoint: Webhooks::MetaWhatsappController (Meta WhatsApp Cloud API).
   module StatusCallbacks
     class InvalidSignature < StandardError; end
     class ListenerFailed < StandardError; end

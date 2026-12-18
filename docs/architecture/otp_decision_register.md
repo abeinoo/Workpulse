@@ -97,7 +97,7 @@ Design and behaviour: [`otp_channel_fallback.md`](otp_channel_fallback.md). Migr
 | CP-B | Migration reviewed on a disposable test database. Development execution was approved and done on 2026-12-16 (exact reviewed file verified by SHA-256; all constraints and indexes verified valid). Production execution needs its own explicit approval |
 | CP-C | Every WhatsApp and SMS attempt counts towards the unchanged 5 / hour and 10 / day caps per destination. Recipient-specific failures (e.g. the number is not on WhatsApp) never count towards the WhatsApp circuit breaker; provider-wide failures do. If WhatsApp is unavailable before the start, the code goes by SMS directly |
 | CP-D | `channel` is optional for phone OTP requests (default WhatsApp when available); `delivery_state` (and `delivery_channel`) are added to OTP responses; OpenAPI and the pinned TypeScript client are updated |
-| CP-E | **Not approved:** real providers, credentials, a public webhook, real phone delivery. The work stays provider-neutral on the fake adapter |
+| CP-E | **Approved 2026-12-17 (D1–D5):** the Meta WhatsApp Cloud API webhook (`GET`/`POST /webhooks/meta/whatsapp`, verify token for GET, App Secret HMAC over the raw body for POST, no timestamp window — idempotent events instead; incoming messages acknowledged and dropped) and a Meta sending adapter that stays **disabled** (selected by no channel, not live-capable without credentials and an owner-approved template). Secrets in Rails credentials `messaging.meta_whatsapp.*`. **Not approved:** credentials, template name / language, deployment, the public callback URL, Meta app configuration, any SMS provider, real phone delivery, enabling OTP |
 
 ## 5. Implementation status (2026-12-11)
 

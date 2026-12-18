@@ -35,6 +35,13 @@ module Messaging
       )
     end
 
+    # Non-secret provider settings (config/messaging.yml providers.<name>),
+    # e.g. the Meta WhatsApp API version and approved template names. Empty
+    # when not configured. Secrets are never here (Rails credentials).
+    def provider(name)
+      raw.dig(:providers, name.to_s.to_sym) || {}
+    end
+
     # Phone channels: E.164 destinations whose country is on the channel's
     # allow-list (an empty list allows any country but keeps the channel from
     # being live). Email: a syntactically valid address.

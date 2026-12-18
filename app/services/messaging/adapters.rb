@@ -8,8 +8,9 @@ module Messaging
   # message (which may carry a one-time code) must never be printed or logged.
   module Adapters
     REGISTRY = {
-      "fake"  => "Messaging::Adapters::Fake",
-      "email" => "Messaging::Adapters::Email"
+      "fake"          => "Messaging::Adapters::Fake",
+      "email"         => "Messaging::Adapters::Email",
+      "meta_whatsapp" => "Messaging::Adapters::MetaWhatsapp"
     }.freeze
 
     class Unknown < ArgumentError; end
