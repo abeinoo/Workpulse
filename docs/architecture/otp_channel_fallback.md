@@ -122,9 +122,14 @@ other objects, unknown statuses, and an authentic body that is malformed or nest
 acknowledged without recording anything.
 
 **Hardening.** `ActionController::API` (no session, cookie, CSRF token, Devise or Pundit); no parameter wrapping;
-rate limits per IP (GET 30 / hour, POST 600 / minute, via `Api::RateLimitStore`); `Middleware::WebhookParameterFilter`
-replaces the parameter filter for `/webhooks/*` so the Rails request log shows every parameter value — and the
-query string in the logged path — as `[FILTERED]`. The controller writes one line, with outcome counts only. The
+rate limits per client IP in separate buckets (GET 30 / hour, POST 600 / minute, via `Api::RateLimitStore`; forwarded
+headers count only from a trusted proxy); `Middleware::WebhookRequestGuard`, at the front of the middleware stack,
+answers 413 / 411 / 400 for a body over 256 KiB, a POST without `Content-Length` or a malformed one, and keeps Rails
+from parsing the body at all, so the adapter's parse after the HMAC check is the only one; `Middleware::WebhookParameterFilter`
+replaces the parameter filter for `/webhooks/*` (router-normalized path) so the Rails request log shows every
+parameter value — and the query string in the logged path — as `[FILTERED]`. The reverse proxy must still limit the
+body size, keep the query string out of its logs and pass the real client address
+(`docs/operations/meta_whatsapp_configuration.md` §5). The controller writes one line, with outcome counts only. The
 webhook is outside `/api`, so it is not in the API authorization-enforcement register; its two actions and their
 authentication are pinned in `spec/requests/webhooks/meta_whatsapp_spec.rb`.
 

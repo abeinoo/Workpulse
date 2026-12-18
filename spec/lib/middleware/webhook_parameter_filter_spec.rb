@@ -12,9 +12,18 @@ RSpec.describe Middleware::WebhookParameterFilter do
     )
   end
 
+  it "also covers the path variants the router accepts (repeated and trailing slashes)" do
+    %w[//webhooks/meta/whatsapp /webhooks//meta/whatsapp/ /webhooks/meta/whatsapp/].each do |path|
+      middleware.call("PATH_INFO" => path, "action_dispatch.parameter_filter" => [ :password ])
+      expect(seen[:filter]).to eq(described_class::FILTER_EVERYTHING), path
+    end
+  end
+
   it "leaves the application's filter unchanged everywhere else" do
-    middleware.call("PATH_INFO" => "/api/v1/me", "action_dispatch.parameter_filter" => [ :password ])
-    expect(seen[:filter]).to eq([ :password ])
+    [ "/api/v1/me", "/webhooksx/meta", "/" ].each do |path|
+      middleware.call("PATH_INFO" => path, "action_dispatch.parameter_filter" => [ :password ])
+      expect(seen[:filter]).to eq([ :password ]), path
+    end
   end
 
   it "runs before every other middleware" do

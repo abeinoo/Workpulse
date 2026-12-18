@@ -18,6 +18,15 @@ module Webhooks
   # the only authentication, and they never stand in for each other. Request
   # parameters (body and query) are filtered out of the logs entirely by
   # Middleware::WebhookParameterFilter. The only log line is an outcome count.
+  #
+  # Middleware::WebhookRequestGuard runs first: it refuses bodies over 256 KiB
+  # (413) before anything reads them and stops Rails from parsing the body at
+  # all, so the only parse is the adapter's, after the signature matched. The
+  # size check below is a second layer. Neither replaces the reverse proxy's
+  # body limit (docs/operations/meta_whatsapp_configuration.md §5).
+  #
+  # Rate limits: separate buckets for the handshake and for notifications,
+  # keyed per client address (#rate_limit_client_ip).
   class MetaWhatsappController < ActionController::API
     ADAPTER        = "meta_whatsapp".freeze
     MAX_BODY_BYTES = 256.kilobytes
@@ -27,9 +36,9 @@ module Webhooks
     wrap_parameters false
 
     rate_limit to: 30,  within: 1.hour,   only: :verify,  name: "meta-whatsapp-webhook-verify",
-               store: Api::RateLimitStore, with: -> { head :too_many_requests }
+               by: -> { rate_limit_client_ip }, store: Api::RateLimitStore, with: -> { head :too_many_requests }
     rate_limit to: 600, within: 1.minute, only: :receive, name: "meta-whatsapp-webhook-receive",
-               store: Api::RateLimitStore, with: -> { head :too_many_requests }
+               by: -> { rate_limit_client_ip }, store: Api::RateLimitStore, with: -> { head :too_many_requests }
 
     def verify
       mode, token, challenge = params.values_at("hub.mode", "hub.verify_token", "hub.challenge").map(&:to_s)
@@ -58,6 +67,30 @@ module Webhooks
     end
 
     private
+
+    # The client a rate-limit bucket belongs to. When the request reached Rails
+    # from a trusted proxy (Thruster, behind Nginx — config.action_dispatch
+    # .trusted_proxies, Rails' loopback/private default), this is
+    # request.remote_ip: the right-most X-Forwarded-For entry that is not a
+    # trusted proxy, i.e. the address Nginx itself saw. Entries a client adds
+    # to the left of it are ignored. When the direct peer is NOT a trusted
+    # proxy, its own address is used and any forwarded header it sent is
+    # ignored, so it can neither pick nor rotate its bucket (Rails' remote_ip
+    # alone would trust the header in that case). (Contradicting Client-IP and
+    # X-Forwarded-For headers never get here: Rails' IP-spoofing check raises
+    # in Rails::Rack::Logger first, for every path.)
+    def rate_limit_client_ip
+      peer = request.remote_addr.to_s
+      trusted_proxy?(peer) ? request.remote_ip : peer
+    end
+
+    def trusted_proxy?(address)
+      ip = IPAddr.new(address).native
+      proxies = Rails.application.config.action_dispatch.trusted_proxies || ActionDispatch::RemoteIp::TRUSTED_PROXIES
+      Array(proxies).any? { |proxy| proxy.is_a?(IPAddr) ? proxy.include?(ip) : proxy.to_s == address }
+    rescue IPAddr::Error
+      false
+    end
 
     def status_for(outcome)
       case outcome.status
