@@ -106,6 +106,16 @@ Rails.application.routes.draw do
       delete "auth/sessions",        to: "auth/sessions#destroy_all"
       delete "auth/sessions/:id",    to: "auth/sessions#destroy"
 
+      # Google Sign-In (docs/architecture/google_sign_in.md; G-1…G-6). 404 until
+      # config/google_sign_in.yml enables it. Issues the existing cookie session
+      # or API tokens; never creates or auto-links an account.
+      post   "auth/google/nonce",               to: "auth/google_nonces#create"
+      post   "auth/google/session",             to: "auth/google_sessions#create"
+      post   "auth/google/tokens",              to: "auth/google_tokens#create"
+      get    "me/external_identities",          to: "me/external_identities#index"
+      post   "me/external_identities/google",   to: "me/external_identities#create"
+      delete "me/external_identities/google",   to: "me/external_identities#destroy"
+
       # Only actions the API serves are routed (BUG-047; spec/routing/api_routes_resolve_spec.rb).
       # There is no users, businesses or branches API — only the nested salary profiles.
       resources :users, only: [] do

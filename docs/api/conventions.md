@@ -88,6 +88,7 @@ removed only in a future API version.
 | `business_rule_violation` | 422 | `render_service_failure(result)` for a failed service Result |
 | `rate_limited` | 429 | `rate_limit … with: -> { render_rate_limited(retry_after:) }` (+ `Retry-After`) |
 | `internal_error` | 500 | any other exception (details only in logs / error reporting) |
+| `service_unavailable` | 503 | an external identity provider is unreachable (Google Sign-In key fetch; `Retry-After`) |
 
 Messages are localized (`api.errors.*` in `config/locales/{en,ar}.yml`) using the
 existing locale resolution (user → session → business → default).

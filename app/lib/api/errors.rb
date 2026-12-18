@@ -14,7 +14,8 @@ module Api
       validation_failed:       :unprocessable_content, # 422
       business_rule_violation: :unprocessable_content, # 422
       rate_limited:            :too_many_requests,     # 429
-      internal_error:          :internal_server_error  # 500
+      internal_error:          :internal_server_error, # 500
+      service_unavailable:     :service_unavailable    # 503 — an external provider (Google Sign-In) is unreachable
     }.freeze
 
     CODES = STATUS_BY_CODE.keys.freeze

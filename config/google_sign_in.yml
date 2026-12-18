@@ -1,0 +1,22 @@
+# Google Sign-In (docs/architecture/google_sign_in.md; owner decisions G-1…G-6).
+#
+# enabled    — OFF by default (G-6): deploying the code activates nothing. The
+#              /api/v1/auth/google/* and /api/v1/me/external_identities*
+#              endpoints answer 404 until an operator turns this on for the
+#              environment AND at least one client id is configured.
+# client_ids — the Google OAuth client ids whose ID tokens are accepted (the
+#              `aud` claim): the web client id and, where native apps request
+#              ID tokens for their own client, those ids too. Client ids are
+#              public identifiers, not secrets. The backend never uses a
+#              Google client secret (it verifies ID tokens; it never exchanges
+#              authorization codes). GOOGLE_SIGN_IN_CLIENT_IDS (comma-separated)
+#              overrides this list when set.
+shared:
+  enabled: false
+  client_ids: []
+
+test:
+  enabled: true
+  client_ids:
+    - "test-web-client.apps.googleusercontent.com"
+    - "test-ios-client.apps.googleusercontent.com"

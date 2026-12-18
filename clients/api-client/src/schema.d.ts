@@ -668,6 +668,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/google/nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Single-use OIDC nonce (10 minutes) to pass to Google before a Google sign-in or link
+         * @description purpose=sign_in is public; purpose=link needs a signed-in user (cookie or Bearer) and the nonce is bound to that user. Pass the returned nonce to Google Identity Services / the native Google SDK as the `nonce` parameter and send it back with the ID token. 404 while Google Sign-In is disabled. Never cached. Rate limit 30 / 15 minutes per IP.
+         */
+        post: operations["createGoogleSignInNonce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Google Sign-In into the Devise session cookie (same session, payload and logout as /auth/login)
+         * @description Verifies the Google ID token (signature, iss, aud, exp, iat, nonce) and signs in the account LINKED to its `sub`. Never creates or auto-links an account. Every refusal (invalid or expired token, wrong audience or issuer, used or unknown nonce, unlinked Google account, deactivated or not yet activated account) is the same 401 "Invalid credentials". A browser needs its session's CSRF token, as for /auth/login; the CSRF token rotates on success. data = { user: <the /auth/login payload> }. 503 service_unavailable (Retry-After) when Google's signing keys cannot be obtained. Rate limit 20 / 5 minutes per IP.
+         */
+        post: operations["loginWithGoogleSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Google Sign-In into the API token realm (same body, lifetimes, refresh and logout as /auth/tokens)
+         * @description Same verification and refusals as /auth/google/session; issues an API session through the existing token issuer (no cookie). 404 while API tokens or Google Sign-In are disabled. Rate limit 20 / 5 minutes per IP.
+         */
+        post: operations["createApiTokensWithGoogle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/external_identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user's live Google link (provider, email, linked_at, last_sign_in_at) */
+        get: operations["listMyExternalIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/external_identities/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a Google account to the signed-in account (current password + ID token with a link nonce)
+         * @description Errors (details[0].code): google.password_invalid, google.token_invalid, google.email_unverified (422); google.already_linked (409 — this Google account, or another one, is already linked); google.unavailable (503). Rate limit 10 / 15 minutes per user.
+         */
+        post: operations["linkMyGoogleAccount"];
+        /**
+         * Unlink the signed-in account's Google account (current password); existing sessions stay valid
+         * @description Errors (details[0].code): google.password_invalid, google.last_sign_in_method (422); google.not_linked (404). Rate limit 10 / 15 minutes per user (shared with link).
+         */
+        delete: operations["unlinkMyGoogleAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/sessions": {
         parameters: {
             query?: never;
@@ -3098,7 +3199,7 @@ export interface components {
             success: false;
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "validation_failed" | "business_rule_violation" | "rate_limited" | "internal_error";
+                code: "bad_request" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "validation_failed" | "business_rule_violation" | "rate_limited" | "internal_error" | "service_unavailable";
                 message: string;
                 details: {
                     field?: string;
@@ -4908,6 +5009,158 @@ export interface operations {
         responses: {
             200: components["responses"]["StandardOk"];
             401: components["responses"]["StandardFailure"];
+        };
+    };
+    createGoogleSignInNonce: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    purpose: "sign_in" | "link";
+                };
+            };
+        };
+        responses: {
+            /** @description Nonce issued. data = { nonce, purpose, expires_at }. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"];
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            401: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    loginWithGoogleSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Google ID token (JWT). Never an access token. */
+                    id_token: string;
+                    /** @description The nonce from POST /api/v1/auth/google/nonce (purpose sign_in). */
+                    nonce: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+            503: components["responses"]["StandardFailure"];
+        };
+    };
+    createApiTokensWithGoogle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id_token: string;
+                    nonce: string;
+                    device?: {
+                        name?: string;
+                        /** @enum {string} */
+                        platform?: "ios" | "android" | "web" | "other";
+                        app_version?: string;
+                        install_id?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+            503: components["responses"]["StandardFailure"];
+        };
+    };
+    listMyExternalIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    linkMyGoogleAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id_token: string;
+                    /** @description From POST /api/v1/auth/google/nonce with purpose link. */
+                    nonce: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+            503: components["responses"]["StandardFailure"];
+        };
+    };
+    unlinkMyGoogleAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
         };
     };
     listApiSessions: {
