@@ -58,6 +58,7 @@ services:
 
       # Logging
       RAILS_LOG_LEVEL:      ${RAILS_LOG_LEVEL:-info}
+      LOG_REQUESTS:         "false"
 
       # Cloudflare R2 — ActiveStorage in production uses the :cloudflare service.
       # Create API tokens in the Cloudflare dashboard → R2 → Manage API tokens.
