@@ -1,24 +1,33 @@
 module OrganizationAccess
   module Identity
     module Google
-      # Resolves a verified Google ID token to the WorkPulse user it is LINKED
-      # to (docs/architecture/google_sign_in.md §7). The caller then issues the
-      # existing WorkPulse session (Devise sign_in) or API tokens (ApiTokens::Issuer)
-      # — Google is never the session authority.
+      # Resolves a verified Google ID token to a WorkPulse user
+      # (docs/architecture/google_sign_in.md §7; docs/architecture/authentication_modernization.md §6).
+      # The caller then issues the existing WorkPulse session (Devise sign_in)
+      # or API tokens (ApiTokens::Issuer) — Google is never the session
+      # authority, and no one-time code is asked for.
       #
-      # Refused with the same :invalid outcome, whatever the reason: an invalid,
-      # expired or foreign token; a wrong, used or expired nonce; a Google
-      # account that is not linked (G-1: no account is created or linked here,
-      # and the email is never used to find one); a deactivated account; an
-      # account still pending activation. :unavailable only when Google's keys
-      # cannot be obtained. The reason goes to the log, never to the client.
+      #   1. the nonce must be live and unused; the token is verified
+      #      (IdTokenVerifier) and the nonce consumed;
+      #   2. a LIVE link for the Google subject → that account, if it may sign
+      #      in (active, activated, same business);
+      #   3. no link → AutoLink (verified, authoritative, exactly matching
+      #      email; owner decision 2026-12-19).
+      #
+      # Errors: :invalid — one opaque answer for every token / nonce problem
+      # (the reason goes to the log only); :unavailable — Google's keys cannot
+      # be obtained. After a valid token only: :email_unverified, :no_account,
+      # :account_inactive, :account_pending_activation, :account_unavailable,
+      # :identity_conflict, :audit_failed (record: the account concerned, if any,
+      # for next steps only). Never creates an account.
       class SignIn
         Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
 
         PURPOSE = "sign_in".freeze
 
-        def initialize(verifier: IdTokenVerifier.new)
+        def initialize(verifier: IdTokenVerifier.new, auto_link: AutoLink.new)
           @verifier = verifier
+          @auto_link = auto_link
         end
 
         def call(id_token:, nonce:, now: Time.current)
@@ -28,24 +37,37 @@ module OrganizationAccess
           return refuse(verified.error == :unavailable ? :unavailable : :token, error: verified.error) unless verified.ok?
           return refuse(:nonce) unless Nonces.consume!(nonce: nonce, purpose: PURPOSE, now: now)
 
-          identity = ExternalIdentity.live.includes(:user).find_by(provider: PROVIDER, subject: verified.record.subject)
-          return refuse(:not_linked) if identity.nil?
+          claims = verified.record
+          identity = ExternalIdentity.live.includes(:user).find_by(provider: PROVIDER, subject: claims.subject)
+          identity ? sign_in_linked(identity, now) : auto_link(claims, now)
+        end
 
+        private
+
+        def sign_in_linked(identity, now)
           user = identity.user
-          return refuse(:account) unless eligible?(user, identity)
+          return refuse(:business_mismatch) unless user.present? && identity.business_id == user.business_id
+
+          outcome = SignInEligibility.linked_outcome(user)
+          return outcome_failure(outcome, :linked, account: user) unless outcome == :eligible
 
           ExternalIdentity.where(id: identity.id).update_all(last_sign_in_at: now)
           Result.new(ok: true, record: user)
         end
 
-        private
+        def auto_link(claims, now)
+          linked = @auto_link.call(claims: claims, now: now)
+          return outcome_failure(linked.error, :auto_link, account: linked.record) unless linked.ok?
 
-        # The same account rules as the password login (active_for_authentication?),
-        # plus: an account still pending activation (no password yet) is never
-        # signed in through Google.
-        def eligible?(user, identity)
-          user.present? && user.active_for_authentication? && !user.pending_activation? &&
-            identity.business_id == user.business_id
+          Rails.logger.info({ event: "google_sign_in.auto_linked", user_id: linked.record.id }.to_json)
+          Result.new(ok: true, record: linked.record)
+        end
+
+        # account: the account an account outcome concerns, so the caller can
+        # tell which next steps its business offers; never rendered.
+        def outcome_failure(error, path, account: nil)
+          Rails.logger.info({ event: "google_sign_in.refused", reason: error, path: path }.to_json)
+          Result.new(ok: false, error: error, record: account)
         end
 
         def refuse(reason, error: :invalid)

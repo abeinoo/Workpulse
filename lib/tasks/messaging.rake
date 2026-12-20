@@ -15,4 +15,23 @@ namespace :messaging do
     Messaging::CircuitBreaker.reset!(args.fetch(:channel))
     puts "#{args[:channel]}: breaker closed (manual)"
   end
+
+  # Operator-only email delivery check (docs/operations/resend_email_configuration.md §5).
+  # Sends one fixed message without a code; prints no recipient, content or secret.
+  # "accepted" means the SMTP server took the message — NOT that it reached the inbox.
+  desc "Send one fixed test email (no code): messaging:smoke_test_email[recipient] CONFIRM=yes"
+  task :smoke_test_email, [ :recipient ] => :environment do |_task, args|
+    abort "Refused: set CONFIRM=yes to send one test email." unless ENV["CONFIRM"] == "yes"
+
+    outcome = Messaging::SmokeTest.email(recipient: args[:recipient])
+    case outcome.status
+    when :accepted
+      puts "accepted by the SMTP server (reference #{outcome.reference}). " \
+           "Not proof of delivery: confirm in the Resend dashboard and in the inbox."
+    when :failed
+      abort "failed: #{outcome.error_code} (reference #{outcome.reference})"
+    else
+      abort "refused: #{outcome.error_code}"
+    end
+  end
 end

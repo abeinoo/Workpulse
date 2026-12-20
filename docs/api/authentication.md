@@ -65,10 +65,24 @@ Off by default (`config/google_sign_in.yml`); every endpoint answers 404 until e
 | Cookie sign-in | `POST /api/v1/auth/google/session { id_token, nonce }` → `200 { user: <the /auth/login payload> }`. Same Devise `sign_in`, CSRF rotation, browser login-CSRF rule and logout as `/auth/login`. |
 | Token sign-in | `POST /api/v1/auth/google/tokens { id_token, nonce, device }` → `201`, the `/auth/tokens` body (same issuer, lifetimes, refresh, revocation). |
 | Verification | Google ID token only (never an access token), verified by the `jwt` gem against Google's JWKS: RS256, `iss`, `aud` ∈ configured client ids, `exp`/`iat`/`nbf`, `nonce`. No client secret is used. |
-| Account | Only an account **already linked** to the token's `sub` signs in, and only if `active_for_authentication?` and not pending activation. No account is created or linked by email. |
-| Failure | One `401 unauthenticated` "Invalid credentials" for every refusal (no enumeration). `503 service_unavailable` (`Retry-After: 30`) when Google's keys cannot be obtained. |
+| Account | An account **linked** to the token's `sub` signs in if `active_for_authentication?` and not pending activation. *Since 2026-12-19:* with no link for `sub`, the first sign-in links automatically the account whose email equals Google's verified, authoritative email (§1d). No account or workspace is ever created. |
+| Failure | One `401 unauthenticated` "Invalid credentials" for every token or nonce problem. After a valid token: `422` `auth.no_account` / `auth.account_inactive` / `auth.account_pending_activation` / `auth.account_unavailable` / `google.email_unverified`, `409` `google.identity_conflict` (§1d). `503 service_unavailable` (`Retry-After: 30`) when Google's keys cannot be obtained. |
 | Linking | `GET /api/v1/me/external_identities`; `POST /api/v1/me/external_identities/google { id_token, nonce, password }`; `DELETE … { password }`. Password re-entry; audited (`external_identity_linked` / `_unlinked`, fail-closed); unlinking keeps every session. |
 | Rate limits | nonce 30 / 15 min / IP; sign-in 20 / 5 min / IP (each endpoint); link + unlink 10 / 15 min / user. |
+
+## 1d. Authentication modernization (owner-approved 2026-12-19)
+
+Design, contract, security review and migration proposal: `docs/architecture/authentication_modernization.md`.
+
+| Sign-in method | Status |
+|---|---|
+| Email one-time code — `POST /api/v1/auth/email_otp`, `…/resend`, `…/session`, `…/tokens` | New. Off by default (`config/authentication.yml` `email_otp`; also needs encryption and a live email channel). Issues the existing cookie session or API tokens. |
+| Continue with Google — `/auth/google/session`, `/auth/google/tokens` | First sign-in links automatically (verified, authoritative, exactly matching email). No one-time code. |
+| Ordinary password login — `POST /api/v1/auth/login`, `POST /api/v1/auth/tokens` | **Deprecated.** Works unchanged while `password_login` is on (default) and answers with `Deprecation` (+ `Sunset` when configured); `403 auth.password_login_disabled` when off. |
+
+Password **confirmation** of sensitive actions (Google link / unlink), activation (which sets the first
+password), administrative password reset, the user's own password change and the HTML sign-in pages are not
+affected by the `password_login` switch.
 
 ## 2. Device realm — biometric device token
 

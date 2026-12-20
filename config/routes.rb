@@ -106,9 +106,19 @@ Rails.application.routes.draw do
       delete "auth/sessions",        to: "auth/sessions#destroy_all"
       delete "auth/sessions/:id",    to: "auth/sessions#destroy"
 
+      # Passwordless email one-time-code sign-in (docs/architecture/authentication_modernization.md).
+      # 404 until config/authentication.yml enables it. Issues the existing cookie
+      # session or API tokens; never creates an account.
+      post   "auth/email_otp",          to: "auth/email_otps#create"
+      post   "auth/email_otp/resend",   to: "auth/email_otps#resend"
+      post   "auth/email_otp/session",  to: "auth/email_otps#create_session"
+      post   "auth/email_otp/tokens",   to: "auth/email_otps#create_tokens"
+
       # Google Sign-In (docs/architecture/google_sign_in.md; G-1…G-6). 404 until
       # config/google_sign_in.yml enables it. Issues the existing cookie session
-      # or API tokens; never creates or auto-links an account.
+      # or API tokens; never creates an account. A first sign-in links an
+      # existing account automatically only on a verified, authoritative,
+      # exactly matching email (authentication_modernization.md §6).
       post   "auth/google/nonce",               to: "auth/google_nonces#create"
       post   "auth/google/session",             to: "auth/google_sessions#create"
       post   "auth/google/tokens",              to: "auth/google_tokens#create"

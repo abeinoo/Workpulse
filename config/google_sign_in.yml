@@ -15,6 +15,13 @@ shared:
   enabled: false
   client_ids: []
 
+# Development: on only when GOOGLE_SIGN_IN_CLIENT_IDS is set locally (the
+# Git-ignored .env.development.local), so no client id is committed and a fresh
+# checkout stays off. Test and production are unaffected.
+development:
+  enabled: <%= ENV["GOOGLE_SIGN_IN_CLIENT_IDS"].to_s.strip.present? %>
+  client_ids: []
+
 test:
   enabled: true
   client_ids:

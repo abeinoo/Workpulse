@@ -93,6 +93,7 @@ here only so its stable ID and history are kept.
 | BUG-082 | Recurring expenses are judged due on the server's UTC calendar date, not each business's business day | Finance & Sales (recurring expenses) | Medium (an expense generated a day early or late around the business-day rollover; schedule attribution) | Confirmed (fixed-clock specs on the unchanged code, 2026-12-08) | **Resolved** by `4b253db2` (PR #209, merge `62835ac4`, 2026-12-08). Not deployed | — |
 | BUG-083 | API attendance summary report admits `view_employees` / `manage_employees` holders without `view_attendance` | Attendance & Payroll (JSON API report) | High (unauthorized read of per-employee attendance; branch-scoped) | Confirmed (code read, permissions audit 2026-11-28 F2) | **Resolved** — re-landed by PR #233 (merge `f363545c`, 2026-12-11) after PR #222 had been merged into its stale stack branch and never reached `main` (audit H2); not deployed | — |
 | BUG-084 | Payroll entry totals mix Float arithmetic into money; the minutes overtime override can round one cent off | Attendance & Payroll (entry totals) | Low (±0.01 on a minutes-overridden overtime figure; no other observed difference) | Confirmed (Ruby reproduction, 2026-12-13) | **Open** — deferred; calculation change needs owner approval | — |
+| BUG-085 | First concurrent use of a messaging channel can answer 500 (`ChannelState.for!` rescue inside an aborted transaction) | Messaging (circuit breaker) | Low (one request, once per channel per database, ever) | Confirmed (two-connection spec, 2026-12-19) | **Resolved** (2026-12-19, uncommitted on `feature/auth-modernization`) | — |
 
 ---
 
@@ -2248,3 +2249,33 @@ here only so its stable ID and history are kept.
   limit; a characterization spec, run before the change, recording that no figure moves except on half-cent ties;
   a spec that a finalized period's stored figures are unchanged after the change.
 * **Review milestone:** owner decision on whether to apply the fix (and from which period).
+
+## BUG-085 — First concurrent use of a messaging channel can answer 500 (`ChannelState.for!` rescue inside an aborted transaction)
+
+* **Source:** authentication modernization, `spec/services/organization_access/identity/email_sign_in_concurrency_spec.rb`
+  (2026-12-19). **Discovered:** 2026-12-19. **Status:** **Resolved** 2026-12-19 (owner-approved fix, uncommitted on
+  branch `feature/auth-modernization`).
+* **Domain / files:** Messaging — `app/models/messaging/channel_state.rb` (`ChannelState.for!`), called by
+  `app/services/messaging/circuit_breaker.rb` (`allow?` → `locked_state`) inside `ChannelState.transaction`.
+* **Observed (2026-12-19):** with no `messaging_channel_states` row for a channel yet (a fresh database), three
+  simultaneous `EmailSignIn#start` calls on separate connections: one `create!` wins; a loser's `create!` raises
+  `ActiveRecord::RecordNotUnique`, which aborts the surrounding transaction, so the rescue's `find_by!` raises
+  `ActiveRecord::StatementInvalid` (`PG::InFailedSqlTransaction`). Passes when run alone (no race).
+* **Expected:** every concurrent caller gets the one row.
+* **Impact:** the losing request fails (500) once, only while a channel's row does not exist yet — the first uses
+  of that channel in a database. Afterwards the row exists and the path is never taken. Any OTP flow can hit it.
+* **Recommended fix:** create the row in a savepoint — `transaction(requires_new: true) { create!(channel: channel) }`
+  — so the rescue's `find_by!` runs in a healthy transaction (or `insert_all … on_duplicate: :skip` + `find_by!`).
+* **Recommended tests:** a two-connection spec that races `Messaging::CircuitBreaker.allow?` on a channel with no
+  row and expects every caller to get `true`.
+* **Review milestone:** next Messaging change.
+* **Root cause (confirmed):** `for!` ran `create!` without a savepoint inside `CircuitBreaker`'s transaction; a
+  second latent path was the model's uniqueness validation raising `RecordInvalid` when the winner committed between
+  the loser's `find_by` and its validation query.
+* **Fix:** `ChannelState.for!` now inserts with `INSERT … ON CONFLICT (channel) DO NOTHING` (`insert_all …
+  unique_by: :channel`) and then reads the row, so a concurrent insert never raises and never aborts the caller's
+  transaction. Column defaults and the channel CHECK constraint keep the row valid.
+* **Verification:** `spec/services/messaging/channel_state_concurrency_spec.rb` (four simultaneous first
+  `CircuitBreaker.allow?` calls and three simultaneous `for!` calls inside transactions, on separate connections,
+  starting from an empty table) failed 3/3 before the fix with `PG::InFailedSqlTransaction` and passes 3/3 after it.
+  The workaround in `email_sign_in_concurrency_spec.rb` was removed; full relevant regression 3,955 examples, 0 failures.

@@ -55,6 +55,23 @@ shared:
       failure_cooldown_seconds: 300
       sender:
 
+# Production: the real Action Mailer adapter (Resend SMTP when RESEND_API_KEY is
+# set — config/environments/production.rb) and the sender from
+# lib/mail_delivery/sender.rb (MailDelivery::DEFAULT_SENDER; RESEND_FROM_EMAIL overrides).
+# The channel stays OFF: enabled: false and live: false. Turning either on needs
+# explicit owner approval and the smoke test in
+# docs/operations/resend_email_configuration.md; never change them here casually.
+production:
+  channels:
+    email:
+      adapter: email
+      enabled: false
+      live: false
+      sender: <%= (require Rails.root.join("lib/mail_delivery/sender").to_s; MailDelivery.sender).to_json %>
+
+# Development: the email channel stays on the fake adapter (no real email)
+# unless DEVELOPMENT_EMAIL_DELIVERY=resend, which selects the real Action Mailer
+# adapter (Resend SMTP, config/environments/development.rb) and marks it live.
 development:
   channels:
     sms:
@@ -63,6 +80,10 @@ development:
       enabled: true
     email:
       enabled: true
+      # Inline ERB only (no ERB control lines), so the file also parses as plain YAML.
+      adapter: <%= ENV["DEVELOPMENT_EMAIL_DELIVERY"].to_s.strip == "resend" && "email" || "fake" %>
+      live: <%= ENV["DEVELOPMENT_EMAIL_DELIVERY"].to_s.strip == "resend" %>
+      sender: <%= ENV["DEVELOPMENT_EMAIL_DELIVERY"].to_s.strip == "resend" && (require Rails.root.join("lib/mail_delivery/sender").to_s; MailDelivery.sender).to_json || "null" %>
 
 test:
   channels:

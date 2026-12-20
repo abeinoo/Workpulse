@@ -188,7 +188,7 @@ module Verification
           destination: decoy ? nil : destination, destination_hint: hint(destination),
           subject: decoy ? nil : subject, business_id: decoy ? nil : business_id,
           locale: locale.to_s.presence || I18n.default_locale.to_s,
-          last_sent_at: now, code_expires_at: now + Policy.validity(channel), decoy: decoy
+          last_sent_at: now, code_expires_at: now + Policy.validity(channel, purpose), decoy: decoy
         )
       end
     rescue ActiveRecord::RecordNotUnique
@@ -218,7 +218,7 @@ module Verification
 
     # A user resend starts a new send: its own WhatsApp → SMS fallback allowance.
     challenge.update!(channel: new_channel, resends_count: challenge.resends_count + 1, last_sent_at: now,
-                      code_digest: nil, code_issued_at: nil, code_expires_at: now + Policy.validity(delivery_channel),
+                      code_digest: nil, code_issued_at: nil, code_expires_at: now + Policy.validity(delivery_channel, challenge.purpose),
                       delivery_channel: delivery_channel, delivery_state: "queued", fallback_at: nil, fallback_reason: nil)
     success(challenge)
   end

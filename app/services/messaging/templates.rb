@@ -5,7 +5,11 @@ module Messaging
   module Templates
     class Missing < StandardError; end
 
-    Message = Data.define(:subject, :body, :template, :variables)
+    # locale: the locale the message was rendered in (email adapters render a
+    # designed HTML part in the same language); nil when built by hand.
+    Message = Data.define(:subject, :body, :template, :variables, :locale) do
+      def initialize(subject:, body:, template:, variables:, locale: nil) = super
+    end
 
     module_function
 
@@ -18,7 +22,7 @@ module Messaging
       # placeholder left in the text means a missing variable.
       raise I18n::MissingTranslationData.new(locale, template) if [ body, subject ].compact.any? { |t| t.match?(/%\{\w+\}/) }
 
-      Message.new(subject: subject, body: body, template: template.to_s, variables: variables)
+      Message.new(subject: subject, body: body, template: template.to_s, variables: variables, locale: locale.to_s)
     rescue I18n::MissingTranslationData, I18n::MissingInterpolationArgument
       # cause: nil — the I18n error's message quotes the variables (which may hold
       # a secret); error reporters would otherwise attach it as the cause.

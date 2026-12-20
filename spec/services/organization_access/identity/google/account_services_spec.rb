@@ -21,27 +21,34 @@ RSpec.describe "Google Sign-In account services" do
       expect(identity.reload.last_sign_in_at).to be_within(2.seconds).of(Time.current)
     end
 
-    it "never finds an account by email: an unlinked Google account is refused (G-1)" do
+    # G-1 is superseded for first sign-ins (owner decision 2026-12-19): an
+    # email match links only when Google is authoritative for the address
+    # (auto_link_spec.rb covers the approved path).
+    it "does not link by email when Google is not authoritative for the address" do
       user.update!(email: "person@example.com")
-      expect(sign_in(email: "person@example.com").error).to eq(:invalid)
+      user.update_column(:email_status, "legacy")
+      expect(sign_in(email: "person@example.com").error).to eq(:account_unavailable)
       expect(ExternalIdentity.count).to eq(0)
       expect(User.count).to eq(1)
     end
 
-    it "refuses a deactivated (suspended) account and one pending activation" do
+    it "answers a deactivated (suspended) account and one pending activation explicitly, signing in neither" do
       link_google!(user)
       user.update!(active: false)
-      expect(sign_in.error).to eq(:invalid)
+      expect(sign_in.error).to eq(:account_inactive)
 
       pending = create(:user, business: business)
       pending.update_column(:encrypted_password, "")
       link_google!(pending, sub: "pending-sub")
-      expect(sign_in(sub: "pending-sub").error).to eq(:invalid)
+      expect(sign_in(sub: "pending-sub").error).to eq(:account_pending_activation)
     end
 
-    it "refuses an unlinked (soft-removed) identity" do
-      link_google!(user).update!(unlinked_at: Time.current, unlinked_by: user)
-      expect(sign_in.error).to eq(:invalid)
+    it "does not sign in through an unlinked (soft-removed) identity, nor re-link it automatically" do
+      user.update!(email: "person@gmail.com")
+      user.update_column(:email_status, "legacy")
+      link_google!(user, email: "person@gmail.com").update!(unlinked_at: Time.current, unlinked_by: user)
+      expect(sign_in(email: "person@gmail.com").error).to eq(:account_unavailable)
+      expect(ExternalIdentity.live.count).to eq(0)
     end
 
     it "refuses a replayed token + nonce (single use)" do
@@ -72,7 +79,7 @@ RSpec.describe "Google Sign-In account services" do
       logged = []
       allow(Rails.logger).to receive(:info) { |message| logged << message.to_s }
       described_class.new.call(id_token: token, nonce: nonce)
-      expect(logged.join).to include("google_sign_in.refused", "not_linked")
+      expect(logged.join).to include("google_sign_in.refused", "no_account")
       expect(logged.join).not_to include(token)
       expect(logged.join).not_to include(nonce)
     end

@@ -1,0 +1,140 @@
+<%#
+  3asb one-time-code email (HTML part; the text/plain part is the rendered
+  Messaging::Templates body). Email-client-safe: table layout, inline styles,
+  no images, no links, no scripts, no tracking. The code appears once, as
+  selectable text, never in the subject, the preheader or a URL.
+  Colours: 3asb brand tokens (3asb-web docs/brand/identity/colors.md) — ink
+  #1C1A17 text, receipt #F7F3EA code card, saffron #FFAD14 accent only (never
+  text), neutral-600 #6A655E / neutral-700 #4E4A45 secondary text,
+  neutral-200 #E4E0D8 dividers.
+-%>
+<%
+  scope   = "messaging.email_html.verification_code"
+  code    = @variables[:code].to_s
+  minutes = @variables[:minutes]
+  dir     = @rtl ? "rtl" : "ltr"
+  align   = @rtl ? "right" : "left"
+  font    = "'Readex Pro','Segoe UI',Roboto,'Helvetica Neue',Arial,'Noto Sans Arabic',Tahoma,sans-serif"
+  figures = "'IBM Plex Sans','Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif"
+-%>
+<!DOCTYPE html>
+<html lang="<%= I18n.locale %>" dir="<%= dir %>">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
+  <title><%= @subject %></title>
+  <style>
+    :root { color-scheme: light; supported-color-schemes: light; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; }
+    @media only screen and (max-width: 600px) {
+      .wp-outer { padding: 24px 12px !important; }
+      .wp-card  { padding: 32px 20px !important; }
+      .wp-code  { font-size: 34px !important; letter-spacing: 8px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#FFFFFF;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+  <%# Inbox preview text: never contains the code. %>
+  <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#FFFFFF;">
+    <%= t("preheader", scope: scope, minutes: minutes) %>&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="background-color:#FFFFFF;">
+    <tr>
+      <td class="wp-outer" align="center" style="padding:48px 16px;">
+        <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" dir="<%= dir %>" style="width:100%;max-width:560px;">
+
+          <%# Header: text wordmark (logo files are SVG, which Gmail does not render). %>
+          <tr>
+            <td align="center" style="padding:0 0 36px 0;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+                <tr>
+                  <td valign="middle" style="padding:0 8px;">
+                    <div style="width:12px;height:12px;border-radius:6px;background-color:#FFAD14;line-height:12px;font-size:1px;">&nbsp;</div>
+                  </td>
+                  <td valign="middle" style="font-family:<%= font %>;font-size:26px;line-height:32px;font-weight:700;color:#1C1A17;letter-spacing:<%= @rtl ? "0" : "-0.02em" %>;">
+                    <%= t("wordmark", scope: scope) %>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <%# Main card %>
+          <tr>
+            <td class="wp-card" style="padding:40px 40px 36px 40px;border:1px solid #E4E0D8;border-radius:16px;background-color:#FFFFFF;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="<%= dir %>">
+                <tr>
+                  <td align="<%= align %>" style="font-family:<%= font %>;font-size:24px;line-height:<%= @rtl ? "38px" : "32px" %>;font-weight:700;color:#1C1A17;text-align:<%= align %>;padding:0 0 12px 0;">
+                    <%= t("heading", scope: scope) %>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="<%= align %>" style="font-family:<%= font %>;font-size:<%= @rtl ? "17px" : "16px" %>;line-height:<%= @rtl ? "30px" : "24px" %>;color:#4E4A45;text-align:<%= align %>;padding:0 0 28px 0;">
+                    <%= t("intro", scope: scope) %>
+                  </td>
+                </tr>
+
+                <%# The code: one selectable text run, left-to-right in both languages. %>
+                <tr>
+                  <td align="center" style="padding:0 0 20px 0;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F7F3EA" style="background-color:#F7F3EA;border-radius:12px;border-top:4px solid #FFAD14;">
+                      <tr>
+                        <td align="center" style="padding:24px 16px 6px 16px;font-family:<%= font %>;font-size:<%= @rtl ? "14px" : "13px" %>;line-height:<%= @rtl ? "22px" : "18px" %>;font-weight:600;color:#6A655E;text-align:center;letter-spacing:<%= @rtl ? "0" : "0.08em" %>;<%= @rtl ? "" : "text-transform:uppercase;" %>">
+                          <%= t("code_label", scope: scope) %>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td align="center" dir="ltr" style="padding:4px 16px 26px 16px;text-align:center;">
+                          <span class="wp-code" dir="ltr" style="display:inline-block;font-family:<%= figures %>;font-size:40px;line-height:48px;font-weight:700;color:#1C1A17;letter-spacing:12px;padding-left:12px;font-variant-numeric:tabular-nums;unicode-bidi:isolate;-webkit-user-select:all;user-select:all;"><%= code %></span>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td align="center" style="font-family:<%= font %>;font-size:<%= @rtl ? "16px" : "15px" %>;line-height:<%= @rtl ? "28px" : "22px" %>;font-weight:600;color:#1C1A17;text-align:center;padding:0 0 28px 0;">
+                    <%= t("expiry", scope: scope, minutes: minutes) %>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td style="padding:0 0 24px 0;">
+                    <div style="height:1px;line-height:1px;font-size:1px;background-color:#E4E0D8;">&nbsp;</div>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td align="<%= align %>" style="font-family:<%= font %>;font-size:<%= @rtl ? "15px" : "14px" %>;line-height:<%= @rtl ? "26px" : "21px" %>;color:#6A655E;text-align:<%= align %>;padding:0 0 12px 0;">
+                    <%= t("ignore", scope: scope) %>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="<%= align %>" style="font-family:<%= font %>;font-size:<%= @rtl ? "15px" : "14px" %>;line-height:<%= @rtl ? "26px" : "21px" %>;color:#4E4A45;text-align:<%= align %>;font-weight:600;">
+                    <%= t("never_share", scope: scope) %>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <%# Footer: minimal, no links. %>
+          <tr>
+            <td align="center" style="padding:28px 24px 0 24px;font-family:<%= font %>;font-size:12px;line-height:<%= @rtl ? "20px" : "18px" %>;color:#6A655E;text-align:center;">
+              <span style="font-weight:700;color:#1C1A17;"><%= t("wordmark", scope: scope) %></span><br>
+              <%= t("footer", scope: scope) %>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

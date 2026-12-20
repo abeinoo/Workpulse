@@ -12,11 +12,16 @@ module Messaging
 
     def open? = state == "open"
 
-    # The row for a channel, created on first use (race-safe).
+    # The row for a channel, created on first use (race-safe; BUG-085).
+    # INSERT … ON CONFLICT (channel) DO NOTHING never raises on a concurrent
+    # insert, so it cannot abort the caller's transaction (CircuitBreaker
+    # calls this inside one); the column defaults and the channel CHECK
+    # constraint make the row valid without model validations.
     def self.for!(channel)
-      find_by(channel: channel) || create!(channel: channel)
-    rescue ActiveRecord::RecordNotUnique
-      find_by!(channel: channel)
+      find_by(channel: channel) || begin
+        insert_all([ { channel: channel } ], unique_by: :channel)
+        find_by!(channel: channel)
+      end
     end
   end
 end

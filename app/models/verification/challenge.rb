@@ -4,7 +4,7 @@ module Verification
   class Challenge < ApplicationRecord
     self.table_name = "verification_challenges"
 
-    PURPOSES = %w[account_activation password_recovery contact_verification contact_change registration].freeze
+    PURPOSES = %w[account_activation password_recovery contact_verification contact_change registration sign_in].freeze
     STATUSES = %w[pending verified consumed expired locked cancelled].freeze
     OPEN     = %w[pending verified].freeze
 

@@ -115,7 +115,7 @@ module ArchitectureTools
       [ %r{\Aapp/views/audit_failures/}, INFRA ],
       # Messaging (OTP P1): provider-independent delivery, no domain or OTP vocabulary
       # (docs/architecture/otp_verification_architecture.md §3; messaging_boundary_spec.rb).
-      [ %r{\Aapp/(services|models|jobs|mailers)/messaging(/|\.rb\z)}, INFRA ],
+      [ %r{\Aapp/(services|models|jobs|mailers|views)/messaging(/|\.rb\z)}, INFRA ],
       # Provider webhooks (Meta WhatsApp, 2026-12-17): hand the raw body to Messaging only.
       [ %r{\Aapp/controllers/webhooks/}, INFRA ],
       # Verification (OTP P2): one-time-code challenges; no domain constant (verification_boundary_spec.rb).

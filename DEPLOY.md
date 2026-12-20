@@ -109,6 +109,13 @@ Required values to set:
 
 > **Never commit `.env` to Git.** It is already listed in `.gitignore`.
 
+Optional — email through Resend (`RESEND_API_KEY`, `RESEND_SMTP_USERNAME`, `RESEND_SMTP_ADDRESS`,
+`RESEND_SMTP_PORT`, `RESEND_FROM_EMAIL`): see `docs/operations/resend_email_configuration.md`. Setting them
+configures SMTP only; the email channel stays off until it is approved and smoke-tested there.
+
+> `.env.example` is not in the repository (the `/.env*` ignore rule excludes it); the tables in this guide and the
+> linked documents are the list of variables.
+
 Generate a strong random password:
 ```bash
 openssl rand -hex 32

@@ -14,8 +14,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Sign in (sets the Devise session cookie)
-         * @description Rate limited — 10 attempts / 5 min per IP + login, 60 / min per IP (429, standard envelope). A request sent by a browser (Origin or Sec-Fetch-Site / Sec-Fetch-Mode header) must carry the CSRF token of its own session (X-CSRF-Token header or authenticity_token parameter), or it is answered 403 before any credential is checked. Native clients send no browser headers and need no token.
+         * Sign in with a password (sets the Devise session cookie) — DEPRECATED
+         * @deprecated
+         * @description DEPRECATED (2026-12-19): ordinary password login. Use /auth/email_otp or /auth/google/session. While config/authentication.yml keeps password_login on (the default), it works unchanged and every answer carries a `Deprecation` header (and `Sunset` once a date is set); when it is off, 403 forbidden, details[0].code auth.password_login_disabled, before any credential is read. Rate limited — 10 attempts / 5 min per IP + login, 60 / min per IP (429, standard envelope). A request sent by a browser (Origin or Sec-Fetch-Site / Sec-Fetch-Mode header) must carry the CSRF token of its own session (X-CSRF-Token header or authenticity_token parameter), or it is answered 403 before any credential is checked. Native clients send no browser headers and need no token.
          */
         post: operations["loginWithSession"];
         delete?: never;
@@ -624,8 +625,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Token sign-in — issues a 15-minute access token and a single-use refresh token (T-1)
-         * @description Same credential check, single failure answer and rate limits as /auth/login. No cookie is set. Responses are never cached. At most 10 live sessions per user (the least recently used is revoked, T-3); a sign-in on the same install replaces that install's session.
+         * Token sign-in with a password — issues a 15-minute access token and a single-use refresh token (T-1) — DEPRECATED
+         * @deprecated
+         * @description DEPRECATED (2026-12-19): ordinary password login; use /auth/email_otp/tokens or /auth/google/tokens (same token body). Deprecation / Sunset headers and the 403 auth.password_login_disabled switch exactly as /auth/login. Same credential check, single failure answer and rate limits as /auth/login. No cookie is set. Responses are never cached. At most 10 live sessions per user (the least recently used is revoked, T-3); a sign-in on the same install replaces that install's session.
          */
         post: operations["createApiTokens"];
         delete?: never;
@@ -668,6 +670,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email_otp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Passwordless sign-in — send a one-time code to an email address
+         * @description Always 202 with the same shape for every well-formed address, whether or not an account uses it (no enumeration); the code goes to the address typed and is never returned. Never creates an account. 6 digits, valid 5 minutes, at most 5 attempts, 3 resends (cooldowns 60 / 120 / 300 s), single use; only its HMAC is stored. 422 only for account-independent problems (otp.invalid_destination, otp.channel_unavailable). Rate limits (429): 5 / 15 min per IP + mailbox, 10 / hour per mailbox from any IP ("+tag" and Gmail dot variants share one mailbox), the per-IP hourly ceiling, the CAPTCHA thresholds (otp.captcha_required) and silent per-destination delivery caps. 404 while email sign-in is disabled. Never cached.
+         */
+        post: operations["startEmailOtpSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email_otp/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend the email sign-in code (a new code; the previous one stops working)
+         * @description 429 otp.cooldown with Retry-After before the cooldown ends; 422 otp.resend_limit after 3 resends, otp.not_found once the challenge is over. Rate limit 30 / 15 minutes per IP (all steps together).
+         */
+        post: operations["resendEmailOtpSignInCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email_otp/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify the email code and sign in to the Devise session cookie (same session, payload and logout as /auth/login)
+         * @description The code is consumed (single use) whatever follows. An eligible account (active, activated, trusted email) is signed in: 200, data = { user: <the /auth/login payload> }; the CSRF token rotates. A browser needs its session's CSRF token, as for /auth/login. Code errors (422): otp.invalid, otp.expired, otp.locked (5 wrong codes), otp.not_found. After a valid code, without a session (422, details[0].code with details[0].next_steps): auth.no_account (next steps join_workspace via a registration link; create_workspace not available), auth.account_inactive, auth.account_pending_activation (activate_account), auth.account_unavailable. Rate limit 30 / 15 minutes per IP (all steps together).
+         */
+        post: operations["loginWithEmailOtpSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email_otp/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify the email code and issue API tokens (same body, lifetimes, refresh and logout as /auth/tokens)
+         * @description Same code check and outcomes as /auth/email_otp/session; issues an API session through the existing token issuer (no cookie): 201, data = { access_token, access_token_expires_at, refresh_token, refresh_token_expires_at, session: { id }, user }. 404 while API tokens or email sign-in are disabled.
+         */
+        post: operations["createApiTokensWithEmailOtp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/google/nonce": {
         parameters: {
             query?: never;
@@ -699,7 +781,7 @@ export interface paths {
         put?: never;
         /**
          * Google Sign-In into the Devise session cookie (same session, payload and logout as /auth/login)
-         * @description Verifies the Google ID token (signature, iss, aud, exp, iat, nonce) and signs in the account LINKED to its `sub`. Never creates or auto-links an account. Every refusal (invalid or expired token, wrong audience or issuer, used or unknown nonce, unlinked Google account, deactivated or not yet activated account) is the same 401 "Invalid credentials". A browser needs its session's CSRF token, as for /auth/login; the CSRF token rotates on success. data = { user: <the /auth/login payload> }. 503 service_unavailable (Retry-After) when Google's signing keys cannot be obtained. Rate limit 20 / 5 minutes per IP.
+         * @description Verifies the Google ID token (signature, iss, aud, exp, iat, sub, nonce) and signs in the account LINKED to its `sub`. No one-time code is asked for. First sign-in (no live link for `sub`): links automatically the one account whose email equals Google's email when email_verified is true, Google is authoritative for the address (@gmail.com, or a Workspace `hd` equal to the address's domain), the account is active, activated, has a trusted (legacy or verified) email and no live or removed Google link; audited. Never creates an account or a workspace. Every token or nonce problem (invalid or expired token, wrong audience or issuer, unknown key, used or unknown nonce) is the same 401 "Invalid credentials". After a valid token (422, details[0].code, with details[0].next_steps): auth.no_account, auth.account_inactive, auth.account_pending_activation, auth.account_unavailable, google.email_unverified; 409 google.identity_conflict. A browser needs its session's CSRF token, as for /auth/login; the CSRF token rotates on success. data = { user: <the /auth/login payload> }. 503 service_unavailable (Retry-After) when Google's signing keys cannot be obtained. Rate limit 20 / 5 minutes per IP.
          */
         post: operations["loginWithGoogleSession"];
         delete?: never;
@@ -719,7 +801,7 @@ export interface paths {
         put?: never;
         /**
          * Google Sign-In into the API token realm (same body, lifetimes, refresh and logout as /auth/tokens)
-         * @description Same verification and refusals as /auth/google/session; issues an API session through the existing token issuer (no cookie). 404 while API tokens or Google Sign-In are disabled. Rate limit 20 / 5 minutes per IP.
+         * @description Same verification and refusals as /auth/google/session; issues an API session through the existing token issuer (no cookie), including the automatic first-sign-in link and the account outcomes. 404 while API tokens or Google Sign-In are disabled. Rate limit 20 / 5 minutes per IP.
          */
         post: operations["createApiTokensWithGoogle"];
         delete?: never;
@@ -3586,7 +3668,7 @@ export interface operations {
                     "application/json": components["schemas"]["LegacyError"];
                 };
             };
-            /** @description Browser request without a valid CSRF token for its session. */
+            /** @description Browser request without a valid CSRF token for its session (LegacyError) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4975,6 +5057,7 @@ export interface operations {
         responses: {
             201: components["responses"]["StandardOk"];
             401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
             429: components["responses"]["StandardFailure"];
         };
     };
@@ -5009,6 +5092,104 @@ export interface operations {
         responses: {
             200: components["responses"]["StandardOk"];
             401: components["responses"]["StandardFailure"];
+        };
+    };
+    startEmailOtpSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    captcha_token?: string;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["OtpChallenge"];
+            400: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    resendEmailOtpSignInCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["OtpChallenge"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    loginWithEmailOtpSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                    /** @description 6 digits (Arabic-Indic digits accepted). */
+                    otp_code: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StandardOk"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    createApiTokensWithEmailOtp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                    otp_code: string;
+                    device?: {
+                        name?: string;
+                        /** @enum {string} */
+                        platform?: "ios" | "android" | "web" | "other";
+                        app_version?: string;
+                        install_id?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["StandardOk"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
         };
     };
     createGoogleSignInNonce: {
@@ -5064,6 +5245,8 @@ export interface operations {
             401: components["responses"]["StandardFailure"];
             403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
             429: components["responses"]["StandardFailure"];
             503: components["responses"]["StandardFailure"];
         };
@@ -5094,6 +5277,8 @@ export interface operations {
             201: components["responses"]["StandardOk"];
             401: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
+            409: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
             429: components["responses"]["StandardFailure"];
             503: components["responses"]["StandardFailure"];
         };

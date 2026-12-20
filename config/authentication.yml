@@ -1,0 +1,32 @@
+# Sign-in methods of the public API (docs/architecture/authentication_modernization.md;
+# owner-approved authentication modernization, 2026-12-19). Read once per
+# process: restart to change.
+#
+# email_otp       — passwordless sign-in with a one-time code sent to an email
+#                   address (POST /api/v1/auth/email_otp…). OFF by default:
+#                   deploying the code activates nothing. Even when on, the
+#                   endpoints answer 404 until Active Record encryption is
+#                   configured and the email channel is live (config/messaging.yml).
+# password_login  — ordinary password login through the API
+#                   (POST /api/v1/auth/login and POST /api/v1/auth/tokens).
+#                   DEPRECATED. true keeps it working for existing web and mobile
+#                   clients, with Deprecation / Link response headers; false
+#                   refuses it (403, code auth.password_login_disabled). It
+#                   never affects password confirmation of sensitive actions
+#                   (Google link / unlink, password change), activation,
+#                   administrative password reset or the HTML sign-in pages.
+# password_login_sunset — optional ISO-8601 date announced in the Sunset header
+#                   while password_login is still on (blank: no Sunset header).
+shared:
+  email_otp: false
+  password_login: true
+  password_login_sunset:
+
+test:
+  email_otp: true
+
+# Development: email sign-in only together with real development email
+# (DEVELOPMENT_EMAIL_DELIVERY=resend); it still needs Active Record encryption
+# keys and the live email channel, or the endpoints answer 404.
+development:
+  email_otp: <%= ENV["DEVELOPMENT_EMAIL_DELIVERY"].to_s.strip == "resend" %>

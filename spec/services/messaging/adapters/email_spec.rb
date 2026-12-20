@@ -33,6 +33,27 @@ RSpec.describe Messaging::Adapters::Email do
     ActionMailer::Base.deliveries.clear
   end
 
+  # A rejected or revoked Resend API key: Net::SMTPAuthenticationError is not an
+  # SMTPFatalError, so it must be classified explicitly as a permanent provider
+  # failure (counts towards the breaker; no retry with a fresh code).
+  it "treats an SMTP authentication failure as a permanent provider failure, without leaking details" do
+    response = Net::SMTP::Response.parse("535 Authentication credentials invalid re_secret_key")
+    allow(Messaging::Mailer).to receive(:plain_message).and_raise(Net::SMTPAuthenticationError.new(response))
+    result = described_class.deliver(channel: "email", destination: "a@example.com", message: message)
+    expect(result).to be_failed
+    expect(result).to have_attributes(retryable: false, failure_kind: :provider,
+                                      error_code: "rejected:Net::SMTPAuthenticationError")
+    expect(result).to be_channel_failure
+    expect(result.error_code).not_to include("re_secret_key", "a@example.com")
+  end
+
+  it "keeps a temporary SMTP failure retryable" do
+    response = Net::SMTP::Response.parse("421 Service not available")
+    allow(Messaging::Mailer).to receive(:plain_message).and_raise(Net::SMTPServerBusy.new(response))
+    result = described_class.deliver(channel: "email", destination: "a@example.com", message: message)
+    expect(result).to have_attributes(status: :failed, retryable: true, failure_kind: :transient)
+  end
+
   it "returns a sanitized failure when the mailer raises" do
     allow(Messaging::Mailer).to receive(:plain_message).and_raise(Errno::ECONNREFUSED, "smtp to a@example.com: Code 481516")
     result = described_class.deliver(channel: "email", destination: "a@example.com", message: message)

@@ -96,10 +96,10 @@ RSpec.describe "Google Sign-In API", type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it "answers every refusal with one identical 401 (no enumeration, G-3)" do
+    # G-3 still holds for every token and nonce problem. Account outcomes after
+    # a VALID token are explicit since 2026-12-19 (auto_link_spec.rb).
+    it "answers every token or nonce refusal with one identical 401 (G-3)" do
       bodies = []
-      google_session(sub: "unknown-sub")                         # Google account not linked
-      bodies << [ response.status, comparable_error ]
       google_session(aud: "someone-else.apps.googleusercontent.com") # wrong audience
       bodies << [ response.status, comparable_error ]
       google_session(iss: "https://evil.example.com")            # wrong issuer
@@ -108,8 +108,7 @@ RSpec.describe "Google Sign-In API", type: :request do
       bodies << [ response.status, comparable_error ]
       google_session(nonce: "never-issued")                      # invalid nonce
       bodies << [ response.status, comparable_error ]
-      user.update!(active: false)                                # suspended account
-      google_session
+      google_session(kid: "unknown-kid")                         # unknown signing key
       bodies << [ response.status, comparable_error ]
 
       expect(bodies.map(&:first).uniq).to eq([ 401 ])
@@ -133,12 +132,30 @@ RSpec.describe "Google Sign-In API", type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it "refuses an account pending activation" do
+    it "refuses a suspended account and one pending activation explicitly, without a session" do
+      user.update!(active: false)
+      google_session
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig("error", "details", 0, "code")).to eq("auth.account_inactive")
+
       pending = create(:user, business: business)
       pending.update_column(:encrypted_password, "")
       link_google!(pending, sub: "pending-sub")
       google_session(sub: "pending-sub")
+      expect(response).to have_http_status(:unprocessable_content)
+      # The business has not switched on one-time-code activation (R1: availability follows its configuration).
+      expect(json.dig("error", "details", 0)).to include("code" => "auth.account_pending_activation",
+                                                         "next_steps" => [ { "action" => "activate_account", "available" => false } ])
+      get "/api/v1/me", as: :json
       expect(response).to have_http_status(:unauthorized)
+    end
+
+    it "offers activation for a pending account only when its business has one-time-code activation on" do
+      pending = create(:user, business: enable_otp_flow(business, :account_activation))
+      pending.update_column(:encrypted_password, "")
+      link_google!(pending, sub: "pending-sub")
+      google_session(sub: "pending-sub")
+      expect(json.dig("error", "details", 0, "next_steps")).to eq([ { "action" => "activate_account", "available" => true } ])
     end
 
     it "answers 503 with Retry-After when Google's keys are unreachable" do
@@ -149,11 +166,15 @@ RSpec.describe "Google Sign-In API", type: :request do
       expect(response.headers["Retry-After"]).to eq("30")
       expect(json["error"]).to include("code" => "service_unavailable")
       expect(json.dig("error", "details", 0, "code")).to eq("google.unavailable")
+      expect(json.dig("error", "message")).not_to include("password") # R2: password login is deprecated
     end
 
-    it "does not create an account for a new Google user (G-1)" do
-      expect { google_session(sub: "brand-new", email: "new.person@example.com") }.not_to change(User, :count)
-      expect(response).to have_http_status(:unauthorized)
+    it "does not create an account or a workspace for a new Google user, and points to onboarding" do
+      expect { google_session(sub: "brand-new", email: "new.person@gmail.com") }
+        .not_to change { [ User.count, Business.count, ExternalIdentity.count ] }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig("error", "details", 0, "code")).to eq("auth.no_account")
+      expect(json.dig("error", "details", 0, "next_steps").map { |s| s["action"] }).to eq(%w[join_workspace create_workspace])
       expect(RegistrationRequest.count).to eq(0)
     end
   end
@@ -194,9 +215,10 @@ RSpec.describe "Google Sign-In API", type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it "refuses an unlinked Google account with the generic 401" do
+    it "issues no tokens for a Google account without a Work Pulse account" do
       google_tokens(sub: "nobody")
-      expect(response).to have_http_status(:unauthorized)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json.dig("error", "details", 0, "code")).to eq("auth.no_account")
       expect(ApiSession.count).to eq(0)
     end
 
@@ -243,7 +265,8 @@ RSpec.describe "Google Sign-In API", type: :request do
 
       delete "/api/v1/auth/logout", as: :json
       google_session
-      expect(response).to have_http_status(:unauthorized)
+      expect(response).not_to have_http_status(:ok)
+      expect(ExternalIdentity.live.count).to eq(0)
       password_login
       expect(response).to have_http_status(:ok) # password sign-in still works
     end

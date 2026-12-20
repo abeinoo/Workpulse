@@ -60,6 +60,15 @@ services:
       RAILS_LOG_LEVEL:      ${RAILS_LOG_LEVEL:-info}
       LOG_REQUESTS:         "false"
 
+      # Email through Resend SMTP (docs/operations/resend_email_configuration.md).
+      # Values live only in the server's .env; RESEND_API_KEY is a secret. Setting
+      # them does not turn the email channel on (config/messaging.yml).
+      RESEND_API_KEY:       ${RESEND_API_KEY:-}
+      RESEND_SMTP_USERNAME: ${RESEND_SMTP_USERNAME:-resend}
+      RESEND_SMTP_ADDRESS:  ${RESEND_SMTP_ADDRESS:-smtp.resend.com}
+      RESEND_SMTP_PORT:     ${RESEND_SMTP_PORT:-587}
+      RESEND_FROM_EMAIL:    ${RESEND_FROM_EMAIL:-}
+
       # Cloudflare R2 — ActiveStorage in production uses the :cloudflare service.
       # Create API tokens in the Cloudflare dashboard → R2 → Manage API tokens.
       R2_ACCESS_KEY_ID:     ${R2_ACCESS_KEY_ID}
