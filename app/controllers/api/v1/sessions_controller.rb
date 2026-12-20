@@ -2,6 +2,7 @@ module Api
   module V1
     class SessionsController < BaseController
       include LoginPayload
+      include Auth::PasswordLoginPolicy
       skip_before_action :authenticate_user!, only: [:create]
       skip_api_authorization_check :create, :destroy,
                                    reason: "authentication flow: signs the caller's own session in or out; no record access"
@@ -18,7 +19,9 @@ module Api
                  store: Api::RateLimitStore
 
       # Declared after the rate limits, so a refused browser login still counts
-      # against them.
+      # against them. Ordinary password login is deprecated
+      # (docs/architecture/authentication_modernization.md §3).
+      before_action :enforce_password_login_policy, only: :create
       before_action :verify_browser_login, only: :create
 
       def create

@@ -30,6 +30,21 @@ module OrganizationAccess
         from_env.presence || Array(config[:client_ids]).map(&:to_s).compact_blank
       end
 
+      # Whether Google is authoritative for the token's email address, so that
+      # `email_verified` proves the person controls it NOW (Google's guidance on
+      # using the email claim as an identifier): a @gmail.com account, or a
+      # Google Workspace account whose `hd` claim is the address's own domain.
+      # Other Google accounts carry an address Google checked once but does not
+      # own (its ownership can since have changed), so it never proves control
+      # for automatic linking (docs/architecture/authentication_modernization.md §6).
+      def authoritative_email?(claims)
+        email = claims.email.to_s
+        return false unless claims.email_verified == true && email.count("@") == 1
+
+        domain = email.split("@", 2).last
+        domain == "gmail.com" || (claims.hosted_domain.present? && claims.hosted_domain == domain)
+      end
+
       # Read once per process (restart to change), like Identity::Flags.
       def config = @config ||= Rails.application.config_for(:google_sign_in)
 

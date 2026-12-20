@@ -25,7 +25,7 @@ module Api
         def create
           result = OrganizationAccess::Identity::Google::SignIn.new.call(id_token: params.require(:id_token),
                                                                        nonce: params.require(:nonce))
-          return render_google_failure(result.error) unless result.ok?
+          return render_google_failure(result.error, account: result.record) unless result.ok?
 
           sign_in(result.record, event: :authentication)
           request.reset_csrf_token

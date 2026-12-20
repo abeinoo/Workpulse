@@ -8,6 +8,11 @@ module Verification
     # issues a fresh code with a full window).
     VALIDITY = { "sms" => 5.minutes, "whatsapp" => 5.minutes, "email" => 10.minutes }.freeze
 
+    # Purposes with their own validity on every channel. Email sign-in codes
+    # (owner policy 2026-12-19, docs/architecture/authentication_modernization.md):
+    # 5 minutes. Other purposes keep the per-channel values above.
+    PURPOSE_VALIDITY = { "sign_in" => 5.minutes }.freeze
+
     # Cooldown before resend #1, #2, #3 (from the previous send).
     RESEND_COOLDOWNS = [ 60.seconds, 120.seconds, 300.seconds ].freeze
     MAX_RESENDS      = 3 # additional sends, channel switches included (D8)
@@ -28,7 +33,7 @@ module Verification
 
     module_function
 
-    def validity(channel) = VALIDITY.fetch(channel.to_s)
+    def validity(channel, purpose = nil) = PURPOSE_VALIDITY.fetch(purpose.to_s) { VALIDITY.fetch(channel.to_s) }
 
     def cooldown_after(resends_count) = RESEND_COOLDOWNS.fetch(resends_count, RESEND_COOLDOWNS.last)
   end

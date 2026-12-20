@@ -2,6 +2,8 @@ module Api
   module V1
     module Auth
       # API token sign-in, rotation and device logout (PR #223 §6, §9; T-1…T-3).
+      # The password sign-in (create) is deprecated: PasswordLoginPolicy
+      # (docs/architecture/authentication_modernization.md §3).
       # Standard envelope; token responses are never cached. Credentials are
       # checked exactly like the cookie login (same lookup, active?, password,
       # one failure message, same limits).
@@ -11,6 +13,8 @@ module Api
         # Inactive until explicitly enabled (audit M5): the endpoints do not exist.
         before_action -> { render_api_error(:not_found) unless OrganizationAccess::ApiTokens.enabled? }
         include LoginPayload
+        include TokenResponse
+        include PasswordLoginPolicy
 
         skip_before_action :authenticate_user!, only: %i[create refresh]
         skip_api_authorization_check :create, :refresh, :destroy,
@@ -27,14 +31,16 @@ module Api
                    by: -> { "#{request.remote_ip}:#{OrganizationAccess::ApiTokens.digest(params[:refresh_token].to_s)}" },
                    with: -> { render_rate_limited(retry_after: 5.minutes) }, store: Api::RateLimitStore
 
+        # After the rate limits, so a refused password login is still counted.
+        before_action :enforce_password_login_policy, only: :create
+
         def create
           user = find_user(params.require(:login).to_s.strip)
           unless user&.active? && user.valid_password?(params.require(:password).to_s)
             return render_api_error(:unauthenticated, message: "Invalid credentials")
           end
 
-          pair = OrganizationAccess::ApiTokens::Issuer.new.call(user_id: user.id, device: device_params, ip: request.remote_ip)
-          render_api_success(token_body(pair).merge(user: user_payload(user)), status: :created)
+          issue_api_tokens(user)
         end
 
         def refresh
@@ -55,19 +61,6 @@ module Api
         end
 
         private
-
-        def token_body(pair)
-          { access_token: pair.access_token, access_token_expires_at: pair.access_token_expires_at.iso8601,
-            refresh_token: pair.refresh_token, refresh_token_expires_at: pair.refresh_token_expires_at.iso8601,
-            session: { id: pair.session.public_id } }
-        end
-
-        def device_params
-          device = params[:device]
-          return {} unless device.respond_to?(:permit)
-
-          device.permit(:name, :platform, :app_version, :install_id).to_h.symbolize_keys
-        end
 
         def find_user(login)
           login.include?("@") ? User.find_by("LOWER(email) = ?", login.downcase) : User.find_by_phone_login(login)

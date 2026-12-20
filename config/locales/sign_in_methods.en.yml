@@ -1,0 +1,11 @@
+en:
+  # Account outcomes after a proven email address (email one-time code or a
+  # verified Google ID token) and the deprecated password login
+  # (docs/architecture/authentication_modernization.md §7).
+  sign_in_methods:
+    errors:
+      no_account: "No Work Pulse account uses this email address. To join your employer's workspace, use its registration link or QR code."
+      account_inactive: "This account is deactivated. Contact your administrator."
+      account_pending_activation: "This account is not activated yet. Activate it first, then sign in."
+      account_unavailable: "This sign-in method is not available for this account. Sign in another way or contact your administrator."
+      password_login_disabled: "Signing in with a password is no longer available. Sign in with an email code or with Google."

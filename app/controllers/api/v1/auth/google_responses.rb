@@ -4,9 +4,13 @@ module Api
       # Shared plumbing of the Google Sign-In endpoints (docs/architecture/google_sign_in.md §10):
       # the explicit activation gate (G-6), no-store, and the standard-envelope
       # rendering of service outcomes. Error details carry a stable
-      # `google.<reason>` code. Sign-in failures are one opaque 401 (G-3).
+      # `google.<reason>` code. Every token or nonce problem is one opaque 401
+      # (G-3). After a VALID token, the account outcomes are explicit
+      # (authentication modernization 2026-12-19): `auth.<outcome>` (AccountOutcomes)
+      # and google.identity_conflict.
       module GoogleResponses
         extend ActiveSupport::Concern
+        include AccountOutcomes
 
         UNAVAILABLE_RETRY_AFTER = 30
 
@@ -25,12 +29,15 @@ module Api
           token_invalid:       :business_rule_violation,
           email_unverified:    :business_rule_violation,
           already_linked:      :conflict,
+          identity_conflict:   :conflict,
           not_linked:          :not_found,
           last_sign_in_method: :business_rule_violation,
           audit_failed:        :business_rule_violation
         }.freeze
 
-        def render_google_failure(error)
+        def render_google_failure(error, account: nil)
+          return render_account_outcome(error, account: account) if account_outcome?(error)
+
           error = FAILURES.key?(error) ? error : :invalid
           return render_api_error(:unauthenticated, message: google_message(:invalid_credentials)) if error == :invalid
 

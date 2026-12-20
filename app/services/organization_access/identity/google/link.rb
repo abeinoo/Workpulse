@@ -6,22 +6,19 @@ module OrganizationAccess
       #
       # Proof of control: an authenticated WorkPulse session (the caller) PLUS
       # the account's current password, PLUS a Google ID token carrying a link
-      # nonce issued to this same user. Accounts are never linked by matching
-      # email addresses; Google's email must be verified and is stored for
-      # display only.
+      # nonce issued to this same user. This explicit link does not use email
+      # matching (that is AutoLink, on a first Google sign-in); Google's email
+      # must be verified and is stored for display only.
       #
-      # Concurrency: under the user row lock, with the partial unique indexes
-      # (one live link per Google subject, one per user and provider) as the
-      # final guard — a lost race is the same :already_linked answer.
-      # The audit entry is fail-closed (log_audit!): no link without its record.
+      # The row and its fail-closed audit entry are written by LinkRecord
+      # (row lock + partial unique indexes); a lost race is the same
+      # :already_linked answer.
       class Link
-        include AuditLoggable
-
         Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
-        AlreadyLinked = Class.new(StandardError)
 
         PURPOSE = "link".freeze
-        AUDIT_ACTION = "external_identity_linked".freeze
+        LINK_METHOD = "password_confirmed".freeze
+        AUDIT_ACTION = LinkRecord::AUDIT_ACTION
 
         def initialize(verifier: IdTokenVerifier.new)
           @verifier = verifier
@@ -39,31 +36,15 @@ module OrganizationAccess
           return failure(:email_unverified) unless claims.email_verified
           return failure(:token_invalid) unless Nonces.consume!(nonce: nonce, purpose: PURPOSE, user: user, now: now)
 
-          Result.new(ok: true, record: link!(user.id, claims, now))
-        rescue AlreadyLinked, ActiveRecord::RecordNotUnique
+          identity = LinkRecord.new.create!(user_id: user.id, claims: claims, now: now, link_method: LINK_METHOD)
+          Result.new(ok: true, record: identity)
+        rescue LinkRecord::AlreadyLinked, ActiveRecord::RecordNotUnique
           failure(:already_linked)
         rescue AuditLoggable::AuditWriteFailed
           failure(:audit_failed)
         end
 
         private
-
-        def link!(user_id, claims, now)
-          identity = nil
-          User.transaction(requires_new: true) do
-            user = User.lock.find(user_id)
-            raise AlreadyLinked if ExternalIdentity.live.exists?(user_id: user.id, provider: PROVIDER)
-            raise AlreadyLinked if ExternalIdentity.live.exists?(provider: PROVIDER, subject: claims.subject)
-
-            identity = ExternalIdentity.create!(business_id: user.business_id, user: user, provider: PROVIDER,
-                                                subject: claims.subject, email: claims.email, linked_at: now)
-            log_audit!(actor: user, auditable: identity, action: AUDIT_ACTION,
-                       changes:  { provider: [ nil, PROVIDER ] },
-                       metadata: { provider: PROVIDER, external_identity_id: identity.id, user_id: user.id,
-                                   email: claims.email }.compact)
-          end
-          identity
-        end
 
         def failure(error) = Result.new(ok: false, error: error)
       end

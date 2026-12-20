@@ -58,7 +58,7 @@ module Verification
         plan    = Plan.new(channel: channel, idempotency_key: idempotency_key(challenge, number),
                            fallback_of_id: pending_fallback_of(challenge), fallback_reason: challenge.fallback_reason)
         challenge.update!(code_digest: Codes.digest(challenge, code), code_issued_at: now,
-                          code_expires_at: now + Policy.validity(channel), deliveries_count: number,
+                          code_expires_at: now + Policy.validity(channel, challenge.purpose), deliveries_count: number,
                           delivery_channel: channel)
         [ challenge, code, plan ]
       end
@@ -108,7 +108,7 @@ module Verification
       Messaging.deliver(
         channel: channel, destination: challenge.destination, template: TEMPLATE, category: CATEGORY,
         locale: challenge.locale, business_id: challenge.business_id,
-        variables: { code: code, minutes: (Policy.validity(channel) / 60).to_i },
+        variables: { code: code, minutes: (Policy.validity(channel, challenge.purpose) / 60).to_i },
         idempotency_key: idempotency_key, fallback_of_id: fallback_of_id, fallback_reason: fallback_reason
       )
     end

@@ -3,6 +3,8 @@
 **Status:** implemented on `feature/google-sign-in`. It is **off** by default (`config/google_sign_in.yml`).
 **Owner decisions:** G-1…G-6 (2026-12-18), plus owner requirements 1–6 of the same day (§9, §11).
 **Client guide:** `docs/api/google-sign-in-integration.md`.
+**Amended 2026-12-19:** owner-approved authentication modernization. G-1 (linking) and G-3 (one 401) are superseded
+for first sign-ins and for account outcomes after a valid token; see `docs/architecture/authentication_modernization.md` §6.
 
 ## 1. Summary
 
@@ -20,9 +22,9 @@ every permission check are the same code paths as for a password sign-in.
 
 | # | Decision |
 |---|---|
-| G-1 | **No account is created or linked through Google alone.** An unlinked Google account is refused like a wrong password. New people still register through the existing link → OTP → administrator-review flow, or through administrator activation. Once they can sign in, they link Google themselves. |
+| G-1 | *(Linking part superseded 2026-12-19: a first sign-in links automatically on a verified, authoritative, exactly matching email — authentication_modernization.md §6. Still true: no account or workspace is ever created through Google.)* **No account is created or linked through Google alone.** An unlinked Google account is refused like a wrong password. New people still register through the existing link → OTP → administrator-review flow, or through administrator activation. Once they can sign in, they link Google themselves. |
 | G-2 | **To link:** an authenticated WorkPulse session, plus the account's current password, plus an ID token carrying a link nonce issued to that same user. |
-| G-3 | **Every sign-in refusal is one identical `401 unauthenticated` "Invalid credentials"**, whatever the reason. |
+| G-3 | **Every sign-in refusal is one identical `401 unauthenticated` "Invalid credentials"**, whatever the reason. *(Since 2026-12-19 this holds for every token and nonce problem; after a VALID token the account outcomes are explicit `auth.*` codes — authentication_modernization.md §7.)* |
 | G-4 | **Provider outage:** `503 service_unavailable`, with `Retry-After: 30` and detail `google.unavailable`. |
 | G-5 | **Self-service unlink** with the password. The row is soft-unlinked (`unlinked_at`, `unlinked_by_id`). Existing sessions are kept. |
 | G-6 | **One global switch**, off by default. Every endpoint answers 404 until it is on **and** at least one client id is configured. |
@@ -30,7 +32,8 @@ every permission check are the same code paths as for a password sign-in.
 ## 3. What is never done
 
 * No Google client secret, and no authorization-code exchange. Only ID tokens are verified.
-* No lookup or linking by email. The email is stored for display only, and only when Google marks it verified.
+* No lookup or linking by email on the explicit link (G-2) or on a sign-in with an existing link. *(Since
+  2026-12-19 the first sign-in of an unlinked Google account may link by email — authentication_modernization.md §6.)*
 * No Google access token is accepted. It is not a JWT signed by Google's OIDC keys, so verification fails.
 * No ID token, nonce, password or JWKS body is ever logged.
 * No change to password login, OTP, activation, registration, permissions or roles.

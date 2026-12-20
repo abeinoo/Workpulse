@@ -59,14 +59,17 @@ Rails.application.configure do
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: ENV.fetch("APP_HOST", "example.com") }
 
-  # Specify outgoing SMTP server. Remember to add smtp/* credentials via bin/rails credentials:edit.
-  # config.action_mailer.smtp_settings = {
-  #   user_name: Rails.application.credentials.dig(:smtp, :user_name),
-  #   password: Rails.application.credentials.dig(:smtp, :password),
-  #   address: "smtp.example.com",
-  #   port: 587,
-  #   authentication: :plain
-  # }
+  # Outgoing email through Resend SMTP (docs/operations/resend_email_configuration.md),
+  # only when RESEND_API_KEY is present in the environment (server .env via
+  # docker-compose.yml). Without it nothing changes. Delivery errors raise so a
+  # failed send is recorded as failed, never as sent. This does NOT activate the
+  # email channel: config/messaging.yml keeps it enabled: false / live: false.
+  require_relative "../../lib/mail_delivery/resend_smtp"
+  if (resend = MailDelivery::ResendSmtp.from_env)
+    config.action_mailer.delivery_method = :smtp
+    config.action_mailer.smtp_settings = resend.smtp_settings
+    config.action_mailer.raise_delivery_errors = true
+  end
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
   # the I18n.default_locale when a translation cannot be found).

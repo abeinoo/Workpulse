@@ -46,6 +46,33 @@ Rails.application.configure do
   # Don't care if the mailer can't send.
   config.action_mailer.raise_delivery_errors = false
 
+  # Active Record encryption keys for development, from the Git-ignored
+  # .env.development.local (fresh development-only values; never the test or
+  # production keys). All three or none: unset leaves development as before
+  # (no encryption, so OTP challenges and API tokens stay unavailable).
+  encryption_env = {
+    primary_key:         "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY",
+    deterministic_key:   "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY",
+    key_derivation_salt: "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"
+  }
+  present_encryption = encryption_env.select { |_setting, variable| ENV[variable].to_s.strip.present? }
+  if present_encryption.any?
+    missing = encryption_env.values - present_encryption.values
+    raise "Development encryption keys incomplete: set #{missing.join(', ')} too" if missing.any?
+
+    encryption_env.each { |setting, variable| config.active_record.encryption.public_send(:"#{setting}=", ENV[variable].strip) }
+  end
+
+  # Real email through Resend SMTP, ONLY when DEVELOPMENT_EMAIL_DELIVERY=resend
+  # (lib/mail_delivery/development_delivery.rb; key in the Git-ignored
+  # .env.development.local). Otherwise nothing changes and no email leaves the machine.
+  require_relative "../../lib/mail_delivery/development_delivery"
+  if (resend = MailDelivery::DevelopmentDelivery.configuration)
+    config.action_mailer.delivery_method = :smtp
+    config.action_mailer.smtp_settings = resend.smtp_settings
+    config.action_mailer.raise_delivery_errors = true # a failed send is recorded as failed, never as sent
+  end
+
   # Make template changes take effect immediately.
   config.action_mailer.perform_caching = false
 

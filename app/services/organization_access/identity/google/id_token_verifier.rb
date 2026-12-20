@@ -13,12 +13,14 @@ module OrganizationAccess
       # * exp / iat / nbf: checked with 30 seconds of clock skew;
       # * nonce: required, compared in constant time with the nonce the caller
       #   was issued (single use is enforced by Nonces, not here);
-      # * sub: required, non-blank string of at most 255 characters.
+      # * sub: required, non-blank string of at most 255 characters;
+      # * hd: read (never required) — the Workspace domain, for
+      #   Google.authoritative_email?.
       #
       # Only a Google ID token is accepted; an access token is not a JWT signed
       # by these keys and fails verification. The token is never logged.
       class IdTokenVerifier
-        Claims = Data.define(:subject, :email, :email_verified)
+        Claims = Data.define(:subject, :email, :email_verified, :hosted_domain)
         Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
 
         REQUIRED_CLAIMS = %w[iss aud sub exp iat nonce].freeze
@@ -44,7 +46,8 @@ module OrganizationAccess
           return failure(:invalid) unless nonce_matches?(payload["nonce"], nonce)
 
           Result.new(ok: true, record: Claims.new(subject: payload["sub"], email: email_of(payload),
-                                                  email_verified: [ true, "true" ].include?(payload["email_verified"])))
+                                                  email_verified: [ true, "true" ].include?(payload["email_verified"]),
+                                                  hosted_domain: hosted_domain_of(payload)))
         rescue JWT::DecodeError
           failure(:invalid)
         rescue Unavailable
@@ -71,6 +74,12 @@ module OrganizationAccess
         def email_of(payload)
           email = payload["email"]
           email.is_a?(String) && email.length <= 320 ? email.strip.downcase : nil
+        end
+
+        # The Google Workspace domain (`hd`), present only for Workspace accounts.
+        def hosted_domain_of(payload)
+          hd = payload["hd"]
+          hd.is_a?(String) && hd.length <= 253 ? hd.strip.downcase.presence : nil
         end
 
         def failure(error) = Result.new(ok: false, error: error)

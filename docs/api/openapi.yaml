@@ -959,9 +959,14 @@ paths:
     post:
       operationId: loginWithSession
       tags: [Authentication]
-      summary: Sign in (sets the Devise session cookie)
+      summary: Sign in with a password (sets the Devise session cookie) — DEPRECATED
+      deprecated: true
       security: []
       description: >-
+        DEPRECATED (2026-12-19): ordinary password login. Use /auth/email_otp or /auth/google/session. While
+        config/authentication.yml keeps password_login on (the default), it works unchanged and every answer carries a
+        `Deprecation` header (and `Sunset` once a date is set); when it is off, 403 forbidden, details[0].code
+        auth.password_login_disabled, before any credential is read.
         Rate limited — 10 attempts / 5 min per IP + login, 60 / min per IP (429, standard envelope).
         A request sent by a browser (Origin or Sec-Fetch-Site / Sec-Fetch-Mode header) must carry the CSRF token of
         its own session (X-CSRF-Token header or authenticity_token parameter), or it is answered 403 before any
@@ -987,7 +992,7 @@ paths:
                   - properties: { data: { $ref: "#/components/schemas/LoginUser" } }
         "400": { description: Missing credentials (Rails ParameterMissing). }
         "401": { description: Invalid credentials or inactive user., content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
-        "403": { description: Browser request without a valid CSRF token for its session., content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
+        "403": { description: Browser request without a valid CSRF token for its session (LegacyError), or password login switched off (standard envelope, auth.password_login_disabled)., content: { application/json: { schema: { $ref: "#/components/schemas/LegacyError" } } } }
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/csrf:
     get:
@@ -2016,9 +2021,12 @@ paths:
     post:
       operationId: createApiTokens
       tags: [Authentication]
-      summary: Token sign-in — issues a 15-minute access token and a single-use refresh token (T-1)
+      summary: Token sign-in with a password — issues a 15-minute access token and a single-use refresh token (T-1) — DEPRECATED
+      deprecated: true
       security: []
       description: >-
+        DEPRECATED (2026-12-19): ordinary password login; use /auth/email_otp/tokens or /auth/google/tokens (same
+        token body). Deprecation / Sunset headers and the 403 auth.password_login_disabled switch exactly as /auth/login.
         Same credential check, single failure answer and rate limits as /auth/login. No cookie is set. Responses are
         never cached. At most 10 live sessions per user (the least recently used is revoked, T-3); a sign-in on the
         same install replaces that install's session.
@@ -2042,6 +2050,7 @@ paths:
       responses:
         "201": { $ref: "#/components/responses/StandardOk" }
         "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/tokens/refresh:
     post:
@@ -2071,6 +2080,125 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/StandardOk" }
         "401": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/email_otp:
+    post:
+      operationId: startEmailOtpSignIn
+      tags: [Authentication]
+      summary: Passwordless sign-in — send a one-time code to an email address
+      security: []
+      x-contract: standard
+      description: >-
+        Always 202 with the same shape for every well-formed address, whether or not an account uses it (no
+        enumeration); the code goes to the address typed and is never returned. Never creates an account. 6 digits,
+        valid 5 minutes, at most 5 attempts, 3 resends (cooldowns 60 / 120 / 300 s), single use; only its HMAC is
+        stored. 422 only for account-independent problems (otp.invalid_destination, otp.channel_unavailable). Rate
+        limits (429): 5 / 15 min per IP + mailbox, 10 / hour per mailbox from any IP ("+tag" and Gmail dot variants
+        share one mailbox), the per-IP hourly ceiling, the CAPTCHA thresholds (otp.captcha_required) and silent
+        per-destination delivery caps. 404 while email sign-in is disabled. Never cached.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+                captcha_token: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/email_otp/resend:
+    post:
+      operationId: resendEmailOtpSignInCode
+      tags: [Authentication]
+      summary: Resend the email sign-in code (a new code; the previous one stops working)
+      security: []
+      x-contract: standard
+      description: >-
+        429 otp.cooldown with Retry-After before the cooldown ends; 422 otp.resend_limit after 3 resends, otp.not_found
+        once the challenge is over. Rate limit 30 / 15 minutes per IP (all steps together).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/email_otp/session:
+    post:
+      operationId: loginWithEmailOtpSession
+      tags: [Authentication]
+      summary: Verify the email code and sign in to the Devise session cookie (same session, payload and logout as /auth/login)
+      security: []
+      x-contract: standard
+      description: >-
+        The code is consumed (single use) whatever follows. An eligible account (active, activated, trusted email) is
+        signed in: 200, data = { user: <the /auth/login payload> }; the CSRF token rotates. A browser needs its
+        session's CSRF token, as for /auth/login. Code errors (422): otp.invalid, otp.expired, otp.locked (5 wrong
+        codes), otp.not_found. After a valid code, without a session (422, details[0].code with details[0].next_steps):
+        auth.no_account (next steps join_workspace via a registration link; create_workspace not available),
+        auth.account_inactive, auth.account_pending_activation (activate_account), auth.account_unavailable. Rate limit
+        30 / 15 minutes per IP (all steps together).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token, otp_code]
+              properties:
+                challenge_token: { type: string }
+                otp_code: { type: string, description: 6 digits (Arabic-Indic digits accepted). }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/email_otp/tokens:
+    post:
+      operationId: createApiTokensWithEmailOtp
+      tags: [Authentication]
+      summary: Verify the email code and issue API tokens (same body, lifetimes, refresh and logout as /auth/tokens)
+      security: []
+      x-contract: standard
+      description: >-
+        Same code check and outcomes as /auth/email_otp/session; issues an API session through the existing token
+        issuer (no cookie): 201, data = { access_token, access_token_expires_at, refresh_token,
+        refresh_token_expires_at, session: { id }, user }. 404 while API tokens or email sign-in are disabled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token, otp_code]
+              properties:
+                challenge_token: { type: string }
+                otp_code: { type: string }
+                device:
+                  type: object
+                  properties:
+                    name: { type: string }
+                    platform: { type: string, enum: [ios, android, web, other] }
+                    app_version: { type: string }
+                    install_id: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/StandardOk" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/google/nonce:
     post:
       operationId: createGoogleSignInNonce
@@ -2106,10 +2234,15 @@ paths:
       summary: Google Sign-In into the Devise session cookie (same session, payload and logout as /auth/login)
       security: []
       description: >-
-        Verifies the Google ID token (signature, iss, aud, exp, iat, nonce) and signs in the account LINKED to its
-        `sub`. Never creates or auto-links an account. Every refusal (invalid or expired token, wrong audience or
-        issuer, used or unknown nonce, unlinked Google account, deactivated or not yet activated account) is the same
-        401 "Invalid credentials". A browser needs its session's CSRF token, as for /auth/login; the CSRF token
+        Verifies the Google ID token (signature, iss, aud, exp, iat, sub, nonce) and signs in the account LINKED to
+        its `sub`. No one-time code is asked for. First sign-in (no live link for `sub`): links automatically the one
+        account whose email equals Google's email when email_verified is true, Google is authoritative for the address
+        (@gmail.com, or a Workspace `hd` equal to the address's domain), the account is active, activated, has a
+        trusted (legacy or verified) email and no live or removed Google link; audited. Never creates an account or a
+        workspace. Every token or nonce problem (invalid or expired token, wrong audience or issuer, unknown key, used
+        or unknown nonce) is the same 401 "Invalid credentials". After a valid token (422, details[0].code, with
+        details[0].next_steps): auth.no_account, auth.account_inactive, auth.account_pending_activation,
+        auth.account_unavailable, google.email_unverified; 409 google.identity_conflict. A browser needs its session's CSRF token, as for /auth/login; the CSRF token
         rotates on success. data = { user: <the /auth/login payload> }. 503 service_unavailable (Retry-After) when
         Google's signing keys cannot be obtained. Rate limit 20 / 5 minutes per IP.
       requestBody:
@@ -2127,6 +2260,8 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
         "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
         "503": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/google/tokens:
@@ -2137,7 +2272,8 @@ paths:
       security: []
       description: >-
         Same verification and refusals as /auth/google/session; issues an API session through the existing token
-        issuer (no cookie). 404 while API tokens or Google Sign-In are disabled. Rate limit 20 / 5 minutes per IP.
+        issuer (no cookie), including the automatic first-sign-in link and the account outcomes. 404 while API tokens
+        or Google Sign-In are disabled. Rate limit 20 / 5 minutes per IP.
       requestBody:
         required: true
         content:
@@ -2159,6 +2295,8 @@ paths:
         "201": { $ref: "#/components/responses/StandardOk" }
         "401": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
+        "409": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
         "503": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/external_identities:
