@@ -223,14 +223,24 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
       expect(html.at_css(".auth-card form")).to be_nil
     end
 
-    it "offers OTP activation only while a Messaging channel is live (the same for every identifier)" do
+    it "offers OTP activation only while a channel is live AND activation is switched on (the same for every identifier)" do
       allow(OrganizationAccess::Identity::Flags).to receive(:live_channels).and_return([])
+      allow(OrganizationAccess::Identity::Flags).to receive(:global).and_call_original
+      allow(OrganizationAccess::Identity::Flags).to receive(:global).with(:account_activation).and_return(true)
       screen_for("01099999999")
       expect(response.body).not_to include(new_users_activation_path)
 
       allow(OrganizationAccess::Identity::Flags).to receive(:live_channels).and_return(%w[sms])
       screen_for("01099999999")
       expect(html.css("a").map { _1["href"] }).to include(new_users_activation_path)
+    end
+
+    # 3asb email sign-in (2026-12-21): the email channel going live must not add
+    # the activation link to the Work Pulse page while activation itself is off.
+    it "does not offer activation when a channel is live but activation is off" do
+      allow(OrganizationAccess::Identity::Flags).to receive(:live_channels).and_return(%w[email])
+      screen_for("01099999999")
+      expect(response.body).not_to include(new_users_activation_path)
     end
 
     it "lets a deactivated account neither sign in nor claim a second identity" do

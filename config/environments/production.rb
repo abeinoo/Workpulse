@@ -71,6 +71,12 @@ Rails.application.configure do
     config.action_mailer.raise_delivery_errors = true
   end
 
+  # Active Record encryption keys from the server environment (ACTIVE_RECORD_ENCRYPTION_*,
+  # all three or none; lib/deployment/encryption_env_keys.rb), so production keys never
+  # enter Git. Unset: Rails keeps reading credentials active_record_encryption.*.
+  require_relative "../../lib/deployment/encryption_env_keys"
+  Deployment::EncryptionEnvKeys.apply(config.active_record.encryption)
+
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
   # the I18n.default_locale when a translation cannot be found).
   config.i18n.fallbacks = true

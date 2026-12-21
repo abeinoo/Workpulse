@@ -69,6 +69,12 @@ services:
       RESEND_SMTP_PORT:     ${RESEND_SMTP_PORT:-587}
       RESEND_FROM_EMAIL:    ${RESEND_FROM_EMAIL:-}
 
+      # Active Record encryption keys (secrets; all three or none —
+      # lib/deployment/encryption_env_keys.rb). Values only in the server's .env.
+      ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY:         ${ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY:-}
+      ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY:   ${ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY:-}
+      ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT:-}
+
       # Cloudflare R2 — ActiveStorage in production uses the :cloudflare service.
       # Create API tokens in the Cloudflare dashboard → R2 → Manage API tokens.
       R2_ACCESS_KEY_ID:     ${R2_ACCESS_KEY_ID}
