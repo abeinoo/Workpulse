@@ -38,7 +38,8 @@ development:
 test:
   primary: &test_primary
     <<: *default
-    database: work_pulse_test
+    # The end-to-end profile has its own database and refuses any other (lib/deployment/e2e_profile.rb).
+    database: <%= ENV["WORK_PULSE_E2E"] == "1" ? ENV.fetch("E2E_DB_NAME", "e2e_database_not_set") : "work_pulse_test" %>
     host:     <%= ENV.fetch("DB_HOST", "127.0.0.1") %>
     port:     <%= ENV.fetch("DB_PORT", 5432) %>
     username: <%= ENV.fetch("DB_USERNAME", "postgres") %>

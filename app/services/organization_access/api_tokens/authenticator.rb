@@ -16,12 +16,19 @@ module OrganizationAccess
 
         session = row.api_session
         user = session.user
-        return nil unless session.live?(now) && user&.active_for_authentication?
+        return nil unless session.transport == "bearer" && session.live?(now) && user&.active_for_authentication?
         return integrity_refusal(session) unless session.business_id == user.business_id
-        return nil unless ActiveSupport::SecurityUtils.secure_compare(session.credential_fingerprint, ApiTokens.fingerprint(user))
+        return nil unless credential_current?(session, user)
 
         touch(session, ip, now)
         Result.new(user: user, session: session)
+      end
+
+      # Phone sessions have their own conditions (generations, trusted number).
+      def credential_current?(session, user)
+        return PhoneSession.usable?(session, user) if PhoneSession.phone?(session)
+
+        ActiveSupport::SecurityUtils.secure_compare(session.credential_fingerprint, ApiTokens.fingerprint(user))
       end
 
       # last_used_* at most once a minute per session (no hot-row contention).

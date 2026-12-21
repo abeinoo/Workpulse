@@ -5,7 +5,8 @@ by the owner review (§2.9), and closed again after D-1…D-5 were approved. **P
 authorized** (owner, 2026-12-21, second authorization): implementation, writing M-P1 and rehearsing it on a disposable
 database. **Not authorized:** migrating Development, shared E2E, Staging or Production; deployment; activation; merging.
 What is implemented, tested and rehearsed so far is recorded only in the [plan](phone_otp_implementation_plan.md) §0.
-"Not implemented" and "planned only" elsewhere in this file describe the state when Phase A closed.
+"Not implemented" and "planned only" elsewhere in this file describe the state when Phase A closed. The backend (B1–B6) is
+now written; clarifications found while implementing are in plan §0.1.
 **Documents:** [security review](phone_otp_security_review.md) (SR-1…SR-35), [decision record](phone_otp_decision_package.md),
 [plan](phone_otp_implementation_plan.md).
 **Owner decisions:** 2026-12-21 — phone sign-in by one-time code only, with no password step; CG-011-D1…D5 approved
@@ -16,8 +17,8 @@ binding.
 **Supersedes:** "Login stays password-only" (`otp_verification_architecture.md` §1) **for API phone sign-in only**.
 WorkPulse HTML views stay password-based exactly as today, and **a phone sign-in never authenticates them** (§8).
 **Migration:** M-P1, schema approved in principle; complete package in
-[`phone_otp_migration_proposal.md`](phone_otp_migration_proposal.md). **Not written, not executed**; writing and each
-execution need separate owner approval.
+[`phone_otp_migration_proposal.md`](phone_otp_migration_proposal.md). **Written and rehearsed on a disposable database only**;
+each execution elsewhere needs separate owner approval.
 
 ## 1. Summary
 

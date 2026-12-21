@@ -9,9 +9,9 @@ module OrganizationAccess
       def call(business:, flow:, value:, actor:)
         flow = flow.to_s
         raise ArgumentError, "unknown OTP flow" unless Flags::FLOWS.include?(flow)
-        # Off or unset only: phone sign-in is not available in this release.
-        raise ArgumentError, "phone sign-in cannot be switched on in this release" if flow == Flags::PHONE_SIGN_IN && value
         raise ArgumentError, "the actor must own the business" unless actor&.business_id == business.id && actor.owner?
+        # Production stays blocked while the application's database role can switch the guards off (R26).
+        PhoneSignInDatabaseGuards.check! if flow == Flags::PHONE_SIGN_IN && value
 
         Business.transaction do
           locked = Business.lock.find(business.id)

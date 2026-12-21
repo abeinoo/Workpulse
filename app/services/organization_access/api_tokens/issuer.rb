@@ -8,18 +8,20 @@ module OrganizationAccess
     class Issuer
       include AuditLoggable
 
-      def call(user_id:, device: {}, ip: nil)
+      # generations: given only by phone sign-in — the values its challenge was
+      # issued with. They mark the session as phone-originated and bind it.
+      def call(user_id:, device: {}, ip: nil, generations: nil)
         pair = nil
         User.transaction do
           user = User.lock.find(user_id)
           now = Time.current
           install = ApiTokens.install_digest(device[:install_id])
           replace_install_session(user, install, now) if install
-          enforce_session_limit(user, now)
+          SessionLimit.make_room!(user, now)
 
           session = ApiSession.create!(
             public_id: SecureRandom.uuid, business_id: user.business_id, user: user,
-            credential_fingerprint: ApiTokens.fingerprint(user),
+            **origin(user, generations),
             device_name: device[:name].to_s.strip.first(100).presence,
             device_platform: ApiSession::PLATFORMS.include?(device[:platform].to_s) ? device[:platform].to_s : "other",
             app_version: device[:app_version].to_s.strip.first(32).presence,
@@ -29,25 +31,23 @@ module OrganizationAccess
           pair = TokenPair.create!(session, generation: 1, now: now)
           log_audit(actor: user, auditable: session, action: "api_session_created",
                     metadata: { session: session.public_id, device_platform: session.device_platform,
-                                device_name: session.device_name }.compact)
+                                device_name: session.device_name, method: session.sign_in_method }.compact)
         end
         pair
       end
 
       private
 
+      def origin(user, generations)
+        return { credential_fingerprint: ApiTokens.fingerprint(user) } if generations.nil?
+
+        { credential_fingerprint: ApiTokens.phone_fingerprint(user), sign_in_method: PhoneSession::SIGN_IN_METHOD,
+          **generations }
+      end
+
       def replace_install_session(user, install, now)
         ApiSession.unrevoked.where(user_id: user.id, client_install_digest: install)
                   .update_all(revoked_at: now, revoked_reason: "replaced_by_login", revoked_by_id: user.id, updated_at: now)
-      end
-
-      def enforce_session_limit(user, now)
-        live = ApiSession.live(now).where(user_id: user.id).order(Arel.sql("COALESCE(last_used_at, created_at) ASC"))
-        excess = live.count - (MAX_LIVE_SESSIONS - 1)
-        return unless excess.positive?
-
-        ApiSession.where(id: live.limit(excess).pluck(:id))
-                  .update_all(revoked_at: now, revoked_reason: "session_limit", revoked_by_id: user.id, updated_at: now)
       end
     end
   end

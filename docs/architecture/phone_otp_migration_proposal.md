@@ -3,6 +3,7 @@
 **Status:** **Written and rehearsed** as `db/migrate/20261221100000_add_phone_sign_in_sessions_and_generations.rb` (owner
 authorization of 2026-12-21). Rehearsed only on a disposable database (§12). **Not run on Development, shared E2E, Staging
 or Production**; each needs separate owner approval.
+**Consequence:** the feature code (plan §0, B1–B6) writes the new columns, so M-P1 must run before that code is deployed.
 **Specification:** [`phone_otp_sign_in.md`](phone_otp_sign_in.md) §8.6.1–§8.6.4, §13.
 **Security review:** [`phone_otp_security_review.md`](phone_otp_security_review.md).
 **Owner review of 2026-12-21 (second pass):** the SQL was traced line by line against `db/schema.rb`; the defects found are

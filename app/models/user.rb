@@ -3,6 +3,9 @@ class User < ApplicationRecord
 
   devise :database_authenticatable, :registerable, :recoverable, :rememberable
 
+  # Phone sign-in generation: only database triggers change it (phone_otp_sign_in.md §8.6.4).
+  attr_readonly :phone_session_generation
+
   has_one_attached :avatar
   has_one_attached :id_card
   has_one_attached :profile_photo

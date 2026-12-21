@@ -4,6 +4,7 @@ module OrganizationAccess
   module ApiTokens
     ACCESS_PREFIX  = "wpa_".freeze
     REFRESH_PREFIX = "wpr_".freeze
+    COOKIE_PREFIX  = "wpc_".freeze # the phone sign-in cookie; never a Bearer token
 
     ACCESS_TTL       = 15.minutes # T-1
     IDLE_TTL         = 30.days    # T-1
@@ -32,6 +33,25 @@ module OrganizationAccess
 
     # HMAC-SHA256 with a key derived from secret_key_base (never stored).
     def digest(token) = OpenSSL::HMAC.hexdigest("SHA256", key("api-token-digest/v1"), token.to_s)
+
+    # A separate key, so a cookie value looked up as a Bearer token (or the
+    # reverse) matches no row.
+    def cookie_digest(credential) = OpenSSL::HMAC.hexdigest("SHA256", key("api-cookie-digest/v1"), credential.to_s)
+
+    # The CSRF token of one phone cookie session: derived from its credential, so
+    # nothing is stored and it ends with the cookie.
+    def phone_csrf_token(credential)
+      Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", key("phone-api-csrf/v1"), credential.to_s), padding: false)
+    end
+
+    # Phone sessions are bound to the password AND to the trusted number that
+    # was proved. Defence in depth: the user generation decides first.
+    def phone_fingerprint(user)
+      phone = Identity::Destination.canonical(user.phone_number, business: user.business)
+      parts = [ user.authenticatable_salt.to_s, Identity::Destination.digest(phone.to_s),
+                user.contact_recoverable?("phone_number") ? "trusted" : "untrusted" ]
+      OpenSSL::HMAC.hexdigest("SHA256", key("api-token-fingerprint/phone-v1"), parts.join("\0"))
+    end
 
     # Binds a session to the user's current password (Devise authenticatable_salt).
     def fingerprint(user) = OpenSSL::HMAC.hexdigest("SHA256", key("api-token-fingerprint/v1"), user.authenticatable_salt.to_s)

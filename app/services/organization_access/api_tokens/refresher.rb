@@ -50,8 +50,7 @@ module OrganizationAccess
 
       def usable?(row, session, user, now)
         row.expires_at > now && session.live?(now) && user&.active_for_authentication? &&
-          session.business_id == user.business_id &&
-          ActiveSupport::SecurityUtils.secure_compare(session.credential_fingerprint, ApiTokens.fingerprint(user))
+          session.business_id == user.business_id && Authenticator.credential_current?(session, user)
       end
 
       def replay_or_reuse(row, session, user, now)

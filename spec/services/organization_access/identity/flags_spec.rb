@@ -77,48 +77,81 @@ RSpec.describe OrganizationAccess::Identity::Flags do
     end
   end
 
-  # Compatibility release (docs/architecture/phone_otp_implementation_plan.md §4.1): the
-  # name is known, the flow is off for everybody and nobody can switch it on.
+  # Phone sign-in: the global default is the database switch
+  # (docs/architecture/phone_otp_sign_in.md §7).
   describe "phone_sign_in" do
-    # A value a later release stored; this release cannot write it.
-    def store_override(value)
-      settings = (business.settings || {}).merge("otp_flows" => { "phone_sign_in" => value })
-      Business.where(id: business.id).update_all([ "settings = ?", settings.to_json ])
+    def override(value)
+      described_class.set!(business: business.reload, flow: :phone_sign_in, value: value, actor: owner)
       business.reload
     end
 
+    def on? = described_class.enabled?(:phone_sign_in, business: business)
+
+    it "follows the override when set, else the switch, read again every time" do
+      create_phone_switch!
+      expect(on?).to be(false)
+      set_phone_switch!(true)
+      expect(on?).to be(true)
+      override(false)
+      expect(on?).to be(false)
+      override(true)
+      set_phone_switch!(false)
+      expect(on?).to be(true)
+      override(nil)
+      expect(on?).to be(false)
+    end
+
+    it "is off for everybody without the switch row, override on included (T44)" do
+      override(true)
+      expect(on?).to be(false)
+      expect(described_class.global(:phone_sign_in)).to be(false)
+      expect(described_class.phone_sign_in_offered?).to be(false)
+    end
+
+    it "ignores config/otp.yml, which must not name it" do
+      allow(described_class).to receive(:config).and_return(flows: { phone_sign_in: true })
+      create_phone_switch!
+      expect(on?).to be(false)
+      expect(File.read(Rails.root.join("config/otp.yml"))).not_to include("phone_sign_in")
+    end
+
+    it "needs a live phone channel: email alone is not enough" do
+      create_phone_switch!(enabled: true)
+      allow(Messaging).to receive(:live?) { |channel| channel.to_s == "email" }
+      expect(on?).to be(false)
+      expect(described_class.phone_sign_in_offered?).to be(false)
+    end
+
+    it "is offered while the switch, or one override, is on" do
+      create_phone_switch!
+      expect(described_class.phone_sign_in_offered?).to be(false)
+      override(true)
+      expect(described_class.phone_sign_in_offered?).to be(true)
+      override(false)
+      expect(described_class.phone_sign_in_offered?).to be(false)
+      set_phone_switch!(true)
+      expect(described_class.phone_sign_in_offered?).to be(true)
+    end
+
+    it "revokes the business's phone sessions with the audited change (T31)" do
+      create_phone_switch!(enabled: true)
+      session = phone_api_session!(phone_user!("+201012345678", status: "verified", business: business))
+      override(false)
+      expect(session.reload.revoked_reason).to eq("feature_disabled")
+      expect(AuditLog.where(action: "otp_flow_changed", auditable: business).sole.actor).to eq(owner)
+    end
+
     it "keeps a stored OFF when another flow changes" do
-      store_override(false)
+      override(false)
       described_class.set!(business: business, flow: :registration, value: true, actor: owner)
       expect(business.reload.otp_flow_overrides).to eq("phone_sign_in" => false, "registration" => true)
     end
 
-    it "control: a release that does not know the name drops the stored OFF" do
-      store_override(false)
+    it "control: a release that does not know the name drops the stored OFF (SR-21, T97)" do
+      override(false)
       stub_const("#{described_class}::FLOWS", described_class::FLOWS - [ "phone_sign_in" ])
       described_class.set!(business: business, flow: :registration, value: true, actor: owner)
       expect(Business.where(id: business.id).pick(:settings)["otp_flows"]).to eq("registration" => true)
-    end
-
-    it "is off whatever an override or the configuration says" do
-      store_override(true)
-      allow(described_class).to receive(:config).and_return(flows: { phone_sign_in: true })
-      expect(described_class.global(:phone_sign_in)).to be(false)
-      expect(described_class.switched_on?(:phone_sign_in, business)).to be(false)
-      expect(described_class.enabled?(:phone_sign_in, business: business)).to be(false)
-    end
-
-    it "accepts OFF and unset, and refuses ON without a change or an audit entry" do
-      described_class.set!(business: business, flow: :phone_sign_in, value: false, actor: owner)
-      expect(business.reload.otp_flow_overrides).to eq("phone_sign_in" => false)
-
-      expect { described_class.set!(business: business, flow: :phone_sign_in, value: true, actor: owner) }
-        .to raise_error(ArgumentError, /cannot be switched on/)
-        .and not_change { AuditLog.where(action: "otp_flow_changed").count }
-      expect(business.reload.otp_flow_overrides).to eq("phone_sign_in" => false)
-
-      described_class.set!(business: business, flow: :phone_sign_in, value: nil, actor: owner)
-      expect(business.reload.otp_flow_overrides).to eq({})
     end
   end
 

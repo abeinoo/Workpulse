@@ -12,15 +12,19 @@ module Api
     # Contains only the user's own data and their business's display settings;
     # no secrets, no other users.
     class MeSerializer
-      def self.one(user, request_locale:, api_session: nil)
-        new(user, request_locale: request_locale, api_session: api_session).as_json
+      # session.realm by what identified the request (phone_otp_sign_in.md §8.7).
+      REALMS = { "bearer" => "token", "phone_cookie" => "api_cookie" }.freeze
+
+      def self.one(user, request_locale:, api_session: nil, credential_source: nil)
+        new(user, request_locale: request_locale, api_session: api_session, credential_source: credential_source).as_json
       end
 
-      def initialize(user, request_locale:, api_session:)
+      def initialize(user, request_locale:, api_session:, credential_source:)
         @user           = user
         @business       = user.business
         @request_locale = request_locale
         @api_session    = api_session
+        @realm          = REALMS.fetch(credential_source, "cookie")
       end
 
       def as_json
@@ -102,7 +106,7 @@ module Api
 
       def session_json
         {
-          realm:          @api_session ? "token" : "cookie",
+          realm:          @realm,
           api_session_id: @api_session&.public_id,
           locale:         @request_locale.to_s
         }

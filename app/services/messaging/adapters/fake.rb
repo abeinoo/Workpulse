@@ -23,6 +23,10 @@ module Messaging
       @mutex    = Mutex.new
 
       class << self
+        # Called with each accepted message. Set only by the end-to-end test
+        # profile (config/initializers/e2e_profile.rb).
+        attr_accessor :observer
+
         def provider_name = "fake"
         def live_capable? = Rails.env.test?
         def status_callbacks? = true
@@ -40,6 +44,7 @@ module Messaging
                                     variables: message.variables, at: Time.current,
                                     idempotency_key: idempotency_key, provider_message_id: message_id)
             @inbox.shift while @inbox.size > MAX_INBOX
+            observer&.call(@inbox.last)
             DeliveryResult.new(status: :sent, retryable: false, error_code: nil, provider_message_id: message_id)
           end
         end

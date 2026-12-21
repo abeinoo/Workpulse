@@ -84,6 +84,31 @@ Password **confirmation** of sensitive actions (Google link / unlink), activatio
 password), administrative password reset, the user's own password change and the HTML sign-in pages are not
 affected by the `password_login` switch.
 
+## 1e. Phone one-time code (owner-approved 2026-12-21)
+
+Off by default. Specification: `docs/architecture/phone_otp_sign_in.md`; state:
+`docs/architecture/phone_otp_implementation_plan.md` §0. All paths are under `/api/v1/auth`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /phone_otp { phone, channel? }` | `202` with a `challenge_token` and a masked number. `phone` is a complete E.164 number. The answer is the same whether or not an account exists |
+| `POST /phone_otp/resend { challenge_token, channel? }` | A new code (WhatsApp or SMS) |
+| `POST /phone_otp/session { challenge_token, otp_code }` | Browser sign-in: sets the phone cookie and returns the user and a `csrf_token` |
+| `POST /phone_otp/tokens { challenge_token, otp_code, device }` | Native sign-in: the `/auth/tokens` body (§1b) |
+| `GET /phone_otp/csrf` | The CSRF token of the current phone session |
+| `DELETE /phone_otp/session` | Ends the phone session only; the HTML sign-in stays |
+
+| Aspect | Behaviour |
+|---|---|
+| Cookie | `__Host-wp_phone_session`: `Secure`, `HttpOnly`, `SameSite=Strict`, host-only. Valid for the **API only**; HTML pages ignore it |
+| Identity | While the cookie is sent, the API answers as the phone user even if somebody else is signed in to the HTML application. `GET /me` shows `session.realm: "api_cookie"`. The HTML session is neither read nor written |
+| Ended session | `401`, code `auth.api_session_ended`, cookie cleared. Never falls back to the HTML user. Drop cached data and read `/me` again |
+| Writes | Need an exact `Origin` and the `X-CSRF-Token` returned at sign-in, else `403` |
+| `Origin` | Compared exactly with the one configured value. It may be missing only on `POST /phone_otp`, `/resend` and `/tokens` (native clients) |
+| Lifetime | 30 days unused, 90 days at most |
+| Ends early | Number changed or no longer trusted, business deactivated, phone sign-in switched off, password change, deactivation, administrator, logout. Undoing the change does not revive it |
+| Failure | Every refusal after a code is `otp.invalid`, whatever the reason |
+
 ## 2. Device realm — biometric device token
 
 Used only by `POST /api/v1/attendance/punch`.

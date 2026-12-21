@@ -830,6 +830,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/phone_otp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Passwordless sign-in — send a one-time code to a phone number
+         * @description phone is a complete E.164 number (+ and digits, no separators), otherwise 422 otp.invalid_destination. The answer is the same for every well-formed number, whether or not an account can sign in with it: delivery_state is always queued and delivery_channel the started channel. There is no status endpoint. channel is optional: WhatsApp first, with an automatic SMS fallback. Other 422 codes: otp.invalid_channel, otp.channel_unavailable. 429 otp.captcha_required. 404 while phone sign-in is not offered. 403 when an Origin header is present and is not the web application's. Never cached. Rate limits: 5 / 15 minutes per IP + number, 10 / hour per number.
+         */
+        post: operations["startPhoneOtpSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/phone_otp/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a new phone sign-in code on the same challenge
+         * @description Cooldowns 60 / 120 / 300 seconds, 3 resends (switching the channel counts as one). 429 otp.cooldown with Retry-After; 422 otp.resend_limit, otp.not_found, otp.invalid_channel or otp.channel_unavailable.
+         */
+        post: operations["resendPhoneOtpSignInCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/phone_otp/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify the phone code and start an API-only browser session
+         * @description 200, data = { user, csrf_token }: user as POST /auth/login; csrf_token is this session's X-CSRF-Token. Sets the phoneSessionCookie, replacing the browser's earlier phone session. It does not sign in to the web app's pages and does not need GET /auth/csrf. 422 otp.invalid (wrong or expired code, or a number that cannot sign in), otp.locked (5 wrong codes), otp.expired (30 minutes) or otp.not_found. 403 without the web application's own Origin, before the code is read; native apps use /auth/phone_otp/tokens.
+         */
+        post: operations["loginWithPhoneOtpSession"];
+        /**
+         * End the phone sign-in session of this browser, and only that one
+         * @description data = { ended }: phone_api_session, or null when there was no valid phone session. Answers also while phone sign-in is not offered. The web app's own session is not touched; DELETE /auth/logout ends that one and never this one. Needs the web application's Origin and, with a valid session, its X-CSRF-Token; otherwise 403.
+         */
+        delete: operations["logoutPhoneOtpSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/phone_otp/csrf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The CSRF token of the current phone sign-in session
+         * @description data = { csrf_token }, to send as X-CSRF-Token on every write (for example after a page reload). Never cached. Without a valid phone session: 401 auth.api_session_ended, or 404 while phone sign-in is not offered.
+         */
+        get: operations["getPhoneOtpSessionCsrfToken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/phone_otp/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify the phone code and issue API tokens (same body, lifetimes, refresh and logout as /auth/tokens)
+         * @description Same code check and refusals as /auth/phone_otp/session, for native apps (no Origin needed; a wrong one is 403): 201, data = { access_token, access_token_expires_at, refresh_token, refresh_token_expires_at, session: { id }, user }. 404 while API tokens or phone sign-in are off. The session ends when the phone number changes.
+         */
+        post: operations["createApiTokensWithPhoneOtp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/google/nonce": {
         parameters: {
             query?: never;
@@ -2736,7 +2840,7 @@ export interface components {
             };
             session: {
                 /** @enum {string} */
-                realm: "cookie" | "token";
+                realm: "cookie" | "token" | "api_cookie";
                 api_session_id?: string | null;
                 /** @enum {string} */
                 locale: "en" | "ar";
@@ -3330,7 +3434,7 @@ export interface components {
             request_id: string;
         };
         /**
-         * @description A one-time-code challenge. Never contains a code. Phone codes go by WhatsApp by default and fall back to SMS automatically on a definitive WhatsApp failure (same challenge and token, no resend consumed). Anonymous flows (account activation) never disclose delivery progress: delivery_state is always "queued", delivery_channel equals channel, and expires_at is account-independent (see expires_at).
+         * @description A one-time-code challenge. Never contains a code. Phone codes go by WhatsApp by default and fall back to SMS automatically on a definitive WhatsApp failure (same challenge and token, no resend consumed). Anonymous flows (account activation, phone sign-in) never disclose delivery progress: delivery_state is always "queued", delivery_channel equals channel, and expires_at is account-independent (see expires_at).
          *     Polling (status endpoints): while delivery_state is queued or submitted, poll every 5–10 seconds for at most 2 minutes after a start or resend; stop at delivered or failed, or once the code is entered. Activation answers never change between sends, so activation clients need not poll. Always replace the displayed expiry with the latest answer's expires_at (never extend it locally); once it passes, offer a resend when resend_available_at has passed. otp.not_found, otp.locked and otp.expired end the challenge: stop polling.
          */
         OtpChallengeData: {
@@ -5366,6 +5470,140 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["StandardOk"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    startPhoneOtpSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    phone: string;
+                    /** @enum {string} */
+                    channel?: "whatsapp" | "sms";
+                    captcha_token?: string;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["OtpChallenge"];
+            400: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    resendPhoneOtpSignInCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                    /** @enum {string} */
+                    channel?: "whatsapp" | "sms";
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["OtpChallenge"];
+            400: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    loginWithPhoneOtpSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                    otp_code: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StandardOk"];
+            400: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    logoutPhoneOtpSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            403: components["responses"]["StandardFailure"];
+        };
+    };
+    getPhoneOtpSessionCsrfToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["StandardOk"];
+            401: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
+            404: components["responses"]["StandardFailure"];
+        };
+    };
+    createApiTokensWithPhoneOtp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                    otp_code: string;
+                    device?: {
+                        name?: string;
+                        /** @enum {string} */
+                        platform?: "ios" | "android" | "web" | "other";
+                        app_version?: string;
+                        install_id?: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["StandardOk"];
+            400: components["responses"]["StandardFailure"];
+            403: components["responses"]["StandardFailure"];
             404: components["responses"]["StandardFailure"];
             422: components["responses"]["StandardFailure"];
             429: components["responses"]["StandardFailure"];

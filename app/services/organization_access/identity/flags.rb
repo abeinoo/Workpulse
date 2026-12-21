@@ -6,11 +6,10 @@ module OrganizationAccess
     # business only when it is switched on AND at least one live Messaging
     # channel exists that the flow can use.
     module Flags
-      # Phone sign-in on the API (docs/architecture/phone_otp_sign_in.md). This
-      # release only knows its name, so that a stored business override survives
-      # every write of the other flows. The flow is off for everybody, whatever
-      # config or an override says, without a database read, and it cannot be
-      # switched on (FlagChange).
+      # Phone sign-in on the API (docs/architecture/phone_otp_sign_in.md §7). Its
+      # global default is the database switch (PhoneSignInSwitch), not
+      # config/otp.yml, and it needs a live PHONE channel. Without the switch row
+      # it is off for everybody, businesses with an override on included.
       PHONE_SIGN_IN = "phone_sign_in".freeze
 
       FLOWS = (%w[password_recovery account_activation registration contact_verification contact_change] +
@@ -23,16 +22,44 @@ module OrganizationAccess
         raise ArgumentError, "unknown OTP flow" unless FLOWS.include?(flow)
         return false if business.nil?
 
+        # The switch is read only where phone codes could be sent at all.
+        return phone_sign_in_ready? && switched_on?(flow, business) if flow == PHONE_SIGN_IN
+
         # M5: never without Active Record encryption (challenges store their
         # destination encrypted) and never without a live channel (D1).
         switched_on?(flow, business) && EncryptionReadiness.ready? && live_channels.any?
       end
 
       def switched_on?(flow, business)
-        return false if flow.to_s == PHONE_SIGN_IN
+        return phone_sign_in_on?(business, PhoneSignInSwitch.current) if flow.to_s == PHONE_SIGN_IN
 
         override = business.otp_flow_overrides[flow.to_s]
         override.nil? ? global(flow) : override == true
+      end
+
+      # "Effectively on" for one business, from a switch row the caller read
+      # (and possibly locked): the override when set, else the global switch.
+      def phone_sign_in_on?(business, switch)
+        return false if switch.nil?
+
+        override = business.otp_flow_overrides[PHONE_SIGN_IN]
+        override.nil? ? switch.enabled == true : override == true
+      end
+
+      # Whether new phone codes can be issued by this deployment.
+      def phone_sign_in_ready?
+        EncryptionReadiness.ready? && Messaging::PHONE_CHANNELS.any? { |channel| Messaging.live?(channel) }
+      end
+
+      # Whether the phone sign-in endpoints answer: a property of the
+      # deployment, never of the number typed (§7.2).
+      def phone_sign_in_offered?
+        return false unless PhoneSignInOrigin.trusted && phone_sign_in_ready?
+
+        switch = PhoneSignInSwitch.current
+        return false if switch.nil?
+
+        switch.enabled || overridden_on_somewhere?(PHONE_SIGN_IN)
       end
 
       def live_channels = Messaging::CHANNELS.select { |channel| Messaging.live?(channel) }
@@ -46,8 +73,12 @@ module OrganizationAccess
         return false if live_channels.empty?
         return true if global(:account_activation)
 
-        Business.where("settings LIKE ?", "%account_activation%").select(:id, :settings)
-                .any? { |business| business.otp_flow_overrides["account_activation"] == true }
+        overridden_on_somewhere?("account_activation")
+      end
+
+      def overridden_on_somewhere?(flow)
+        Business.where("settings LIKE ?", "%#{flow}%").select(:id, :settings)
+                .any? { |business| business.otp_flow_overrides[flow] == true }
       end
 
       # Channels a flow may offer for an identifier kind right now.
@@ -56,7 +87,11 @@ module OrganizationAccess
         candidates.select { |channel| Messaging.live?(channel) && Messaging.available?(channel) }
       end
 
-      def global(flow) = flow.to_s != PHONE_SIGN_IN && config.dig(:flows, flow.to_sym) == true
+      def global(flow)
+        return PhoneSignInSwitch.current&.enabled == true if flow.to_s == PHONE_SIGN_IN
+
+        config.dig(:flows, flow.to_sym) == true
+      end
 
       def captcha_distinct_identifiers_per_ip = Integer(config.dig(:captcha, :distinct_identifiers_per_ip_per_hour))
       def captcha_starts_per_identifier = Integer(config.dig(:captcha, :starts_per_identifier_per_hour))
