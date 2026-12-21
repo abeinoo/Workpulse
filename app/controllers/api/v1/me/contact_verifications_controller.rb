@@ -7,8 +7,10 @@ module Api
         standard_api_contract!
         include Api::V1::Auth::OtpResponses
 
-        skip_api_authorization_check :create, :resend, :confirm,
+        skip_api_authorization_check :create, :resend, :status, :confirm,
                                      reason: "self-service: verifies current_user's own stored contact only; no record access"
+
+        otp_status_uncacheable!
 
         PURPOSE = OrganizationAccess::Identity::ContactVerification::PURPOSE
 
@@ -17,6 +19,10 @@ module Api
                    store: Api::RateLimitStore
         rate_limit to: 20, within: 1.hour, only: :confirm, name: "api-contact-verification-confirm",
                    by: -> { current_user.id }, with: -> { render_rate_limited(retry_after: 1.hour) },
+                   store: Api::RateLimitStore
+        # Status polling (read-only) has its own budget, so it never eats the verify/resend one.
+        rate_limit to: 60, within: 15.minutes, only: :status, name: "api-contact-verification-status",
+                   by: -> { current_user.id }, with: -> { render_rate_limited(retry_after: 15.minutes) },
                    store: Api::RateLimitStore
 
         def create
@@ -31,6 +37,13 @@ module Api
             user: current_user, public_id: challenge_public_id(PURPOSE), channel: params[:channel].presence
           )
           result.ok? ? render_otp_handle(result.record, purpose: PURPOSE) : render_otp_failure(result)
+        end
+
+        # Read-only; only the current user's own challenge.
+        def status
+          result = OrganizationAccess::Identity::ContactVerification.status(user: current_user,
+                                                                            public_id: challenge_public_id(PURPOSE))
+          render_otp_status(result, challenge_token: params[:challenge_token])
         end
 
         def confirm

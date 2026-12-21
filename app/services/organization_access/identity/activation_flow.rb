@@ -37,6 +37,11 @@ module OrganizationAccess
         wrap Verification.resend(public_id: public_id.to_s, purpose: PURPOSE, channel: channel)
       end
 
+      # Read-only; the same answer for real and decoy challenges (Verification.status).
+      def status(public_id:)
+        wrap Verification.status(public_id: public_id.to_s, purpose: PURPOSE)
+      end
+
       def verify(public_id:, otp_code:)
         verified = Verification.verify(public_id: public_id.to_s, purpose: PURPOSE, otp_code: otp_code)
         return wrap(verified) unless verified.ok?

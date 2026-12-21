@@ -30,7 +30,9 @@ Invariants:
   the one code.
 - **Sequential, never simultaneous.** Fallback sends happen in the same job under the per-destination advisory lock, or
   after the WhatsApp outcome is final.
-- **Unchanged limits (D17).** Validity is 5 minutes per code, with 5 attempts, 3 resends, the 30-minute challenge
+- **Unchanged limits (D17).** Validity is 5 minutes per SMS code and 10 minutes per WhatsApp code (2026-12-21, to
+  match the approved template's printed expiry; an SMS fallback reusing a WhatsApp code keeps its 10 minutes and
+  says so), with 5 attempts, 3 resends, the 30-minute challenge
   lifetime, and HMAC-only codes. Every WhatsApp and SMS attempt counts towards the 5 / hour and 10 / day per-destination
   caps (CP-C). A fallback that would exceed a cap is not sent: the challenge becomes `failed`, silently, as before.
 - **Circuit breaker (TQ-9).** Recipient-specific failures (`failure_kind: recipient`, e.g. the number is not on WhatsApp)
@@ -86,8 +88,49 @@ deleted delivery become NULL.
      sends by SMS, and the response says `channel: "sms"` (CP-C).
   2. A definitive provider rejection is no longer retried on the same channel (it cannot succeed). WhatsApp falls back
      to SMS; any other channel ends in `failed`.
-- Not added: a status-read endpoint. Without one, an API client sees the delivery state only in start and resend
-  responses. Polling needs new public operations, which need separate approval (§7).
+- **Status reads (owner-approved 2026-12-21).** A code's expiry can change after the start answer: a late WhatsApp
+  failure or exhausted WhatsApp retries replace the code by a NEW SMS code valid 5 minutes from its generation (same
+  challenge and token), which can be earlier than the 10-minute WhatsApp expiry first answered. Read-only status
+  operations return the current state:
+
+  | Operation | Authentication |
+  |---|---|
+  | `POST /api/v1/auth/activation/status` | the activation challenge token (anonymous) |
+  | `POST /api/v1/registration_requests/status` | the registration challenge token (anonymous) |
+  | `POST /api/v1/me/contact_verifications/status` | signed in + the user's own challenge token |
+  | `POST /api/v1/me/contact_changes/status` | signed in + the user's own challenge token |
+
+  - Body `{ challenge_token }`; `POST` keeps the token out of URLs and access logs (it is a filtered parameter). The
+    caller's token is returned as is — none is minted and nothing is extended. `Cache-Control: no-store`.
+  - **Read-only**: one `SELECT` (`Verification.status`) — no lock, write, code, delivery, resend or job; a challenge
+    lifetime that is over is reported, never recorded.
+  - Data: `OtpChallengeData`. `expires_at` is the stored expiry of the current code — authoritative — and `null` while
+    no code is usable (being sent after a failure, retried, or failed).
+  - Errors: the same codes as the other steps — `otp.not_found` (unknown, forged, other-purpose or expired token, another
+    user's challenge, or no longer pending: superseded, cancelled, verified, consumed) and `otp.locked`.
+  - Rate limit: 60 per 15 minutes per IP (anonymous) or per user (signed in), separate from the verify/resend budgets.
+  - **Account activation and password recovery never disclose account existence.** Real and decoy challenges answer
+    identically: `delivery_state` is always `queued`, `delivery_channel` equals `channel`, and `expires_at` is
+    account-independent — the last send time plus the shortest validity of the channel kind (phone 5 minutes, email
+    10). This also applies to start and resend answers: the stored expiry differs between real and decoy challenges (a
+    decoy is never delivered: the job or a fallback never touch it). The answer is never later than
+    the real code's expiry; a WhatsApp code works up to 10 minutes. Activation answers do not change between sends, so
+    activation clients need not poll. Password recovery has no API.
+  - **One phone allow-list (M-1, security audit 2026-12-21).** `channels.sms.allowed_countries` and
+    `channels.whatsapp.allowed_countries` must be identical (compared as sets); `Messaging::Config.validate!`
+    refuses any other `config/messaging.yml` on every load and at boot. With different lists a real anonymous start
+    or resend to a country allowed on only one channel would take an extra circuit-breaker check (and could answer
+    `otp.channel_unavailable`) where a decoy does not — a timing and outcome side channel.
+  - Email sign-in (`/auth/email_otp`) has no status operation: email has no fallback, so its expiry never changes after
+    the code is generated.
+- **Client integration (required; mobile/web API clients are outside this repository).** After a start or resend, poll
+  the flow's status every 5–10 seconds while `delivery_state` is `queued` or `submitted`, for at most 2 minutes; stop at
+  `delivered` or `failed`, or when the user submits the code. On every answer, REPLACE the displayed expiry (and
+  channel) with the new values — never extend or recompute it locally; on `expires_at: null` show "code on its way"
+  rather than a countdown. When the displayed expiry passes, stop treating the code as usable and offer a resend once
+  `resend_available_at` has passed (`resends_remaining` > 0); the resend answer carries the new expiry. Treat
+  `otp.not_found` / `otp.locked` / `otp.expired` as the end of the challenge: stop polling and start again.
+  Every status answer, errors included (400, 401, 422, 429), is sent with `Cache-Control: no-store`.
 
 ## 6. Webhook security (CP-E; Meta WhatsApp, owner decisions D1–D5, 2026-12-17)
 
@@ -149,8 +192,7 @@ them.
   version, deploying the webhook, the public callback URL and its registration in Meta, the SMS provider, smoke tests,
   and selecting the adapter / `live: true`.
 - **Running the migration** in Development and then Production (CP-B).
-- **Optional:** `GET` status endpoints for authenticated and registration challenges, so clients can show "delivered" or
-  "failed" without a resend.
+- ~~Optional: status endpoints~~ — done as read-only `POST …/status` operations (§5, 2026-12-21).
 
 ## 8. Tests
 

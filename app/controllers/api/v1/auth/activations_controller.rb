@@ -10,8 +10,10 @@ module Api
         include OtpResponses
 
         skip_before_action :authenticate_user!
-        skip_api_authorization_check :create, :resend, :verify, :complete,
+        skip_api_authorization_check :create, :resend, :status, :verify, :complete,
                                      reason: "authentication flow: anonymous one-time-code account activation; no record access before the proof"
+
+        otp_status_uncacheable!
 
         PURPOSE = OrganizationAccess::Identity::ActivationFlow::PURPOSE
 
@@ -22,6 +24,9 @@ module Api
                    name: "api-activation-ip", with: -> { render_rate_limited(retry_after: 1.hour) },
                    store: Api::RateLimitStore
         rate_limit to: 30, within: 15.minutes, only: %i[verify resend complete], name: "api-activation-steps-ip",
+                   with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore
+        # Status polling (read-only) has its own budget, so it never eats the verify/resend one.
+        rate_limit to: 60, within: 15.minutes, only: :status, name: "api-activation-status-ip",
                    with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore
 
         def create
@@ -37,6 +42,12 @@ module Api
         def resend
           result = flow.resend(public_id: challenge_public_id(PURPOSE), channel: params[:channel].presence)
           result.ok? ? render_otp_handle(result.record, purpose: PURPOSE) : render_otp_failure(result)
+        end
+
+        # Read-only. Identical for real and unknown identifiers (decoys): delivery
+        # progress is never disclosed and expires_at is account-independent.
+        def status
+          render_otp_status(flow.status(public_id: challenge_public_id(PURPOSE)), challenge_token: params[:challenge_token])
         end
 
         def verify

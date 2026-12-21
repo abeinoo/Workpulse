@@ -117,13 +117,22 @@ RSpec.describe Verification do
       expect(verify(handle, otp_code_sent_to(phone), purpose: "account_activation").error).to eq(:not_found)
     end
 
-    it "rejects an expired code (5 minutes for SMS) without counting an attempt" do
+    it "rejects an expired code (5 minutes for SMS) without counting an attempt where existence is not hidden" do
+      handle = issue(purpose: "contact_verification").record
+      code = otp_code_sent_to(phone)
+      travel 5.minutes + 1.second do
+        expect(verify(handle, code, purpose: "contact_verification").error).to eq(:expired)
+      end
+      expect(Verification::Challenge.last.attempts_count).to eq(0)
+    end
+
+    it "answers an expired recovery code (even the right one) exactly like a wrong code, counted" do
       handle = issue.record
       code = otp_code_sent_to(phone)
       travel 5.minutes + 1.second do
-        expect(verify(handle, code).error).to eq(:expired)
+        expect(verify(handle, code).error).to eq(:invalid)
       end
-      expect(Verification::Challenge.last.attempts_count).to eq(0)
+      expect(Verification::Challenge.last).to have_attributes(attempts_count: 1, status: "pending")
     end
 
     it "gives email codes 10 minutes" do

@@ -55,11 +55,13 @@ Rails.application.routes.draw do
       post "registration_links/resolve",      to: "registration_links#resolve"
       post "registration_requests",           to: "registration_requests#create"
       post "registration_requests/resend",    to: "registration_requests#resend"
+      post "registration_requests/status",    to: "registration_requests#status"
       post "registration_requests/verify",    to: "registration_requests#verify"
 
       # OTP account activation (public; flag account_activation).
       post "auth/activation",          to: "auth/activations#create"
       post "auth/activation/resend",   to: "auth/activations#resend"
+      post "auth/activation/status",   to: "auth/activations#status"
       post "auth/activation/verify",   to: "auth/activations#verify"
       post "auth/activation/complete", to: "auth/activations#complete"
 
@@ -91,11 +93,13 @@ Rails.application.routes.draw do
       # OTP self-service contact change (flag contact_change).
       post "me/contact_changes",         to: "me/contact_changes#create"
       post "me/contact_changes/resend",  to: "me/contact_changes#resend"
+      post "me/contact_changes/status",  to: "me/contact_changes#status"
       post "me/contact_changes/confirm", to: "me/contact_changes#confirm"
 
       # OTP contact verification of the signed-in user (flag contact_verification).
       post "me/contact_verifications",         to: "me/contact_verifications#create"
       post "me/contact_verifications/resend",  to: "me/contact_verifications#resend"
+      post "me/contact_verifications/status",  to: "me/contact_verifications#status"
       post "me/contact_verifications/confirm", to: "me/contact_verifications#confirm"
 
       # API token authentication (PR #223; T-1…T-7). The cookie login above is unchanged (T-7).

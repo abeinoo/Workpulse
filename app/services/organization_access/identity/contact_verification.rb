@@ -17,6 +17,7 @@ module OrganizationAccess
       def self.start(...)   = new.start(...)
       def self.confirm(...) = new.confirm(...)
       def self.resend(...)  = new.resend(...)
+      def self.status(...)  = new.status(...)
 
       def start(user:, kind:, channel:, locale: I18n.locale)
         kind = kind.to_s
@@ -37,6 +38,13 @@ module OrganizationAccess
         return failure(:not_found) unless owned?(user, public_id)
 
         wrap Verification.resend(public_id: public_id, purpose: PURPOSE, channel: channel)
+      end
+
+      # Read-only; another user's challenge answers :not_found (Verification.status).
+      def status(user:, public_id:)
+        return failure(:not_found) unless owned?(user, public_id)
+
+        wrap Verification.status(public_id: public_id, purpose: PURPOSE)
       end
 
       def confirm(user:, public_id:, otp_code:)

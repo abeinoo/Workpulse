@@ -16,6 +16,11 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
   end
 
   describe "disabled by default" do
+    # No messaging.meta_whatsapp credentials at all, whatever the developer's
+    # local encrypted credentials hold. Examples that need a configuration
+    # re-stub it themselves.
+    before { stub_meta_credentials }
+
     it "is registered but selected by no channel, and is neither live-capable nor accepting callbacks" do
       expect(Messaging::Adapters.fetch("meta_whatsapp")).to eq(described_class)
       Messaging::CHANNELS.each { |channel| expect(Messaging::Config.channel(channel).adapter_name).not_to eq("meta_whatsapp") }
@@ -23,11 +28,13 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       expect(described_class.status_callbacks?).to be(false)
     end
 
-    it "ships with every non-secret provider setting blank (no invented template, language or version)" do
+    it "ships the approved bilingual template but no API version, so it cannot send" do
       settings = Messaging::Config.provider("meta_whatsapp")
       expect(settings[:api_version]).to be_nil
-      expect(settings.dig(:templates, :verification_code, :name)).to be_nil
-      expect(settings.dig(:templates, :verification_code, :language)).to be_nil
+      expect(settings.dig(:templates, :verification_code)).to eq(
+        name: "workpulse_verification_code", languages: { en: "en_US", ar: "ar" }
+      )
+      expect(described_class.live_capable?).to be(false)
     end
 
     it "refuses to send without configuration and never reaches the transport" do
@@ -36,11 +43,27 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       expect(requests).to be_empty
     end
 
-    it "stays not live-capable while the template name or language is missing" do
+    it "accepts callbacks with only an App Secret, independently of sending, which stays off" do
+      stub_meta_credentials(app_secret: MetaWhatsappHelpers::META_TEST_SECRET)
+      expect(described_class.status_callbacks?).to be(true)
+      expect(described_class.live_capable?).to be(false)
+    end
+
+    it "stays not live-capable while the template name or any locale's language is missing or malformed" do
       stub_meta_sending_configuration(template_name: nil)
       expect(described_class.live_capable?).to be(false)
-      stub_meta_sending_configuration(language: "")
+      stub_meta_sending_configuration(languages: nil)
       expect(described_class.live_capable?).to be(false)
+      stub_meta_sending_configuration(languages: "en_US")
+      expect(described_class.live_capable?).to be(false)
+      stub_meta_sending_configuration(languages: { en: "en_US" })
+      expect(described_class.live_capable?).to be(false)
+      stub_meta_sending_configuration(languages: { en: "en_US", ar: "" })
+      expect(described_class.live_capable?).to be(false)
+      stub_meta_sending_configuration(languages: { en: "English (US)", ar: "ar" })
+      expect(described_class.live_capable?).to be(false)
+      stub_meta_sending_configuration
+      expect(described_class.live_capable?).to be(true)
     end
 
     it "stays not live-capable with a malformed API version or phone number id" do
@@ -73,7 +96,7 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       expect(body).to include("messaging_product" => "whatsapp", "recipient_type" => "individual",
                               "to" => "201012345678", "type" => "template")
       expect(body["template"]).to eq(
-        "name" => "test_auth_template", "language" => { "code" => "en" },
+        "name" => "test_auth_template", "language" => { "code" => "en_US" },
         "components" => [
           { "type" => "body", "parameters" => [ { "type" => "text", "text" => "482913" } ] },
           { "type" => "button", "sub_type" => "url", "index" => "0",
@@ -118,6 +141,52 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       no_code = Messaging::Templates::Message.new(template: "verification_code", subject: nil, body: "x", variables: {})
       expect(deliver_with(respond_with(200, {}), msg: no_code).error_code).to eq("meta:missing_code")
       expect(requests).to be_empty
+    end
+  end
+
+  describe "#deliver in both approved languages (transport stubbed)" do
+    before { stub_meta_sending_configuration(template_name: "workpulse_verification_code") }
+
+    def sent_template(locale)
+      msg = Messaging::Templates.render(template: "verification_code", channel: "whatsapp", locale: locale,
+                                        variables: { code: "482913", minutes: 10 })
+      result = deliver_with(respond_with(200, { "messages" => [ { "id" => "wamid.#{locale}" } ] }), msg: msg)
+      expect(result).to have_attributes(status: :sent, provider_message_id: "wamid.#{locale}")
+      JSON.parse(requests.last.body)["template"]
+    end
+
+    # Meta's documented send request for a copy-code AUTHENTICATION template:
+    # the code once as the body parameter and once as the URL-button parameter.
+    def copy_code_components(code)
+      [
+        { "type" => "body", "parameters" => [ { "type" => "text", "text" => code } ] },
+        { "type" => "button", "sub_type" => "url", "index" => "0", "parameters" => [ { "type" => "text", "text" => code } ] }
+      ]
+    end
+
+    it "sends the same template in Arabic to an Arabic-locale user" do
+      expect(sent_template("ar")).to eq("name" => "workpulse_verification_code", "language" => { "code" => "ar" },
+                                        "components" => copy_code_components("482913"))
+    end
+
+    it "sends the same template in English (US) to an English-locale user" do
+      expect(sent_template("en")).to eq("name" => "workpulse_verification_code", "language" => { "code" => "en_US" },
+                                        "components" => copy_code_components("482913"))
+    end
+
+    it "uses the default locale's language for an unknown or missing locale" do
+      expect(sent_template("fr").dig("language", "code")).to eq("en_US")
+
+      hand_built = Messaging::Templates::Message.new(template: "verification_code", subject: nil, body: "x",
+                                                     variables: { code: "482913" })
+      deliver_with(respond_with(200, { "messages" => [ { "id" => "wamid.x" } ] }), msg: hand_built)
+      expect(JSON.parse(requests.last.body).dig("template", "language", "code")).to eq("en_US")
+    end
+
+    it "never sends the expiry: it is fixed in the approved template, which the policy matches" do
+      template = sent_template("ar")
+      expect(template.to_s).not_to include("10")
+      expect(Verification::Policy.validity("whatsapp")).to eq(10.minutes)
     end
   end
 
@@ -201,6 +270,7 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
 
   describe ".webhook_verify_token_matches?" do
     it "compares against the configured token and refuses when either side is blank" do
+      stub_meta_credentials
       expect(described_class.webhook_verify_token_matches?("anything")).to be(false)
 
       stub_meta_callback_credentials

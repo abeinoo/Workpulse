@@ -68,6 +68,43 @@ RSpec.describe "API OTP account activation", type: :request do
     expect(outcomes.last).to eq(outcomes.first)
   end
 
+  # Owner decision 2026-12-21: an expired code is answered like a wrong one.
+  # The real account's WhatsApp delivery fails late and a NEW SMS code (5
+  # minutes from the fallback) replaces it, while the unknown identifier's
+  # decoy keeps its 10-minute window: without the rule, minute 7 would answer
+  # otp.expired for the real account only.
+  it "answers an expired code exactly like a wrong one for real and unknown identifiers, counted until locked" do
+    start_at = Time.zone.local(2026, 12, 21, 9, 0, 0)
+    travel_to(start_at)
+    tokens = %w[+201012345678 +201099999999].index_with do |identifier|
+      perform_enqueued_jobs { post "/api/v1/auth/activation", params: { identifier: identifier }, as: :json }
+      json.dig("data", "challenge_token")
+    end
+
+    travel_to(start_at + 1.minute)
+    whatsapp = Messaging::Delivery.where(channel: "whatsapp").sole # the decoy has none
+    payload = Messaging::Adapters::Fake.signed_callback(
+      [ { id: "late-failure", message_id: whatsapp.provider_message_id, status: "failed", failure_kind: "recipient" } ]
+    )
+    perform_enqueued_jobs { Messaging::StatusCallbacks.ingest(adapter_name: "fake", **payload) }
+    sms_code = Messaging::Adapters::Fake.last_to("+201012345678")
+    expect(sms_code.channel).to eq("sms")
+
+    travel_to(start_at + 7.minutes) # real SMS code expired (minute 6); the decoy's window runs to minute 10
+    outcomes = tokens.map do |_identifier, token|
+      Array.new(Verification::Policy::MAX_ATTEMPTS) do
+        post "/api/v1/auth/activation/verify", params: { challenge_token: token, otp_code: sms_code.variables[:code] }, as: :json
+        [ response.status, json["success"], json["error"] ]
+      end
+    end
+
+    expect(outcomes.first.map { |status, _, error| [ status, error.dig("details", 0, "code") ] })
+      .to eq([ [ 422, "otp.invalid" ] ] * 4 + [ [ 422, "otp.locked" ] ])
+    expect(outcomes.last).to eq(outcomes.first)
+    expect(Verification::Challenge.where(purpose: "account_activation").pluck(:status, :attempts_count))
+      .to contain_exactly([ "locked", 5 ], [ "locked", 5 ])
+  end
+
   it "refuses a challenge token issued for another purpose" do
     other = OrganizationAccess::Identity::ChallengeToken.generate(SecureRandom.uuid, purpose: "contact_verification")
     post "/api/v1/auth/activation/verify", params: { challenge_token: other, otp_code: "123456" }, as: :json

@@ -652,9 +652,15 @@ components:
       type: object
       description: >-
         A one-time-code challenge. Never contains a code. Phone codes go by WhatsApp by default and fall back to SMS
-        automatically on a definitive WhatsApp failure (same challenge, no resend consumed). Anonymous flows
-        (account activation) never disclose delivery progress: delivery_state is always "queued" and
-        delivery_channel equals channel.
+        automatically on a definitive WhatsApp failure (same challenge and token, no resend consumed). Anonymous flows
+        (account activation) never disclose delivery progress: delivery_state is always "queued",
+        delivery_channel equals channel, and expires_at is account-independent (see expires_at).
+
+        Polling (status endpoints): while delivery_state is queued or submitted, poll every 5–10 seconds for at most
+        2 minutes after a start or resend; stop at delivered or failed, or once the code is entered. Activation
+        answers never change between sends, so activation clients need not poll. Always replace the displayed expiry
+        with the latest answer's expires_at (never extend it locally); once it passes, offer a resend when
+        resend_available_at has passed. otp.not_found, otp.locked and otp.expired end the challenge: stop polling.
       required: [challenge_token, channel, delivery_channel, delivery_state, destination_hint, expires_at,
                  resend_available_at, resends_remaining]
       properties:
@@ -671,7 +677,17 @@ components:
             queued — being sent; submitted — accepted by the provider; delivered — the provider confirmed delivery;
             failed — no channel could deliver the code (no code is valid; resend after the cooldown).
         destination_hint: { type: string, description: Masked destination. }
-        expires_at: { type: [string, "null"], format: date-time }
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+          description: >-
+            When the current code stops working; authoritative on every answer and it MAY CHANGE — a fallback that
+            replaces the code gives a new expiry (e.g. a late WhatsApp failure: a new SMS code valid 5 minutes from
+            its generation, which can be earlier than the WhatsApp expiry first answered; WhatsApp codes 10 minutes,
+            SMS 5, email 10, email sign-in 5). The answer to a start or resend is an estimate that is never later than
+            the code's real expiry (the window starts when the code is generated). Account activation: the last send
+            time plus the shortest validity of the channel kind (phone 5 minutes, email 10) — the same whether or not
+            the account exists, and never later than the real expiry (a WhatsApp code works up to 10 minutes).
         resend_available_at: { type: string, format: date-time }
         resends_remaining: { type: integer, minimum: 0, maximum: 3 }
     StandardError:
@@ -953,6 +969,24 @@ components:
               - type: object
                 properties:
                   data: { $ref: "#/components/schemas/OtpChallengeData" }
+    OtpStatus:
+      description: >-
+        Current status of a pending challenge (standard envelope; data is an OtpChallengeData, challenge_token being
+        the caller's own token). Read-only. Clients poll it after a start or resend (see OtpChallengeData) and
+        REPLACE the expiry they display with every newer answer. expires_at is null while no code is usable — one is
+        being sent (delivery_state queued, e.g. right after a WhatsApp failure, before the SMS code exists) or none
+        could be (failed); activation answers never change. Errors (422, details[0].code): otp.not_found —
+        unknown, forged or other-purpose token, an expired token (it lives as long as the challenge: 30 minutes), another
+        user's challenge, or a challenge no longer pending (superseded, cancelled, verified, consumed); otp.locked —
+        too many wrong codes. The same codes as the other steps, for real and unknown identifiers alike.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/StandardSuccess"
+              - type: object
+                properties:
+                  data: { $ref: "#/components/schemas/OtpChallengeData" }
 
 paths:
   /api/v1/auth/login:
@@ -1090,6 +1124,29 @@ paths:
         "202": { $ref: "#/components/responses/OtpChallenge" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/registration_requests/status:
+    post:
+      operationId: getRegistrationChallengeStatus
+      tags: [Authentication]
+      summary: Current status of the registration challenge (read-only)
+      description: >-
+        Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see
+        OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included.
+        Rate limit: 60 per 15 minutes (per IP), separate from the other steps.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/OtpStatus" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/registration_requests/verify:
     post:
       operationId: verifyRegistrationRequest
@@ -1159,6 +1216,29 @@ paths:
                 channel: { type: string, enum: [sms, whatsapp, email] }
       responses:
         "202": { $ref: "#/components/responses/OtpChallenge" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/activation/status:
+    post:
+      operationId: getActivationChallengeStatus
+      tags: [Authentication]
+      summary: Current status of the activation challenge (read-only; same answer for unknown identifiers)
+      description: >-
+        Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see
+        OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included.
+        Rate limit: 60 per 15 minutes (per IP), separate from the other steps.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/OtpStatus" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation/verify:
@@ -1928,6 +2008,29 @@ paths:
         "401": { $ref: "#/components/responses/StandardFailure" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/contact_changes/status:
+    post:
+      operationId: getContactChangeChallengeStatus
+      tags: [Authentication]
+      summary: Current status of the current user's contact-change challenge (read-only)
+      description: >-
+        Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see
+        OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included.
+        Rate limit: 60 per 15 minutes (per user), separate from the other steps.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/OtpStatus" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me/contact_changes/confirm:
     post:
       operationId: confirmContactChange
@@ -1993,6 +2096,29 @@ paths:
                 channel: { type: string, enum: [sms, whatsapp, email] }
       responses:
         "202": { $ref: "#/components/responses/OtpChallenge" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/me/contact_verifications/status:
+    post:
+      operationId: getContactVerificationChallengeStatus
+      tags: [Authentication]
+      summary: Current status of the current user's contact-verification challenge (read-only)
+      description: >-
+        Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see
+        OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included.
+        Rate limit: 60 per 15 minutes (per user), separate from the other steps.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/OtpStatus" }
         "401": { $ref: "#/components/responses/StandardFailure" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }

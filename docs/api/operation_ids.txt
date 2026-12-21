@@ -15,6 +15,7 @@ PUT /api/v1/attendance_records/{id} updateAttendanceRecordViaPut
 POST /api/v1/auth/activation startActivation
 POST /api/v1/auth/activation/complete completeActivation
 POST /api/v1/auth/activation/resend resendActivationCode
+POST /api/v1/auth/activation/status getActivationChallengeStatus
 POST /api/v1/auth/activation/verify verifyActivationCode
 POST /api/v1/auth/login loginWithSession
 DELETE /api/v1/auth/logout logoutSession
@@ -41,9 +42,11 @@ GET /api/v1/me getMe
 POST /api/v1/me/contact_changes startContactChange
 POST /api/v1/me/contact_changes/confirm confirmContactChange
 POST /api/v1/me/contact_changes/resend resendContactChangeCode
+POST /api/v1/me/contact_changes/status getContactChangeChallengeStatus
 POST /api/v1/me/contact_verifications startContactVerification
 POST /api/v1/me/contact_verifications/confirm confirmContactVerification
 POST /api/v1/me/contact_verifications/resend resendContactVerificationCode
+POST /api/v1/me/contact_verifications/status getContactVerificationChallengeStatus
 GET /api/v1/me/external_identities listMyExternalIdentities
 POST /api/v1/me/external_identities/google linkMyGoogleAccount
 DELETE /api/v1/me/external_identities/google unlinkMyGoogleAccount
@@ -70,6 +73,7 @@ PUT /api/v1/payroll_periods/{payroll_period_id}/payroll_entries/{id} updatePayro
 POST /api/v1/registration_links/resolve resolveRegistrationLink
 POST /api/v1/registration_requests createRegistrationRequest
 POST /api/v1/registration_requests/resend resendRegistrationCode
+POST /api/v1/registration_requests/status getRegistrationChallengeStatus
 POST /api/v1/registration_requests/verify verifyRegistrationRequest
 GET /api/v1/reports/attendance getAttendanceReport
 GET /api/v1/reports/payroll/export exportPayrollReport

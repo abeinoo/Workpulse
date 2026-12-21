@@ -10,6 +10,16 @@ module Api
 
         Failure = Data.define(:error, :retry_after)
 
+        class_methods do
+          # Every response of the read-only `status` action is never cached —
+          # success, OTP error, bad or missing token, 401 and 429 alike:
+          # expires_at changes when a fallback replaces the code. Prepended, so
+          # it runs before authentication and the rate limits.
+          def otp_status_uncacheable!
+            prepend_before_action(only: :status) { response.headers["Cache-Control"] = "no-store" }
+          end
+        end
+
         private
 
         def render_otp_error(error, retry_after: nil) = render_otp_failure(Failure.new(error: error, retry_after: retry_after))
@@ -17,6 +27,16 @@ module Api
         def render_otp_handle(handle, purpose:, status: :accepted)
           token = OrganizationAccess::Identity::ChallengeToken.generate(handle.public_id, purpose: purpose)
           render_api_success(otp_handle_payload(handle, challenge_token: token), status: status)
+        end
+
+        # Read-only status of a challenge (the `status` actions). 200 with the
+        # same data as a start or resend, carrying back the caller's own token
+        # (none is minted, nothing is extended); errors as every OTP step.
+        # Never cached (otp_status_uncacheable!).
+        def render_otp_status(result, challenge_token:)
+          return render_otp_failure(result) unless result.ok?
+
+          render_api_success(otp_handle_payload(result.record, challenge_token: challenge_token), status: :ok)
         end
 
         # delivery_state / delivery_channel: progress of the current code

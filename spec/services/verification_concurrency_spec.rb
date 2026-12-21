@@ -38,6 +38,37 @@ RSpec.describe "Verification concurrency (two connections)" do
     expect(Verification::Challenge.find_by(public_id: handle.public_id)).to have_attributes(attempts_count: 5, status: "locked")
   end
 
+  # Two WhatsApp failure callbacks (different event ids) for the same delivery,
+  # racing: the challenge row lock lets exactly one schedule the SMS fallback.
+  it "lets concurrent WhatsApp failure callbacks schedule a single replacement code" do
+    handle = nil
+    perform_enqueued_jobs do
+      handle = Verification.issue(purpose: "password_recovery", destination: phone, locale: "en", business_id: nil).record
+    end
+    whatsapp = Messaging::Delivery.sole
+    expect(whatsapp.channel).to eq("whatsapp")
+    allow(Verification::DeliverCodeJob).to receive(:perform_later) # no real queue on the worker threads
+
+    failure = lambda do |event_id|
+      lambda do
+        payload = Messaging::Adapters::Fake.signed_callback(
+          [ { id: event_id, message_id: whatsapp.provider_message_id, status: "failed", failure_kind: "recipient" } ]
+        )
+        Messaging::StatusCallbacks.ingest(adapter_name: "fake", **payload)
+        :ingested
+      end
+    end
+    expect(race(failure.call("evt-a"), failure.call("evt-b"))).to eq(%i[ingested ingested])
+
+    challenge = Verification::Challenge.find_by!(public_id: handle.public_id)
+    expect(Verification::DeliverCodeJob).to have_received(:perform_later).with(challenge.id).once
+    expect(challenge).to have_attributes(delivery_state: "queued", delivery_channel: "sms", code_digest: nil)
+
+    2.times { Verification::DeliverCodeJob.perform_now(challenge.id) } # even a duplicate job sends once
+    expect(Messaging::Delivery.where(channel: "sms").count).to eq(1)
+    expect(Verification::Challenge.where(public_id: handle.public_id).count).to eq(1)
+  end
+
   it "consumes a proof only once" do
     handle = issued_handle
     proof = Verification.verify(public_id: handle.public_id, purpose: "password_recovery",
