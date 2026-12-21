@@ -24,7 +24,11 @@ Devise.setup do |config|
   # Configure the e-mail address which will be shown in Devise::Mailer,
   # note that it will be overwritten if you use your own mailer class
   # with default "from" parameter.
-  config.mailer_sender = 'no-reply@workpulse.com'
+  # The one sender identity (lib/mail_delivery/sender.rb). Devise sends no mail
+  # today (passwords and registrations are skipped, no confirmable / lockable),
+  # but must never fall back to an unverified domain if that changes.
+  require Rails.root.join("lib/mail_delivery/sender").to_s
+  config.mailer_sender = MailDelivery.sender
 
   # Configure the class responsible to send e-mails.
   # config.mailer = 'Devise::Mailer'

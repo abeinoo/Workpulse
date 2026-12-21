@@ -27,6 +27,42 @@ RSpec.describe MailDelivery::ResendSmtp do
     expect(described_class.from_env(env.merge("RESEND_SMTP_PORT" => "2465")).smtp_settings).to include(tls: true)
   end
 
+  # F1 (2026-12-21): the mailer's EFFECTIVE settings, not just the environment.
+  describe ".effective?" do
+    mailer_class = Struct.new(:delivery_method, :smtp_settings)
+
+    it "is true only when the mailer uses exactly the Resend settings this environment describes" do
+      settings = described_class.from_env(env).smtp_settings
+      expect(described_class.effective?(mailer_class.new(:smtp, settings.dup), env)).to be(true)
+    end
+
+    it "never accepts ActionMailer's localhost:25 default" do
+      default = { address: "localhost", port: 25, enable_starttls_auto: true }
+      expect(described_class.effective?(mailer_class.new(:smtp, default), env)).to be(false)
+    end
+
+    it "is false without RESEND_API_KEY, even if the mailer still carries Resend-looking settings" do
+      settings = described_class.from_env(env).smtp_settings
+      expect(described_class.effective?(mailer_class.new(:smtp, settings), {})).to be(false)
+      expect(described_class.effective?(mailer_class.new(:smtp, settings), "RESEND_API_KEY" => " ")).to be(false)
+    end
+
+    it "is false for another delivery method, a changed setting or a different key" do
+      settings = described_class.from_env(env).smtp_settings
+      expect(described_class.effective?(mailer_class.new(:test, settings), env)).to be(false)
+      expect(described_class.effective?(mailer_class.new(:smtp, settings.merge(address: "localhost")), env)).to be(false)
+      expect(described_class.effective?(mailer_class.new(:smtp, settings.except(:enable_starttls)), env)).to be(false)
+      other = described_class.from_env("RESEND_API_KEY" => "re_test_other").smtp_settings
+      expect(described_class.effective?(mailer_class.new(:smtp, other), env)).to be(false)
+      expect(described_class.effective?(mailer_class.new(:smtp, nil), env)).to be(false)
+    end
+
+    it "is false (never raises) on an invalid RESEND_SMTP_PORT" do
+      settings = described_class.from_env(env).smtp_settings
+      expect(described_class.effective?(mailer_class.new(:smtp, settings), env.merge("RESEND_SMTP_PORT" => "25"))).to be(false)
+    end
+  end
+
   it "uses the one sender (lib/mail_delivery/sender.rb), overridable by RESEND_FROM_EMAIL" do
     expect(described_class.from_env(env).from).to eq("3asb <no-reply@3asb.com>")
     expect(described_class.from_env(env.merge("RESEND_FROM_EMAIL" => "Other <x@example.com>")).from).to eq("Other <x@example.com>")

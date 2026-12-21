@@ -3,6 +3,10 @@
 This guide walks you through deploying WorkPulse on a fresh Ubuntu 22.04/24.04 Hetzner VPS
 using Docker Compose. The stack is: **Puma + Thruster (Rails 8) · PostgreSQL 16 · Docker Compose**.
 
+> **Production server path:** the Docker Compose project directory on the production server is
+> **`/root/Workpulse`**. Every `cd`, `docker compose` and `.env` path in this guide refers to it.
+> (`config/deploy.yml` describes a Kamal setup that production does not use.)
+
 ---
 
 ## 1. Provision the Hetzner VPS
@@ -80,23 +84,30 @@ docker compose version
 
 Option A — clone from Git:
 ```bash
-git clone https://github.com/your-org/work-pulse.git /home/deploy/work_pulse
-cd /home/deploy/work_pulse
+git clone https://github.com/your-org/work-pulse.git /root/Workpulse
+cd /root/Workpulse
 ```
 
 Option B — rsync from your local machine (run locally):
 ```bash
 rsync -avz --exclude='.git' --exclude='node_modules' --exclude='tmp' \
-  . deploy@YOUR_SERVER_IP:/home/deploy/work_pulse/
+  . root@YOUR_SERVER_IP:/root/Workpulse/
 ```
 
 ### 4b. Create the .env file
 
 ```bash
-cd /home/deploy/work_pulse
+cd /root/Workpulse
+umask 077                     # new files private to their owner
 cp .env.example .env
+chmod 600 .env                # REQUIRED: owner read/write only — the file holds secrets
 nano .env   # fill in real values — see comments in the file
+stat -c '%a %U' .env          # must print: 600 root
 ```
+
+> **`.env` must be mode `600`.** It holds `RAILS_MASTER_KEY`, database passwords and API keys (`RESEND_API_KEY`).
+> Check it after every edit; an editor or copy can reset the mode. Never print it (`cat .env`, `docker compose config`
+> both show the secrets) — list variable names only: `grep -oE '^[A-Z0-9_]+=' .env`.
 
 Required values to set:
 
@@ -110,8 +121,9 @@ Required values to set:
 > **Never commit `.env` to Git.** It is already listed in `.gitignore`.
 
 Optional — email through Resend (`RESEND_API_KEY`, `RESEND_SMTP_USERNAME`, `RESEND_SMTP_ADDRESS`,
-`RESEND_SMTP_PORT`, `RESEND_FROM_EMAIL`): see `docs/operations/resend_email_configuration.md`. Setting them
-configures SMTP only; the email channel stays off until it is approved and smoke-tested there.
+`RESEND_SMTP_PORT`, `RESEND_FROM_EMAIL`): see `docs/operations/resend_email_configuration.md` and
+[§6b Production email readiness](#6b-production-email-readiness-configuration--smoke-test--activation). Setting
+them configures SMTP only; the email channel stays off until it is approved and smoke-tested there.
 
 > `.env.example` is not in the repository (the `/.env*` ignore rule excludes it); the tables in this guide and the
 > linked documents are the list of variables.
@@ -124,7 +136,7 @@ openssl rand -hex 32
 ### 4c. Build and start the containers
 
 ```bash
-cd /home/deploy/work_pulse
+cd /root/Workpulse
 
 # Build the Rails image
 docker compose build
@@ -241,7 +253,7 @@ docker compose exec db psql -U work_pulse -d work_pulse_production
 ### Deploy a new version
 
 ```bash
-cd /home/deploy/work_pulse
+cd /root/Workpulse
 git pull                          # or rsync new code
 docker compose build web          # rebuild the Rails image
 
@@ -258,6 +270,87 @@ migrations are pending, it exits with "Refusing to start: N pending database mig
 start it again. Replacing the web container also restarts the in-Puma Solid Queue supervisor, which picks up new
 `config/recurring.yml` entries.
 
+### Change environment values (`.env`)
+
+Docker Compose reads `.env` when it **creates** a container. `docker compose restart web` restarts the existing
+container with the environment it was created with, so it does **not** guarantee new values. Recreate it:
+
+```bash
+cd /root/Workpulse
+chmod 600 .env && stat -c '%a %U' .env             # still 600 after editing
+docker compose up -d --no-deps --force-recreate web  # new container, new environment
+```
+
+* Rails credentials (`config/credentials.yml.enc`, e.g. `active_record_encryption.*`) are copied into the image at
+  build time: changing them needs a reviewed commit, `git pull`, `docker compose build web` and the recreate above.
+* The running image can be older than the checkout (a `git pull` without `build`), and it carries no Git revision.
+  Verify the running container, never the checkout, and never by printing values:
+  `docker compose exec -T web sh -c 'test -n "$RESEND_API_KEY" && echo set || echo unset'`.
+
+### 6b. Production email readiness (configuration → smoke test → activation)
+
+Email one-time codes and email notices go out only after **three separate, separately approved stages**. Do not
+combine them in one deploy. Full provider details: `docs/operations/resend_email_configuration.md`.
+
+**Boot guards.** A production process refuses to start (message names settings only, never values) when:
+
+| Guard | Refuses when |
+|---|---|
+| `Deployment::EmailReadinessGuard` | the sender (`RESEND_FROM_EMAIL`, or the default `MailDelivery::DEFAULT_SENDER`) is not an address at `3asb.com`; the email channel is `enabled` or `live` in `config/messaging.yml` while `RESEND_API_KEY` is unset or ActionMailer is not using exactly the Resend SMTP settings; email sign-in (`config/authentication.yml` `email_otp`) is on while the email channel is not live |
+| `Deployment::EncryptionReadinessGuard` | API tokens, OTP flows or email sign-in are on while `active_record_encryption.*` is missing from the credentials; email sign-in also when the keys fail an encrypt/decrypt round trip |
+
+Without a configured Resend transport the email channel is never live and nothing is sent (deliveries are recorded as
+skipped, `channel_unconfigured`) — ActionMailer's `localhost:25` default is never used.
+
+**Read-only readiness check** (prints no secret, writes nothing):
+
+```bash
+cd /root/Workpulse
+docker compose exec -T web sh -c 'test -n "$RESEND_API_KEY" && echo "RESEND_API_KEY set" || echo "RESEND_API_KEY unset"'
+docker compose exec -T web ./bin/rails runner '
+  ActiveRecord::Base.while_preventing_writes do
+    puts "encryption missing:         #{EncryptionReadiness.missing.inspect}"
+    puts "encryption verified:        #{EncryptionReadiness.verified?}"
+    puts "email transport configured: #{Messaging::Adapters::Email.delivery_configured?}"
+    puts "email channel live:         #{Messaging.live?("email")}"
+    puts "email sign-in enabled:      #{OrganizationAccess::Identity::SignInMethods.email_otp_enabled?}"
+    puts "sender domain allowed:      #{MailDelivery.sender_domain_allowed?}"
+  end'
+```
+
+**Stage 1 — configuration (no email is sent).** Each item needs its own approval.
+
+1. Encryption keys: generated locally with `bin/rails db:encryption:init` (fresh values — never the development or
+   test keys), added with `bin/rails credentials:edit`, committed as the encrypted `config/credentials.yml.enc`
+   through a reviewed PR, then `git pull` + `docker compose build web`. Back the keys up in the password manager.
+2. Resend: a dedicated **production** API key with *Sending access* restricted to `3asb.com`, never the development
+   key. Add `RESEND_API_KEY` (and only if needed the other `RESEND_*` values) to `/root/Workpulse/.env`, keep the
+   file at `600`.
+3. Recreate the web container (above) and run the readiness check. Expected: `encryption missing: []`,
+   `encryption verified: true`, `email transport configured: true`, `email channel live: false`,
+   `email sign-in enabled: false`, `sender domain allowed: true`.
+
+**Stage 2 — smoke test (sends exactly one email, to an operator inbox).**
+
+```bash
+docker compose exec web ./bin/rails "messaging:smoke_test_email[<operator inbox>]" CONFIRM=yes
+```
+
+Record separately: SMTP accepted (task output), delivered (Resend dashboard, by the reference in the subject), in the
+inbox with SPF and DKIM passing. The channel stays off.
+
+**Stage 3 — activation (a reviewed code change, never an `.env` edit).** Set the production email channel
+`enabled: true` and `live: true` in `config/messaging.yml`, and `email_otp: true` under `production:` in
+`config/authentication.yml`; deploy (build + recreate); run the readiness check (all `true`) and an end-to-end
+sign-in with a test account. Enabling the channel also enables the email notices that call `Messaging.deliver`
+(activation invite, contact-change notice, registration approved) — review their wording first.
+
+**Rollback.** Revert the activation change and redeploy (build + recreate). Before activation, removing
+`RESEND_API_KEY` from `.env` and recreating the container is enough. **After** activation it is not: with the channel
+enabled, the boot guard refuses to start the web container without the key (an outage) — revert the activation
+change first. To stop sending immediately without a deploy, revoke the key in the Resend dashboard: sends then fail
+as rejected, count towards the email channel's circuit breaker and stop once it opens.
+
 ```bash
 ```
 
@@ -271,7 +364,7 @@ automatically after a server reboot. Verify with:
 ```bash
 sudo reboot
 # After reconnecting:
-docker compose -f /home/deploy/work_pulse/docker-compose.yml ps
+docker compose -f /root/Workpulse/docker-compose.yml ps
 ```
 
 Optionally register a systemd service for a cleaner lifecycle:
@@ -286,7 +379,7 @@ After=docker.service network-online.target
 Requires=docker.service
 
 [Service]
-WorkingDirectory=/home/deploy/work_pulse
+WorkingDirectory=/root/Workpulse
 ExecStart=/usr/bin/docker compose up
 ExecStop=/usr/bin/docker compose down
 Restart=always
@@ -313,7 +406,7 @@ cat > /home/deploy/backup_db.sh << 'EOF'
 BACKUP_DIR=/home/deploy/backups
 mkdir -p "$BACKUP_DIR"
 FILENAME="$BACKUP_DIR/work_pulse_$(date +%Y%m%d_%H%M%S).dump"
-docker compose -f /home/deploy/work_pulse/docker-compose.yml exec -T db \
+docker compose -f /root/Workpulse/docker-compose.yml exec -T db \
   pg_dump -U work_pulse -Fc work_pulse_production > "$FILENAME"
 # Keep only the last 7 days
 find "$BACKUP_DIR" -name "*.dump" -mtime +7 -delete

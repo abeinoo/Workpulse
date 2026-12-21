@@ -55,6 +55,56 @@ RSpec.describe Messaging do
     expect(Messaging::Delivery.last).to have_attributes(status: "skipped", error_code: "channel_disabled")
   end
 
+  # F1 (2026-12-21): an enabled email channel whose transport is not configured
+  # (production without RESEND_API_KEY) delivers nothing and is never live.
+  describe "email channel without a configured transport" do
+    let(:email_channel) { Messaging::Config.channel("email").with(adapter_name: "email", enabled: true, live_flag: true) }
+
+    before do
+      allow(Messaging::Config).to receive(:channel).and_call_original
+      allow(Messaging::Config).to receive(:channel).with("email").and_return(email_channel)
+      allow(Messaging::Adapters::Email).to receive(:delivery_configured?).and_return(false)
+    end
+
+    def deliver_email
+      described_class.deliver(channel: "email", destination: "a@example.com", template: "spec_probe", category: "spec",
+                              variables: { secret: "481516" })
+    end
+
+    it "skips with channel_unconfigured, records it, and never reaches ActionMailer" do
+      expect(Messaging::Mailer).not_to receive(:plain_message)
+      result = deliver_email
+      expect(result).to have_attributes(status: :skipped, error_code: "channel_unconfigured")
+      expect(Messaging::Delivery.last).to have_attributes(status: "skipped", error_code: "channel_unconfigured",
+                                                          provider: "email")
+      expect(ActionMailer::Base.deliveries).to be_empty
+    end
+
+    it "does not count towards the circuit breaker" do
+      3.times { deliver_email }
+      expect(Messaging::CircuitBreaker.allow?("email")).to be(true)
+    end
+
+    it "is neither live nor available, so no flow can offer it" do
+      expect(described_class.live?("email")).to be(false)
+      expect(described_class.available?("email")).to be(false)
+    end
+
+    it "delivers once the transport is configured (control)" do
+      allow(Messaging::Adapters::Email).to receive(:delivery_configured?).and_return(true)
+      expect(described_class.live?("email")).to be(true)
+      expect(deliver_email).to be_sent
+      expect(ActionMailer::Base.deliveries.size).to eq(1)
+    ensure
+      ActionMailer::Base.deliveries.clear
+    end
+  end
+
+  it "leaves adapters without a transport check unchanged (the fake adapter still delivers)" do
+    expect(Messaging::Adapters::Fake).not_to respond_to(:delivery_configured?)
+    expect(deliver).to be_sent
+  end
+
   it "skips a phone destination outside the channel's country allow-list" do
     result = deliver(destination: "+14155550100")
     expect(result).to be_skipped

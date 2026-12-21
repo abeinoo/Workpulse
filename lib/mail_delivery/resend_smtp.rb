@@ -54,6 +54,22 @@ module MailDelivery
       Configuration.new(smtp_settings: settings.freeze, from: from)
     end
 
+    # Whether the mailer's EFFECTIVE delivery is exactly the Resend SMTP
+    # configuration this environment describes (F1, 2026-12-21): delivery
+    # method :smtp and every Resend setting in place. Action Mailer's built-in
+    # default (smtp to localhost:25) never qualifies, nor does anything when
+    # RESEND_API_KEY is unset or RESEND_SMTP_PORT is invalid. Answers only
+    # true / false; no setting or secret is returned or logged.
+    def effective?(mailer, env = ENV)
+      expected = from_env(env)
+      return false if expected.nil? || mailer.delivery_method != :smtp
+
+      actual = mailer.smtp_settings || {}
+      expected.smtp_settings.all? { |setting, value| actual[setting] == value }
+    rescue ConfigurationError
+      false
+    end
+
     def port_from(value)
       return DEFAULT_PORT if value.to_s.strip.empty?
 
