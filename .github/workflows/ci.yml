@@ -81,7 +81,7 @@ jobs:
       # contract and the client can never drift; then it must type-check.
       - name: Set up Node (pinned, clients/api-client/.node-version)
         if: ${{ !cancelled() }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: clients/api-client/.node-version
           cache: npm
