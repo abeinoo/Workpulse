@@ -125,6 +125,9 @@ Optional — email through Resend (`RESEND_API_KEY`, `RESEND_SMTP_USERNAME`, `RE
 [§6b Production email readiness](#6b-production-email-readiness-configuration--smoke-test--activation). Setting
 them configures SMTP only; the email channel stays off until it is approved and smoke-tested there.
 
+Optional — Google Sign-In (`GOOGLE_SIGN_IN_CLIENT_IDS`): see
+[§6c Production Google Sign-In](#6c-production-google-sign-in). Unset, Google Sign-In stays off.
+
 > `.env.example` is not in the repository (the `/.env*` ignore rule excludes it); the tables in this guide and the
 > linked documents are the list of variables.
 
@@ -370,6 +373,78 @@ as rejected, count towards the email channel's circuit breaker and stop once it 
 
 ```bash
 ```
+
+### 6c. Production Google Sign-In
+
+Design: `docs/architecture/google_sign_in.md`. Client guide: `docs/api/google-sign-in-integration.md`.
+
+Production has `enabled: true` in `config/google_sign_in.yml`, but **no client id is committed**. Google Sign-In is on
+only while `GOOGLE_SIGN_IN_CLIENT_IDS` is set in `/root/Workpulse/.env` (`docker-compose.yml` passes it to the web
+container). Without it, every Google endpoint answers `404`. Password login and email sign-in do not depend on it.
+
+* **The variable.** It holds the accepted Google OAuth client ids (the ID token's `aud`), comma-separated. For the 3asb
+  web client:
+
+  ```
+  GOOGLE_SIGN_IN_CLIENT_IDS=914158317178-hv85hs1q0mu4qkng9o7vsocree2u0fe3.apps.googleusercontent.com
+  ```
+
+  A client id is a public identifier (it is also in the web page), not a secret. List only approved clients: every
+  listed id is accepted.
+* **No Google client secret** exists or is needed. The backend verifies Google's ID tokens itself, with Google's
+  public keys (JWKS). It never exchanges authorization codes. Never add a secret to `.env`, the code or a client.
+* **Outbound HTTPS** from the web container to `www.googleapis.com` must be allowed. That is where the public signing
+  keys come from. While they cannot be fetched, sign-in answers `503` with `Retry-After: 30` and signs nobody in.
+* **Scope.** Only `POST /api/v1/auth/google/session`, the browser cookie session, becomes usable for sign-in. The nonce
+  endpoint and the signed-in `/api/v1/me/external_identities` endpoints work too.
+  `POST /api/v1/auth/google/tokens` keeps answering `404` while API tokens are disabled. The switch is global, not
+  per client: what limits it to the 3asb web app is that only that client's id is listed.
+
+**Activation** (after the code is deployed; each step needs approval):
+
+```bash
+cd /root/Workpulse
+install -m 600 .env ".env.bak-$(date +%Y%m%d%H%M%S)"     # private backup
+grep -c '^GOOGLE_SIGN_IN_CLIENT_IDS=' .env               # must print 0; if not, edit that line instead
+[ -n "$(tail -c1 .env)" ] && echo >> .env                 # end the last line first
+echo 'GOOGLE_SIGN_IN_CLIENT_IDS=914158317178-hv85hs1q0mu4qkng9o7vsocree2u0fe3.apps.googleusercontent.com' >> .env
+chmod 600 .env && stat -c '%a %U' .env                    # 600 root
+docker compose up -d --no-deps --force-recreate web       # REQUIRED: see below
+```
+
+**Restart required.** The web process reads the variable from its container environment, and Compose fixes that
+environment when it creates the container. After any change to `GOOGLE_SIGN_IN_CLIENT_IDS`, recreate the web
+container as above. `docker compose restart web` keeps the old environment and is **not** enough.
+
+**Readiness check** (prints no secret and no `.env` value, writes nothing; the key check makes one HTTPS request to
+Google):
+
+```bash
+cd /root/Workpulse
+docker compose exec -T web sh -c 'test -n "$GOOGLE_SIGN_IN_CLIENT_IDS" && echo "GOOGLE_SIGN_IN_CLIENT_IDS set" || echo "GOOGLE_SIGN_IN_CLIENT_IDS unset"'
+docker compose exec -T web ./bin/rails runner '
+  google = OrganizationAccess::Identity::Google
+  ActiveRecord::Base.while_preventing_writes do
+    puts "google sign-in enabled:   #{google.enabled?}"
+    puts "client ids configured:    #{google.client_ids.size}"
+    puts "3asb web client accepted: #{google.client_ids.include?("914158317178-hv85hs1q0mu4qkng9o7vsocree2u0fe3.apps.googleusercontent.com")}"
+    keys = begin
+      google::KeySet.new.current_keys
+      "reachable"
+    rescue google::Unavailable
+      "UNREACHABLE"
+    end
+    puts "google signing keys:      #{keys}"
+  end'
+```
+
+Expected: `set`, `true`, `1`, `true`, `reachable`. Then sign in at `https://3asb.com` with a test account whose
+email is a Google address. Its first sign-in links automatically under the existing rules
+(`docs/architecture/authentication_modernization.md` §6).
+
+**Rollback** (no code change): remove the `GOOGLE_SIGN_IN_CLIENT_IDS` line from `.env`, keep it at `600`, recreate
+the web container. The endpoints answer `404` again. Existing links are kept, and become usable again when the
+variable is restored. Sessions already open stay open until logout or expiry, like a password session.
 
 ---
 
