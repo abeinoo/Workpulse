@@ -54,6 +54,51 @@ RSpec.describe Messaging::Adapters::Email do
     expect(result).to have_attributes(status: :failed, retryable: true, failure_kind: :transient)
   end
 
+  # F1 (2026-12-21): able to reach a person only when ActionMailer really delivers.
+  describe "delivery readiness" do
+    mailer_class = Struct.new(:delivery_method, :smtp_settings)
+    let(:resend_env) { { "RESEND_API_KEY" => "re_test_#{SecureRandom.hex(8)}" } }
+    let(:resend_settings) { MailDelivery::ResendSmtp.from_env(resend_env).smtp_settings }
+    let(:localhost_default) { mailer_class.new(:smtp, { address: "localhost", port: 25, enable_starttls_auto: true }) }
+
+    it "keeps the test delivery method usable in test and development (unchanged behaviour)" do
+      expect(described_class.delivery_configured?).to be(true) # this suite: delivery_method :test
+      expect(described_class.live_capable?).to be(true)
+      expect(described_class.delivery_configured?(mailer: mailer_class.new(:test, {}), production: false)).to be(true)
+    end
+
+    it "in production, is configured only with the Resend SMTP configuration in effect" do
+      stub_const("ENV", ENV.to_h.merge(resend_env))
+      resend = mailer_class.new(:smtp, resend_settings)
+      expect(described_class.delivery_configured?(mailer: resend, production: true)).to be(true)
+    end
+
+    it "in production, refuses ActionMailer's localhost:25 default, a missing key and any non-SMTP method" do
+      stub_const("ENV", ENV.to_h.except("RESEND_API_KEY"))
+      expect(described_class.delivery_configured?(mailer: localhost_default, production: true)).to be(false)
+      expect(described_class.delivery_configured?(mailer: mailer_class.new(:smtp, resend_settings), production: true)).to be(false)
+      expect(described_class.delivery_configured?(mailer: mailer_class.new(:test, {}), production: true)).to be(false)
+      expect(described_class.delivery_configured?(mailer: mailer_class.new(:sendmail, {}), production: true)).to be(false)
+    end
+
+    it "never treats the localhost:25 default as configured, in any environment" do
+      expect(described_class.delivery_configured?(mailer: localhost_default, production: false)).to be(false)
+    end
+
+    it "is not live-capable while delivery is unconfigured" do
+      allow(described_class).to receive(:delivery_configured?).and_return(false)
+      expect(described_class.live_capable?).to be(false)
+    end
+
+    it "skips (never hands the mail to a transport) when called directly while unconfigured" do
+      allow(described_class).to receive(:delivery_configured?).and_return(false)
+      expect(Messaging::Mailer).not_to receive(:plain_message)
+      result = described_class.deliver(channel: "email", destination: "a@example.com", message: message)
+      expect(result).to have_attributes(status: :skipped, retryable: false, error_code: "channel_unconfigured")
+      expect(ActionMailer::Base.deliveries).to be_empty
+    end
+  end
+
   it "returns a sanitized failure when the mailer raises" do
     allow(Messaging::Mailer).to receive(:plain_message).and_raise(Errno::ECONNREFUSED, "smtp to a@example.com: Code 481516")
     result = described_class.deliver(channel: "email", destination: "a@example.com", message: message)

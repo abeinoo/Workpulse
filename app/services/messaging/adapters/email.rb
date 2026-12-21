@@ -1,3 +1,5 @@
+require Rails.root.join("lib/mail_delivery/resend_smtp").to_s
+
 module Messaging
   module Adapters
     # Email through ActionMailer, delivered synchronously (deliver_now) so the
@@ -8,16 +10,37 @@ module Messaging
     # Delivery runs with the mailer logger raised to WARN, so neither the
     # recipient, the content (codes) nor the SMTP reply reaches the log whatever
     # that gating does. The outcome is recorded as a sanitized error code only.
-    # Production needs SMTP (or an API delivery method) configured and the
-    # channel marked live in config/messaging.yml after a smoke test.
+    # Production needs the Resend SMTP configuration in effect and the channel
+    # marked live in config/messaging.yml after a smoke test.
     module Email
+      UNCONFIGURED = "channel_unconfigured".freeze
+
       class << self
         def provider_name = "action_mailer"
-        def live_capable? = true
+
+        # Reaches a real person only once its transport is really configured
+        # (F1, as the WhatsApp adapter: live_capable? = sending_configured?).
+        def live_capable? = delivery_configured?
+
         def status_callbacks? = false
+
+        # Whether ActionMailer will really deliver (F1, 2026-12-21). An :smtp
+        # delivery method counts only when it is exactly the Resend
+        # configuration (MailDelivery::ResendSmtp.effective?), so ActionMailer's
+        # built-in localhost:25 default never does. Production accepts nothing
+        # else; test (:test) and development keep their own delivery methods.
+        # Messaging.deliver skips this adapter while it answers false.
+        def delivery_configured?(mailer: ActionMailer::Base, production: Rails.env.production?)
+          return MailDelivery::ResendSmtp.effective?(mailer) if mailer.delivery_method == :smtp
+
+          !production
+        end
 
         # idempotency_key: accepted for the adapter interface; SMTP has none.
         def deliver(channel:, destination:, message:, idempotency_key: nil)
+          # Never handed to an unconfigured transport, even when called directly.
+          return DeliveryResult.new(status: :skipped, retryable: false, error_code: UNCONFIGURED) unless delivery_configured?
+
           quietly do
             Messaging::Mailer.plain_message(to: destination, subject: message.subject, body: message.body,
                                             from: Messaging::Config.channel("email").sender,

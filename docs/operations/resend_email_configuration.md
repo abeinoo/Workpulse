@@ -1,6 +1,6 @@
 # Resend email delivery (production): configuration and activation checklist
 
-**Status:** code prepared on branch `feature/auth-modernization` (uncommitted). **Not active.** Approved 2026-12-19
+**Status:** merged (PR #285); readiness guards added 2026-12-21 (DEPLOY.md §6b). **Not active.** Approved 2026-12-19
 for production only; development and test keep the fake adapter and never send real email.
 **Provider:** Resend, SMTP. **Domain:** `3asb.com` (verified in Resend). **Sender:** `3asb <no-reply@3asb.com>`
 (`MailDelivery::DEFAULT_SENDER` in `lib/mail_delivery/sender.rb`, the one source of the sender; changed from
@@ -13,7 +13,7 @@ silenced. Resend only supplies Action Mailer's SMTP settings in production. No n
 
 | Piece | File | Behaviour |
 |---|---|---|
-| SMTP settings | `lib/mail_delivery/resend_smtp.rb`, `config/environments/production.rb` | only when `RESEND_API_KEY` is set: SMTP to Resend, `raise_delivery_errors = true`; otherwise production is unchanged |
+| SMTP settings | `lib/mail_delivery/resend_smtp.rb`, `config/environments/production.rb` | only when `RESEND_API_KEY` is set: SMTP to Resend, `raise_delivery_errors = true`. Without it the email adapter is not configured (`delivery_configured?` false): never live, deliveries skipped as `channel_unconfigured`, ActionMailer's localhost:25 default never used |
 | Container variables | `docker-compose.yml` | references only (`${RESEND_API_KEY:-}` …); values live in the server's `.env` |
 | Email channel | `config/messaging.yml` `production` | adapter `email`, sender from `RESEND_FROM_EMAIL`, **`enabled: false`, `live: false`** |
 | Error classification | `app/services/messaging/adapters/email.rb` | a rejected key (`Net::SMTPAuthenticationError`) is a permanent provider failure: counts towards the circuit breaker, never retried with a fresh code |
@@ -31,7 +31,7 @@ production until both are switched on: OTP flows need a live channel, and the fe
 | `RESEND_SMTP_USERNAME` | `resend` (default) | no |
 | `RESEND_SMTP_ADDRESS` | `smtp.resend.com` (default) | no |
 | `RESEND_SMTP_PORT` | `587` (STARTTLS, default); `465` implicit TLS; `2587` / `2465` alternatives | no |
-| `RESEND_FROM_EMAIL` | optional override — leave unset to send as `3asb <no-reply@3asb.com>`; if set, quote it | no |
+| `RESEND_FROM_EMAIL` | optional override — leave unset to send as `3asb <no-reply@3asb.com>`; if set, quote it; must be an address at `3asb.com` (production refuses to boot otherwise) | no |
 
 With the key set, a port outside the list stops the application at boot with a message naming the variable
 (never a value); an unset `RESEND_FROM_EMAIL` means the default sender. Without the key, none of this applies.
@@ -55,8 +55,8 @@ With the key set, a port outside the list stops the application at boot with a m
 
 ## 4. Configure (operator, on the server — requires owner approval)
 
-1. Add the five variables to `/home/deploy/work_pulse/.env` (`chmod 600`).
-2. Deploy the release containing this change; restart the web container so the variables are read.
+1. Add the variables to `/root/Workpulse/.env` and keep it `chmod 600` (DEPLOY.md §4b).
+2. Recreate the web container so the variables are read: `docker compose up -d --no-deps --force-recreate web` (a `restart` keeps the old environment; DEPLOY.md §6).
 3. The channel is still disabled and not live: nothing is sent yet.
 
 ## 5. Smoke test (operator only, before any activation)
@@ -93,8 +93,8 @@ Only after §5 succeeded and the §3 blockers are resolved: set the production e
 
 ## 7. Rollback
 
-Remove `RESEND_API_KEY` from the server `.env` and restart: Action Mailer is back to its unconfigured default and
-the channel stays off. No data or schema is involved.
+Before activation: remove `RESEND_API_KEY` from the server `.env` and recreate the web container; the email adapter is then unconfigured and
+the channel stays off. After activation the boot guard refuses to start without the key: revert the activation change instead (DEPLOY.md §6b). No data or schema is involved.
 
 ## 8. Log safety
 

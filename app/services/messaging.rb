@@ -12,7 +12,9 @@
 #   * adapter exceptions never escape — only their class name is recorded, so a
 #     provider message quoting the body or the number never reaches a log,
 #     error report or failed job;
-#   * a disabled or tripped channel delivers nothing (:skipped);
+#   * a disabled or tripped channel delivers nothing (:skipped), nor does an
+#     enabled one whose adapter's transport is not configured
+#     (:skipped, channel_unconfigured);
 #   * an idempotency key is sent at most once: a repeated deliver with the same
 #     key returns the recorded outcome without calling the provider again;
 #   * a recipient-specific failure (e.g. the number is not on WhatsApp) never
@@ -68,6 +70,7 @@ module Messaging
 
     result =
       if !config.enabled?                                 then skipped(:channel_disabled)
+      elsif !delivery_configured?(config)                 then skipped(:channel_unconfigured)
       elsif !Config.destination_allowed?(channel, destination) then skipped(:destination_not_allowed)
       elsif !CircuitBreaker.allow?(channel)               then skipped(:circuit_open)
       else  attempt(config, channel, destination, template, variables, locale, idempotency_key)
@@ -122,6 +125,15 @@ module Messaging
   end
 
   def skipped(code) = DeliveryResult.new(status: :skipped, retryable: false, error_code: code.to_s)
+
+  # An adapter that can tell whether its transport is really configured (the
+  # email adapter, F1) is skipped while it is not, so an enabled channel is
+  # never handed to a default transport. Adapters without that check keep
+  # their own handling.
+  def delivery_configured?(config)
+    adapter = config.adapter
+    !adapter.respond_to?(:delivery_configured?) || adapter.delivery_configured?
+  end
 
   def destination_key
     @destination_key ||= Rails.application.key_generator.generate_key("messaging/destination/v1", 32)
