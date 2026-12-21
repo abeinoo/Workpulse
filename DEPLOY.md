@@ -297,7 +297,7 @@ combine them in one deploy. Full provider details: `docs/operations/resend_email
 | Guard | Refuses when |
 |---|---|
 | `Deployment::EmailReadinessGuard` | the sender (`RESEND_FROM_EMAIL`, or the default `MailDelivery::DEFAULT_SENDER`) is not an address at `3asb.com`; the email channel is `enabled` or `live` in `config/messaging.yml` while `RESEND_API_KEY` is unset or ActionMailer is not using exactly the Resend SMTP settings; email sign-in (`config/authentication.yml` `email_otp`) is on while the email channel is not live |
-| `Deployment::EncryptionReadinessGuard` | API tokens, OTP flows or email sign-in are on while `active_record_encryption.*` is missing from the credentials; email sign-in also when the keys fail an encrypt/decrypt round trip |
+| `Deployment::EncryptionReadinessGuard` | API tokens, OTP flows or email sign-in are on while the encryption keys are missing (`ACTIVE_RECORD_ENCRYPTION_*` in `.env`, or `active_record_encryption.*` in the credentials); email sign-in also when the keys fail an encrypt/decrypt round trip |
 
 Without a configured Resend transport the email channel is never live and nothing is sent (deliveries are recorded as
 skipped, `channel_unconfigured`) — ActionMailer's `localhost:25` default is never used.
@@ -320,9 +320,26 @@ docker compose exec -T web ./bin/rails runner '
 
 **Stage 1 — configuration (no email is sent).** Each item needs its own approval.
 
-1. Encryption keys: generated locally with `bin/rails db:encryption:init` (fresh values — never the development or
-   test keys), added with `bin/rails credentials:edit`, committed as the encrypted `config/credentials.yml.enc`
-   through a reviewed PR, then `git pull` + `docker compose build web`. Back the keys up in the password manager.
+1. Encryption keys: generated **on the server** straight into `.env`, never printed, never in Git
+   (`ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`,
+   `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT`; all three or none — `lib/deployment/encryption_env_keys.rb`):
+
+   ```bash
+   cd /root/Workpulse && umask 077
+   install -m 600 .env ".env.bak-$(date +%Y%m%d%H%M%S)"        # private backup (never cp -p: keeps the old mode)
+   if grep -qE '^ACTIVE_RECORD_ENCRYPTION_' .env; then
+     echo "encryption keys already present: stop"
+   else
+     [ -n "$(tail -c1 .env)" ] && echo >> .env                    # end the last line first
+     for v in ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT; do
+       printf '%s=%s\n' "$v" "$(openssl rand -hex 32)" >> .env
+     done
+   fi
+   chmod 600 .env && grep -oE '^ACTIVE_RECORD_ENCRYPTION_[A-Z_]+=' .env   # names only
+   ```
+
+   Fresh values — never the development or test keys. Keep a copy of `.env` in the password manager: losing the keys
+   makes the encrypted rows (one-time-code destinations, registration links, API token grace payloads) unreadable.
 2. Resend: a dedicated **production** API key with *Sending access* restricted to `3asb.com`, never the development
    key. Add `RESEND_API_KEY` (and only if needed the other `RESEND_*` values) to `/root/Workpulse/.env`, keep the
    file at `600`.

@@ -71,7 +71,7 @@ class Users::SessionsController < Devise::SessionsController
 
   def new_to_work_pulse
     @display = typed_session["display"]
-    @activation_available = OrganizationAccess::Identity::Flags.live_channels.any?
+    @activation_available = OrganizationAccess::Identity::Flags.activation_offered?
   end
 
   def create
