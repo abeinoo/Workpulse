@@ -14,7 +14,8 @@ module Deployment
 
     module_function
 
-    def applies?(env: Rails.env) = env.production?
+    # Not during the image build's asset step (Deployment::BuildStep): it has no runtime secrets.
+    def applies?(env: Rails.env, build_step: BuildStep.asset_precompile?) = env.production? && !build_step
 
     # The switched-on features that write encrypted data.
     def features

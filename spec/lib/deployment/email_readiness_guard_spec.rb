@@ -19,9 +19,15 @@ RSpec.describe Deployment::EmailReadinessGuard do
   end
 
   it "applies to production processes only" do
-    expect(described_class.applies?(env: ActiveSupport::EnvironmentInquirer.new("production"))).to be(true)
+    expect(described_class.applies?(env: ActiveSupport::EnvironmentInquirer.new("production"), build_step: false)).to be(true)
     expect(described_class.applies?(env: ActiveSupport::EnvironmentInquirer.new("development"))).to be(false)
     expect(described_class.applies?(env: ActiveSupport::EnvironmentInquirer.new("test"))).to be(false)
+  end
+
+  it "does not apply during the image build's asset step (Deployment::BuildStep), and only then" do
+    production = ActiveSupport::EnvironmentInquirer.new("production")
+    expect(described_class.applies?(env: production, build_step: true)).to be(false)
+    expect(described_class.applies?(env: production, build_step: false)).to be(true)
   end
 
   describe "the committed production configuration" do
