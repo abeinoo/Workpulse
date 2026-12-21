@@ -36,6 +36,11 @@ module OrganizationAccess
         wrap Verification.resend(public_id: public_id.to_s, purpose: PURPOSE, channel: channel)
       end
 
+      # Read-only (Verification.status).
+      def status(public_id:)
+        wrap Verification.status(public_id: public_id.to_s, purpose: PURPOSE)
+      end
+
       def verify(link:, public_id:, otp_code:, first_name:, last_name:, ip_address: nil)
         return failure(:link_invalid) unless link&.active?
 

@@ -44,6 +44,13 @@ module OrganizationAccess
         wrap Verification.resend(public_id: public_id, purpose: PURPOSE, channel: channel)
       end
 
+      # Read-only; another user's challenge answers :not_found (Verification.status).
+      def status(user:, public_id:)
+        return failure(:not_found) unless owned?(user, public_id)
+
+        wrap Verification.status(public_id: public_id, purpose: PURPOSE)
+      end
+
       def confirm(user:, public_id:, otp_code:)
         return failure(:not_found) unless owned?(user, public_id)
 

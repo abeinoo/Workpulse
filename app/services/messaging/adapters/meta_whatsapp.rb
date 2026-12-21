@@ -10,7 +10,12 @@ module Messaging
     #    default: the adapter is live-capable only when every credential
     #    (messaging.meta_whatsapp.access_token / .phone_number_id) and the
     #    template configuration (config/messaging.yml providers.meta_whatsapp:
-    #    api_version and templates.<template>.name / .language) are present.
+    #    api_version, templates.<template>.name and one approved language code
+    #    per application locale in templates.<template>.languages) are present.
+    #    The template language follows the message's locale (Arabic user → the
+    #    Arabic template); the expiry under the code is fixed in the approved
+    #    template (code_expiration_minutes), so Verification::Policy's WhatsApp
+    #    validity must equal it.
     #    Nothing selects this adapter in config/messaging.yml — a channel uses
     #    it only after an operator changes `adapter`, `enabled` and `live` there
     #    following a delivery smoke test (decision CP-E).
@@ -34,6 +39,8 @@ module Messaging
       SIGNATURE_FORMAT = /\Asha256=([0-9a-f]{64})\z/
       GRAPH_HOST       = "graph.facebook.com".freeze
       API_VERSION_FORMAT = /\Av\d{1,3}\.\d{1,2}\z/
+      # Meta template language codes: "ar", "en_US", "fil", "zh_CN", ...
+      LANGUAGE_FORMAT  = /\A[a-z]{2,3}(_[A-Z]{2})?\z/
       MAX_JSON_NESTING = 20
 
       # Meta status → messaging_delivery_events status. "sent" (accepted by
@@ -77,7 +84,7 @@ module Messaging
           return failure(:provider, "meta:unsupported_channel") unless channel.to_s == "whatsapp"
           return failure(:provider, "meta:not_configured") unless sending_configured?
 
-          template = template_config(message.template)
+          template = template_config(message.template, message.locale)
           return failure(:provider, "meta:template_not_configured") unless template
 
           code = message.variables.to_h.with_indifferent_access[:code].to_s
@@ -254,17 +261,31 @@ module Messaging
 
         def sending_configured?
           access_token.present? && phone_number_id.to_s.match?(/\A\d{1,32}\z/) &&
-            api_version.to_s.match?(API_VERSION_FORMAT) && template_config("verification_code").present?
+            api_version.to_s.match?(API_VERSION_FORMAT) && template_configured?("verification_code")
         end
 
-        # The approved authentication template for a Messaging template, or nil
-        # until both its name and its language are configured.
-        def template_config(messaging_template)
+        # Complete only with a name and an approved language for EVERY
+        # application locale, so no user ever gets another language silently.
+        def template_configured?(messaging_template)
+          I18n.available_locales.all? { |locale| template_config(messaging_template, locale).present? }
+        end
+
+        # The approved authentication template for a Messaging template in the
+        # message's locale (an unknown or blank locale → the default locale), or
+        # nil until its name and that locale's language code are configured.
+        def template_config(messaging_template, locale)
           entry = settings.dig(:templates, messaging_template.to_s.to_sym) || {}
-          name, language = entry[:name].to_s, entry[:language].to_s
-          return nil if name.empty? || language.empty?
+          name = entry[:name].to_s
+          languages = entry[:languages].is_a?(Hash) ? entry[:languages].transform_keys(&:to_s) : {}
+          language = languages[template_locale(locale)].to_s
+          return nil if name.empty? || !language.match?(LANGUAGE_FORMAT)
 
           { name: name, language: language }
+        end
+
+        def template_locale(locale)
+          value = locale.to_s
+          I18n.available_locales.map(&:to_s).include?(value) ? value : I18n.default_locale.to_s
         end
 
         def api_version     = settings[:api_version].to_s

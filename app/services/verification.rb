@@ -33,7 +33,8 @@ module Verification
   DELIVERY_STATES = %w[queued submitted delivered failed].freeze
 
   # Purposes that may answer with a decoy (anonymous starts): their handles
-  # never disclose delivery progress or the delivery channel, which would
+  # never disclose delivery progress, the delivery channel or the stored expiry,
+  # and verify answers an expired code like a wrong one — any of these would
   # otherwise tell a real challenge from a decoy.
   UNDISCLOSED_DELIVERY_PURPOSES = %w[account_activation password_recovery].freeze
 
@@ -133,6 +134,29 @@ module Verification
     challenge && handle_for(challenge)
   end
 
+  # Read-only status of a challenge (API status reads): one SELECT, no lock,
+  # no write, no delivery — a lifetime that is over is reported, not recorded.
+  # expires_at is null while no code is usable (disclosing purposes).
+  # Errors follow verify: :locked, :expired (challenge lifetime), and
+  # :not_found for anything unknown or no longer pending (cancelled,
+  # superseded, verified, consumed). Real and decoy challenges take exactly
+  # the same path. Callers check ownership first (subject-bound purposes).
+  def status(public_id:, purpose:)
+    challenge = Challenge.find_by(public_id: public_id.to_s, purpose: purpose.to_s)
+    return failure(:not_found) if challenge.nil?
+    return failure(:locked) if challenge.status == "locked"
+    return failure(:expired) if challenge.status == "expired" ||
+                                (Challenge::OPEN.include?(challenge.status) && challenge.lifetime_over?)
+    return failure(:not_found) unless challenge.pending?
+
+    handle = handle_for(challenge)
+    # No usable code right now (being replaced after a failure, being retried,
+    # not generated yet, or failed): never answer a dead code's expiry. Only
+    # where delivery progress is disclosed — a decoy never has a code.
+    no_code = UNDISCLOSED_DELIVERY_PURPOSES.exclude?(challenge.purpose) && challenge.code_digest.nil?
+    success(no_code ? handle.with(expires_at: nil) : handle)
+  end
+
   # Whether a challenge of this purpose was issued to this subject (callers
   # refuse to act on another subject's challenge).
   def issued_to?(public_id:, purpose:, subject:)
@@ -188,7 +212,9 @@ module Verification
           destination: decoy ? nil : destination, destination_hint: hint(destination),
           subject: decoy ? nil : subject, business_id: decoy ? nil : business_id,
           locale: locale.to_s.presence || I18n.default_locale.to_s,
-          last_sent_at: now, code_expires_at: now + Policy.validity(channel, purpose), decoy: decoy
+          # The channel that will carry the code decides its validity (WhatsApp
+          # requested but unavailable → SMS, whose window is shorter).
+          last_sent_at: now, code_expires_at: now + Policy.validity(delivery_channel, purpose), decoy: decoy
         )
       end
     rescue ActiveRecord::RecordNotUnique
@@ -231,10 +257,18 @@ module Verification
     return failure(:locked) if challenge.status == "locked"
     return failure(:expired) if challenge.status == "expired"
     return failure(:invalid) unless challenge.pending?
-    return failure(:expired) if challenge.code_expired?(now)
+
+    # An expired code never verifies. Where account existence must stay hidden
+    # (activation, recovery; owner decision 2026-12-21) it is answered exactly
+    # like a wrong code — :invalid, counted, locking at MAX_ATTEMPTS — because
+    # a real code's expiry differs from a decoy's (job timing, late fallback).
+    # Other purposes keep :expired, uncounted. The challenge lifetime above
+    # still answers :expired for every purpose.
+    code_expired = challenge.code_expired?(now)
+    return failure(:expired) if code_expired && UNDISCLOSED_DELIVERY_PURPOSES.exclude?(challenge.purpose)
 
     attempts = challenge.attempts_count + 1
-    if !challenge.decoy && challenge.code_digest.present? && code &&
+    if !code_expired && !challenge.decoy && challenge.code_digest.present? && code &&
        Codes.matches?(challenge, code)
       challenge.update!(status: "verified", verified_at: now, attempts_count: attempts)
       return success(proof_for(challenge))
@@ -285,13 +319,31 @@ module Verification
     end
   end
 
+  # Disclosing purposes answer the stored, authoritative expiry of the current
+  # code (it changes when a fallback replaces the code). Undisclosed purposes
+  # (activation, recovery) answer an account-independent expiry instead: the
+  # stored one differs between real and decoy challenges (a decoy is never
+  # delivered, so the job or a fallback never touch it) and would
+  # reveal that the account exists.
   def handle_for(challenge)
     disclose = UNDISCLOSED_DELIVERY_PURPOSES.exclude?(challenge.purpose)
     Handle.new(public_id: challenge.public_id, purpose: challenge.purpose, channel: challenge.channel,
-               destination_hint: challenge.destination_hint, expires_at: challenge.code_expires_at,
+               destination_hint: challenge.destination_hint,
+               expires_at: disclose ? challenge.code_expires_at : undisclosed_expires_at(challenge),
                resend_available_at: challenge.resend_available_at, resends_remaining: challenge.resends_remaining,
                delivery_state: disclose ? challenge.current_delivery_state : "queued",
                delivery_channel: disclose ? (challenge.delivery_channel || challenge.channel) : challenge.channel)
+  end
+
+  # The last send time plus the shortest validity of any channel of the code's
+  # kind (phone: SMS 5 minutes; email: email). Identical for real and decoy
+  # challenges (same send time, channel and purpose) and never later than a
+  # real code's expiry: every code is generated at or after the send, with at
+  # least that validity — whatever WhatsApp, SMS or a fallback did.
+  def undisclosed_expires_at(challenge)
+    kind = kind_of(challenge.channel)
+    shortest = CHANNEL_KINDS.filter_map { |channel, k| Policy.validity(channel, challenge.purpose) if k == kind }.min
+    challenge.last_sent_at + shortest
   end
 
   def proof_for(challenge)
@@ -306,5 +358,5 @@ module Verification
 
   private_class_method :create_challenge, :start_channel, :destination_kind, :resend_locked, :verify_locked, :expire_if_over!, :normalize_code,
                        :enqueue_delivery, :kind_matches?, :hint,
-                       :handle_for, :proof_for, :success, :failure
+                       :handle_for, :undisclosed_expires_at, :proof_for, :success, :failure
 end

@@ -8,17 +8,23 @@
 # daily_budget              delivery attempts per UTC day before the circuit breaker opens
 # failure_threshold         consecutive provider failures before the breaker opens
 # failure_cooldown_seconds  automatic reset after a failure trip
-# allowed_countries         ISO 3166-1 alpha-2 allow-list for phone channels (required to be live)
+# allowed_countries         ISO 3166-1 alpha-2 allow-list for phone channels (required to be live;
+#                           empty = any country, never live). sms and whatsapp MUST list the same
+#                           countries (as sets): every load and every boot refuse otherwise
+#                           (Messaging::Config.validate!, security audit M-1, 2026-12-21)
 # sender                    email From address (email channel)
 #
 # Provider secrets belong in Rails credentials (messaging.<provider>.*), never here.
 #
 # providers.meta_whatsapp (Meta WhatsApp Cloud API, Messaging::Adapters::MetaWhatsapp) —
-# non-secret settings, deliberately EMPTY until the owner approves them
-# (docs/operations/meta_whatsapp_configuration.md):
-#   api_version                         Graph API version, e.g. "v27.0"
-#   templates.verification_code.name     the approved WhatsApp AUTHENTICATION template (copy-code button)
-#   templates.verification_code.language its approved language code, exactly as in Meta's template manager
+# non-secret settings (docs/operations/meta_whatsapp_configuration.md):
+#   api_version                          Graph API version, e.g. "v27.0" — EMPTY until the owner approves it
+#   templates.verification_code.name      the approved WhatsApp AUTHENTICATION template (copy-code button);
+#                                         one name, approved in every language below
+#   templates.verification_code.languages application locale → its approved Meta language code, exactly
+#                                         as in Meta's template manager; every locale (en, ar) is required
+# The approved template prints a fixed 10-minute expiry (code_expiration_minutes),
+# so Verification::Policy::VALIDITY["whatsapp"] is 10 minutes: change both together.
 # The adapter stays unable to send (not live-capable) while any of these, or its
 # credentials, is missing — and no channel below selects it.
 shared:
@@ -27,8 +33,10 @@ shared:
       api_version:
       templates:
         verification_code:
-          name:
-          language:
+          name: workpulse_verification_code # Active (Authentication, Copy code), 2026-12-21
+          languages:
+            en: en_US
+            ar: ar
   channels:
     sms:
       adapter: fake

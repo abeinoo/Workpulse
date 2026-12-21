@@ -116,6 +116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/registration_requests/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Current status of the registration challenge (read-only)
+         * @description Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included. Rate limit: 60 per 15 minutes (per IP), separate from the other steps.
+         */
+        post: operations["getRegistrationChallengeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/registration_requests/verify": {
         parameters: {
             query?: never;
@@ -164,6 +184,26 @@ export interface paths {
         put?: never;
         /** Resend the activation code, optionally switching channel */
         post: operations["resendActivationCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/activation/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Current status of the activation challenge (read-only; same answer for unknown identifiers)
+         * @description Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included. Rate limit: 60 per 15 minutes (per IP), separate from the other steps.
+         */
+        post: operations["getActivationChallengeStatus"];
         delete?: never;
         options?: never;
         head?: never;
@@ -544,6 +584,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/contact_changes/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Current status of the current user's contact-change challenge (read-only)
+         * @description Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included. Rate limit: 60 per 15 minutes (per user), separate from the other steps.
+         */
+        post: operations["getContactChangeChallengeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/contact_changes/confirm": {
         parameters: {
             query?: never;
@@ -592,6 +652,26 @@ export interface paths {
         put?: never;
         /** Resend the code, optionally switching channel (counts as a resend; 60/120/300 s cooldowns, max 3) */
         post: operations["resendContactVerificationCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/contact_verifications/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Current status of the current user's contact-verification challenge (read-only)
+         * @description Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included. Rate limit: 60 per 15 minutes (per user), separate from the other steps.
+         */
+        post: operations["getContactVerificationChallengeStatus"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3249,7 +3329,10 @@ export interface components {
             };
             request_id: string;
         };
-        /** @description A one-time-code challenge. Never contains a code. Phone codes go by WhatsApp by default and fall back to SMS automatically on a definitive WhatsApp failure (same challenge, no resend consumed). Anonymous flows (account activation) never disclose delivery progress: delivery_state is always "queued" and delivery_channel equals channel. */
+        /**
+         * @description A one-time-code challenge. Never contains a code. Phone codes go by WhatsApp by default and fall back to SMS automatically on a definitive WhatsApp failure (same challenge and token, no resend consumed). Anonymous flows (account activation) never disclose delivery progress: delivery_state is always "queued", delivery_channel equals channel, and expires_at is account-independent (see expires_at).
+         *     Polling (status endpoints): while delivery_state is queued or submitted, poll every 5–10 seconds for at most 2 minutes after a start or resend; stop at delivered or failed, or once the code is entered. Activation answers never change between sends, so activation clients need not poll. Always replace the displayed expiry with the latest answer's expires_at (never extend it locally); once it passes, offer a resend when resend_available_at has passed. otp.not_found, otp.locked and otp.expired end the challenge: stop polling.
+         */
         OtpChallengeData: {
             /** @description Signed */
             challenge_token: string;
@@ -3270,7 +3353,10 @@ export interface components {
             delivery_state: "queued" | "submitted" | "delivered" | "failed";
             /** @description Masked destination. */
             destination_hint: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the current code stops working; authoritative on every answer and it MAY CHANGE — a fallback that replaces the code gives a new expiry (e.g. a late WhatsApp failure: a new SMS code valid 5 minutes from its generation, which can be earlier than the WhatsApp expiry first answered; WhatsApp codes 10 minutes, SMS 5, email 10, email sign-in 5). The answer to a start or resend is an estimate that is never later than the code's real expiry (the window starts when the code is generated). Account activation: the last send time plus the shortest validity of the channel kind (phone 5 minutes, email 10) — the same whether or not the account exists, and never later than the real expiry (a WhatsApp code works up to 10 minutes).
+             */
             expires_at: string | null;
             /** Format: date-time */
             resend_available_at: string;
@@ -3607,6 +3693,17 @@ export interface components {
                 };
             };
         };
+        /** @description Current status of a pending challenge (standard envelope; data is an OtpChallengeData, challenge_token being the caller's own token). Read-only. Clients poll it after a start or resend (see OtpChallengeData) and REPLACE the expiry they display with every newer answer. expires_at is null while no code is usable — one is being sent (delivery_state queued, e.g. right after a WhatsApp failure, before the SMS code exists) or none could be (failed); activation answers never change. Errors (422, details[0].code): otp.not_found — unknown, forged or other-purpose token, an expired token (it lives as long as the challenge: 30 minutes), another user's challenge, or a challenge no longer pending (superseded, cancelled, verified, consumed); otp.locked — too many wrong codes. The same codes as the other steps, for real and unknown identifiers alike. */
+        OtpStatus: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["StandardSuccess"] & {
+                    data?: components["schemas"]["OtpChallengeData"];
+                };
+            };
+        };
     };
     parameters: {
         Id: number;
@@ -3786,6 +3883,26 @@ export interface operations {
             429: components["responses"]["StandardFailure"];
         };
     };
+    getRegistrationChallengeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["OtpStatus"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
     verifyRegistrationRequest: {
         parameters: {
             query?: never;
@@ -3852,6 +3969,26 @@ export interface operations {
         };
         responses: {
             202: components["responses"]["OtpChallenge"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    getActivationChallengeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["OtpStatus"];
             422: components["responses"]["StandardFailure"];
             429: components["responses"]["StandardFailure"];
         };
@@ -4937,6 +5074,27 @@ export interface operations {
             429: components["responses"]["StandardFailure"];
         };
     };
+    getContactChangeChallengeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["OtpStatus"];
+            401: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
     confirmContactChange: {
         parameters: {
             query?: never;
@@ -5004,6 +5162,27 @@ export interface operations {
         };
         responses: {
             202: components["responses"]["OtpChallenge"];
+            401: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    getContactVerificationChallengeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["OtpStatus"];
             401: components["responses"]["StandardFailure"];
             422: components["responses"]["StandardFailure"];
             429: components["responses"]["StandardFailure"];

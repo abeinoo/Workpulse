@@ -6,12 +6,18 @@ module Verification
 
     # Validity of each code, from the moment it is generated (TQ-4: every resend
     # issues a fresh code with a full window).
-    VALIDITY = { "sms" => 5.minutes, "whatsapp" => 5.minutes, "email" => 10.minutes }.freeze
+    #
+    # WhatsApp: 10 minutes (owner decision 2026-12-21). It MUST equal the
+    # code_expiration_minutes of the approved Meta authentication template
+    # (workpulse_verification_code, en_US and ar): Meta prints that fixed
+    # expiry under the code, and the send request cannot change it.
+    VALIDITY = { "sms" => 5.minutes, "whatsapp" => 10.minutes, "email" => 10.minutes }.freeze
 
-    # Purposes with their own validity on every channel. Email sign-in codes
-    # (owner policy 2026-12-19, docs/architecture/authentication_modernization.md):
-    # 5 minutes. Other purposes keep the per-channel values above.
-    PURPOSE_VALIDITY = { "sign_in" => 5.minutes }.freeze
+    # Purpose overrides, per channel. Email sign-in codes (owner policy
+    # 2026-12-19, docs/architecture/authentication_modernization.md): 5 minutes.
+    # Every other purpose/channel pair keeps the per-channel value above, so a
+    # WhatsApp code always matches its template's printed expiry.
+    PURPOSE_VALIDITY = { "sign_in" => { "email" => 5.minutes }.freeze }.freeze
 
     # Cooldown before resend #1, #2, #3 (from the previous send).
     RESEND_COOLDOWNS = [ 60.seconds, 120.seconds, 300.seconds ].freeze
@@ -33,7 +39,9 @@ module Verification
 
     module_function
 
-    def validity(channel, purpose = nil) = PURPOSE_VALIDITY.fetch(purpose.to_s) { VALIDITY.fetch(channel.to_s) }
+    def validity(channel, purpose = nil)
+      PURPOSE_VALIDITY.dig(purpose.to_s, channel.to_s) || VALIDITY.fetch(channel.to_s)
+    end
 
     def cooldown_after(resends_count) = RESEND_COOLDOWNS.fetch(resends_count, RESEND_COOLDOWNS.last)
   end

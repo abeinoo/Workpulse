@@ -9,8 +9,10 @@ module Api
       include Api::V1::Auth::OtpResponses
 
       skip_before_action :authenticate_user!
-      skip_api_authorization_check :create, :resend, :verify,
+      skip_api_authorization_check :create, :resend, :status, :verify,
                                    reason: "public self-registration: anonymous submission through a link capability; no record access"
+
+      otp_status_uncacheable!
 
       PURPOSE = OrganizationAccess::Identity::RegistrationSubmission::PURPOSE
 
@@ -21,6 +23,9 @@ module Api
                  name: "api-registration-ip", with: -> { render_rate_limited(retry_after: 1.hour) },
                  store: Api::RateLimitStore
       rate_limit to: 30, within: 15.minutes, only: %i[verify resend], name: "api-registration-steps-ip",
+                 with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore
+      # Status polling (read-only) has its own budget, so it never eats the verify/resend one.
+      rate_limit to: 60, within: 15.minutes, only: :status, name: "api-registration-status-ip",
                  with: -> { render_rate_limited(retry_after: 15.minutes) }, store: Api::RateLimitStore
 
       def create
@@ -49,6 +54,14 @@ module Api
         return render_otp_failure(result) unless result.ok?
 
         render_api_success(otp_handle_payload(result.record, challenge_token: params[:challenge_token]), status: :accepted)
+      end
+
+      # Read-only; the registration challenge token is the capability.
+      def status
+        payload = registration_payload
+        return render_otp_error(:not_found) if payload.nil?
+
+        render_otp_status(submission.status(public_id: payload["public_id"]), challenge_token: params[:challenge_token])
       end
 
       def verify

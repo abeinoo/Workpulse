@@ -73,7 +73,7 @@ answer 403) so an old client gets an explicit reason rather than a 404.
 | Policy | Value | Where |
 |---|---|---|
 | Length | 6 digits (Arabic-Indic digits accepted) | `Policy::CODE_LENGTH` |
-| Validity | **5 minutes** (purpose `sign_in` only; other purposes unchanged) | `Policy::PURPOSE_VALIDITY` |
+| Validity | **5 minutes** (purpose `sign_in` on the email channel only; other purposes and channels unchanged) | `Policy::PURPOSE_VALIDITY` |
 | Resend cooldown | 60 s before the 1st resend, then 120 s, 300 s (existing escalation) | `Policy::RESEND_COOLDOWNS` |
 | Max resends / attempts | 3 / 5 (DB check constraints too) | `Policy` |
 | Single use, purpose-bound | proof consumed in the sign-in transaction; HMAC input binds challenge + purpose; challenge tokens are purpose-scoped | `Verification`, `Codes`, `ChallengeToken` |

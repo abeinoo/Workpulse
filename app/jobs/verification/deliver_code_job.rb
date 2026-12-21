@@ -99,7 +99,10 @@ module Verification
       reason = fallback_reason(plan.channel, result)
       return Outcome.new(final: result, channel: plan.channel, fallback_reason: nil, capped: true) if destination_capped?(challenge)
 
-      # Same code (still in memory, still the only valid one), new channel.
+      # Same code (still in memory, still the only valid one), new channel. Its
+      # expiry is NOT changed (owner decision 2026-12-21): the SMS states the
+      # code's own window (10 minutes for a WhatsApp code), so the expires_at
+      # already returned to the app stays exact.
       second = deliver(challenge, code, fallback, "#{plan.idempotency_key}-#{fallback}", result.delivery_id, reason)
       Outcome.new(final: second, channel: fallback, fallback_reason: reason, capped: false)
     end
@@ -108,9 +111,16 @@ module Verification
       Messaging.deliver(
         channel: channel, destination: challenge.destination, template: TEMPLATE, category: CATEGORY,
         locale: challenge.locale, business_id: challenge.business_id,
-        variables: { code: code, minutes: (Policy.validity(channel, challenge.purpose) / 60).to_i },
+        variables: { code: code, minutes: code_minutes(challenge) },
         idempotency_key: idempotency_key, fallback_of_id: fallback_of_id, fallback_reason: fallback_reason
       )
+    end
+
+    # The validity the message states: the window of THIS code, exactly as
+    # prepare stored it (generated for its channel: WhatsApp 10, SMS 5, ...).
+    # A same-code SMS fallback therefore states the WhatsApp window it really has.
+    def code_minutes(challenge)
+      ((challenge.code_expires_at - challenge.code_issued_at) / 60).round
     end
 
     # WhatsApp said a final "no" (or was not usable at all): no message can

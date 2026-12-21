@@ -42,16 +42,27 @@ messaging:
 shared:
   providers:
     meta_whatsapp:
-      api_version:            # e.g. "v27.0" — to be approved
+      api_version:                        # e.g. "v27.0" — to be approved
       templates:
         verification_code:
-          name:               # the approved AUTHENTICATION template (copy-code button) — to be approved
-          language:           # its language code exactly as in Meta's template manager — to be approved
+          name: workpulse_verification_code   # approved AUTHENTICATION template (copy-code button), 2026-12-21
+          languages:                          # application locale → Meta language code; every locale required
+            en: en_US
+            ar: ar
 ```
 
-The template name and language must come from a template Meta has **approved**; they are not to be guessed. The
-adapter sends the code as the template's body parameter and as the copy-code URL-button parameter, so the template
+The template name and languages must come from a template Meta has **approved**; they are not to be guessed. The
+adapter picks the language from the message's locale (the user's locale; an unknown locale uses the default, `en`)
+and stays not live-capable unless every application locale has a language. It sends the code as the template's body
+parameter and as the copy-code URL-button parameter (`type: button`, `sub_type: url`, `index: "0"`), so the template
 must be an authentication template with a copy-code button.
+
+The expiry printed under the code is the template's `code_expiration_minutes` (10), fixed at template creation; the
+send request cannot change it. `Verification::Policy::VALIDITY["whatsapp"]` is therefore 10 minutes. Changing either
+needs the other changed (and the template re-approved) at the same time. When WhatsApp rejects a code at once and the
+same code goes by SMS, its expiry is not changed: the SMS states the code's own 10-minute window, so the `expires_at`
+already returned to the app stays exact. A new code sent by SMS (WhatsApp unavailable at the start, or a later
+provider failure) follows the SMS policy: 5 minutes.
 
 ## 4. Selecting the adapter (separate approval, after a smoke test)
 

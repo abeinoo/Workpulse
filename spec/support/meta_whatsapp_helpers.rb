@@ -18,12 +18,14 @@ module MetaWhatsappHelpers
   end
 
   # Credentials and provider settings that make the adapter able to send.
-  def stub_meta_sending_configuration(api_version: "v27.0", template_name: "test_auth_template", language: "en")
+  # languages: application locale → Meta language code (one per locale).
+  def stub_meta_sending_configuration(api_version: "v27.0", template_name: "test_auth_template",
+                                      languages: { en: "en_US", ar: "ar" })
     stub_meta_credentials(access_token: META_TEST_ACCESS_TOKEN, phone_number_id: "100000000000001",
                           app_secret: META_TEST_SECRET, webhook_verify_token: META_TEST_VERIFY_TOKEN)
     allow(Messaging::Config).to receive(:provider).and_call_original
     allow(Messaging::Config).to receive(:provider).with("meta_whatsapp").and_return(
-      { api_version: api_version, templates: { verification_code: { name: template_name, language: language } } }
+      { api_version: api_version, templates: { verification_code: { name: template_name, languages: languages } } }
     )
   end
 
