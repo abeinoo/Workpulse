@@ -65,8 +65,10 @@ production:
   channels:
     email:
       adapter: email
-      enabled: false
-      live: false
+      # Live for 3asb web email sign-in (owner-approved activation). Boot refuses
+      # without RESEND_API_KEY (Deployment::EmailReadinessGuard).
+      enabled: true
+      live: true
       sender: <%= (require Rails.root.join("lib/mail_delivery/sender").to_s; MailDelivery.sender).to_json %>
 
 # Development: the email channel stays on the fake adapter (no real email)
