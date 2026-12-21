@@ -103,8 +103,8 @@ Design and behaviour: [`otp_channel_fallback.md`](otp_channel_fallback.md). Migr
 
 **Status: Phase A CLOSED (owner, 2026-12-21).** History: first closed on 2026-12-21; reopened the same day by the owner
 review, because the SR-2 isolation design was unsafe and several technical claims were wrong; closed again after the owner
-approved D-1…D-5 below. **Phase B, including writing M-P1 and rehearsing it on a disposable database, was authorized on 2026-12-21 (state: `phone_otp_implementation_plan.md` §0).** The 104 tests are planned
-only: none is written or run. The M-P1 SQL has not been executed or validated by PostgreSQL. Decision record:
+approved D-1…D-5 below. **Phase B, including writing M-P1 and rehearsing it on a disposable database, was authorized on 2026-12-21 (state: `phone_otp_implementation_plan.md` §0).** What is written,
+tested and rehearsed is recorded there only. Decision record:
 [`phone_otp_decision_package.md`](phone_otp_decision_package.md).
 
 Specification: [`phone_otp_sign_in.md`](phone_otp_sign_in.md) (decision tables §2.1–§2.8, §2.11; reviews

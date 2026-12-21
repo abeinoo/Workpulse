@@ -97,8 +97,7 @@ RSpec.describe OrganizationAccess::Identity::Flags do
       store_override(false)
       stub_const("#{described_class}::FLOWS", described_class::FLOWS - [ "phone_sign_in" ])
       described_class.set!(business: business, flow: :registration, value: true, actor: owner)
-      expect(JSON.parse(Business.where(id: business.id).pick(Arel.sql("settings::text")))["otp_flows"])
-        .to eq("registration" => true)
+      expect(Business.where(id: business.id).pick(:settings)["otp_flows"]).to eq("registration" => true)
     end
 
     it "is off whatever an override or the configuration says" do

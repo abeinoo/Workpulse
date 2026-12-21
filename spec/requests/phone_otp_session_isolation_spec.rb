@@ -20,6 +20,7 @@ RSpec.describe "Phone sign-in cookie on a release without phone sign-in", type: 
 
   # A stored HTML session: sign_in alone only signs in the next request.
   def html_session!
+    cookies.delete(cookie_name)
     sign_in html_user
     get "/api/v1/me", as: :json
     expect(api_data.dig("user", "id")).to eq(html_user.id)
