@@ -3520,6 +3520,7 @@ en:
       unauthenticated: "You need to sign in to continue."
       forbidden: "Forbidden"
       not_found: "Record not found"
+      api_session_ended: "Your phone sign-in has ended. Please sign in again."
       csrf_refused: "This request needs a valid CSRF token for the signed-in session."
       conflict: "The record was changed by another request. Please retry."
       validation_failed: "Validation failed."

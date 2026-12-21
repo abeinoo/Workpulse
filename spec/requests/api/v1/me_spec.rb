@@ -132,6 +132,14 @@ RSpec.describe "API v1 — GET /me", type: :request do
     expect(access["self_service"]).to include("can_check_in" => true, "can_create_requests" => true)
   end
 
+  it "reports phone sign-in as not available, even with a stored override (compatibility release)" do
+    settings = (business.settings || {}).merge("otp_flows" => { "phone_sign_in" => true })
+    Business.where(id: business.id).update_all([ "settings = ?", settings.to_json ])
+    sign_in create(:user, business: business.reload)
+    get_me
+    expect(api_data.dig("features", "otp")).to include("phone_sign_in" => false)
+  end
+
   it "requires a signed-in user" do
     get_me
     expect_standard_error(:unauthorized, code: "unauthenticated")
