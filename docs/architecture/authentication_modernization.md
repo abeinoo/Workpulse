@@ -5,7 +5,9 @@ default**: email sign-in is switched off (`config/authentication.yml`), password
 **Owner decision:** 2026-12-19 ("Work Pulse — Authentication Modernization (API-Only)").
 **Supersedes:** G-1 (linking part) and G-3 (for account outcomes after a valid token) of
 `docs/architecture/google_sign_in.md`, and "Login stays password-only" in
-`docs/architecture/otp_verification_architecture.md` §1.
+`docs/architecture/otp_verification_architecture.md` §1 (for API sign-in only; HTML sign-in stays password-based).
+**Extended by:** phone one-time-code sign-in, owner decisions 2026-12-21 (code only, CG-011-D1…D5), specified in
+`docs/architecture/phone_otp_sign_in.md` — Phase A, **not implemented**.
 **Migration:** one, **not run anywhere** — §12.
 
 ## 1. Summary
@@ -15,6 +17,19 @@ default**: email sign-in is switched off (`config/authentication.yml`), password
 | Email one-time code | `POST /api/v1/auth/email_otp`, `…/resend`, `…/session`, `…/tokens` | a 6-digit code sent to the address | the existing cookie session or API tokens |
 | Continue with Google | `POST /api/v1/auth/google/session`, `…/tokens` (unchanged paths) | Google's verified ID token | the same; a first sign-in links automatically (§6) |
 | Password (deprecated) | `POST /api/v1/auth/login`, `POST /api/v1/auth/tokens` | password | unchanged while `password_login` is on (§3) |
+| Phone one-time code (approved 2026-12-21, **not implemented**) | `POST /api/v1/auth/phone_otp`, `…/resend`, `…/session`, `…/tokens` (proposed) | a 6-digit code sent by WhatsApp (SMS fallback) to the account's stored, trusted number | API tokens, or an **API-only** browser session that WorkPulse HTML views never accept (Q5); see `phone_otp_sign_in.md` §8 |
+
+**Phone sign-in differs from email sign-in** (CG-011, 2026-12-21):
+
+| | Email (§4) | Phone (`phone_otp_sign_in.md`) |
+|---|---|---|
+| Start | a real code to any address; no account lookup | account looked up; a real code only to one eligible account's stored number, a **decoy** for every other number (D1) |
+| Delivery progress | disclosed | never disclosed (masked, real and decoy alike) |
+| After a valid code without an eligible account | `auth.<outcome>` (`no_account`, `account_inactive`, …) | never happens at start; eligibility lost before verify answers `otp.invalid` |
+| Contact trust | the email becomes `verified` | unchanged; `legacy` is **never** promoted (D2) |
+| Switch | `config/authentication.yml` `email_otp` (global) | OTP flow `phone_sign_in`, off by default: global value in the audited database switch `phone_sign_in_switch` (R15), with per-business overrides (D3) |
+| Input | an email address | complete E.164 only; a number any other active account also holds gets the decoy (D4, Q1) |
+| Session | a normal Devise session (also valid on HTML views; unchanged) | never a Devise session: API tokens or an API-only session (Q5) |
 
 Nothing creates an account or a workspace. Every session still comes from Devise `sign_in` or
 `OrganizationAccess::ApiTokens::Issuer`; there is no new token system.
@@ -205,6 +220,10 @@ All responses of these endpoints are `Cache-Control: no-store`. Operation ids: `
   instead of `401`. Clients (3asb-web's Continue with Google, mobile) need to handle these new codes.
 * Email sign-in is new and off until switched on; the email channel must be live (an operator smoke test) and
   Active Record encryption configured.
+* Phone sign-in (approved 2026-12-21, not implemented) changes none of the paths, bodies or behaviour above, nor the
+  HTML sign-in. Besides its own endpoints, its proposed API-only session realm changes the authentication order and
+  the CSRF exemption in `Api::V1::BaseController` (API plumbing, not HTML); every API request spec is in its regression
+  scope (`phone_otp_sign_in.md` §8, §15, §16).
 * Frontend / mobile work needed (documented, not done): email-code sign-in screens; handling of `auth.*` next steps;
   moving off `/auth/login` before `password_login: false`.
 

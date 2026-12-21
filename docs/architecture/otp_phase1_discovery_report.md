@@ -26,6 +26,12 @@ The OTP engine **proves possession of a contact and nothing else**. It never dec
 or business access. Those decisions stay with the workflow that asked for the proof. Normal login stays password-only. SMS,
 email and WhatsApp all go through provider-independent adapters.
 
+> **Superseded in part (later decisions; this report is otherwise kept as the historical record of 2026-12-10).**
+> "Normal login stays password-only" no longer holds for **API sign-in**: email codes (owner, 2026-12-19,
+> `authentication_modernization.md`) and phone codes (owner, 2026-12-21, CG-011-D1…D5, `phone_otp_sign_in.md`, not yet
+> implemented) sign an API client in without a password. The WorkPulse HTML sign-in stays password-only, and a phone
+> sign-in never authenticates HTML views (owner, 2026-12-21, Phase A review Q5).
+
 ---
 
 ## 2. Required OTP use cases
@@ -421,7 +427,8 @@ plus its drift spec are updated.
 | OTP-D17 | Confirm the final policy defaults (§13 table) | — | As in §13 |
 
 **Already approved (from your brief or earlier decisions):** SMS, email and WhatsApp channels; phone **or** email required;
-password-only login, no mandatory 2FA; separate Platform Admin identity (D-2, TOTP); one business per account with globally
+password-only login (*superseded for API sign-in only: email codes 2026-12-19, phone codes 2026-12-21 — see the "Superseded in part"
+note in the scope summary; HTML sign-in stays password-only*), no mandatory 2FA; separate Platform Admin identity (D-2, TOTP); one business per account with globally
 unique identifiers (D-1); admin approval required for self-registration.
 
 **Inferred from existing behaviour:** generic failure messages everywhere; the user is the actor in their own registration

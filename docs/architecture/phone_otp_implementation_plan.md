@@ -1,0 +1,319 @@
+# Phone sign-in — implementation plan, test audit and traceability
+
+**Status:** **Phase A closed; Phase B authorized** (owner, 2026-12-21). Current state: §0. Migrating any shared database,
+deploying, activating and merging still need separate approval.
+**Inputs:** [`phone_otp_sign_in.md`](phone_otp_sign_in.md) (specification),
+[`phone_otp_migration_proposal.md`](phone_otp_migration_proposal.md) (M-P1),
+[`phone_otp_security_review.md`](phone_otp_security_review.md) (SR-1…SR-35).
+**Baseline:** `6f79bde6`. File names are those of the repository; "new" marks files that do not exist yet.
+
+## 0. Implementation record
+
+Updated with each pull request. Anything not listed here is not implemented.
+
+| Stage | State |
+|---|---|
+| Compatibility release (B-1) | Implemented. `Flags::PHONE_SIGN_IN`, `FlagChange` refusal, `EncryptionReadinessGuard`, `Api::PhoneCookieRealm` (refusal only), `ApiSession::REVOKE_REASONS`, `api.errors.api_session_ended` (en, ar). Runs on the current schema; no migration. Tests: `spec/requests/phone_otp_session_isolation_spec.rb`, `spec/architecture/api_phone_realm_spec.rb`, and additions to `flags_spec`, `me_spec`, `encryption_readiness_guard_spec` (T104). Results: CI of its pull request |
+| M-P1, B1–B6, C | Not implemented |
+
+**Behaviour of the compatibility release worth knowing**
+
+- An API request with the phone cookie gets `401 auth.api_session_ended` in the standard envelope, on legacy-contract
+  controllers too, because the client needs the code. It carries no session `Set-Cookie`.
+- No `Origin` check is made yet: the only effect of such a request is to clear a cookie that this release cannot use, and
+  `SameSite=Strict` keeps other sites from sending it.
+- `FlagChange` refuses ON with an `ArgumentError`, before any write or audit entry.
+- The database still refuses the three new revocation reasons until M-P1 runs. Nothing writes them.
+
+## 1. Phase overview
+
+| Phase | Scope | Depends on | Owner approval needed to start |
+|---|---|---|---|
+| **B-1** | Compatibility release (D-5, §4.1): flow name known but off, phone cookie refused, boot guard, revocation reasons | V1–V6 before its production deployment | Phase B |
+| **B0** | M-P1 migration file + migration spec, disposable-database rehearsal | B-1; in Production, B-1 deployed first | Phase B authorization **and** approval to write M-P1; separate approvals to run it on Development and on Production |
+| **B1** | Generation model layer: switch model and task, flags, read-only generation attributes | B0 (on the test DB) | Phase B |
+| **B2** | OTP challenge integration: generation binding, phone verification transaction, resend rule, masking | B1 | Phase B |
+| **B3** | Session infrastructure: cookie credential, authenticators, refresher, revoker, lifetimes | B1 | Phase B |
+| **B4** | API realm: credential source, CSRF / Origin / Fetch Metadata, request-local identity without Warden, session never committed, logout exclusion, canonical origin, `/me` | B3 | Phase B |
+| **B5** | Phone sign-in service, controller, routes, rate limits, OpenAPI, i18n | B2, B4 | Phase B |
+| **B6** | E2E profile (test-only outbox, Q6 safeguards) | B5 | Phase B |
+| **C** | Security, concurrency, parity and regression test campaign | B0–B6 | Full suite run needs owner approval (memory rule) |
+| **R** | 3asb React integration (separate repository) | B5 merged | Separate approval (3asb) |
+| **O** | Rollout and operations: M-P1 execution, V1–V6, R26 roles, enabling the switch | B–C, R | Each step separately (Production) |
+
+## 2. Backend phases
+
+### B0 — M-P1 migration
+
+- **Files:** `db/migrate/<ts>_add_phone_sign_in_sessions_and_generations.rb` (new); `db/schema.rb` (regenerated on the
+  disposable database only, triggers appended by the existing initializer); `spec/db/phone_otp_sessions_migration_spec.rb`
+  (new); `spec/models/durable_audit_database_guards_spec.rb` (exact trigger list updated);
+  `docs/architecture/tenant-ownership.yml` (four new tables, SR-25);
+  `docs/architecture/phone_otp_migration_proposal.md` (SQL log of the rehearsal appended).
+- **Acceptance:** proposal §4 SQL reproduced exactly; idempotent re-run; `down` only in state A (proposal §8);
+  existing-row behaviour of proposal §5; no change to `config/initializers/schema_dumper_database_guards.rb`.
+- **Focused tests:** the migration spec; T44, T45, T55, T56, T64, T66, T67, T76–T78, T81, T82, T84, T85 at model level.
+- **Regression:** `durable_audit_database_guards_spec`, `spec/architecture/otp_token_foreign_key_index_spec.rb`,
+  `spec/architecture/deployment_migration_separation_spec.rb`, token and verification specs.
+- **Gate:** the SQL has never been parsed by PostgreSQL. The disposable-database rehearsal must pass before approval to
+  run it anywhere else is requested.
+- **Risks:** R17, R21, R31; long `VALIDATE` on large tables (measure P1 first).
+
+### B1 — Generation model layer
+
+- **Files:** `app/models/phone_sign_in_switch.rb` (new, read-only except the task's `update!`), event models (new,
+  `readonly?` true); `app/models/user.rb`, `app/models/business.rb` (`attr_readonly :phone_session_generation`);
+  `app/services/organization_access/identity/flags.rb` (`phone_sign_in` in `FLOWS`; `global(:phone_sign_in)` reads the
+  switch row uncached; missing row refuses everything, override-on businesses included; phone-channel requirement); `lib/tasks/otp.rake` (`otp:phone_sign_in:global[on|off]`
+  with `REASON`, `OPERATOR`, `ACTOR_ID` → `SET LOCAL workpulse.*`; refuses enable unless `EncryptionReadiness.ready?`);
+  `spec/support/phone_sign_in_switch_helpers.rb` (new; creates the row in specs).
+- **Boot guard (SR-34):** `EncryptionReadinessGuard.features` calls `Flags.global` for every flow at boot
+  (`encryption_readiness_guard.rb:25`). A database-backed phone flag there would query a table that may not exist yet and
+  stop `bin/migrate` itself. The phone flow must be left out of that list; the enable task checks encryption instead.
+- **Rules:** row locks through `Model.lock(…)`, never a hand-written locking `SELECT` (query cache). The task offers
+  "disable" and "end all sessions" (enable and disable in one transaction) as separate operations and states that
+  override-on businesses can sign in again (SR-31). `phone_sign_in` is already in
+  `FLOWS` from the compatibility release (D-5).
+- **Acceptance:** D3 precedence unchanged for every other flow; `phone_sign_in` absent from `config/otp.yml`;
+  effective-on rule of SR-1.
+- **Tests:** `flags_spec` (extended), T37, T44, T46, T72, T83, T96, T97.
+- **Risks:** R19, R31.
+
+### B2 — OTP challenge integration
+
+- **Boundary (SR-23):** `spec/architecture/verification_boundary_spec.rb` forbids `User`, `Business` and
+  `OrganizationAccess` in verification files. Eligibility, generation reads, locks and comparisons therefore live in
+  `identity/phone_sign_in.rb` (B5); this phase adds only neutral features.
+- **Files:** `app/services/verification.rb` (three opaque integers stored at issue and returned in `Proof`; cancel one
+  verified proof with a given reason; resend option "do not deliver" that stores an already failed delivery state;
+  `undisclosed?` includes phone `sign_in`); `app/models/verification/challenge.rb` (attributes, reason);
+  `app/services/organization_access/identity/anonymous_challenge.rb` (phone decoy shape, `NULL` values).
+- **Transactions:** `Verification.verify` keeps its own committed transaction (T1). The caller opens T2 (spec §8.6.3).
+- **Acceptance:** email sign-in and every other purpose keep the same statements, order and answers; wrong codes run the
+  same statements for decoy and real challenges (Q10); boundary spec unchanged and green.
+- **Tests:** T50–T52, T59, T74, T85, T93, `verification_*_spec` (all), `email_sign_in_concurrency_spec`, parity spec.
+- **Risks:** R23.
+
+### B3 — Session infrastructure
+
+- **Files:** `app/services/organization_access/api_tokens.rb` (cookie prefix `wpc_`, cookie digest key, phone
+  fingerprint variant, CSRF key); `api_tokens/issuer.rb` (`sign_in_method`, `transport`, generations from the
+  challenge, metadata, `replaced_by_login` via `Revoker` for an existing phone cookie); new
+  `api_tokens/cookie_issuer.rb`, `api_tokens/cookie_authenticator.rb`; `api_tokens/authenticator.rb` and
+  `refresher.rb` (`transport = 'bearer'`; for phone sessions: plain-read generation and effective-on checks, phone
+  fingerprint); `api_tokens/revoker.rb` (reasons); `app/models/api_session.rb` (`REVOKE_REASONS`, `TRANSPORTS`).
+- **Acceptance:** Bearer behaviour of other methods unchanged (statements and answers); cookie sessions have no
+  refresh token; sliding idle only for cookies; no row locks at request time (SR-4).
+- **Tests:** T13, T14, T21, T22, T24, T25, T29, T33, T34, T40, T47, T75; `token_*_spec`, `api_token_retention_job_spec`,
+  `admin/api_sessions_spec`, `user_account_change_hooks_spec`.
+- **Risks:** R14, R22.
+
+### B4 — API realm, CSRF and isolation
+
+- **Files:** new `app/controllers/concerns/api/phone_cookie_realm.rb` (credential source resolved lazily and once;
+  `current_user`, `user_signed_in?`, `authenticate_user!`, `ensure_active_user` answered from the request-local
+  principal for `phone_cookie`, `super` otherwise; `session_options[:skip] = true` at the entry of `process_action`; included
+  after `Api::ErrorHandling`; `sign_in`,
+  `sign_out`, `bypass_sign_in`, `reset_session` raise under this source; the two fixed action lists);
+  `app/controllers/api/v1/base_controller.rb` (includes it; source-based CSRF; Origin and Fetch
+  Metadata first, before any lookup (D-3, spec §8.5);
+  `401 auth.api_session_ended` with cookie clearing); `app/controllers/concerns/api/request_context.rb` (log actor from
+  the credential source); `app/services/organization_access/identity/public_urls.rb` or a new `CanonicalOrigin`
+  (one configured value, never from the request; in Production only `https://workpulse.info`); `app/serializers/api/v1/me_serializer.rb` (`realm` from source);
+  `config/locales/{en,ar}.yml` (message for `auth.api_session_ended`).
+- **Forbidden:** any Warden call, snapshot or restoration for the phone source (SR-2). Bearer code path unchanged.
+- **Implementation order:** T1, T73, T86–T92 (design: spec §8.14) are written first and must fail against a naive `warden.set_user` version.
+- **Not changed:** `ApplicationController`, Devise, `Users::*`, HTML routes and views, `Api::V1::SessionsController`,
+  `CsrfTokensController`.
+- **Acceptance:** the seven D-3 conditions (spec §2.11); D-2 cookie requirements (§8.12.4); AC-ISO-1…6; F7 behaviour for Devise cookie writes byte-identical.
+- **Tests:** T1–T12, T15–T20, T30, T32, T35, T36, T73, T79, T80, T86–T92, T98–T102; `cookie_csrf_spec`, `login_csrf_spec`,
+  `login_csrf_rotation_spec`, `csrf_token_spec`, `sessions_spec`, `me_spec`, `cross_business_authorization_spec`,
+  `authorization_enforcement_spec`, every API request spec (regression).
+- **Risks:** R3 (highest regression surface).
+
+### B5 — Phone sign-in service and endpoints
+
+- **Files:** new `app/services/organization_access/identity/phone_sign_in.rb`; new
+  `app/controllers/api/v1/auth/phone_otps_controller.rb`; `config/routes.rb` (six routes under `api/v1`);
+  `docs/api/openapi.yaml` (six operations, `realm` enum, error code); `config/locales/{en,ar}.yml`.
+- **Verification:** `phone_sign_in.rb` runs T1 then T2 (spec §8.6.3): switch → business → user → challenge locks, short
+  `lock_timeout`, comparison on the locked rows only, session with the challenge's generations.
+- **Acceptance:** §4 contract; §5 eligibility incl. Q1 and O10; §11 rate limits (Q8); no `auth.*` outcome; `no-store`.
+- **Tests:** service spec, request spec, parity spec, T26–T28, T48, T49, T53, T94, T95; `openapi_spec`, i18n parity, boundary specs
+  (`otp_identity_boundary_spec`).
+- **Risks:** R30; Q4 (national-format numbers get decoys).
+
+### B6 — E2E profile
+
+- **Files:** `config/environments/test.rb`, `config/database.yml` (test), `app/services/messaging/adapters/fake.rb`
+  (outbox behind `WORK_PULSE_E2E=1` and DB name `work_pulse_3asb_e2e`), `.gitignore`.
+- **Acceptance:** Q6 safeguards table (spec §14).
+- **Tests:** E2E profile spec; leakage spec.
+
+## 3. React phase (3asb-web, separate repository)
+
+| Item | Detail |
+|---|---|
+| Files (expected) | `packages/api/src/schema.d.ts` (regenerated from OpenAPI), phone sign-in feature module, session/identity provider, CSRF header handling, `e2e/` Playwright specs |
+| Contract | spec §8.11: show `/me` identity and realm; on `401 auth.api_session_ended` drop cached data and re-read `/me`; phone logout calls only `DELETE /phone_otp/session`; send the phone CSRF token on writes while realm is `api_cookie` |
+| Acceptance | Mixed identities (A HTML, B phone) never confused; no delivery status shown; Arabic and English copy |
+| Tests | Playwright against real Rails (E2E profile), outbox-based code retrieval; `npm run verify` |
+| Approval | 3asb change approval; no merge without owner |
+
+## 4. Rollout and operations
+
+| Step | Owner approval | Notes |
+|---|---|---|
+| M-P1 on Development | yes | `bin/migrate`; never automatic (memory rule) |
+| M-P1 on Production | yes, separate | P1–P5 first; maintenance window; backup |
+| V1–V6 | yes (operator) | **before any production deployment**, compatibility release included (D-3); read-only; results recorded in spec §8.5.1 |
+| `www` → apex redirect | yes (operator, infrastructure) | O9 |
+| Database roles (R26) | yes | database-roles design P0 pack |
+| Enable switch | yes | `otp:phone_sign_in:global[on]`, or per-business override via `FlagChange` |
+| Monitoring | — | logs `api.phone_cookie_*`, switch and generation events, `auth.api_session_ended` rate |
+
+### 4.1 Release sequence (SR-21, SR-33, SR-34) — APPROVED (D-5); state: §0
+
+Every release below is application code or schema and therefore belongs to Phase B. **None is authorized.**
+
+| Release | Contains | Condition to continue |
+|---|---|---|
+| **0** (today) | No knowledge of phone sign-in | **V1–V6 complete** (D-3 condition 7) |
+| **1 Compatibility** | `phone_sign_in` in `FLOWS`; the flow is **always off** (no database read); `FlagChange` accepts OFF or unset, refuses ON; boot guard skips the flow; an API request in the phone realm (spec §8.4.1) is answered `401 auth.api_session_ended` and the cookie cleared, never treated as the HTML user; the three new revocation reasons are known | Running in Production and stable. **From here on, never roll back below release 1** |
+| **2 Schema** | Release 1 plus the M-P1 file and `db/schema.rb`. Order: build image → approved `bin/migrate` → replace web | P1–P5, backup, rehearsal, owner approval |
+| **3 Feature** | Phase B code, global switch OFF, no business ON | All processes on release 3; Phase C tests passed; V1–V6 still valid |
+| **4 Enable** | No code. One business ON first, then wider | Owner decision |
+
+Visible change in release 1: `/me` lists `features.otp.phone_sign_in: false` (allowed by the OpenAPI schema, which accepts
+any flow name).
+
+| Situation | What happens | Safe? |
+|---|---|---|
+| Release 0 or 1 code, **new** schema | New columns take defaults; old code never writes them. Business and phone edits advance generations and write events. Old processes can show brief "cached plan" errors until restarted (proposal §7) | Yes; restart soon after migrating |
+| Release 2 or 3 code, **old** schema | The web server refuses to start (`pending_migration_guard.rb`); the previous container must keep running. `bin/migrate` must still start: SR-34 | Yes, if SR-34 is respected |
+| Releases 2 and 3 together, switch OFF | No phone session can be created | Yes |
+| Releases 2 and 3 together, switch **ON** | Release 2 answers phone requests with `401` and clears the cookie, so users are signed out at random | Safe but broken: **never enable during a rollout** |
+| Release 0 and 3 together, switch ON | Release 0 ignores the phone cookie and **acts as the HTML user**: reads return A's data to B's screen; browser writes fail the CSRF check (SR-33) | **No.** Release 1 prevents it |
+
+**Rollback from release 3 after phone sessions exist:**
+
+1. With release 3 still running: global switch OFF. `G` advances and all phone sessions are revoked and recorded.
+2. Global OFF does not stop override-ON businesses. If the problem is security related, also turn each of them OFF.
+3. Record the current overrides.
+4. Deploy release 2, which has release 1 behaviour and the migration file. Release 1 also runs on the new schema. Overrides
+   are kept because `FLOWS` contains the key; phone cookies get `401`; phone Bearer tokens fail (revoked, and the
+   fingerprint differs).
+5. Never run `down`, delete events or lower a generation (proposal §8).
+6. To return: deploy release 3, compare overrides with step 3 and the `otp_flow_changed` audit entries, then enable. A
+   business still ON becomes active **as soon as release 3 runs**, even with the global switch OFF. Old sessions stay
+   invalid.
+
+**Release 0 must not run again (D-5: never roll back below the compatibility release).** If it ever happens by mistake: do
+step 1 first, change **no** OTP flow override while it runs (that write drops
+the phone key), and expect the SR-33 behaviour. Return to release 1 or later before anything else.
+
+## 5. Test audit (T1–T104)
+
+**This table is the plan. What exists is recorded in §0.**
+
+Legend: **E** existing spec covers it unchanged; **M** existing spec must be modified; **N** new spec;
+**2C** two database connections (`spec/support/otp_two_connections.rb`, truncating); **SQL** raw SQL; **OB** needs the
+test-only outbox / E2E database; **CI** catalog query.
+
+| Test | Area | Spec | Kind | 2C | SQL | OB |
+|---|---|---|---|---|---|---|
+| T1–T4 | HTML isolation, route sweep | `spec/requests/phone_otp_session_isolation_spec.rb` | N | | | |
+| T5–T11 | CSRF / Origin / Fetch Metadata | `spec/requests/api/v1/security/phone_cookie_csrf_spec.rb` | N | | | |
+| T12, T13 | source precedence, prefixes | isolation spec | N | | | |
+| T14 | Bearer suite | `token_authentication_spec`, `token_refresh_concurrency_spec`, `token_remediation_spec` | E | (existing 2C) | | |
+| T15 | Devise cookie writes | `cookie_csrf_spec`, `csrf_token_spec` | E | | | |
+| T16, T17 | email / Google / login / csrf with phone cookie | `email_otp_sign_in_spec`, `google_sign_in_spec`, `sessions_spec` | M (add cookie-present cases) | | | |
+| T18–T20 | logout isolation | isolation spec | N | | | |
+| T21 | expiry | `spec/services/organization_access/api_tokens/cookie_authenticator_spec.rb` | N | | | |
+| T22 | revocation paths | `admin/api_sessions_spec`, `user_account_change_hooks_spec` | M | | | |
+| T23 | contact change | `spec/models/phone_session_generation_triggers_spec.rb` | N | | yes | |
+| T24, T25 | replacement, session limit | issuer spec | N | | | |
+| T26–T28 | tenant / permission | `cross_business_authorization_spec` | M (phone-cookie variant) | | | |
+| T29, T30 | integrity, unknown cookie | cookie authenticator spec | N | | | |
+| T31, T31a–T31c | feature / business endings | triggers spec | N | | yes | |
+| T32 | `/me` realm | `me_spec` | M | | | |
+| T33, T34 | credential separation, token lifecycle | token specs + cookie specs | M + N | T34 partly | | |
+| T35, T36 | canonical origin, native client | phone cookie CSRF spec | N | | | |
+| T37–T40 | global switch, races, stale insert | `spec/services/organization_access/identity/phone_sign_in_concurrency_spec.rb` | N | T38 | T40 | |
+| T41–T45 | business endings, failures, absent row, append-only | triggers spec | N | | yes | |
+| T46 | enable without encryption | task spec | N | | | |
+| T47 | query count | `QueryCounter` (spec/support/query_counter.rb) | N | | | |
+| T48 | inactive business decoy | parity spec | N | | | |
+| T49 | O8 | cookie authenticator spec | N | | | |
+| T50–T52 | stale challenges | phone sign-in service spec | N | | T51, T52 | |
+| T53 | concurrent verify vs disable | concurrency spec | N | **yes** | | |
+| T54–T58 | raw SQL, direct writes, fail-closed, duplicates, failures | triggers spec | N | | yes | |
+| T59 | wrong-code parity (T1 only) | parity spec | N | | | |
+| T60–T65 | trust transitions, events | triggers spec | N | | yes | |
+| T66 | trigger catalog | triggers spec | N | | | | 
+| T67–T71 | direct writes, ordering, interactions, exactly-one | triggers spec | N | | yes | |
+| T72–T80 | review additions (spec §8.13) | as noted there | N | T75 | T76–T78 | |
+| T81, T82, T84 | NULL-safe CHECKs, unreadable settings, migration steps | migration spec, triggers spec | N | | yes | |
+| T83, T96, T97 | truth table and transitions, one-transaction cycle, rollback override loss | `flags_spec` (M), concurrency spec | M + N | T83, T96 | yes | |
+| T85 | tenant registry, verification boundary | `tenant_ownership_registry_spec`, `verification_boundary_spec` | E (registry file changes) | | | |
+| T86–T91 | session never committed, exceptions, early `current_user`, action lists, forbidden calls, request log | isolation spec; `spec/architecture/api_phone_realm_spec.rb` | N | | | |
+| T86 (browser) | slow API response after HTML logout | 3asb Playwright, two pages | N | | | **yes** |
+| T92 | Google link with mixed identities | `google_link` request spec | M | | | |
+| T93–T95 | in-flight delivery, lock wait, stop between T1 and T2 | concurrency spec | N | T94 | | |
+| T98, T99 | halted before the realm callback, sign-in without `/auth/csrf` | isolation spec; phone cookie CSRF spec | N | | | |
+| T100–T102 | HTML ignores the cookie, static check, set and clear attributes | isolation spec; `api_phone_realm_spec` | N | | | |
+| T103 | business deletion refused | triggers spec | N | | yes | |
+| T104 | compatibility release | `flags_spec`, `me_spec`, `encryption_readiness_guard_spec` (M); isolation spec | M + N | | | |
+| E2E (§15.4) | browser A + B, phone sign-in via outbox | 3asb Playwright | N | | | **yes** |
+
+Tests that need the dedicated E2E database: only the 3asb Playwright run (Q6). Every other test runs on
+`work_pulse_test` (transactional, or truncating with the empty-database guard for 2C).
+
+## 6. Traceability matrix
+
+| Decision | Spec section | Implementation | Tests |
+|---|---|---|---|
+| Code only (CG-011) | §2.1, §4 | B2, B5 | service, request specs |
+| D1 decoys, no delivery status | §6, §10.4 | B2, B5 | parity spec, T59 |
+| D2 trust states | §5 | B5 | service spec, T60 |
+| D3 global + overrides | §7 | B1 | `flags_spec`, T72, T83 |
+| D4 E.164, shared numbers | §5 | B5 | service spec |
+| D5 E2E retrieval | §14 | B6 | E2E profile spec |
+| Q1 shared active holders | §5 | B5 | parity spec |
+| Q2 channel | §4.1, §10.2 | B5 | request spec |
+| Q3 no status endpoint | §10.4 | B5 | request spec |
+| Q4 national formats | §17 | — (pending report) | — |
+| Q5 HTML never authenticated | §8 | B4 | T1–T4 |
+| Q6 outbox safeguards | §14 | B6 | E2E profile spec |
+| Q7 no activation signal | §12 | B5 | request spec |
+| Q8 rate limits | §11 | B5 | request spec |
+| Q9 notification deferred | §18 | — | — |
+| Q10 parity | §15.3 | B2, B5 | parity spec, T47, T59 |
+| Option B, R1 | §8.2–§8.4, §8.11 | B4, R | T1, T18–T20 |
+| R4 `api_cookie` realm | §8.7 | B4 | T32 |
+| R5 logout | §8.6 | B4 | T18–T20 |
+| R6 switch dependency | §8.10 | B1, B4 | T49 |
+| O1 lifetimes | §8.6 | B3 | T21 |
+| O2 contact change | §8.6.1, §8.6.3 | B0, B3 | T23, T52, T54 |
+| O3 error code, realm | §8.4, §8.7 | B4 | T30, T32 |
+| O4 / O10 business | §5, §8.6.1 | B0, B5 | T31b, T41, T48 |
+| O5 feature off | §8.6.1, §8.6.3 | B0, B1 | T31, T31a, T37, T42 |
+| O6 / O9 canonical origin | §8.5.1 | B4, O | T35 |
+| O8 encryption / channel | §8.6.1 | B3 | T49 |
+| M-P1 schema | §13, proposal | B0 | migration spec |
+| R15 generations, challenge binding | §8.6.3 | B0, B2, B3 | T37–T45, T50–T53 |
+| R18 user generation | §8.6.3 | B0 | T52, T54 |
+| R20 user events | §8.6.3 | B0 | T61–T64 |
+| Trust transitions | §8.6.3 | B0 | T54, T60 |
+| One increment, one event | §8.6.3, §8.6.4 | B0 | T57, T61, T62, T65, T70 |
+| Trigger contract | §8.6.4 | B0 | T66–T71 |
+| Browser-only cookie | §8.5 | B4 | T8, T36 |
+| Credential separation | §8.6.2 | B3 | T13, T33, T34 |
+| SR-1…SR-18 corrections | review | B0–B4 | T72–T80 |
+| D-1 request-only identity (SR-2) | §2.9, §8.4 | B4 | T73, T86–T92 |
+| SR-19…SR-32 corrections | review | B0–B5 | T81–T97 |
+| D-2 `__Host-` cookie | §8.12.4 | B4 | T79, T100–T102 |
+| D-4 business event foreign key | proposal §2.7.1 | B0 | T85, T103 |
+| D-5 compatibility release | §4.1 | B-1 | T104 |
+| D-3 exact Origin (seven conditions) | §2.11, §8.5 | B4, B5 | T4, T7–T9, T35, T36, T99 |
+| R25 / R26 / R27 (open) | §8.12 | — / O / B0 (T66) | T66 for R27 |
