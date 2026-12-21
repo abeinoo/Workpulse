@@ -1,7 +1,7 @@
 require "rails_helper"
 
-# Production email (Resend) stays configured but OFF, and secrets stay out of
-# tracked files (docs/operations/resend_email_configuration.md).
+# Production email (Resend) is live for 3asb email sign-in only, and secrets stay
+# out of tracked files (docs/operations/resend_email_configuration.md).
 RSpec.describe "Production email configuration" do
   def messaging_for(env_name, from: nil)
     previous = ENV["RESEND_FROM_EMAIL"]
@@ -12,9 +12,9 @@ RSpec.describe "Production email configuration" do
     previous ? ENV["RESEND_FROM_EMAIL"] = previous : ENV.delete("RESEND_FROM_EMAIL")
   end
 
-  it "keeps the production email channel disabled and not live, sending as 3asb <no-reply@3asb.com>" do
+  it "makes the production email channel enabled and live, sending as 3asb <no-reply@3asb.com>" do
     email = messaging_for("production")
-    expect(email).to include("adapter" => "email", "enabled" => false, "live" => false, "sender" => "3asb <no-reply@3asb.com>")
+    expect(email).to include("adapter" => "email", "enabled" => true, "live" => true, "sender" => "3asb <no-reply@3asb.com>")
     expect(messaging_for("production", from: "Other <x@example.com>")["sender"]).to eq("Other <x@example.com>") # explicit override
   end
 
@@ -49,18 +49,18 @@ RSpec.describe "Production email configuration" do
 
     it "never affects test or production, even when the variable is set" do
       expect(email_channel("test", "resend")).to include("adapter" => "fake", "sender" => nil)
-      expect(email_channel("production", "resend")).to include("adapter" => "email", "enabled" => false, "live" => false)
-      expect(rendered("config/authentication.yml", "resend")).not_to have_key("production")
+      expect(email_channel("production", "resend")).to eq(email_channel("production", nil))
+      expect(rendered("config/authentication.yml", "resend")["production"]).to eq(rendered("config/authentication.yml", nil)["production"])
       expect(rendered("config/authentication.yml", "resend").dig("test", "email_otp")).to be(true) # unchanged
       expect(Rails.root.join("config/environments/test.rb").read).not_to include("DevelopmentDelivery", "ResendSmtp")
       expect(Rails.root.join("config/environments/production.rb").read).not_to include("DevelopmentDelivery")
     end
   end
 
-  it "keeps email sign-in off in production" do
-    shared = YAML.safe_load_file(Rails.root.join("config/authentication.yml")).fetch("shared")
-    expect(shared["email_otp"]).to be(false)
-    expect(YAML.safe_load_file(Rails.root.join("config/authentication.yml"))).not_to have_key("production")
+  it "turns email sign-in on in production only, leaving password login on (shared default off)" do
+    auth = YAML.safe_load(ERB.new(Rails.root.join("config/authentication.yml").read).result)
+    expect(auth.fetch("shared")).to include("email_otp" => false, "password_login" => true)
+    expect(auth.fetch("production")).to eq("email_otp" => true)
   end
 
   it "passes Resend settings to the container only as references, never as values" do

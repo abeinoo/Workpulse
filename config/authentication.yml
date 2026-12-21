@@ -30,3 +30,8 @@ test:
 # keys and the live email channel, or the endpoints answer 404.
 development:
   email_otp: <%= ENV["DEVELOPMENT_EMAIL_DELIVERY"].to_s.strip == "resend" %>
+
+# Production: email sign-in for the 3asb web app. Boot refuses unless the
+# encryption keys verify and the email channel is live (Deployment guards).
+production:
+  email_otp: true

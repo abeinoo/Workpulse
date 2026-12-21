@@ -32,14 +32,15 @@ RSpec.describe "Messaging boundary" do
     expect(adapter_code).not_to match(/Rails\.logger|logger\.(info|debug|warn|error)|\bputs\b|\bp\(/)
   end
 
-  it "keeps every channel off and non-live in production" do
+  it "keeps every channel off and non-live in production, except email (3asb email sign-in, owner-approved)" do
     production = YAML.load_file(Rails.root.join("config/messaging.yml"), aliases: true)
     shared     = production.fetch("shared").fetch("channels")
     overrides  = production.fetch("production", {}).fetch("channels", {}) rescue {}
     Messaging::CHANNELS.each do |channel|
       settings = shared.fetch(channel).merge(overrides.fetch(channel, {}))
-      expect(settings["enabled"]).to be(false), "#{channel} must be disabled in production by default"
-      expect(settings["live"]).to be(false), "#{channel} must not be live in production by default"
+      expected = channel == "email"
+      expect(settings["enabled"]).to be(expected), "#{channel} enabled in production must be #{expected}"
+      expect(settings["live"]).to be(expected), "#{channel} live in production must be #{expected}"
     end
   end
 end

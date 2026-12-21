@@ -25,15 +25,16 @@ RSpec.describe Deployment::EmailReadinessGuard do
   end
 
   describe "the committed production configuration" do
-    it "boots: channel off and not live, email sign-in off, no Resend key needed, sender at 3asb.com" do
+    it "is live with email sign-in on: boots with the Resend key and transport, refuses without them" do
       production = Rails.application.config_for(:messaging, env: "production").deep_symbolize_keys
       allow(Messaging::Config).to receive(:raw).and_return(production)
       email = Messaging::Config.channel("email")
-      expect(email).to have_attributes(adapter_name: "email", enabled: false, live_flag: false)
+      expect(email).to have_attributes(adapter_name: "email", enabled: true, live_flag: true)
       email_sign_in = Rails.application.config_for(:authentication, env: "production")[:email_otp] == true
 
-      expect(email_sign_in).to be(false)
-      expect(problems(channel: email, mailer: localhost_default, env: {}, email_sign_in: email_sign_in)).to eq([])
+      expect(email_sign_in).to be(true)
+      expect(problems(channel: email, mailer: resend_mailer, env: resend_env, email_sign_in: email_sign_in)).to eq([])
+      expect(problems(channel: email, mailer: localhost_default, env: {}, email_sign_in: email_sign_in)).not_to be_empty
     end
   end
 

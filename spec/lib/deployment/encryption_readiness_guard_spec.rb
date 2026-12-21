@@ -46,9 +46,9 @@ RSpec.describe Deployment::EncryptionReadinessGuard do
       expect(described_class.features).to eq([ api_tokens, described_class::OTP_FLOWS ])
     end
 
-    it "matches the committed production configuration: nothing enabled" do
+    it "matches the committed production configuration: email sign-in only (API tokens and OTP flows off)" do
       production_auth = Rails.application.config_for(:authentication, env: "production")
-      expect(production_auth[:email_otp]).to be(false)
+      expect(production_auth[:email_otp]).to be(true)
       expect(Rails.application.config_for(:api_tokens, env: "production")[:enabled]).to be(false)
       expect(Rails.application.config_for(:otp, env: "production")[:flows].values.uniq).to eq([ false ])
     end
