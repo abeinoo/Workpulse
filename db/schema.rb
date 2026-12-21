@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -105,14 +105,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.bigint "revoked_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "sign_in_method"
+    t.string "transport", default: "bearer", null: false
+    t.bigint "feature_generation"
+    t.bigint "business_generation"
+    t.bigint "user_generation"
+    t.index ["business_id", "id"], name: "index_api_sessions_live_phone_by_business", where: "(((sign_in_method)::text = 'phone_otp'::text) AND (revoked_at IS NULL))"
     t.index ["business_id", "user_id"], name: "index_api_sessions_on_business_id_and_user_id"
     t.index ["public_id"], name: "index_api_sessions_on_public_id", unique: true
     t.index ["revoked_by_id"], name: "index_api_sessions_on_revoked_by_id"
     t.index ["user_id", "client_install_digest"], name: "index_api_sessions_one_live_per_install", unique: true, where: "((revoked_at IS NULL) AND (client_install_digest IS NOT NULL))"
     t.index ["user_id", "revoked_at"], name: "index_api_sessions_on_user_id_and_revoked_at"
     t.check_constraint "(revoked_at IS NULL) = (revoked_reason IS NULL)", name: "api_sessions_revocation_pair"
+    t.check_constraint "COALESCE(feature_generation, 1::bigint) >= 1 AND COALESCE(business_generation, 1::bigint) >= 1 AND COALESCE(user_generation, 1::bigint) >= 1", name: "api_sessions_generations_positive"
+    t.check_constraint "NOT sign_in_method::text IS DISTINCT FROM 'phone_otp'::text OR feature_generation IS NULL AND business_generation IS NULL AND user_generation IS NULL", name: "api_sessions_non_phone_generations_absent"
     t.check_constraint "device_platform::text = ANY (ARRAY['ios'::character varying, 'android'::character varying, 'web'::character varying, 'other'::character varying]::text[])", name: "api_sessions_device_platform_check"
-    t.check_constraint "revoked_reason IS NULL OR (revoked_reason::text = ANY (ARRAY['logout'::character varying, 'logout_all'::character varying, 'admin_revoked'::character varying, 'refresh_reuse'::character varying, 'password_changed'::character varying, 'deactivated'::character varying, 'deleted'::character varying, 'session_limit'::character varying, 'replaced_by_login'::character varying]::text[]))", name: "api_sessions_revoked_reason_check"
+    t.check_constraint "revoked_reason IS NULL OR (revoked_reason::text = ANY (ARRAY['logout'::character varying, 'logout_all'::character varying, 'admin_revoked'::character varying, 'refresh_reuse'::character varying, 'password_changed'::character varying, 'deactivated'::character varying, 'deleted'::character varying, 'session_limit'::character varying, 'replaced_by_login'::character varying, 'contact_changed'::character varying, 'business_deactivated'::character varying, 'feature_disabled'::character varying]::text[]))", name: "api_sessions_revoked_reason_check"
+    t.check_constraint "sign_in_method IS NULL OR sign_in_method::text = 'phone_otp'::text", name: "api_sessions_sign_in_method_check"
+    t.check_constraint "sign_in_method::text IS DISTINCT FROM 'phone_otp'::text OR feature_generation IS NOT NULL AND business_generation IS NOT NULL AND user_generation IS NOT NULL", name: "api_sessions_phone_generations_present"
+    t.check_constraint "transport::text = 'bearer'::text OR NOT sign_in_method::text IS DISTINCT FROM 'phone_otp'::text", name: "api_sessions_cookie_is_phone_only"
+    t.check_constraint "transport::text = ANY (ARRAY['bearer'::character varying, 'cookie'::character varying]::text[])", name: "api_sessions_transport_check"
   end
 
   create_table "attendance_adjustments", force: :cascade do |t|
@@ -445,8 +457,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.string "barcode_prefix"
     t.integer "barcode_next_number", default: 1, null: false
     t.string "phone_country", limit: 2
+    t.bigint "phone_session_generation", default: 1, null: false
     t.index ["owner_id"], name: "index_businesses_on_owner_id"
     t.check_constraint "phone_country IS NULL OR phone_country::text ~ '^[A-Z]{2}$'::text", name: "businesses_phone_country_format"
+    t.check_constraint "phone_session_generation >= 1", name: "businesses_phone_session_generation_positive"
   end
 
   create_table "custody_accounts", force: :cascade do |t|
@@ -1752,6 +1766,42 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.index ["business_id"], name: "index_permission_roles_on_business_id"
     t.index ["id", "business_id"], name: "index_permission_roles_on_id_and_business_id", unique: true
     t.index ["workspace"], name: "index_permission_roles_on_workspace"
+  end
+
+  create_table "phone_session_generation_events", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "generation_before", null: false
+    t.bigint "generation_after", null: false
+    t.string "cause", null: false
+    t.integer "revoked_count", null: false
+    t.datetime "created_at", null: false
+    t.index ["business_id", "created_at"], name: "index_phone_session_generation_events_on_business_and_created"
+    t.check_constraint "cause::text = ANY (ARRAY['business_deactivated'::character varying, 'feature_disabled'::character varying, 'phone_country_changed'::character varying]::text[])", name: "phone_session_generation_events_cause_check"
+    t.check_constraint "generation_after = (generation_before + 1)", name: "phone_session_generation_events_step"
+    t.check_constraint "revoked_count >= 0", name: "phone_session_generation_events_revoked_count_check"
+  end
+
+  create_table "phone_sign_in_switch", id: { type: :integer, limit: 2, default: nil }, force: :cascade do |t|
+    t.boolean "enabled", default: false, null: false
+    t.bigint "generation", null: false
+    t.datetime "changed_at", null: false
+    t.check_constraint "generation >= 1", name: "phone_sign_in_switch_generation_positive"
+    t.check_constraint "id = 1", name: "phone_sign_in_switch_singleton"
+  end
+
+  create_table "phone_sign_in_switch_events", force: :cascade do |t|
+    t.string "change", null: false
+    t.boolean "enabled_before"
+    t.boolean "enabled_after", null: false
+    t.bigint "generation_before"
+    t.bigint "generation_after", null: false
+    t.string "operator", limit: 100, null: false
+    t.bigint "actor_id"
+    t.text "reason", null: false
+    t.integer "revoked_count", null: false
+    t.datetime "created_at", null: false
+    t.check_constraint "change::text = 'initialized'::text AND enabled_before IS NULL AND generation_before IS NULL AND enabled_after = false AND revoked_count = 0 OR change::text = 'enabled'::text AND enabled_before IS FALSE AND enabled_after AND NOT generation_before IS DISTINCT FROM generation_after AND revoked_count = 0 OR change::text = 'disabled'::text AND enabled_before IS TRUE AND NOT enabled_after AND generation_before IS NOT NULL AND generation_after = (generation_before + 1)", name: "phone_sign_in_switch_events_shape"
+    t.check_constraint "revoked_count >= 0", name: "phone_sign_in_switch_events_revoked_count_check"
   end
 
   create_table "pos_import_ignored_rows", force: :cascade do |t|
@@ -3133,6 +3183,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.index ["target_user_id"], name: "index_user_audit_logs_on_target_user_id"
   end
 
+  create_table "user_phone_session_generation_events", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "generation_before", null: false
+    t.bigint "generation_after", null: false
+    t.string "cause", null: false
+    t.integer "revoked_count", null: false
+    t.datetime "created_at", null: false
+    t.index ["user_id", "created_at"], name: "index_user_phone_session_generation_events_on_user_and_created"
+    t.check_constraint "cause::text = ANY (ARRAY['phone_number_changed'::character varying, 'phone_number_removed'::character varying, 'phone_trust_lost'::character varying, 'phone_trust_gained'::character varying]::text[])", name: "user_phone_session_generation_events_cause_check"
+    t.check_constraint "generation_after = (generation_before + 1)", name: "user_phone_session_generation_events_step"
+    t.check_constraint "revoked_count >= 0", name: "user_phone_session_generation_events_revoked_count_check"
+  end
+
   create_table "users", force: :cascade do |t|
     t.boolean "active", default: true, null: false
     t.integer "business_id"
@@ -3171,6 +3234,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.string "email_status"
     t.datetime "phone_number_verified_at"
     t.datetime "email_verified_at"
+    t.bigint "phone_session_generation", default: 1, null: false
     t.index "business_id, lower((employee_code)::text)", name: "index_users_on_business_id_and_lower_employee_code", unique: true, where: "((employee_code IS NOT NULL) AND ((employee_code)::text <> ''::text))"
     t.index ["business_id", "department"], name: "index_users_on_business_id_and_department"
     t.index ["business_id"], name: "index_users_on_business_id"
@@ -3183,6 +3247,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
     t.check_constraint "email_status IS NULL OR (email_status::text = ANY (ARRAY['legacy'::character varying, 'unverified'::character varying, 'verified'::character varying]::text[]))", name: "users_email_status_check"
     t.check_constraint "phone_number_status IS NULL OR (phone_number_status::text = ANY (ARRAY['legacy'::character varying, 'unverified'::character varying, 'verified'::character varying]::text[]))", name: "users_phone_number_status_check"
+    t.check_constraint "phone_session_generation >= 1", name: "users_phone_session_generation_positive"
   end
 
   create_table "verification_challenges", force: :cascade do |t|
@@ -3216,6 +3281,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.datetime "fallback_at"
     t.string "fallback_reason"
     t.integer "deliveries_count", default: 0, null: false
+    t.bigint "feature_generation"
+    t.bigint "business_generation"
+    t.bigint "user_generation"
     t.index ["business_id"], name: "index_verification_challenges_on_business_id"
     t.index ["created_at"], name: "index_verification_challenges_on_created_at"
     t.index ["last_delivery_id"], name: "index_verification_challenges_on_last_delivery_id", unique: true, where: "(last_delivery_id IS NOT NULL)"
@@ -3224,12 +3292,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     t.index ["purpose", "supersede_key_digest"], name: "index_verification_challenges_one_pending_per_supersede_key", unique: true, where: "((status)::text = 'pending'::text)"
     t.index ["status", "created_at"], name: "index_verification_challenges_on_status_and_created_at"
     t.index ["subject_type", "subject_id", "status"], name: "index_verification_challenges_on_subject_and_status"
+    t.check_constraint "COALESCE(feature_generation, 1::bigint) >= 1 AND COALESCE(business_generation, 1::bigint) >= 1 AND COALESCE(user_generation, 1::bigint) >= 1", name: "verification_challenges_generations_positive"
     t.check_constraint "attempts_count >= 0 AND attempts_count <= 5", name: "verification_challenges_attempts_check"
     t.check_constraint "channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[])", name: "verification_challenges_channel_check"
     t.check_constraint "decoy = false OR destination IS NULL AND subject_id IS NULL", name: "verification_challenges_decoy_check"
     t.check_constraint "deliveries_count >= 0", name: "verification_challenges_deliveries_count_check"
     t.check_constraint "delivery_channel IS NULL OR (delivery_channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[]))", name: "verification_challenges_delivery_channel_check"
     t.check_constraint "delivery_state IS NULL OR (delivery_state::text = ANY (ARRAY['queued'::character varying, 'submitted'::character varying, 'delivered'::character varying, 'failed'::character varying]::text[]))", name: "verification_challenges_delivery_state_check"
+    t.check_constraint "num_nonnulls(feature_generation, business_generation, user_generation) =\nCASE\n    WHEN purpose::text = 'sign_in'::text AND (channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying]::text[])) AND NOT decoy THEN 3\n    ELSE 0\nEND", name: "verification_challenges_phone_sign_in_generations"
     t.check_constraint "purpose::text = ANY (ARRAY['account_activation'::character varying, 'password_recovery'::character varying, 'contact_verification'::character varying, 'contact_change'::character varying, 'registration'::character varying, 'sign_in'::character varying]::text[])", name: "verification_challenges_purpose_check"
     t.check_constraint "resends_count >= 0 AND resends_count <= 3", name: "verification_challenges_resends_check"
     t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'verified'::character varying, 'consumed'::character varying, 'expired'::character varying, 'locked'::character varying, 'cancelled'::character varying]::text[])", name: "verification_challenges_status_check"
@@ -3535,6 +3605,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
   add_foreign_key "permission_role_warehouse_scopes", "permission_roles", on_delete: :cascade
   add_foreign_key "permission_role_warehouse_scopes", "warehouses"
   add_foreign_key "permission_roles", "businesses"
+  add_foreign_key "phone_session_generation_events", "businesses", name: "fk_phone_session_generation_events_business"
   add_foreign_key "pos_import_ignored_rows", "businesses"
   add_foreign_key "pos_import_ignored_rows", "pos_imports"
   add_foreign_key "pos_import_ignored_rows", "users", column: "ignored_by_id"
@@ -3795,6 +3866,67 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     $function$
   SQL
   execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.businesses_phone_session_after()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    DECLARE
+      cause   text := public.phone_session_business_cause(OLD.active, NEW.active, OLD.settings, NEW.settings,
+                                                          OLD.phone_country, NEW.phone_country);
+      reason  text;
+      revoked integer;
+      at      timestamp := timezone('UTC', now());
+    BEGIN
+      IF cause IS NULL THEN
+        RAISE EXCEPTION 'phone session generation advanced without a cause' USING ERRCODE = 'internal_error';
+      END IF;
+      reason := CASE cause WHEN 'business_deactivated' THEN 'business_deactivated'
+                           WHEN 'feature_disabled'     THEN 'feature_disabled'
+                           ELSE 'contact_changed' END;
+      WITH doomed AS (
+        SELECT id FROM public.api_sessions
+         WHERE business_id = NEW.id AND sign_in_method = 'phone_otp' AND revoked_at IS NULL
+         ORDER BY id
+           FOR UPDATE
+      ), done AS (
+        UPDATE public.api_sessions s SET revoked_at = at, revoked_reason = reason, updated_at = at
+          FROM doomed WHERE s.id = doomed.id AND s.revoked_at IS NULL
+        RETURNING 1
+      )
+      SELECT count(*) INTO revoked FROM done;
+    
+      INSERT INTO public.phone_session_generation_events
+        (business_id, generation_before, generation_after, cause, revoked_count, created_at)
+      VALUES (NEW.id, OLD.phone_session_generation, NEW.phone_session_generation, cause, revoked, at);
+      RETURN NULL;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.businesses_phone_session_before()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF TG_OP = 'INSERT' THEN
+        IF NEW.phone_session_generation IS DISTINCT FROM 1 THEN
+          RAISE EXCEPTION 'businesses.phone_session_generation starts at 1' USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+      END IF;
+      -- Guard first: any write of the column by the statement or an earlier trigger is refused.
+      IF NEW.phone_session_generation IS DISTINCT FROM OLD.phone_session_generation THEN
+        RAISE EXCEPTION 'businesses.phone_session_generation is maintained by the database' USING ERRCODE = 'check_violation';
+      END IF;
+      IF public.phone_session_business_cause(OLD.active, NEW.active, OLD.settings, NEW.settings,
+                                             OLD.phone_country, NEW.phone_country) IS NOT NULL THEN
+        NEW.phone_session_generation := OLD.phone_session_generation + 1;   -- exactly once per row update
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
     CREATE OR REPLACE FUNCTION public.employee_attendance_requirements_append_only()
      RETURNS trigger
      LANGUAGE plpgsql
@@ -3896,6 +4028,211 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
          OR NOT EXISTS (SELECT 1 FROM warehouses WHERE id = NEW.warehouse_id AND business_id = NEW.business_id) THEN
         RAISE EXCEPTION 'permission_role_warehouse_scopes: role, warehouse and business must be the same business'
           USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.phone_session_binding_immutable()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF NEW.feature_generation  IS DISTINCT FROM OLD.feature_generation
+      OR NEW.business_generation IS DISTINCT FROM OLD.business_generation
+      OR NEW.user_generation     IS DISTINCT FROM OLD.user_generation
+      OR (TG_TABLE_NAME = 'api_sessions'
+          AND (to_jsonb(NEW) ->> 'sign_in_method' IS DISTINCT FROM to_jsonb(OLD) ->> 'sign_in_method'
+            OR to_jsonb(NEW) ->> 'transport'      IS DISTINCT FROM to_jsonb(OLD) ->> 'transport')) THEN
+        RAISE EXCEPTION '% phone sign-in binding is immutable', TG_TABLE_NAME USING ERRCODE = 'check_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.phone_session_business_cause(old_active boolean, new_active boolean, old_settings text, new_settings text, old_country text, new_country text)
+     RETURNS text
+     LANGUAGE plpgsql
+     IMMUTABLE
+    AS $function$
+    DECLARE
+      old_override text;
+      new_override text;
+    BEGIN
+      IF old_active AND NOT new_active THEN
+        RETURN 'business_deactivated';
+      END IF;
+      IF new_settings IS DISTINCT FROM old_settings THEN
+        old_override := public.phone_sign_in_override(old_settings);
+        new_override := public.phone_sign_in_override(new_settings);
+        -- Any override change to something other than JSON true can reduce availability
+        -- (true→false, true→absent, absent→false); advancing on all of them is fail-closed.
+        -- 'unreadable' always advances: Ruby can read documents jsonb refuses (for example a
+        -- "\u0000" escape), so two unreadable versions may hide an on → off change.
+        IF new_override = 'unreadable'
+           OR (new_override IS DISTINCT FROM old_override AND new_override <> 'true') THEN
+          RETURN 'feature_disabled';
+        END IF;
+      END IF;
+      IF new_country IS DISTINCT FROM old_country THEN
+        RETURN 'phone_country_changed';
+      END IF;
+      RETURN NULL;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.phone_session_event_insert_guard()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF pg_trigger_depth() < 2 THEN
+        RAISE EXCEPTION '% rows are written only by the database', TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.phone_session_user_cause(old_phone text, new_phone text, old_status text, new_status text)
+     RETURNS text
+     LANGUAGE plpgsql
+     IMMUTABLE
+    AS $function$
+    DECLARE
+      old_trusted boolean := COALESCE(old_status IN ('legacy','verified'), false);
+      new_trusted boolean := COALESCE(new_status IN ('legacy','verified'), false);
+    BEGIN
+      IF new_phone IS DISTINCT FROM old_phone THEN
+        IF NULLIF(btrim(new_phone), '') IS NULL AND NULLIF(btrim(old_phone), '') IS NOT NULL THEN
+          RETURN 'phone_number_removed';
+        END IF;
+        RETURN 'phone_number_changed';
+      END IF;
+      IF old_trusted AND NOT new_trusted THEN RETURN 'phone_trust_lost'; END IF;
+      IF new_trusted AND NOT old_trusted THEN RETURN 'phone_trust_gained'; END IF;
+      RETURN NULL;   -- legacy↔verified, unverified↔NULL, no change
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.phone_sign_in_override(settings text)
+     RETURNS text
+     LANGUAGE plpgsql
+     IMMUTABLE
+    AS $function$
+    DECLARE
+      doc jsonb;
+      flows jsonb;
+      value jsonb;
+    BEGIN
+      IF settings IS NULL OR btrim(settings) = '' THEN
+        RETURN 'absent';
+      END IF;
+      BEGIN
+        doc := settings::jsonb;
+      EXCEPTION WHEN others THEN
+        RETURN 'unreadable';
+      END;
+      IF jsonb_typeof(doc) <> 'object' THEN RETURN 'absent'; END IF;
+      flows := doc -> 'otp_flows';
+      IF flows IS NULL OR jsonb_typeof(flows) <> 'object' THEN RETURN 'absent'; END IF;
+      value := flows -> 'phone_sign_in';
+      IF value IS NULL OR value = 'null'::jsonb THEN RETURN 'absent'; END IF;
+      IF value = 'true'::jsonb THEN RETURN 'true'; END IF;
+      IF value = 'false'::jsonb THEN RETURN 'false'; END IF;
+      RETURN 'unreadable';   -- any other value: not "on" (fail closed)
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.phone_sign_in_switch_after()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    DECLARE
+      who     text   := COALESCE(NULLIF(current_setting('workpulse.operator', true), ''), 'direct_sql');
+      why     text   := COALESCE(NULLIF(current_setting('workpulse.change_reason', true), ''), 'not given');
+      actor   bigint := CASE WHEN current_setting('workpulse.actor_id', true) ~ '^[0-9]{1,18}$'
+                             THEN current_setting('workpulse.actor_id', true)::bigint END;
+      revoked integer := 0;
+      at      timestamp := timezone('UTC', now());
+    BEGIN
+      IF TG_OP = 'INSERT' THEN
+        INSERT INTO public.phone_sign_in_switch_events
+          (change, enabled_before, enabled_after, generation_before, generation_after, operator, actor_id, reason, revoked_count, created_at)
+        VALUES ('initialized', NULL, NEW.enabled, NULL, NEW.generation, left(who, 100), actor, why, 0, at);
+        RETURN NULL;
+      END IF;
+    
+      IF NEW.enabled IS NOT DISTINCT FROM OLD.enabled THEN
+        RETURN NULL;                          -- no transition: no event
+      END IF;
+    
+      IF NOT NEW.enabled THEN                 -- disabled: generation already advanced by the BEFORE trigger
+        WITH doomed AS (
+          SELECT id FROM public.api_sessions
+           WHERE sign_in_method = 'phone_otp' AND revoked_at IS NULL
+           ORDER BY id
+             FOR UPDATE
+        ), done AS (
+          UPDATE public.api_sessions s
+             SET revoked_at = at, revoked_reason = 'feature_disabled', updated_at = at
+            FROM doomed
+           WHERE s.id = doomed.id AND s.revoked_at IS NULL
+          RETURNING 1
+        )
+        SELECT count(*) INTO revoked FROM done;
+      END IF;
+    
+      INSERT INTO public.phone_sign_in_switch_events
+        (change, enabled_before, enabled_after, generation_before, generation_after, operator, actor_id, reason, revoked_count, created_at)
+      VALUES (CASE WHEN NEW.enabled THEN 'enabled' ELSE 'disabled' END, OLD.enabled, NEW.enabled,
+              OLD.generation, NEW.generation, left(who, 100), actor, why, revoked, at);
+      RETURN NULL;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.phone_sign_in_switch_before()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'phone_sign_in_switch cannot be deleted' USING ERRCODE = 'restrict_violation';
+      END IF;
+    
+      IF TG_OP = 'INSERT' THEN
+        IF NEW.generation IS NOT NULL THEN
+          RAISE EXCEPTION 'phone_sign_in_switch.generation is maintained by the database' USING ERRCODE = 'check_violation';
+        END IF;
+        IF NEW.enabled THEN
+          RAISE EXCEPTION 'phone_sign_in_switch starts disabled' USING ERRCODE = 'check_violation';
+        END IF;
+        -- Never reuse a value an existing phone challenge, session or event could carry.
+        NEW.generation := GREATEST(
+          (SELECT COALESCE(max(feature_generation), 0) FROM public.api_sessions),
+          (SELECT COALESCE(max(feature_generation), 0) FROM public.verification_challenges),
+          (SELECT COALESCE(max(generation_after), 0)   FROM public.phone_sign_in_switch_events)) + 1;
+        NEW.changed_at := timezone('UTC', now());
+        RETURN NEW;
+      END IF;
+    
+      -- UPDATE: guard first, then advance.
+      IF NEW.id IS DISTINCT FROM OLD.id OR NEW.generation IS DISTINCT FROM OLD.generation THEN
+        RAISE EXCEPTION 'phone_sign_in_switch.generation is maintained by the database' USING ERRCODE = 'check_violation';
+      END IF;
+      IF OLD.enabled AND NOT NEW.enabled THEN
+        NEW.generation := OLD.generation + 1;
+      END IF;
+      IF NEW.enabled IS DISTINCT FROM OLD.enabled THEN
+        NEW.changed_at := timezone('UTC', now());
+      ELSIF NEW.changed_at IS DISTINCT FROM OLD.changed_at THEN
+        RAISE EXCEPTION 'phone_sign_in_switch.changed_at is maintained by the database' USING ERRCODE = 'check_violation';
       END IF;
       RETURN NEW;
     END;
@@ -4020,6 +4357,62 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
     $function$
   SQL
   execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.users_phone_session_after()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    DECLARE
+      cause   text := public.phone_session_user_cause(OLD.phone_number, NEW.phone_number,
+                                                      OLD.phone_number_status, NEW.phone_number_status);
+      revoked integer;
+      at      timestamp := timezone('UTC', now());
+    BEGIN
+      IF cause IS NULL THEN
+        RAISE EXCEPTION 'phone session generation advanced without a cause' USING ERRCODE = 'internal_error';
+      END IF;
+      WITH doomed AS (
+        SELECT id FROM public.api_sessions
+         WHERE user_id = NEW.id AND sign_in_method = 'phone_otp' AND revoked_at IS NULL
+         ORDER BY id
+           FOR UPDATE
+      ), done AS (
+        UPDATE public.api_sessions s SET revoked_at = at, revoked_reason = 'contact_changed', updated_at = at
+          FROM doomed WHERE s.id = doomed.id AND s.revoked_at IS NULL
+        RETURNING 1
+      )
+      SELECT count(*) INTO revoked FROM done;
+    
+      INSERT INTO public.user_phone_session_generation_events
+        (user_id, generation_before, generation_after, cause, revoked_count, created_at)
+      VALUES (NEW.id, OLD.phone_session_generation, NEW.phone_session_generation, cause, revoked, at);
+      RETURN NULL;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.users_phone_session_before()
+     RETURNS trigger
+     LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      IF TG_OP = 'INSERT' THEN
+        IF NEW.phone_session_generation IS DISTINCT FROM 1 THEN
+          RAISE EXCEPTION 'users.phone_session_generation starts at 1' USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+      END IF;
+      IF NEW.phone_session_generation IS DISTINCT FROM OLD.phone_session_generation THEN
+        RAISE EXCEPTION 'users.phone_session_generation is maintained by the database' USING ERRCODE = 'check_violation';
+      END IF;
+      IF public.phone_session_user_cause(OLD.phone_number, NEW.phone_number,
+                                         OLD.phone_number_status, NEW.phone_number_status) IS NOT NULL THEN
+        NEW.phone_session_generation := OLD.phone_session_generation + 1;   -- exactly once per row update
+      END IF;
+      RETURN NEW;
+    END;
+    $function$
+  SQL
+  execute <<~'SQL'
     CREATE OR REPLACE FUNCTION public.warehouses_association_same_business()
      RETURNS trigger
      LANGUAGE plpgsql
@@ -4034,6 +4427,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
       RETURN NEW;
     END;
     $function$
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER zz_api_sessions_phone_binding_immutable BEFORE UPDATE ON public.api_sessions FOR EACH ROW EXECUTE FUNCTION phone_session_binding_immutable();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER zz_businesses_phone_session_after AFTER UPDATE ON public.businesses FOR EACH ROW WHEN ((new.phone_session_generation <> old.phone_session_generation)) EXECUTE FUNCTION businesses_phone_session_after();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER zz_businesses_phone_session_before BEFORE INSERT OR UPDATE ON public.businesses FOR EACH ROW EXECUTE FUNCTION businesses_phone_session_before();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER durable_audit_receipts_append_only BEFORE DELETE OR UPDATE ON public.durable_audit_receipts FOR EACH ROW EXECUTE FUNCTION audit_append_only_guard();
@@ -4073,6 +4475,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
   SQL
   execute <<~'SQL'
     CREATE TRIGGER permission_role_warehouse_scopes_same_business BEFORE INSERT OR UPDATE ON public.permission_role_warehouse_scopes FOR EACH ROW EXECUTE FUNCTION permission_role_warehouse_scopes_same_business();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER phone_session_generation_events_append_only BEFORE DELETE OR UPDATE ON public.phone_session_generation_events FOR EACH ROW EXECUTE FUNCTION audit_append_only_guard();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER phone_session_generation_events_insert_guard BEFORE INSERT ON public.phone_session_generation_events FOR EACH ROW EXECUTE FUNCTION phone_session_event_insert_guard();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER zz_phone_sign_in_switch_after AFTER INSERT OR UPDATE ON public.phone_sign_in_switch FOR EACH ROW EXECUTE FUNCTION phone_sign_in_switch_after();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER zz_phone_sign_in_switch_before BEFORE INSERT OR DELETE OR UPDATE ON public.phone_sign_in_switch FOR EACH ROW EXECUTE FUNCTION phone_sign_in_switch_before();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER phone_sign_in_switch_events_append_only BEFORE DELETE OR UPDATE ON public.phone_sign_in_switch_events FOR EACH ROW EXECUTE FUNCTION audit_append_only_guard();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER phone_sign_in_switch_events_insert_guard BEFORE INSERT ON public.phone_sign_in_switch_events FOR EACH ROW EXECUTE FUNCTION phone_session_event_insert_guard();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER product_packaging_levels_immutable BEFORE UPDATE ON public.product_packaging_levels FOR EACH ROW EXECUTE FUNCTION product_packaging_levels_immutable();
@@ -4118,6 +4538,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_100000) do
   SQL
   execute <<~'SQL'
     CREATE TRIGGER stock_transfers_operational_warehouse_only BEFORE INSERT OR UPDATE OF source_warehouse_id, destination_warehouse_id ON public.stock_transfers FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('source_warehouse_id', 'destination_warehouse_id');
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER user_phone_session_generation_events_append_only BEFORE DELETE OR UPDATE ON public.user_phone_session_generation_events FOR EACH ROW EXECUTE FUNCTION audit_append_only_guard();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER user_phone_session_generation_events_insert_guard BEFORE INSERT ON public.user_phone_session_generation_events FOR EACH ROW EXECUTE FUNCTION phone_session_event_insert_guard();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER zz_users_phone_session_after AFTER UPDATE ON public.users FOR EACH ROW WHEN ((new.phone_session_generation <> old.phone_session_generation)) EXECUTE FUNCTION users_phone_session_after();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER zz_users_phone_session_before BEFORE INSERT OR UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION users_phone_session_before();
+  SQL
+  execute <<~'SQL'
+    CREATE TRIGGER zz_verification_challenges_phone_binding_immutable BEFORE UPDATE ON public.verification_challenges FOR EACH ROW EXECUTE FUNCTION phone_session_binding_immutable();
   SQL
   execute <<~'SQL'
     CREATE TRIGGER warehouse_assignments_operational_warehouse_only BEFORE INSERT OR UPDATE OF warehouse_id ON public.warehouse_assignments FOR EACH ROW EXECUTE FUNCTION reject_transit_warehouse_reference('warehouse_id');

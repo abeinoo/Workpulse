@@ -568,7 +568,10 @@ module ArchitectureTools
       # Retired employee-level warehouse access (2026-11-27): no model, no reader
       # or writer; the tables are dropped by the prepared migration
       # db/migrate_pending_approval/20261127100000 once it is approved and applied.
-      "inventory_access_scopes" => IP, "inventory_access_scope_branches" => IP, "warehouse_assignments" => IP
+      "inventory_access_scopes" => IP, "inventory_access_scope_branches" => IP, "warehouse_assignments" => IP,
+      # Phone sign-in switch and generation events (M-P1): written by the database's own triggers.
+      "phone_sign_in_switch" => OA, "phone_sign_in_switch_events" => OA,
+      "phone_session_generation_events" => OA, "user_phone_session_generation_events" => OA
     }.freeze
     INFRA_TABLE_PREFIXES = %w[solid_queue_ solid_cache_ solid_cable_ active_storage_ action_text_ action_mailbox_ messaging_ verification_].freeze
 

@@ -1,14 +1,12 @@
 # Migration proposal M-P1: phone sign-in sessions, generations and audit events
 
-**Status:** PROPOSAL ONLY. **Writing the migration is NOT authorized.** Schema design approved **in principle** by the owner
-(2026-12-21), foreign key of §2.7.1 approved (D-4); **the SQL has not been executed or validated by PostgreSQL; nothing in this
-document has been written as a migration file or executed against any database** (Development, Test, E2E, Staging or
-Production). Writing the migration, running it anywhere and deploying it each need separate owner approval.
+**Status:** **Written and rehearsed** as `db/migrate/20261221100000_add_phone_sign_in_sessions_and_generations.rb` (owner
+authorization of 2026-12-21). Rehearsed only on a disposable database (§12). **Not run on Development, shared E2E, Staging
+or Production**; each needs separate owner approval.
 **Specification:** [`phone_otp_sign_in.md`](phone_otp_sign_in.md) §8.6.1–§8.6.4, §13.
 **Security review:** [`phone_otp_security_review.md`](phone_otp_security_review.md).
 **Owner review of 2026-12-21 (second pass):** the SQL was traced line by line against `db/schema.rb`; the defects found are
-corrected below and listed in §11. **The SQL has never been parsed or run by PostgreSQL** — it is reviewed text until the
-disposable-database rehearsal (§9).
+corrected below and listed in §11. The rehearsal (§12) then ran it unchanged.
 **Baseline schema:** `db/schema.rb` at `6f79bde6` (`ActiveRecord::Schema[8.1]`, version `2026_12_19_100000`).
 **Repository conventions followed:** [`otp_channel_fallback_migration_review.md`](otp_channel_fallback_migration_review.md)
 (`disable_ddl_transaction!`, idempotent steps, `lock_timeout`, `NOT VALID` then `VALIDATE`, `CONCURRENTLY` with an
@@ -205,7 +203,7 @@ Retention of rows of deleted accounts: **R25, open**.
 | `phone_sign_in_switch`, `phone_sign_in_switch_events` | `infrastructure` | Platform-wide switch and its log; no business data |
 | `user_phone_session_generation_events` | `infrastructure` | The owner-approved columns have no `business_id`, and `user_id` has no foreign key because `DeleteUser` destroys users, so `indirect` is refused by the checker. The reason must say so plainly; reads must always be scoped through the user. Adding a `business_id` would be a change of the approved column list (owner decision; not proposed) |
 
-## 3. Proposed SQL — functions and triggers (NOT EXECUTED)
+## 3. Proposed SQL — functions and triggers (executed only on the disposable database, §12)
 
 All timestamps use `timezone('UTC', now())` (Rails stores UTC in `timestamp without time zone`; this is correct even
 in a `psql` session that did not set `timezone`). `now()` is the transaction start time, so every row written by one
@@ -613,7 +611,7 @@ The `BEFORE INSERT` trigger sets `generation` (1 on a database without phone dat
 INSERT` trigger writes the `initialized` event. `SET LOCAL` needs a transaction: this step runs in its own explicit
 transaction block inside the migration (the migration otherwise uses `disable_ddl_transaction!`).
 
-## 4. Proposed SQL — tables, columns, constraints, indexes (NOT EXECUTED)
+## 4. Proposed SQL — tables, columns, constraints, indexes (executed only on the disposable database, §12)
 
 ```sql
 SET lock_timeout = '5s';
@@ -928,3 +926,38 @@ PostgreSQL 16 (`docker-compose.yml:14`, CI image); identifiers are at most 62 by
 transaction. The `max(feature_generation)` scans happen only when the switch row is inserted.
 
 **Assumptions:** table sizes, long-running transactions, live server version and live triggers (P1–P5, not run).
+
+## 12. Disposable-database rehearsal (2026-12-21)
+
+**Database.** A new PostgreSQL cluster created for this rehearsal, on its own port and data directory:
+
+| Check | Value |
+|---|---|
+| Version | PostgreSQL 16.14 (macOS x86_64 build; Production and CI use the `postgres:16` images) |
+| Address | `127.0.0.1:5499`, no Unix socket, `cluster_name = phone-otp-throwaway-rehearsal` |
+| Data directory | a temporary directory outside the repository, created empty by `initdb` |
+| Difference from the shared local server | that one is PostgreSQL 14 on port 5432 with `/usr/local/var/postgresql@14`; it was not connected to |
+| Rails connection | `inet_server_port()`, `data_directory` and `cluster_name` read through Rails before the first write; all matched |
+| Data | synthetic only: 3 businesses, 9 users in every trust state, 9 Bearer sessions, 4 challenges; then 200,000 users and 200,000 sessions for timing |
+
+**Results.**
+
+| Step | Result |
+|---|---|
+| `up` | Every statement ran as written in §3 and §4; **no SQL correction was needed**. 0.08 s |
+| Existing rows | Every pre-existing column of `users`, `businesses`, `api_sessions`, both token tables and `verification_challenges` unchanged, including `xmin` and `ctid`: no row was rewritten. No table file changed (`relfilenode`) |
+| Catalog | all constraints validated, index valid, 11 functions, 14 triggers, switch disabled at generation 1 with one `initialized` event, no other event |
+| `db/schema.rb` | a database loaded from it has the same columns, indexes, functions and triggers as the migrated one, and the same constraints except for the position of type casts |
+| `down` in state A | catalog and rows as before `up` (same cast remark). 0.03 s |
+| `down` after one employee phone edit | refused, nothing removed. **State A ends with the first phone edit**, as §8 says |
+| `down` with a phone session, after enable and disable | refused. The disable advanced the generation 1 → 2 and revoked the session (`feature_disabled`) |
+| Blocked lock | another transaction held `users`: `ADD COLUMN` stopped after 5 s with `LockWaitTimeout`, the version was not recorded, finished steps stayed. A plain rerun completed with the same catalog |
+| Timing at 200,000 users and 200,000 sessions (79 MB, 64 MB) | whole migration 0.48–0.50 s; each `VALIDATE` 0.02–0.05 s; concurrent index 0.06 s; switch row 0.04 s |
+| Trigger cost | about 5 µs per updated `users` row (1,000-row update: about 5 ms of 60–70 ms) |
+| Errors | none, apart from the deliberate lock timeout and the refused statements |
+
+**Limits.** Local disk with `fsync` off, no concurrent traffic: the times show that nothing is unexpectedly slow, not how
+long Production takes. P1–P5 remain to be measured there.
+
+**Repeatable checks:** `spec/db/phone_otp_sessions_migration_spec.rb` (up, down, rerun, refusal, lock timeout) and
+`spec/models/phone_session_generation_triggers_spec.rb` (triggers, constraints, failures, order).
