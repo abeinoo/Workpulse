@@ -19,7 +19,8 @@ module Deployment
 
     module_function
 
-    def applies?(env: Rails.env) = env.production?
+    # Not during the image build's asset step (Deployment::BuildStep): it has no runtime secrets.
+    def applies?(env: Rails.env, build_step: BuildStep.asset_precompile?) = env.production? && !build_step
 
     # Every problem found, as a message naming settings only.
     def problems(channel: Messaging::Config.channel("email"), mailer: ActionMailer::Base, env: ENV,

@@ -16,9 +16,15 @@ RSpec.describe Deployment::EncryptionReadinessGuard do
   let(:email_sign_in) { described_class::EMAIL_SIGN_IN }
 
   it "applies to production processes only" do
-    expect(described_class.applies?(env: ActiveSupport::EnvironmentInquirer.new("production"))).to be(true)
+    expect(described_class.applies?(env: ActiveSupport::EnvironmentInquirer.new("production"), build_step: false)).to be(true)
     expect(described_class.applies?(env: ActiveSupport::EnvironmentInquirer.new("development"))).to be(false)
     expect(described_class.applies?(env: ActiveSupport::EnvironmentInquirer.new("test"))).to be(false)
+  end
+
+  it "does not apply during the image build's asset step (Deployment::BuildStep), and only then" do
+    production = ActiveSupport::EnvironmentInquirer.new("production")
+    expect(described_class.applies?(env: production, build_step: true)).to be(false)
+    expect(described_class.applies?(env: production, build_step: false)).to be(true)
   end
 
   describe ".features" do
