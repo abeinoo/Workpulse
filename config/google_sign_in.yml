@@ -17,7 +17,7 @@ shared:
 
 # Development: on only when GOOGLE_SIGN_IN_CLIENT_IDS is set locally (the
 # Git-ignored .env.development.local), so no client id is committed and a fresh
-# checkout stays off. Test and production are unaffected.
+# checkout stays off.
 development:
   enabled: <%= ENV["GOOGLE_SIGN_IN_CLIENT_IDS"].to_s.strip.present? %>
   client_ids: []
@@ -27,3 +27,12 @@ test:
   client_ids:
     - "test-web-client.apps.googleusercontent.com"
     - "test-ios-client.apps.googleusercontent.com"
+
+# Production (approved for the 3asb web client, 2026-12-21): switched on, but the
+# accepted client ids come only from GOOGLE_SIGN_IN_CLIENT_IDS in the server's
+# .env (mapped in docker-compose.yml). Without it no client id is configured
+# and Google.enabled? stays false — every Google endpoint keeps answering 404.
+# No client id is committed and no Google client secret exists (DEPLOY.md §6c).
+production:
+  enabled: true
+  client_ids: []

@@ -75,6 +75,11 @@ services:
       ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY:   ${ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY:-}
       ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT:-}
 
+      # Google Sign-In (config/google_sign_in.yml; DEPLOY.md §6c): the accepted
+      # OAuth client ids, comma-separated. Public identifiers, not secrets; no
+      # Google client secret is used. Unset → Google Sign-In stays off (404).
+      GOOGLE_SIGN_IN_CLIENT_IDS: ${GOOGLE_SIGN_IN_CLIENT_IDS:-}
+
       # Cloudflare R2 — ActiveStorage in production uses the :cloudflare service.
       # Create API tokens in the Cloudflare dashboard → R2 → Manage API tokens.
       R2_ACCESS_KEY_ID:     ${R2_ACCESS_KEY_ID}

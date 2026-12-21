@@ -333,6 +333,45 @@ RSpec.describe "Google Sign-In API", type: :request do
       allow(OrganizationAccess::Identity::Google).to receive(:client_ids).and_return([])
       expect(OrganizationAccess::Identity::Google.enabled?).to be(false)
     end
+
+    # The production configuration shape (config/google_sign_in.yml production
+    # block + GOOGLE_SIGN_IN_CLIENT_IDS from the server's .env; DEPLOY.md §6c).
+    context "configured as production" do
+      let(:production_web_client) { "914158317178-hv85hs1q0mu4qkng9o7vsocree2u0fe3.apps.googleusercontent.com" }
+
+      around do |example|
+        previous = ENV["GOOGLE_SIGN_IN_CLIENT_IDS"]
+        example.run
+      ensure
+        previous ? ENV["GOOGLE_SIGN_IN_CLIENT_IDS"] = previous : ENV.delete("GOOGLE_SIGN_IN_CLIENT_IDS")
+      end
+
+      before do
+        allow(OrganizationAccess::Identity::Google).to receive(:config).and_return(enabled: true, client_ids: [])
+        link_google!(user)
+      end
+
+      it "signs a linked account in with an ID token for the 3asb web client, and only for that client" do
+        ENV["GOOGLE_SIGN_IN_CLIENT_IDS"] = production_web_client
+
+        google_session(aud: "test-web-client.apps.googleusercontent.com", azp: "test-web-client.apps.googleusercontent.com")
+        expect(response).to have_http_status(:unauthorized)
+
+        google_session(aud: production_web_client, azp: production_web_client)
+        expect(response).to have_http_status(:ok)
+        expect(json.dig("data", "user", "id")).to eq(user.id)
+      end
+
+      it "answers 404 on every Google endpoint while GOOGLE_SIGN_IN_CLIENT_IDS is unset" do
+        ENV.delete("GOOGLE_SIGN_IN_CLIENT_IDS")
+        post "/api/v1/auth/google/nonce", params: { purpose: "sign_in" }, as: :json
+        expect(response).to have_http_status(:not_found)
+        post "/api/v1/auth/google/session", params: { id_token: "x", nonce: "y" }, as: :json
+        expect(response).to have_http_status(:not_found)
+        password_login
+        expect(response).to have_http_status(:ok)
+      end
+    end
   end
 
   describe "rate limiting" do

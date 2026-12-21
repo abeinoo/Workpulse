@@ -1,6 +1,8 @@
 # Google Sign-In — architecture
 
 **Status:** implemented on `feature/google-sign-in`. It is **off** by default (`config/google_sign_in.yml`).
+**Production (2026-12-21):** `enabled: true`, with the client ids only in `GOOGLE_SIGN_IN_CLIENT_IDS` on the server, for
+the 3asb web client. Without the variable it stays off (DEPLOY.md §6c).
 **Owner decisions:** G-1…G-6 (2026-12-18), plus owner requirements 1–6 of the same day (§9, §11).
 **Client guide:** `docs/api/google-sign-in-integration.md`.
 **Amended 2026-12-19:** owner-approved authentication modernization. G-1 (linking) and G-3 (one 401) are superseded
@@ -185,10 +187,16 @@ All tests run without network access or Google credentials. A locally generated 
 To enable Google Sign-In:
 
 1. Create OAuth client ids in Google Cloud (web, iOS, Android).
-2. Set `GOOGLE_SIGN_IN_CLIENT_IDS` (comma-separated) and `enabled: true` for the environment.
+2. Set `GOOGLE_SIGN_IN_CLIENT_IDS` (comma-separated) and `enabled: true` for the environment. The variable
+   replaces the file's `client_ids` list. It does not change `enabled`.
 3. Allow outbound HTTPS to `www.googleapis.com`.
-4. Restart.
+4. Restart. Under Docker Compose, recreate the web container: `restart` keeps the old environment.
 
 Nothing else is needed: no secret, no job, no recurring entry.
 
-To roll back: set `enabled: false`. Links are kept and become usable again when it is switched back on.
+To roll back: set `enabled: false`, or remove every client id. Links are kept and become usable again when it is
+switched back on.
+
+**Production** already has `enabled: true` and commits no client id. The server's `.env` supplies
+`GOOGLE_SIGN_IN_CLIENT_IDS`, and `docker-compose.yml` passes it to the web container. Activation, the readiness
+check (it prints no secret) and rollback without a code change are in DEPLOY.md §6c.
