@@ -197,7 +197,7 @@ The complete suite was not run locally; CI runs it on each pull request.
   Metadata first, before any lookup (D-3, spec §8.5);
   `401 auth.api_session_ended` with cookie clearing); `app/controllers/concerns/api/request_context.rb` (log actor from
   the credential source); `app/services/organization_access/identity/public_urls.rb` or a new `CanonicalOrigin`
-  (one configured value, never from the request; in Production only `https://workpulse.info`); `app/serializers/api/v1/me_serializer.rb` (`realm` from source);
+  (one configured value, never from the request; in Production only `https://3asb.com`, §2.13; formerly `https://workpulse.info`); `app/serializers/api/v1/me_serializer.rb` (`realm` from source);
   `config/locales/{en,ar}.yml` (message for `auth.api_session_ended`).
 - **Forbidden:** any Warden call, snapshot or restoration for the phone source (SR-2). Bearer code path unchanged.
 - **Implementation order:** T1, T73, T86–T92 (design: spec §8.14) are written first and must fail against a naive `warden.set_user` version.

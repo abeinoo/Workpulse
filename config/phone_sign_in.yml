@@ -1,9 +1,13 @@
-# Phone sign-in on the API (docs/architecture/phone_otp_sign_in.md §8.5.1).
+# Phone sign-in on the API (docs/architecture/phone_otp_sign_in.md §8.5.1, §2.13).
 #
 # trusted_origin — the only web origin accepted for the phone sign-in cookie,
-#   compared byte for byte with the Origin header. Production: approved by the
-#   owner (O9); changing it needs an owner decision, and it is used only while
-#   APP_HOST gives the same origin. Development and test may use plain HTTP.
+#   compared byte for byte with the Origin header (no wildcard, no subdomains,
+#   no second value). Production: the 3asb web app's own origin, approved by the
+#   owner on 2026-12-22 (§2.13); changing it needs an owner decision. It is a
+#   literal here, never read from the environment, and it is NOT APP_HOST:
+#   APP_HOST (workpulse.info) stays the backend host for admin pages and for the
+#   links in emails. A production value that is not a plain https origin keeps
+#   phone sign-in off. Development and test may use plain HTTP.
 #
 # Whether phone sign-in is on is not configured here: the global switch is in
 # the database (bin/rails otp:phone_sign_in:status) and businesses can override it.
@@ -14,4 +18,4 @@ test:
   trusted_origin: <%= ENV.fetch("PHONE_SIGN_IN_ORIGIN", "http://app.test") %>
 
 production:
-  trusted_origin: https://workpulse.info
+  trusted_origin: https://3asb.com
