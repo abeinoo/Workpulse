@@ -69,9 +69,13 @@ RSpec.describe "API OTP challenge status", type: :request do
                                       "delivery_state" => "submitted", "expires_at" => the_instant(Time.current + 10.minutes))
       challenge = challenge_for(token, purpose)
       expect(at(json["data"]["expires_at"])).to eq(challenge.code_expires_at)
-      [ whatsapp_code, challenge.code_digest, challenge.id.to_s, user.id.to_s, phone, "100000000000001" ].each do |secret|
+      [ whatsapp_code, challenge.code_digest, phone, "100000000000001" ].each do |secret|
         expect(response.body).not_to include(secret)
       end
+      # Record ids are short numbers that random tokens can contain, so they are
+      # looked for as values, not as substrings of the body.
+      values = ->(node) { node.is_a?(Hash) ? node.values.flat_map(&values) : node.is_a?(Array) ? node.flat_map(&values) : [ node ] }
+      expect(values.call(json).map(&:to_s)).not_to include(challenge.id.to_s, user.id.to_s)
     end
 
     it "follows a late WhatsApp failure on the same challenge: the replacement SMS code's own 5-minute expiry" do
