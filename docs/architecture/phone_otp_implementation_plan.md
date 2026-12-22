@@ -81,7 +81,7 @@ The complete suite was not run locally; CI runs it on each pull request.
 
 | Item | State |
 |---|---|
-| Timing diagnostics (§15.3) | Run on the disposable cluster (method §15.3.1, results §15.3.2). The first run **failed**; after the §6.1 fix the central differences pass but the p90 criterion still **fails** (1 thread); 3- and 5-thread runs not done (machine load). Not passed |
+| Timing diagnostics (§15.3) | Run on the disposable cluster (method §15.3.1, results §15.3.2). The first run **failed**. After the §6.1 fix: 1, 3 and 5 threads all **fail** — a held number's start is ~0.5–0.7 ms slower than an unheld one's (classifier 58–59 %), and a real start's delivery job slows the next request. Evidence and options in §15.3.2; no further security change made. Not passed |
 | §6.1 fix | `PhoneSignIn#start` asks deliverability for every number; `Verification.issue` repeats, for a phone sign-in decoy, the channel routing and the destination encryption a real start does, and discards them. No query, write or answer changes. Spec: `phone_sign_in_spec.rb` ("does the same deliverability and encryption work …") |
 | M-P1 review | Merged file re-rehearsed; preflight, lock risk, rollback limits, sequence and approval checkpoint: proposal §13. **Not run anywhere shared** |
 | Decision register | Specification §20; nothing approved |

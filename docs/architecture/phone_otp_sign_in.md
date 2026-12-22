@@ -1759,15 +1759,78 @@ Eligible: median 15.9 ms, p90 23.4 ms. **Overall: FAIL.**
 
 **Reading.** The fix removed the central gap: every median and trimmed-mean interval now lies inside ±0.45 ms (unknown
 moved from about −0.8 ms to about −0.2 ms) and no classifier exceeds 53 %. What fails is the tail: the decoy classes'
-90th percentile is about 2.2 ms above the eligible one (eligible_legacy, also real, matches eligible). The cause is not
-established; candidates are allocation and garbage-collection differences between the real and decoy paths and the
-in-process delivery job of the E2E profile. The p90 difference has no confidence interval in the pre-registered method,
-so part of it may be noise; a repeat run would show.
+90th percentile is about 2.2 ms above the eligible one (eligible_legacy, also real, matches eligible).
 
-**Not done:** the 3- and 5-thread runs after the fix. The machine was saturated by unrelated processes (load average
-13–32) from about 11:30 on 2026-12-22, so the run was stopped; timing under that load is meaningless. §15.3 is **not
-passed**; activation stays blocked on it. Next steps: repeat at 1, 3 and 5 threads on a quiet machine; if the tail
-persists, profile allocations on both paths (§6.1); a wider margin only with owner approval (§15.3 step 7).
+**p90 tail investigation (exploratory, 2026-12-22; `script/phone_otp_timing/tail_by_previous.rb`, same data).**
+
+- Every start enqueues `Verification::DeliverCodeJob`. For a decoy the job returns at once (no code, no work). For a
+  real challenge it generates, digests and stores the code, takes the destination lock, renders the message and calls
+  the adapter (here: the fake adapter's outbox file). In the E2E profile the job runs `:async` **in the web process**,
+  right after the response.
+- Splitting each request by the class of the request **before** it:
+
+| Previous request | n | Median (ms) | p90 (ms) |
+|---|---|---|---|
+| a real start (eligible or eligible_legacy) | 4,000 | 26.33 | 31.72 |
+| a decoy start | 21,999 | 15.52 | 18.87 |
+
+- So the request that follows a real start is about 11 ms slower, whatever its own class. In randomized blocks a decoy
+  class follows one of the two real classes about 2 times in 11, a real class follows the other one about 1 time in 11.
+  That difference in exposure alone moves the decoy classes' p90 up.
+- Restricted to requests that follow a decoy start, the p90 difference against eligible is between −0.39 and +0.10 ms
+  for every Egyptian class (well inside 2δ); the British classes stay higher (+1.1 and +1.9 ms) because of the country,
+  as before.
+
+**Conclusion.** The p90 failure is **not** a difference in the start request's own work after the fix. It is the
+delivery work of a real start slowing **later** requests. That is a real effect, not only a test artefact: in
+Production `docker-compose.yml` sets `SOLID_QUEUE_IN_PUMA: "true"`, so delivery jobs share the web container's CPU.
+An attacker could start a sign-in for a number and time their own next request. The size of that signal in Production
+(where the provider call is mostly waiting on the network, and the job starts after a polling delay) is not measured.
+
+**Options (owner decision; none implemented, none recommended as approved):**
+
+| Option | Effect | Cost |
+|---|---|---|
+| A. Accept, recording it as a residual risk | Signal depends on worker placement and load; per-number limits bound repeated sampling per number but not across IPs | None |
+| B. Decoy jobs repeat the CPU and database work of a real delivery and discard it (§6.1 applied to the job) | Closes most of the CPU difference; the provider call itself cannot be mirrored | More work per decoy; needs care not to create delivery records or touch the breaker |
+| C. Run delivery workers apart from web (separate container or host) | Removes the CPU sharing; leaves database contention | Deployment change (separate approval) |
+| D. Random delay before delivery | Spreads the effect in time; delays real codes | User-visible latency |
+
+**After the fix, 3 and 5 threads** (2026-12-22, load average about 4; 2,000 rounds; server-side; δ = 1 ms).
+
+| Class | Reference | 3 threads: median CI / trimmed CI / p90 diff / classifier | 5 threads: median CI / trimmed CI / p90 diff / classifier | Verdict (3 / 5) |
+|---|---|---|---|---|
+| unknown | eligible | [−0.546, −0.446] / [−0.495, −0.282] / +0.157 / **59.1 %** | [−0.510, −0.358] / [−0.425, −0.182] / −0.295 / **58.5 %** | **FAIL / FAIL** (classifier) |
+| undeliverable | undeliverable_unknown | [+0.585, +0.701] / [+0.506, +0.754] / +0.434 / **58.1 %** | [+0.644, +0.776] / [+0.596, +0.892] / +0.856 / **56.6 %** | **FAIL / FAIL** (classifier) |
+| the other 10 classes | eligible | all inside ±0.29 ms; p90 diffs ≤ +0.45; classifiers ≤ 53.9 % | all inside ±0.31 ms; p90 diffs ≤ +0.37; classifiers ≤ 53.7 % | PASS / PASS |
+
+Eligible: median 15.5 ms, p90 21.7 ms (3 threads) and 22.4 ms (5 threads). **Overall: FAIL** at both. Full tables:
+`tmp/phone_otp_timing/reports/` (gitignored), reproducible with the scripts.
+
+**Reading across 1, 3 and 5 threads.**
+
+1. With more than one thread, the delivery job of a real start runs beside later requests instead of in front of them,
+   and the p90 tail of the 1-thread run disappears.
+2. What remains is one consistent gap: a number **held by any account row** costs about 0.5–0.7 ms more at start than a
+   number nobody holds, whatever the account's state. Inactive, pending, unverified, flow-off, shared and
+   inactive-business numbers (all held) pass against eligible; unknown fails against eligible; the British number with
+   an account fails against the British number without one. The step timings above match: `holders` and
+   `eligible_for` do per-candidate work (instantiating the row, the business and the switch, `holds?`, the rule) that
+   an empty result skips.
+3. The gap is inside δ on medians and trimmed means, but it is consistent enough that a classifier tells the two apart
+   58–59 % of the time on single requests (limit 55 %). It reveals that **a user record holds the number**, which D1
+   requires to stay hidden.
+
+**Recommendation (not implemented; security-sensitive, owner decision).** Finish §6.1 for the empty case: when no
+account holds the number, run the same in-memory per-candidate work on a stand-in built from the typed number (no
+database access, result discarded), and add a spec that counts that work as the decoy spec does. Then repeat the
+three runs. Alternatives: accept the residual (record it; per-number limits bound sampling per number, not across IPs),
+or a padded minimum response time for start (simple, adds latency to every start, needs a chosen floor).
+
+**Measurement method note.** The pre-registered §15.3 analysis compares the start request only. It cannot separate a
+class's own work from a neighbour's job. A variant that waits for the previous job to finish before the next request
+would measure the start alone; a separate test of "start, then a follow-up request" would measure the job channel.
+Neither is pre-registered; adopting either needs owner approval, and the verdict above stays **FAIL**.
 
 ### 15.4 E2E (3asb, after Phase B)
 
@@ -1884,7 +1947,7 @@ recommendations are this review's, for the owner to accept or reject.
 | R26 | Database privileges (§8.12.2) | `PhoneSignInDatabaseGuards` refuses switch-on in Production while the role is superuser or owns a guarded table (plan §0.2); specs cover the refusal | Production activation is blocked in code until the roles programme lands | B before activation, C with the event tables | A (accept; would need removing the guard — **not done, not proposed**) | **Open; Production restriction kept** |
 | R27 | Future triggers (§8.12.3) | Catalog specs T66, T68 check names and order in CI (B is effectively in place for migrations in the repository) | Hand-made Production triggers are not seen | B now (record it), C as a `bin/migrate` step | A, D | **Open** |
 | SR-26 | Requests outside the phone realm can restore an HTML session after logout (security review) | Existing behaviour; control case in T86; phone-realm requests never commit the session | Not created by phone sign-in; a fix changes existing API behaviour | A separate change skipping the session commit on API requests that do not write it, with its own decision | Accept as existing behaviour | **Open; separate decision** |
-| §15.3 | Timing diagnostics, required before activation | Run 2026-12-22 (§15.3.2): FAIL before the §6.1 fix; result after it in §15.3.2 | Activation needs a pass, or an owner decision on a measured residual | See §15.3.2 | A wider margin only with owner approval (§15.3 step 7) | **See §15.3.2** |
+| §15.3 | Timing diagnostics, required before activation | Run at 1, 3, 5 threads (§15.3.2). After the §6.1 fix: the start of a held number is ~0.5–0.7 ms slower than of an unheld one (classifier 58–59 %); a real start's delivery job slows the next request (~11 ms in the E2E profile) | Activation needs a pass; the job effect also exists in Production while jobs run in the web container (`SOLID_QUEUE_IN_PUMA`) | Finish §6.1 for the empty case (stand-in), then re-measure; decide the job channel (options A–D, §15.3.2) | Accept either as residual risk; padded minimum time; wider margin only with owner approval | **FAIL; open** |
 | M-P1 | Running the migration | Merged file re-rehearsed (proposal §13); preflight and sequence written | Feature code on `main` needs it; `PendingMigrationGuard` refuses boot without it | Approve per proposal §13.7 when deploying | — | **Not approved; run nowhere shared** |
 | www | Operator-managed redirect (O9) | Phone writes from `www` are refused | — | Operator `301` | — | **Separate approval** |
 
