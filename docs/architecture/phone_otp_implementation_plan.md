@@ -34,6 +34,7 @@ None changes an approved decision.
 
 | Subject | What the code does |
 |---|---|
+| Realm header (2026-12-22) | `X-WorkPulse-Auth-Realm` puts a non-public API request in the phone realm with or without the cookie, so a browser restart (cookie gone, HTML "remember me" kept) can never answer as the HTML user. The cookie alone still enters the realm as before. A Bearer token is never used in the realm: the realm's own skip was shadowed by `BaseController#authenticate_api_token` and is now there. The realm's `verify_browser_cookie_write` was shadowed too; it was never needed, since `BaseController` checks Devise cookie writes only. The web client (3asb) must send the header |
 | Undeliverable number at start | A number whose country no channel may serve gets a decoy, decided **before** a challenge is issued. A first version tried a real one first; the parity test found the extra statements |
 | Undeliverable number at resend | Answers like a decoy and sends nothing |
 | Parity after the start | The start is compared statement by statement (§15.3 of the specification). For resend and verify the comparison leaves out which columns an `UPDATE` sets: a decoy never held a code, so the same statement sets two columns fewer |
@@ -83,6 +84,11 @@ The complete suite was not run locally; CI runs it on each pull request.
 
 - An API request with the phone cookie gets `401 auth.api_session_ended` in the standard envelope, on legacy-contract
   controllers too, because the client needs the code. It carries no session `Set-Cookie`.
+- The same answer is given to an API request that sends the header `X-WorkPulse-Auth-Realm` (value `api_cookie`; any
+  value counts), **with or without the cookie** (follow-up of 2026-12-22). A browser drops the session-only phone cookie
+  when it restarts, while the HTML "remember me" cookie survives; without the header the web client's next request would
+  be answered as the HTML user. The header is not a credential: it can only lead to the phone session or a refusal. A
+  Bearer token is ignored on such a request; public actions and HTML pages ignore the header.
 - No `Origin` check is made yet: the only effect of such a request is to clear a cookie that this release cannot use, and
   `SameSite=Strict` keeps other sites from sending it.
 - `FlagChange` refuses ON with an `ArgumentError`, before any write or audit entry.

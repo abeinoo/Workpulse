@@ -102,7 +102,8 @@ Off by default. Specification: `docs/architecture/phone_otp_sign_in.md`; state:
 |---|---|
 | Cookie | `__Host-wp_phone_session`: `Secure`, `HttpOnly`, `SameSite=Strict`, host-only. Valid for the **API only**; HTML pages ignore it |
 | Identity | While the cookie is sent, the API answers as the phone user even if somebody else is signed in to the HTML application. `GET /me` shows `session.realm: "api_cookie"`. The HTML session is neither read nor written |
-| Ended session | `401`, code `auth.api_session_ended`, cookie cleared. Never falls back to the HTML user. Drop cached data and read `/me` again |
+| Realm header | The web client sends `X-WorkPulse-Auth-Realm: api_cookie` on **every** API request it makes for a phone sign-in. With the header, a missing cookie (for example after a browser restart, which removes it while the HTML "remember me" cookie stays) is `401 auth.api_session_ended`, never the HTML user. The header is not a credential; any value counts; a Bearer token is ignored on such a request; public actions and HTML pages ignore it. Without the header, only a request that carries the cookie is in the realm |
+| Ended session | `401`, code `auth.api_session_ended`, cookie cleared when one was sent. Never falls back to the HTML user. Drop cached data and read `/me` again |
 | Writes | Need an exact `Origin` and the `X-CSRF-Token` returned at sign-in, else `403` |
 | `Origin` | Compared exactly with the one configured value. It may be missing only on `POST /phone_otp`, `/resend` and `/tokens` (native clients) |
 | Lifetime | 30 days unused, 90 days at most |

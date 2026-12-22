@@ -447,6 +447,103 @@ RSpec.describe "Phone sign-in session isolation", type: :request do
     ActiveSupport::Notifications.unsubscribe(subscriber)
   end
 
+  # The web client names the realm (X-WorkPulse-Auth-Realm) on every API request
+  # of a phone sign-in. The phone cookie ends with the browser; the HTML
+  # "remember me" cookie does not.
+  describe "a request that names the phone realm" do
+    let(:marker) { { Api::PhoneCookieRealm::REALM_HEADER => "api_cookie" } }
+
+    def restart_browser!
+      cookies.delete("_work_pulse_session")
+      cookies.delete(phone_cookie_name)
+    end
+
+    # A cookie that was sent is cleared; with none, there is nothing to clear.
+    def expect_not_html_user
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.parsed_body.dig("error", "details", 0, "code")).to eq("auth.api_session_ended")
+      expect_no_html_cookies
+      expect(set_cookie_lines.grep(/\A#{Regexp.escape(phone_cookie_name)}=[^;]/)).to be_empty
+      expect(response.body).not_to include(html_user.email)
+      expect(response.body).not_to include(%("id":#{html_user.id}))
+    end
+
+    it "answers as the phone user while the cookie is valid, and never as A after a browser restart" do
+      html_sign_in!
+      phone_sign_in!(phone_user)
+      get "/api/v1/me", headers: marker, as: :json
+      expect(data.dig("user", "id")).to eq(phone_user.id)
+
+      restart_browser!
+      get "/api/v1/me", headers: marker, as: :json
+      expect_not_html_user
+      post "/api/v1/shifts", params: { shift: { name: "X" } }, headers: phone_browser_headers.merge(marker), as: :json
+      expect(response).to have_http_status(:unauthorized)
+      expect(html_signed_in?).to be(true) # A's own HTML session is untouched
+    end
+
+    it "control: without the header the restarted browser is answered as A (the old behaviour)" do
+      html_sign_in!
+      phone_sign_in!(phone_user)
+      restart_browser!
+      get "/api/v1/me", as: :json
+      expect(data.dig("user", "id")).to eq(html_user.id)
+    end
+
+    it "control: if the header were ignored, the restarted browser would be answered as A" do
+      allow_any_instance_of(Api::V1::MeController).to receive(:phone_realm_requested?).and_return(false)
+      html_sign_in!
+      phone_sign_in!(phone_user)
+      restart_browser!
+      get "/api/v1/me", headers: marker, as: :json
+      expect(data.dig("user", "id")).to eq(html_user.id)
+    end
+
+    it "refuses an expired, malformed, unknown or revoked cookie without falling back to A" do
+      html_sign_in!
+      phone_sign_in!(phone_user)
+      credential = cookies[phone_cookie_name]
+      { "malformed" => -> { hold_phone_cookie("not a credential") },
+        "unknown"   => -> { hold_phone_cookie("wpc_#{SecureRandom.urlsafe_base64(32)}") },
+        "revoked"   => lambda {
+          hold_phone_cookie(credential)
+          OrganizationAccess::ApiTokens::Revoker.revoke!(session: ApiSession.last, reason: :logout, actor: phone_user)
+        },
+        "expired"   => lambda {
+          hold_phone_cookie(credential)
+          ApiSession.update_all(revoked_at: nil, revoked_reason: nil, idle_expires_at: 1.minute.ago)
+        } }.each do |name, prepare|
+        prepare.call
+        get "/api/v1/me", headers: marker, as: :json
+        expect(response.status).to eq(401), name
+        expect_not_html_user
+        expect(set_cookie_lines.grep(/\A#{Regexp.escape(phone_cookie_name)}=;/).size).to eq(1), name
+      end
+    end
+
+    it "ignores a Bearer token: the phone cookie or nothing" do
+      html_sign_in!
+      pair = OrganizationAccess::ApiTokens::Issuer.new.call(user_id: html_user.id, device: { platform: "ios", install_id: "x" })
+      get "/api/v1/me", headers: marker.merge("Authorization" => "Bearer #{pair.access_token}"), as: :json
+      expect_not_html_user
+
+      phone_sign_in!(phone_user)
+      get "/api/v1/me", headers: marker.merge("Authorization" => "Bearer #{pair.access_token}"), as: :json
+      expect(data.dig("user", "id")).to eq(phone_user.id)
+      get "/api/v1/me", headers: { "Authorization" => "Bearer #{pair.access_token}" }, as: :json # unchanged without it
+      expect(data.dig("user", "id")).to eq(html_user.id)
+    end
+
+    it "leaves public actions, HTML sign-in and HTML pages as they were" do
+      get "/api/v1/auth/csrf", headers: marker, as: :json
+      expect(response).to have_http_status(:ok)
+      html_sign_in!
+      get "/", headers: marker
+      expect(response).to have_http_status(:ok)
+      expect(html_cookie_lines.grep(/=;/)).to be_empty
+    end
+  end
+
   describe "the cookie itself (T79, T102)" do
     it "is host-only, HTTPS-only and strict in production, when set and when cleared" do
       production = "production".inquiry
