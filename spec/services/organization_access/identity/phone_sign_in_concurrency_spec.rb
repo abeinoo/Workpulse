@@ -95,6 +95,34 @@ RSpec.describe "Phone sign-in concurrency" do
     expect(ApiSession.count).to eq(1)
   end
 
+  # §2.12: the promotion of an unverified number happens once, with the one session.
+  it "signs an unverified number in exactly once, promotes it once and binds the session to the promoted generation" do
+    @user.update_columns(phone_number_status: "unverified") # itself a phone_trust_lost event
+    before = user_generation_events(@user).size
+    public_id, code = issued_code
+    attempt = -> { flow.verify(public_id: public_id, otp_code: code, &issue_cookie) }
+    results = race(attempt, attempt, attempt, attempt)
+    expect(results.count(&:ok?)).to eq(1)
+    expect(results.reject(&:ok?).map(&:error)).to all(eq(:invalid))
+    expect(ApiSession.count).to eq(1)
+    expect(User.find(@user.id).phone_number_status).to eq("verified")
+    expect(user_generation_events(@user).drop(before).map(&:first)).to eq([ "phone_trust_gained" ])
+    session = results.find(&:ok?).record.issued
+    expect(session.session.reload).to have_attributes(user_generation: phone_generation(@user), revoked_at: nil)
+    expect(OrganizationAccess::ApiTokens::CookieAuthenticator.call(credential: session.credential)&.user&.id).to eq(@user.id)
+  end
+
+  it "answers the outcome of a number nobody holds exactly once for one code" do
+    unknown = "+201099990078"
+    handle = nil
+    perform_enqueued_jobs { handle = flow.start(phone: unknown, locale: "en").record }
+    code = otp_code_sent_to(unknown)
+    attempt = -> { flow.verify(public_id: handle.public_id, otp_code: code, &issue_cookie) }
+    errors = race(attempt, attempt, attempt).map(&:error)
+    expect(errors.sort).to eq(%i[invalid invalid no_account])
+    expect(ApiSession.count).to eq(0)
+  end
+
   it "leaves one live challenge when codes are asked for at once" do
     start = -> { flow.start(phone: number, locale: "en") }
     expect(race(start, start, start)).to all(be_ok)

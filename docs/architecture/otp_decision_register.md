@@ -116,7 +116,8 @@ Migration package (schema approved in principle, not written or executed):
 
 | ID | Decision (summary; the specification is authoritative) |
 |---|---|
-| CG-011-D1…D5 | Code-only phone sign-in; decoys; `legacy`/`verified` eligible; global switch off + per-business override; E.164 only; E2E via test-only retrieval |
+| CG-011-D1…D5 | Code-only phone sign-in; ~~decoys; `legacy`/`verified` eligible~~ (D1, D2 superseded 2026-12-22 by §2.12); global switch off + per-business override; E.164 only; E2E via test-only retrieval |
+| **§2.12 (2026-12-22)** | **APPROVED (owner).** Phone first, account after: a code is sent to every deliverable number whatever account holds it; only a verified code leads to sign-in (an `unverified` number is promoted to `verified`) or to an account outcome (`no_account` with Join / Create, `account_inactive`, `account_pending_activation`, `account_unavailable`). Phone ownership grants no membership; no Business is created. Needs migration M-P2 (not approved to run). Open: N1–N7 (specification §2.12) |
 | Q1–Q10 | Phase A review (shared numbers, channel, no status endpoint, Q4 pending, HTML never authenticated, E2E outbox safeguards, no activation signal, email rate limits, notification deferred, SQL parity in CI) |
 | Option B, R1, R4–R6 | API-only cookie session; isolated coexisting identities; `api_cookie` realm; phone logout ends only the phone session; no dependency on the mobile token switch |
 | O1–O10 | Lifetimes 30 d idle sliding / 90 d absolute; audited endings for phone change, business deactivation and feature off; `auth.api_session_ended`; origin `https://workpulse.info` (V1–V6 pending); encryption/channel loss keeps live sessions; active business required |
@@ -126,8 +127,8 @@ Migration package (schema approved in principle, not written or executed):
 | **D-3** | **APPROVED with conditions.** Exact Origin validation instead of the Rails HTML session token for the phone cookie flow (SR-35). Mandatory: (1) reject missing, `null`, malformed or untrusted `Origin`; (2) exact approved HTTPS origin, never the request `Host`; (3) every cookie-authenticated phone API operation needing CSRF protection; (4) reject before any state change; (5) CORS alone is not a CSRF defence; (6) interaction with Fetch Metadata and `SameSite` documented (specification §8.5); (7) V1–V6 complete before any production deployment or activation |
 | **D-4** | **APPROVED.** Business event foreign key, `ON DELETE NO ACTION` (SR-25) |
 | **D-5** | **APPROVED.** Compatibility release before the migration and the feature; never roll back below it (SR-21, SR-33) |
-| **Open** | SR-26 (existing requests can restore an HTML session after logout); R25 (event retention); R26 (database privileges); R27 (future triggers) |
-| **Pending** | Q4 (number formats); V1–V6 (origin checks); `www` redirect (operator) |
+| **Open** | SR-26 (existing requests can restore an HTML session after logout); R25 (event retention); R26 (database privileges); R27 (future triggers); N1–N7 (§2.12); W1–W4 (job worker separation, proposal only); running M-P1 and M-P2. Questions, implications, recommendations and alternatives: [`phone_otp_sign_in.md`](phone_otp_sign_in.md) §20 (2026-12-22); none approved |
+| **Pending** | Q4 (number formats); V1–V6 (origin checks); `www` redirect (operator); §15.3 timing pass before activation (results in specification §15.3.2) |
 | **Not authorized** | Running M-P1 on Development, shared E2E, Staging or Production; any deployment or activation; merging the pull requests |
 
 D-1…D-5 (with a hyphen) in this section are the phone sign-in decisions of 2026-12-21. They are not CG-011-D1…D5 and not the

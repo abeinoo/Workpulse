@@ -32,7 +32,11 @@ RSpec.describe "AddPhoneSignInSessionsAndGenerations migration (up / down / retr
 
   def reason_check = conn.select_value("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'api_sessions_revoked_reason_check'")
 
-  it "restores the previous schema on down and builds exactly db/schema.rb again on up" do
+  def challenge_check = conn.select_value("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'verification_challenges_phone_sign_in_generations'")
+
+  # db/schema.rb is M-P1 followed by M-P2 (20261222100000), which replaces one
+  # M-P1 CHECK; M-P1 itself is unchanged.
+  it "restores the previous schema on down and builds exactly db/schema.rb again on up (with M-P2 after it)" do
     loaded = catalog
     run(:down)
     expect(klass::TABLES.keys.select { |t| conn.table_exists?(t) }).to be_empty
@@ -41,6 +45,12 @@ RSpec.describe "AddPhoneSignInSessionsAndGenerations migration (up / down / retr
     expect(reason_check).to include("replaced_by_login").and not_include("feature_disabled")
 
     run(:up)
+    # M-P1's own CHECK (three generations for every real phone sign-in challenge).
+    expect(without_casts(challenge_check)).to start_with("CHECK num_nonnullsfeature_generation, business_generation, user_generation =")
+    expect(challenge_check).not_to include("subject_id IS NULL")
+
+    require Rails.root.join("db/migrate/20261222100000_allow_unbound_phone_sign_in_challenges")
+    AllowUnboundPhoneSignInChallenges.new.tap { |m| m.verbose = false }.migrate(:up)
     expect(catalog).to eq(loaded)
     expect(catalog[:constraints].map(&:last)).to all(be(true))
   end

@@ -9,6 +9,9 @@ What is implemented, tested and rehearsed so far is recorded only in the [plan](
 now written; clarifications found while implementing are in plan §0.1.
 **Documents:** [security review](phone_otp_security_review.md) (SR-1…SR-35), [decision record](phone_otp_decision_package.md),
 [plan](phone_otp_implementation_plan.md).
+**Owner decision 2026-12-22 (§2.12): phone first, account after.** Every deliverable number gets a real code; the
+account is decided only after a valid code (sign in, or join / create a workspace). It supersedes CG-011-D1 and D2 as
+§2.12 lists; where an older section below disagrees, §2.12 wins and the section says so.
 **Owner decisions:** 2026-12-21 — phone sign-in by one-time code only, with no password step; CG-011-D1…D5 approved
 (recorded in 3asb-web `docs/backend-bugs/CG-011-no-api-for-phone-first-otp-sign-in.md` and
 `docs/architecture/work-pulse-auth-backend-spec.md` §3, §7, §10); Phase A review decisions Q1–Q10 (§2.2). All are
@@ -37,8 +40,8 @@ each execution elsewhere needs separate owner approval.
 | ID | Decision |
 |---|---|
 | Code only | Phone number → one-time code → signed in. No password before or after the code. No `next: "password"`, no `sign_in_token`, no `sign_in/complete`. Only a code of the dedicated `sign_in` purpose signs in; codes of any other purpose are refused, and a phone sign-in code is refused by every other flow. No session or token before a valid code. Single use, expiry, attempt, resend and rate limits as `Verification::Policy`. |
-| **CG-011-D1** | Unknown and ineligible numbers get a **decoy** challenge and a generic answer. A decoy never sends a WhatsApp or SMS message (no adapter call, no `messaging_deliveries` row). No delivery status is exposed for phone sign-in, for real and decoy challenges alike. Response content, status codes, headers, visible limits, timing and status must not tell a real challenge from a decoy. Wrong, expired and locked codes answer alike. |
-| **CG-011-D2** | `legacy` and `verified` phone contacts are eligible; `unverified` is not (it gets the D1 decoy). A successful sign-in **never** changes the trust state: `legacy` stays `legacy`, `phone_number_verified_at` is untouched. Only activation, recovery and contact verification (`ContactTrust.mark_verified!`) may change it. |
+| **CG-011-D1** | **[Superseded 2026-12-22 by §2.12: every deliverable number gets a real code; a decoy only for an undeliverable number; the account outcome after a valid code.]** Unknown and ineligible numbers get a **decoy** challenge and a generic answer. A decoy never sends a WhatsApp or SMS message (no adapter call, no `messaging_deliveries` row). No delivery status is exposed for phone sign-in, for real and decoy challenges alike. Response content, status codes, headers, visible limits, timing and status must not tell a real challenge from a decoy. Wrong, expired and locked codes answer alike. |
+| **CG-011-D2** | **[Superseded 2026-12-22 by §2.12: `unverified` is eligible and a successful sign-in makes it `verified`; since the final flow (§2.12.1) `legacy` is made `verified` too.]** `legacy` and `verified` phone contacts are eligible; `unverified` is not (it gets the D1 decoy). A successful sign-in **never** changes the trust state: `legacy` stays `legacy`, `phone_number_verified_at` is untouched. Only activation, recovery and contact verification (`ContactTrust.mark_verified!`) may change it. |
 | **CG-011-D3** | A global switch, **OFF by default**, with optional per-business overrides. Precedence as `Identity::Flags.switched_on?`: an override, when set (on or off), replaces the global default for that business; without one the global default applies. Effective only while Active Record encryption is ready and a live phone channel exists. A business with the flow off answers exactly like an unknown number. |
 | **CG-011-D4** | Complete E.164 numbers only. An account is never chosen arbitrarily; shared numbers get the generic D1 answer (made stricter by Q1). Equivalent stored forms (`PhoneNumber.equivalent?`) count as the same number. No phone record is modified and no uniqueness constraint is added. |
 | **CG-011-D5** | E2E runs Rails with `RAILS_ENV=test` against the synthetic E2E database, with the fake WhatsApp and SMS adapters. The test runner reads codes through a test-only mechanism outside the application-facing API. Codes never appear in application endpoints, browser responses or application logs. No development-only fake sender. |
@@ -145,6 +148,89 @@ the platform decisions D-1 (one business per account) and D-2 (platform administ
 
 **Unchanged and OPEN:** SR-26, R25, R26, R27. **Pending:** Q4, V1–V6. **Not authorized:** Phase B, M-P1 writing or
 execution, any deployment.
+
+### 2.12 Phone first, account after (owner, 2026-12-22) [APPROVED; implemented on PR #299, not deployed]
+
+**Decision (owner, 2026-12-22).** The user enters a valid phone number. A one-time code is sent through the configured
+channel whether or not the number belongs to an account. The user enters the code, the backend verifies it, and only then
+is the next step decided:
+
+- **Case A, an eligible existing account:** the user is signed in to it (the API-only phone session, §8, or API tokens).
+  An `unverified` phone contact becomes `verified` in the same transaction. No account is created. Activation,
+  deactivation, business status and authorization rules are unchanged, and the code never bypasses them.
+- **Case B, no account holds the number:** two choices, **Join a Workspace** and **Create a Workspace**.
+  - Joining uses the existing business-link flow: registration link, then a registration request, then administrator
+    review.
+  - No self-service workspace creation flow exists (`create_workspace` is announced `available: false`, as for email).
+  - Phone ownership alone never grants a membership, and nothing is created by the code.
+
+This supersedes CG-011-D1 and CG-011-D2 for phone sign-in, as the table below says. Every other rule stands.
+
+| Rule | Before (superseded) | Now | Why | Where |
+|---|---|---|---|---|
+| Who gets a real code (CG-011-D1, §5, §6) | Only a number held by exactly one eligible account; every other number got a decoy | Every complete E.164 number a channel may deliver to. A decoy only for a number no channel may deliver to: a property of the number and configuration, never of an account | The code proves ownership before anything about an account is decided | §5, §6 |
+| What a real code is bound to (§8.6.3) | Always an account and three generations | **Bound** when exactly one eligible account holds the number at start (account and three generations, unchanged). **Unbound** otherwise: no subject, no business, no generations. An unbound code never signs anybody in | Revocation by generation (T50–T52) stays exactly as it was for every code that can sign in | §8.6.3, M-P2 |
+| `unverified` phone contact (CG-011-D2) | Not eligible (decoy); a sign-in never changed the trust state | Eligible. A successful phone sign-in makes it `verified` (`ContactTrust.mark_verified!`) inside the T2 transaction that issues the session, with the user row locked. The database moves the user generation (`phone_trust_gained`) and the session carries the new value | Proof of the number by the dedicated sign-in code | §9 |
+| `legacy` phone contact | Eligible; stays `legacy` | Eligible; ~~stays `legacy` (N4)~~ **made `verified` on sign-in, as email sign-in does** (final flow point 6, §2.12.1). No generation move (`legacy` → `verified` does not advance, §2.7) | Final flow, owner 2026-12-22 | §9 |
+| Answer after a valid code (§4.5, CG-011-D1) | Always `otp.invalid` when nobody was signed in | The email sign-in account outcomes (`Api::V1::Auth::AccountOutcomes`, 422 `business_rule_violation`): `auth.no_account` (next steps `join_workspace` with `requires: registration_link`, and `create_workspace` with `available: false`), `auth.account_inactive`, `auth.account_pending_activation` (`activate_account`, availability per business), `auth.account_unavailable` (several holders, business inactive, phone sign-in off for the business) | Case B needs the choice; the existing contract already carries it | §4.5, §5.1 |
+| Unbound code, number eligible by the time of verify | (did not exist) | `otp.invalid`, code consumed, a new code is needed; that code will be bound | A session needs the generations of its start | §5.1 |
+| Bound code whose generations moved | `otp.invalid`, proof cancelled | **Unchanged** | §8.6.3 | §8.6.3 |
+| Shared numbers (Q1) | Decoy for everybody | Real unbound code; after it `auth.account_unavailable`; never an account choice | Never pick one account | §5 |
+| Pending activation (Q7, §12) | Decoy; `auth.account_pending_activation` never returned | Before a code: no signal (unchanged). After a valid code: `auth.account_pending_activation` | Same as email; the caller has proven the number | §12 |
+| Business with phone sign-in off (CG-011-D3) | Answered like an unknown number (decoy) | Before a code: like every number (real code). After it: `auth.account_unavailable`. Endpoint availability (§7.2) is unchanged | The flag still decides who may sign in | §7 |
+
+**Unchanged:**
+- code only, purpose isolation (§4.6), Q2, Q3, Q5, Q6, Q8 and Q10;
+- expiry, attempts, resends, single use, rate limits, CAPTCHA, CSRF and the D-3 Origin rule;
+- the realm and the cookie (D-1, D-2), D-4, D-5 and CG-011-D5;
+- HTML password sign-in, email sign-in, Google Sign-In and `/api/v1/auth/login`.
+
+**Impact on the open items (none is approved by this decision):**
+
+| Item | Impact |
+|---|---|
+| V1–V6 | None. Still pending, and still required before any deployment or activation. |
+| Q4 | Sharper. A national-form number that cannot be matched (no business country, §17) now gets a real code and then **`auth.no_account`**, which points an existing employee at Join instead of a decoy. The §17 report matters more before activation. |
+| R25 | More rows. Every promotion writes one `phone_trust_gained` user generation event. Still open. |
+| R26 | None. The Production switch-on restriction (`PhoneSignInDatabaseGuards`) is kept. |
+| R27 | None. M-P2 adds no trigger and no function. |
+| SR-26 | None. |
+| CG-011 (3asb) | D1 and D2 superseded as above; D3, D4 and D5 stand. Recorded in 3asb FD-47. |
+| FD-46 (3asb) | Realm lifecycle unchanged. The phone code step now handles the account outcomes (FD-47). The temporary 404 fallback (point 5) is unchanged. |
+| §15.3 | Same pre-registered method and criteria, and the same classes. It now compares real bound codes with real unbound ones (and decoys for undeliverable numbers only). It still covers pre-verification behaviour only; after a valid code the account is disclosed on purpose. |
+| Schema | **M-P2** (`20261222100000`, [proposal](phone_otp_migration_proposal.md) §14): one CHECK replaced to allow unbound real codes. Rehearsed on a disposable database only. |
+
+#### 2.12.1 Final product flow (owner-approved, 2026-12-22, second message)
+
+The owner confirmed and finalized §2.12 ("do not reopen settled product decisions"):
+
+1. Any syntactically valid phone number can request a real code, account or not. 2. It goes through the configured
+channel. 3. Before verification nothing reveals an account or the delivery status. 4. After verification: an eligible
+account is signed in (phone API session); with no account the user sees Create a Business or Join a Workspace.
+5. Phone ownership alone never creates a Business or grants membership. 6. A verified code proves ownership: the
+contact is made `verified` where appropriate; `legacy` or `unverified` labels must not block. 7. All existing
+protections stay. 8. Flags stay OFF until activation is approved; no real messages, no providers.
+
+Effect on this document: N1 and N4 are resolved (below); CG-011-D1/D2 stay recorded as superseded. Two readings were
+needed to implement it, and are recorded so the owner can correct them:
+
+- **"configured channel" (points 1–2):** a number for which no channel is configured at all (e.g. a country that no
+  channel serves) still gets a decoy, because there is nothing to send through; this depends on the number, never on
+  an account. Flags off means no number gets anything (404).
+- **"Create a Business" (point 4):** shown, but marked *not available yet*: Work Pulse has no business-creation flow
+  (HTML sign-up only claims a pre-created employee account). Building one is N5.
+
+**Decisions the owner still has to make (N1–N7):**
+
+| # | Question | Implemented now | Alternative |
+|---|---|---|---|
+| N1 | **Resolved by the final flow (§2.12.1, point 1): any valid number gets a real code, account or not.** Was: "No real delivery to ineligible numbers": what counts as an ineligible **number**? | Numbers no channel may deliver to (country or configuration) get a decoy. Numbers held by an ineligible **account** (inactive, pending, shared, business inactive or off) get a real code, as "regardless of whether the number belongs to an account" says | A decoy for numbers held by an ineligible account. That makes delivery depend on an account again, which brings back the delivery-job timing channel (§15.3.2) |
+| N2 | Cost and abuse: real messages now go to any deliverable number | Existing controls: rate limits per IP and number (Q8), silent destination caps (D17: 5 an hour, 10 a day), CAPTCHA threshold (fail-closed; no provider configured) | A provider-side budget or country allow-list before activation |
+| N3 | Disclosure after the code: the holder of a reassigned (recycled) number learns that an inactive, pending or shared account exists for it (no name, no business) | Email parity: the four outcomes | One generic outcome for everything but no_account |
+| N4 | **Resolved by the final flow (§2.12.1, point 6): promoted to `verified`** (implemented). Was: `legacy` number after a phone sign-in | ~~Stays `legacy`~~ | Promote to `verified`, as email sign-in does |
+| N5 | Create a Workspace | `available: false`; no backend flow exists | A provisioning flow (SaaS D-3…D-7, platform administration) with its own contract |
+| N6 | Join after a phone code | The registration request sends its own code (the phone proof is not reused) | A stored, single-use, short-lived onboarding capability bound to the proven number (contract plus schema) |
+| N7 | Accepted risk: an `unverified` number typed wrongly by an administrator lets the real owner of that number into the account | Accepted by the decision; the sign-in promotes the number | Restrict unverified sign-in to accounts created by activation |
 
 ### 2.10 Decision preparation (2026-12-21, third pass) — superseded by the approval in §2.11
 
@@ -303,14 +389,15 @@ Bearer tokens never authenticate HTML views (§8.1, F5).
 
 | Status | `details[0].code` | When |
 |---|---|---|
-| 422 | `otp.invalid` | wrong code; the code's own validity has passed; a decoy (never verifies); a challenge that is no longer pending (consumed, superseded, cancelled); a correct code whose account is no longer eligible at verify (§9) |
+| 422 | `otp.invalid` | wrong code; the code's own validity has passed; a decoy (never verifies); a challenge that is no longer pending (consumed, superseded, cancelled); a bound code whose generations moved (§8.6.3); an unbound code whose number has an eligible account by now (§5.1) |
+| 422 | `business_rule_violation`, `auth.no_account` / `auth.account_inactive` / `auth.account_pending_activation` / `auth.account_unavailable` | **after a valid code only** (§2.12, §5.1): the outcome for the proven number, with `next_steps` as email sign-in (`Api::V1::Auth::AccountOutcomes`). No session, no token, no cookie, no `data`. The code is consumed. |
 | 422 | `otp.locked` | 5 wrong attempts on this challenge |
 | 422 | `otp.expired` | the 30-minute challenge lifetime is over (measured from the start, number-independent) |
 | 422 | `otp.not_found` | bad or expired challenge token, a token of another flow, or no such challenge |
 | 400 / 404 / 403 / 429 | as §4.1, §4.3 | |
 
-Phone sign-in **never** answers an `auth.<outcome>` (`auth.no_account`, `auth.account_inactive`,
-`auth.account_pending_activation`, `auth.account_unavailable`); every refusal is `otp.invalid` (D1).
+~~Phone sign-in never answers an `auth.<outcome>`~~ — superseded 2026-12-22 (§2.12): after a valid code it answers
+the four outcomes above, as email sign-in. Before a valid code nothing depends on an account (§6).
 
 ### 4.6 Purpose isolation
 
@@ -336,17 +423,33 @@ Phone sign-in **never** answers an `auth.<outcome>` (`auth.no_account`, `auth.ac
   business's `phone_sign_in` flag or its business's own `active` flag. Only a deactivated account (`active = false`)
   is not active.
 - **Eligible account:** an active account that is `active_for_authentication?`, not `pending_activation?`, holds the
-  number as `legacy` or `verified` (`contact_recoverable?("phone_number")`, D2), whose business is **active** (`businesses.active`, O10) and has `phone_sign_in`
+  number as `legacy`, `verified` or (since §2.12) `unverified` (`PhoneSignInAccounts::CONTACT_STATES`), whose business is **active** (`businesses.active`, O10) and has `phone_sign_in`
   effective (`Flags.enabled?`, D3), and whose stored number canonicalizes (`Destination.canonical`) to the input.
 
-**Rule.** A number gets a **real** code only when exactly one active account holds it **and** that account is
-eligible **and** its number is deliverable now (country allowed on the chosen or fallback channel; otherwise the
-existing `AnonymousChallenge` rule gives a decoy). Every other case gets the D1 decoy: unknown number, any ineligible
-holder, **two or more active holders of any kind** (Q1), flow off. The answer never says which.
+**Rule (since §2.12, 2026-12-22).** Every number that is deliverable now (country allowed on the chosen or fallback
+channel) gets a **real** code; only a number no channel may deliver to gets a decoy. The code is **bound** (account,
+business and the three generations, §8.6.3) when exactly one active account holds the number **and** that account is
+eligible; otherwise it is **unbound** and can never sign anybody in: unknown number, any ineligible holder, **two or
+more active holders of any kind** (Q1), flow off for the holder's business. The start answer never says which.
+*Superseded:* "a real code only for exactly one eligible holder; a decoy for every other case".
 
 **Lookup.** One query for every number: the candidate forms above, with each user's business loaded in the same query;
 the rule is then evaluated in memory (§6.1). `AccountLookup.find` / `User.find_by_phone_login` are **not** used: they
 prefer an exact stored form when several equivalent numbers exist, which would pick one account.
+
+### 5.1 After a valid code (§2.12) [implemented on PR #299]
+
+`Verification.consume!` first (single use whatever follows), then:
+
+| Proof | Condition, decided on the proven number (`PhoneSignInAccounts.outcome_for`) | Answer |
+|---|---|---|
+| bound | generations moved since the start (§8.6.3) | `otp.invalid`, proof cancelled (unchanged) |
+| bound | the account still holds the number, still eligible, no other active holder (§9) | session or tokens; `unverified` → `verified` in the same transaction |
+| bound or unbound | no account holds the number | `auth.no_account` (join / create) |
+| bound or unbound | one holder, deactivated | `auth.account_inactive` |
+| bound or unbound | one active holder without a password | `auth.account_pending_activation` |
+| bound or unbound | several active holders, or one not eligible (business inactive, flow off, …) | `auth.account_unavailable` (no account named) |
+| unbound | exactly one eligible holder by now | `otp.invalid` (a new code will be bound) |
 
 Observation: no **other** sign-in method checks the business's own `active` flag today (unchanged). Phone sign-in does
 (O10): an inactive business's numbers get the decoy. The Q1 "active account" counting is unchanged — an account of an
@@ -364,6 +467,7 @@ inactive business still counts as a holder.
 | Wrong / expired / locked code | `otp.invalid` / `otp.invalid` / `otp.locked`. An expired code is answered as wrong and counted, as activation does (expired-code parity, PR #292). |
 | Resend | Same path, same answers, same cooldowns. A decoy resend sends nothing. |
 | Supersede | Account-independent supersede key `phone:<comparison_key>` for real and decoy (as activation). |
+| (since §2.12) Who is real | Every deliverable number: bound (one eligible holder) and unbound (everyone else) codes are both **real and delivered**; decoys exist only for numbers no channel may deliver to. "Real and decoy" in this table therefore also reads "bound and unbound". |
 | Writes | One `verification_challenges` row and one `DeliverCodeJob` enqueue for both (the job does nothing for a decoy: no adapter call, no `messaging_deliveries` row). |
 | Rate limits, CAPTCHA | Keyed by IP and the typed number only, never by account. |
 | Endpoint availability | Never depends on the number (§7.2). |
@@ -1194,6 +1298,22 @@ Documented for the 3asb team; nothing changes in React in this phase.
 - For phone sign-in itself, send no Rails session token and do not call `/auth/csrf` (D-3); the browser adds `Origin`.
 - Links to Rails HTML pages open the HTML session's own state (often the password sign-in page) — R7.
 
+**Update 2026-12-22 (realm header; 3asb implementation).** Since the realm header follow-up (plan §0, "Behaviour of the
+compatibility release"), a client that sends `X-WorkPulse-Auth-Realm` is never answered as the HTML user, so the
+second half of the `api_session_ended` rule ("if `/me` now answers a `cookie` session …") cannot happen for it. The rule
+becomes: keep the realm, drop the cached data, show sign-in. 3asb Web (`feature/phone-otp-sign-in`, FD-46) implements:
+
+| Moment | Client action |
+|---|---|
+| Phone start, resend, session | No `X-CSRF-Token`, no `/auth/csrf`, no realm header |
+| `POST phone_otp/session` → 200 | Then `enterPhone()` (stored as `api_cookie`; held in memory if storage refuses the write), adopt the `csrf_token` of the answer, read `/me` with the header |
+| Any later request | Header on every request; writes carry the phone token (`GET phone_otp/csrf` when none is held) |
+| `401 auth.api_session_ended` | Realm **kept**; cached data dropped; sign-in screen |
+| Phone sign-out | `DELETE phone_otp/session` with the phone token, never `/auth/logout`; then `leave()` |
+| Password, email-code, Google or activation sign-in | `leave()` before reading `/me` |
+| Wrong code, decoy, `403`, `404` | Realm not entered |
+| `404` on start (not offered) | The password step, same for every number |
+
 ### 8.12 Remaining risks
 
 | # | Risk | Status / mitigation |
@@ -1501,14 +1621,19 @@ applying them; `apply(jar, lines)`; `expect_no_html_cookies(response)` checks bo
 Verify runs as T1 (`Verification.verify`, committed) then T2 (§8.6.3): locks, generation comparison,
 `Verification.consume!` (single use, even when no session follows) → re-check §5 in full (still active and
 eligible, flow effective, **no other active holder** of the number now) and that the account's **current** canonical
-phone digest equals the proof's destination digest. If any check fails, the answer is **`422 otp.invalid`**, the proof
-is consumed and nothing is issued (as activation answers today). Covers: deactivation, the flow switched off, the phone
+phone digest equals the proof's destination digest. If any check fails, the proof is consumed, nothing is issued and the
+answer is the account outcome of §5.1 (since §2.12; before: always `422 otp.invalid`). Covers: deactivation, the flow switched off, the phone
 changed or reset to `unverified`, another account given the same number, the password removed. Deactivation and contact
 changes already cancel open challenges (D16), so most of these end as `otp.invalid` (challenge no longer pending)
 before the code is checked.
 
-The contact trust state is never written by phone sign-in (D2): no `ContactTrust.mark_verified!` call, no
-`phone_number_status` or `phone_number_verified_at` write. A structured log line
+**Superseded 2026-12-22 (§2.12):** ~~the contact trust state is never written by phone sign-in~~. A successful sign-in
+of an `unverified` number calls `ContactTrust.mark_verified!(user, "phone_number")` inside T2, after the locks and the
+consume and before the session is issued. The `users` trigger records `phone_trust_gained`, moves the user generation and
+ends that user's other phone sessions; the new session is issued with the new user generation. A wrong, expired, locked,
+reused or other-purpose code, a moved generation, or a failure while issuing (rolled back) never promotes. Since the final
+flow (§2.12.1) a `legacy` number is made `verified` the same way, with no generation move (§2.7); ~~`legacy` is not
+written~~. `verified` is not written. A structured log line
 `{event: "phone_sign_in.verified", outcome:, user_id:}` is written (no phone, no code). Sign-ins stay unaudited, as for
 every sign-in method (authentication modernization D-E, deferred).
 
@@ -1569,11 +1694,13 @@ Keys are the IP and the typed number, never the account. Answers are `429 rate_l
 
 ## 12. Pending-activation accounts (Q7)
 
-A pending account (no password yet) is ineligible and gets the D1 decoy, so a start never reveals that it exists; it
+*Since §2.12:* a pending account's number gets a real **unbound** code like every number, so a start never reveals that
+it exists; after a valid code the answer is `auth.account_pending_activation` (next step `activate_account`, availability
+per business). Before: it
 also counts as an active co-holder (Q1). Activation remains its way in (`/api/v1/auth/activation…`, itself
 decoy-protected). There is **no public activation-offered signal** (Q7) and the API never points a particular number to
-activation; the client may show the same static hint to everyone. `auth.account_pending_activation` is never returned by
-phone sign-in.
+activation; the client may show the same static hint to everyone. ~~`auth.account_pending_activation` is never returned by
+phone sign-in~~ (superseded, see above).
 
 ## 13. Migrations and data
 
@@ -1591,6 +1718,10 @@ Summary of objects:
 | `businesses`, `users` | `phone_session_generation bigint NOT NULL DEFAULT 1`; generation and record triggers |
 | `phone_sign_in_switch` | singleton, seeded disabled by the migration; absent in schema-loaded databases (= off) |
 | `phone_sign_in_switch_events`, `phone_session_generation_events`, `user_phone_session_generation_events` | append-only, no phone values; foreign key only `phone_session_generation_events.business_id` → `businesses` (required by the tenant registry, SR-25); all four new tables are added to `tenant-ownership.yml` |
+
+**M-P2** (`20261222100000`, owner decision §2.12): `verification_challenges_phone_sign_in_generations` replaced by a
+strictly looser CHECK that also accepts an unbound real phone `sign_in` challenge (no generations, no subject, no
+business). Package: [proposal](phone_otp_migration_proposal.md) §14. Rehearsed on a disposable database only.
 
 Unchanged: `api_access_tokens` (cookie credential uses existing columns with a separate digest key),
 `api_refresh_tokens`, `verification_challenges_purpose_check` (`sign_in` exists since `20261219100000`), the channel
@@ -1675,6 +1806,195 @@ the absence of a detected difference.
    telling a real (eligible) start from a decoy start on the other half.
 7. **Report:** medians, trimmed means, p90, intervals, classifier accuracy, environment; attached to the PR. A failure
    leads to the symmetric-work fixes of §6.1, not to a wider margin without owner approval.
+
+### 15.3.1 Timing diagnostics as run (2026-12-22)
+
+Scripts: `script/phone_otp_timing/` — `seed.rb` (synthetic data), `server.ru` (the app with a server-side clock
+header), `run.rb` (client), `analyze.rb` (the pre-registered analysis). Output goes to `tmp/phone_otp_timing/`
+(gitignored).
+
+| Item | As run | Against §15.3 |
+|---|---|---|
+| Database | Disposable PostgreSQL 16.14 cluster (`127.0.0.1:5499`, `cluster_name = phone-otp-throwaway-rehearsal`), database `work_pulse_3asb_e2e`; the seed refuses any other cluster and a database that has users | as required |
+| Profile | `RAILS_ENV=test`, `WORK_PULSE_E2E=1` (fake adapters; codes to the outbox file); log level `info`, SQL logging off | "production log level": `info` |
+| Data | 40,800 synthetic users in 5 businesses: 10,000 background users in every stored format (E.164, `00`, national, bare digits, Saudi `05…`), plus fresh numbers per round and class | ≥ 10,000 users, every format |
+| Classes | eligible, eligible (legacy), unknown, inactive, pending, unverified, flow off, inactive business, shared (eligible + eligible / + pending / + unverified); added: **undeliverable** (an eligible account on a British number, which no channel serves) and **undeliverable_unknown** (a British number without an account) | §15.3 list plus the deliverability decoy |
+| Design | randomized complete blocks, 2,200 rounds, the first 200 discarded (warm-up), seed 20261222; a fresh client IP per request (`X-Forwarded-For` from `2001:db8::/32`) so per-IP limits and captcha do not interfere; the daily message budget waived in that database (`Messaging::CircuitBreaker.reset!`) | "limits raised only inside this diagnostic profile": done by fresh IPs and the budget waiver, no code change |
+| Server | Puma, runs with 1, 3 (`config/puma.rb` default) and 5 threads (`docker-compose.yml` default; the live Production value was not read), loopback, one client connection | as required |
+| Measure | server-side: Rack entry to the end of the body; client-side: loopback round trip | server-side is the pre-registered one |
+| Answer check | every answer `202` with the same body after replacing token, hint and times by their presence | — |
+| Analysis | per-round paired differences against eligible; 90 % bootstrap CIs (10,000 resamples) of the median and the 20 % trimmed mean; p90 difference; threshold classifier trained on even rounds, tested on odd; δ = 1 ms | as pre-registered. The British classes are compared with **each other** (same country, account or not), because the country changes parsing and routing cost and the caller already knows it |
+
+**Limits.** One laptop (macOS, Intel Core i7-9750H), loopback, no other load, `fsync` off; Production adds network jitter of
+milliseconds, which hides sub-millisecond differences but does not remove them for an attacker who can average many
+requests. Per-number limits (5 per 15 minutes per IP and number, 10 per hour per number) bound how many samples one
+number yields; IP rotation is not bounded by them.
+
+### 15.3.2 Timing results (2026-12-22)
+
+**Before the §6.1 fix** (`c403091f`; 2,000 measured rounds per class; server-side; δ = 1 ms). Classes not listed passed
+at both thread counts.
+
+| Class vs eligible | Threads | Median diff 90 % CI (ms) | Trimmed-mean diff 90 % CI (ms) | p90 diff | Classifier | Verdict |
+|---|---|---|---|---|---|---|
+| unknown | 1 | [−1.027, −0.582] | [−0.884, −0.347] | +0.921 | 51.4 % | **FAIL** |
+| unknown | 3 | [−0.739, −0.482] | [−0.738, −0.421] | −0.591 | 55.8 % | **FAIL** |
+| unverified | 3 | [−0.638, −0.334] | [−0.544, −0.211] | +0.608 | 55.3 % | **FAIL** (classifier) |
+| undeliverable (British, vs Egyptian eligible) | 1 / 3 | [+1.108, +1.564] / [+0.912, +1.221] | [+1.418, +1.960] / [+0.929, +1.269] | +3.33 / +1.57 | 56.6 / 55.6 % | FAIL, **confounded by country** (no British control in that run) |
+
+Medians: eligible 19.2 ms (1 thread), 16.3 ms (3 threads). Client-side results gave the same verdicts.
+
+**Cause (step timings on the same data, read-only).** An unknown number skips the per-candidate work in
+`PhoneSignInAccounts.holders` and `eligible_for` (about −0.28 ms) and the `deliverable?` check; every decoy skips the
+channel routing and the encryption of the stored destination that a real challenge does (about −0.3 ms, seen as all
+decoy classes being slightly faster). A British number costs more to parse and route (+0.19 ms per parse, +0.39 ms for
+`deliverable?`) whether or not it has an account.
+
+**Fix (§6.1, as the specification prescribes for a failure).** See plan §0.5. The remaining in-memory difference for an
+unknown number (no candidate rows to instantiate and check) is **not** equalized: doing so would mean running the rule
+on a stand-in account, which this review did not do without the owner.
+
+**After the fix, 1 thread** (2,000 rounds, server-side, δ = 1 ms; measured before the machine became loaded):
+
+| Class | Reference | Median diff 90 % CI | Trimmed-mean diff 90 % CI | p90 diff | Classifier | Verdict |
+|---|---|---|---|---|---|---|
+| eligible_legacy | eligible | [−0.167, +0.192] | [−0.151, +0.164] | −0.142 | 49.2 % | PASS |
+| unknown | eligible | [−0.390, −0.032] | [−0.324, +0.029] | +2.201 | 52.1 % | FAIL (p90) |
+| inactive | eligible | [−0.200, +0.183] | [−0.101, +0.228] | +2.216 | 51.0 % | FAIL (p90) |
+| pending | eligible | [+0.091, +0.413] | [+0.096, +0.450] | +2.496 | 53.0 % | FAIL (p90) |
+| unverified | eligible | [−0.211, +0.141] | [−0.083, +0.276] | +2.105 | 53.0 % | FAIL (p90) |
+| flow_off | eligible | [−0.146, +0.192] | [−0.071, +0.259] | +1.538 | 50.0 % | PASS |
+| inactive_business | eligible | [+0.033, +0.311] | [+0.051, +0.386] | +2.397 | 52.4 % | FAIL (p90) |
+| shared | eligible | [−0.093, +0.237] | [−0.089, +0.249] | +2.229 | 51.6 % | FAIL (p90) |
+| shared_with_pending | eligible | [−0.089, +0.217] | [−0.000, +0.344] | +2.447 | 52.5 % | FAIL (p90) |
+| shared_with_unverified | eligible | [−0.061, +0.209] | [−0.055, +0.276] | +1.796 | 52.4 % | PASS |
+| undeliverable | undeliverable_unknown | [+0.429, +0.902] | [+0.480, +0.874] | +1.250 | 53.9 % | PASS |
+
+Eligible: median 15.9 ms, p90 23.4 ms. **Overall: FAIL.**
+
+**Reading.** The fix removed the central gap: every median and trimmed-mean interval now lies inside ±0.45 ms (unknown
+moved from about −0.8 ms to about −0.2 ms) and no classifier exceeds 53 %. What fails is the tail: the decoy classes'
+90th percentile is about 2.2 ms above the eligible one (eligible_legacy, also real, matches eligible).
+
+**p90 tail investigation (exploratory, 2026-12-22; `script/phone_otp_timing/tail_by_previous.rb`, same data).**
+
+- Every start enqueues `Verification::DeliverCodeJob`. For a decoy the job returns at once (no code, no work). For a
+  real challenge it generates, digests and stores the code, takes the destination lock, renders the message and calls
+  the adapter (here: the fake adapter's outbox file). In the E2E profile the job runs `:async` **in the web process**,
+  right after the response.
+- Splitting each request by the class of the request **before** it:
+
+| Previous request | n | Median (ms) | p90 (ms) |
+|---|---|---|---|
+| a real start (eligible or eligible_legacy) | 4,000 | 26.33 | 31.72 |
+| a decoy start | 21,999 | 15.52 | 18.87 |
+
+- So the request that follows a real start is about 11 ms slower, whatever its own class. In randomized blocks a decoy
+  class follows one of the two real classes about 2 times in 11, a real class follows the other one about 1 time in 11.
+  That difference in exposure alone moves the decoy classes' p90 up.
+- Restricted to requests that follow a decoy start, the p90 difference against eligible is between −0.39 and +0.10 ms
+  for every Egyptian class (well inside 2δ); the British classes stay higher (+1.1 and +1.9 ms) because of the country,
+  as before.
+
+**Conclusion.** The p90 failure is **not** a difference in the start request's own work after the fix. It is the
+delivery work of a real start slowing **later** requests. That is a real effect, not only a test artefact: in
+Production `docker-compose.yml` sets `SOLID_QUEUE_IN_PUMA: "true"`, so delivery jobs share the web container's CPU.
+An attacker could start a sign-in for a number and time their own next request. The size of that signal in Production
+(where the provider call is mostly waiting on the network, and the job starts after a polling delay) is not measured.
+
+**Options (owner decision; none implemented, none recommended as approved):**
+
+| Option | Effect | Cost |
+|---|---|---|
+| A. Accept, recording it as a residual risk | Signal depends on worker placement and load; per-number limits bound repeated sampling per number but not across IPs | None |
+| B. Decoy jobs repeat the CPU and database work of a real delivery and discard it (§6.1 applied to the job) | Closes most of the CPU difference; the provider call itself cannot be mirrored | More work per decoy; needs care not to create delivery records or touch the breaker |
+| C. Run delivery workers apart from web (separate container or host) | Removes the CPU sharing; leaves database contention | Deployment change (separate approval) |
+| D. Random delay before delivery | Spreads the effect in time; delays real codes | User-visible latency |
+
+**After the fix, 3 and 5 threads** (2026-12-22, load average about 4; 2,000 rounds; server-side; δ = 1 ms).
+
+| Class | Reference | 3 threads: median CI / trimmed CI / p90 diff / classifier | 5 threads: median CI / trimmed CI / p90 diff / classifier | Verdict (3 / 5) |
+|---|---|---|---|---|
+| unknown | eligible | [−0.546, −0.446] / [−0.495, −0.282] / +0.157 / **59.1 %** | [−0.510, −0.358] / [−0.425, −0.182] / −0.295 / **58.5 %** | **FAIL / FAIL** (classifier) |
+| undeliverable | undeliverable_unknown | [+0.585, +0.701] / [+0.506, +0.754] / +0.434 / **58.1 %** | [+0.644, +0.776] / [+0.596, +0.892] / +0.856 / **56.6 %** | **FAIL / FAIL** (classifier) |
+| the other 10 classes | eligible | all inside ±0.29 ms; p90 diffs ≤ +0.45; classifiers ≤ 53.9 % | all inside ±0.31 ms; p90 diffs ≤ +0.37; classifiers ≤ 53.7 % | PASS / PASS |
+
+Eligible: median 15.5 ms, p90 21.7 ms (3 threads) and 22.4 ms (5 threads). **Overall: FAIL** at both. Full tables:
+`tmp/phone_otp_timing/reports/` (gitignored), reproducible with the scripts.
+
+**Reading across 1, 3 and 5 threads.**
+
+1. With more than one thread, the delivery job of a real start runs beside later requests instead of in front of them,
+   and the p90 tail of the 1-thread run disappears.
+2. What remains is one consistent gap: a number **held by any account row** costs about 0.5–0.7 ms more at start than a
+   number nobody holds, whatever the account's state. Inactive, pending, unverified, flow-off, shared and
+   inactive-business numbers (all held) pass against eligible; unknown fails against eligible; the British number with
+   an account fails against the British number without one. The step timings above match: `holders` and
+   `eligible_for` do per-candidate work (instantiating the row, the business and the switch, `holds?`, the rule) that
+   an empty result skips.
+3. The gap is inside δ on medians and trimmed means, but it is consistent enough that a classifier tells the two apart
+   58–59 % of the time on single requests (limit 55 %). It reveals that **a user record holds the number**, which D1
+   requires to stay hidden.
+
+**Recommendation (not implemented; security-sensitive, owner decision).** Finish §6.1 for the empty case: when no
+account holds the number, run the same in-memory per-candidate work on a stand-in built from the typed number (no
+database access, result discarded), and add a spec that counts that work as the decoy spec does. Then repeat the
+three runs. Alternatives: accept the residual (record it; per-number limits bound sampling per number, not across IPs),
+or a padded minimum response time for start (simple, adds latency to every start, needs a chosen floor).
+
+**Measurement method note.** The pre-registered §15.3 analysis compares the start request only. It cannot separate a
+class's own work from a neighbour's job. A variant that waits for the previous job to finish before the next request
+would measure the start alone; a separate test of "start, then a follow-up request" would measure the job channel.
+Neither is pre-registered; adopting either needs owner approval, and the verdict above stays **FAIL**.
+
+**Stand-in for the empty case (old flow, 1 thread, 2026-12-22).** `PhoneSignInAccounts.eligible_for` now runs the
+per-candidate work on a read-only stand-in built from the typed number when no row holds it (no database access, no
+record, result discarded; spec "does the same in-memory work for a number nobody holds"). Same method and criteria.
+All classes **PASS**: eligible median 13.66 ms, p90 22.50 ms, p95 25.99 ms; every median and trimmed-mean interval
+inside about ±0.3 ms; p90 diffs −0.60…+1.41 ms; classifiers 49.6–52.5 %; unknown: median CI [−0.106, +0.074], p90
++0.72 ms, p95 +1.22 ms, 51.8 %. (Load average 3.2–5; data `after-fix-2-threads-1.csv`.) Superseded the same day by the
+§2.12 flow before 3 and 5 threads were run; kept as evidence for the stand-in.
+
+**Revised flow (§2.12), 1, 3 and 5 threads (2026-12-22).** Code: PR #299 working tree with §2.12 and the stand-in.
+Same seed, classes, rounds, warm-up, δ, criteria and analysis; nothing removed. What changed is what each class
+receives: every deliverable class now gets a **real** code (bound when one eligible account holds the number, unbound
+otherwise); only the two undeliverable classes get decoys, and they are compared with each other as before. p95 is
+reported, not a criterion. Data: `tmp/phone_otp_timing/revised-flow-threads-{1,3,5}.csv`; reports in `reports/`.
+
+| Threads | Load (start → end) | Eligible median / p90 / p95 (ms) | Median-diff CIs (all classes) | Trimmed-mean CIs | p90 diffs | p95 diffs | Classifiers | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 3.19 → 5.31 | 22.64 / 29.41 / 35.09 | −0.485 … +0.407 | −0.651 … +0.508 | −0.79 … +0.24 | −1.87 … +0.35 | 49.3–52.3 % | **PASS** |
+| 3 | 4.79 → 4.08 | 20.86 / 27.24 / 32.90 | −0.358 … +0.366 | −0.417 … +0.416 | −0.50 … +0.58 | −1.40 … +0.38 | 50.0–53.4 % | **PASS** |
+| 5 | 3.85 → 4.47 | 21.30 / 27.69 / 32.58 | −0.440 … +0.261 | −0.506 … +0.291 | −1.20 … +0.08 | −1.59 … +0.50 | 50.0–51.9 % | **PASS** |
+
+Unknown against eligible: median CI [−0.294, −0.078] / [−0.209, +0.007] / [−0.422, −0.190]; p90 +0.24 / +0.46 / −1.10 ms;
+classifier 50.4 / 50.0 / 51.8 % (1 / 3 / 5 threads). Undeliverable against undeliverable_unknown: median CI
+[+0.168, +0.407] / [+0.138, +0.366] / [+0.063, +0.261]; classifier 51.8 / 53.0 / 51.5 %.
+
+**Delivery-job channel under §2.12** (`FLOW=revised tail_by_previous.rb`, exploratory). The request after a real start
+is still about 7–9 ms slower in median than the request after a decoy start (1 thread: 23.4 vs 13.7 ms; 5 threads:
+21.8 vs 15.4 ms). But since every deliverable number now gets a real code, what the job reveals is **deliverability**
+(country and channel configuration, which the caller already knows), not whether an account holds the number. Within
+each "previous request" group, the account classes stay within about ±1 ms of eligible at p90 (after a real start:
+−1.04 … +0.54 ms), except the British classes, which differ by country as before.
+
+**Worker-process variant, 1 thread** (`JOBS=worker`: jobs in a separate `bin/jobs` process on the same machine, Solid
+Queue adapter, as the [worker-separation proposal](../operations/solid_queue_worker_separation_proposal.md) would do
+in Production; load 5.75 → 5.35; all 28,600 jobs processed). **PASS**: eligible median 20.27 / p90 32.64 / p95 38.52 ms;
+median CIs −0.352 … +0.212, trimmed −0.391 … +0.261; p90 diffs −0.62 … +0.79; p95 diffs −0.96 … +1.37; classifiers
+50.4–53.0 %. The next-request effect disappears: after a real start 20.24 ms median, after a decoy 20.42 ms (eligible).
+The tail is wider (p90 about 3 ms higher) from the worker polling the database on the same machine. So the job channel
+seen above comes from jobs running inside the web process (`:async` here, `SOLID_QUEUE_IN_PUMA` in Production).
+
+**Is the stand-in still needed?** Yes, while start still binds a challenge to the account (R15: generations are bound
+at issue): start still looks the number up, and without the stand-in a number nobody holds skips the per-candidate
+work (the 0.5–0.7 ms gap of the 3- and 5-thread runs above). A structural alternative would be to bind at verify
+instead of at issue, so that start never reads accounts; that changes the approved R15 binding and needs an owner
+decision (not proposed as approved).
+
+**Verdict.** §15.3 **passes at 1, 3 and 5 threads** for the revised flow in this environment (one laptop, loopback,
+in-process `:async` jobs, fake adapter). Limits as in §15.3.1. The criteria were not changed. Activation still needs
+the other conditions (V1–V6, R26, M-P1/M-P2 approvals) and owner acceptance of these results.
 
 ### 15.4 E2E (3asb, after Phase B)
 
@@ -1777,21 +2097,26 @@ channel in this phase.
 | Email and Google unchanged | Their controllers and services are not modified; their sessions stay Devise sessions. The masking predicate keeps email `sign_in` disclosing. |
 | Logs | `phone`, `otp_code`, `challenge_token` and `captcha_token` are already filtered (`filter_parameter_logging.rb`: `:phone`, `:otp`, `:token`). |
 
-## 20. Remaining open items (owner)
+## 20. Remaining open items (owner) — decision register (2026-12-22)
 
-| # | Item | Status |
-|---|---|---|
-| Phase B | Implementation, including the compatibility release | **Not authorized** |
-| M-P1 | Migration | **Writing not authorized.** Schema approved in principle; SQL never executed or validated by PostgreSQL ([proposal](phone_otp_migration_proposal.md)); writing and each execution need approval |
-| Tests | T1–T104 | **Planned only**; none written or run |
-| R25 | User-event retention | **Open** (options §8.12.1; nothing selected) |
-| R26 | Database privileges | **Open** (requirements §8.12.2; database-roles P0 pack not run) |
-| R27 | Future-trigger rule | **Open** (rule and enforcement §8.12.3) |
-| SR-26 | Restore race in existing API requests | **Open**, separate from phone sign-in |
-| Q4 | Production number formats | **Open** — operator report pending (§17); not run |
-| V1–V6 | Canonical origin verification | **Pending, not run**; any production deployment or activation blocked (§8.5.1, D-3) |
-| O7 | Final approval of §8 for implementation | With the Phase B decision |
-| www | Operator-managed redirect (O9) | Infrastructure change, separate approval |
+Phase B is implemented and merged (#293 `08a1318e`, #294 `372ddb84`, #295–#298; `main` `c403091f`); the readiness work and
+the §2.12 flow are on PR #299 (not merged); nothing is deployed; M-P1 and M-P2 are run nowhere shared. **No item below is approved.** Each keeps the status the owner last gave it; the
+recommendations are this review's, for the owner to accept or reject.
+
+| # | Question (as recorded) | What the code and tests show | Implications | Recommendation | Alternatives | Status |
+|---|---|---|---|---|---|---|
+| V1–V6 | "Verification before any production deployment or activation" of the canonical origin (§8.5.1) | `config/phone_sign_in.yml` trusts exactly `https://workpulse.info`; Origin specs prove exact comparison and refusal of `www` and the request `Host` | Until done, D-3 condition 7 blocks deploying even the compatibility release | Operator runs the six read-only checks and records them in §8.5.1 | None that keep D-3 | **Pending; not run** (no Production access from this work) |
+| Q4 | Production phone number formats (§17) | Non-Egyptian national numbers match only through `businesses.phone_country`; numbers whose business has no country get decoys (spec "no country for a national number") | Affected employees can't sign in by phone until their number is E.164 or their business has a country; they keep other methods | Operator runs the §17 aggregate query; the owner decides on data clean-up from the counts | Enable regardless and accept decoys for those employees | **Pending; not run** |
+| R25 | Retention of user generation events (§8.12.1) | Events hold user id, generations, cause, count; append-only trigger; no deletion path exists | Rows outlive a deleted account | A (keep) until the platform audit-retention policy is decided | B (delete after a period), C (replace `user_id`) — both need an exception to append-only | **Open; nothing selected** |
+| R26 | Database privileges (§8.12.2) | `PhoneSignInDatabaseGuards` refuses switch-on in Production while the role is superuser or owns a guarded table (plan §0.2); specs cover the refusal | Production activation is blocked in code until the roles programme lands | B before activation, C with the event tables | A (accept; would need removing the guard — **not done, not proposed**) | **Open; Production restriction kept** |
+| R27 | Future triggers (§8.12.3) | Catalog specs T66, T68 check names and order in CI (B is effectively in place for migrations in the repository) | Hand-made Production triggers are not seen | B now (record it), C as a `bin/migrate` step | A, D | **Open** |
+| SR-26 | Requests outside the phone realm can restore an HTML session after logout (security review) | Existing behaviour; control case in T86; phone-realm requests never commit the session | Not created by phone sign-in; a fix changes existing API behaviour | A separate change skipping the session commit on API requests that do not write it, with its own decision | Accept as existing behaviour | **Open; separate decision** |
+| §15.3 | Timing diagnostics, required before activation | Earlier runs (kept): FAIL before and after the §6.1 fix. With the stand-in and the §2.12 flow: **PASS at 1, 3 and 5 threads**, same criteria (§15.3.2). The job channel now reveals deliverability, not accounts | Laptop, loopback, in-process jobs; Production placement differs | Owner accepts the results, or asks for a run on Production-like hardware; worker separation (W1–W4) as defence in depth | Bind at verify (structural); padded minimum time | **PASS in the diagnostic environment; owner acceptance open** |
+| M-P1 | Running the migration | Merged file re-rehearsed (proposal §13); preflight and sequence written | Feature code on `main` needs it; `PendingMigrationGuard` refuses boot without it | Approve per proposal §13.7 when deploying | — | **Not approved; run nowhere shared** |
+| M-P2 | Running migration `20261222100000` (§2.12; proposal §14) | Rehearsed on a disposable database: up, refusal of partial bindings, refused down while unbound rows exist, restore, idempotent up | Needed with the §2.12 code; strictly looser CHECK, no rewrite, brief ACCESS EXCLUSIVE lock (`lock_timeout` 5 s) | Approve together with M-P1, run right after it | — | **Not approved; run nowhere shared** |
+| N1–N7 | Questions left by the 2026-12-22 flow decision (§2.12) | See §2.12 | — | See §2.12 | See §2.12 | N1 and N4 **resolved** by the final flow (§2.12.1); N2, N3, N5, N6, N7 **open** |
+| W1–W4 | Running Solid Queue in its own container ([proposal](../operations/solid_queue_worker_separation_proposal.md)) | Production runs jobs inside the web container (`SOLID_QUEUE_IN_PUMA`) | Production infrastructure change | See the proposal | Keep jobs in Puma | **Proposal only; nothing changed** |
+| www | Operator-managed redirect (O9) | Phone writes from `www` are refused | — | Operator `301` | — | **Separate approval** |
 
 ## 21. History
 
@@ -1846,3 +2171,11 @@ channel in this phase.
   written into §8.5: exact comparison, never from the request `Host` in any environment, checked first and before any
   lookup, operation table, layer table. The `__Secure-` cookie and the Rails-token login rule are marked superseded; the
   SR-2 snapshot design stays recorded as superseded. SR-26, R25–R27 open; Q4, V1–V6 pending. Documentation only.
+- 2026-12-22: **Phase B merged; readiness work** (§15.3.1–§15.3.2, §20, PR #299). Timing diagnostics run on a disposable
+  cluster at 1, 3 and 5 threads; failed before and after the §6.1 fix; every run's data kept. Stand-in work for
+  numbers that nobody holds. M-P1 re-rehearsed. Decision register (§20) written; nothing approved there.
+- 2026-12-22: **owner decision: phone first, account after** (§2.12). A code goes to every deliverable number; the
+  account is looked at only after the code is verified. `unverified` numbers are promoted on sign-in; outcomes after a
+  valid code as for email (§5.1). CG-011-D1/D2 superseded. Migration M-P2 written and rehearsed on a disposable
+  database only (proposal §14). Worker-separation proposal written (W1–W4, no change). N1–N7 open. Not deployed;
+  nothing run on a shared database; phone sign-in stays off everywhere.

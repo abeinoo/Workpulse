@@ -74,11 +74,20 @@ The complete suite was not run locally; CI runs it on each pull request.
 
 ### 0.4 Not done
 
-- T86 in a browser and the E2E run (§15.4): need 3asb and the E2E database.
-- The timing diagnostics of specification §15.3. They need a production-sized dataset and are **required before
-  activation**; the statement parity test does not replace them.
 - Privilege spec for SR-9 and SR-29: after R26.
-- Open: R25, R26, R27, SR-26. Pending: Q4, V1–V6.
+- Open: R25, R26, R27, SR-26. Pending: Q4, V1–V6 (register: specification §20).
+
+### 0.5 Readiness work (2026-12-22, branch `feature/phone-otp-readiness`)
+
+| Item | State |
+|---|---|
+| Timing diagnostics (§15.3) | Run on the disposable cluster (method §15.3.1, results §15.3.2); every run kept. Before and after the §6.1 fix: **FAIL** (held vs unheld gap; delivery-job tail). With the stand-in and the §2.12 flow: **PASS at 1, 3 and 5 threads** with the unchanged criteria. Owner acceptance of the results is open |
+| §6.1 fix | `PhoneSignIn#start` asks deliverability for every number; `Verification.issue` repeats, for a phone sign-in decoy, the channel routing and the destination encryption a real start does, and discards them. No query, write or answer changes. Spec: `phone_sign_in_spec.rb` ("does the same deliverability and encryption work …") |
+| M-P1 review | Merged file re-rehearsed; preflight, lock risk, rollback limits, sequence and approval checkpoint: proposal §13. **Not run anywhere shared** |
+| Decision register | Specification §20; nothing approved there. The §2.12 flow decision (owner, 2026-12-22) is recorded in §2.12 with N1–N7 open |
+| §2.12 flow (phone first, account after) | Unbound real codes for numbers no eligible account holds (stand-in work keeps the lookup equal); outcomes after a valid code (§5.1); atomic `unverified` → `verified` promotion in the verification transaction (the trust trigger bumps the user generation; the session takes the new value); `legacy` unchanged (N4). Migration **M-P2** (`20261222100000`, proposal §14), rehearsed on a disposable database only. No new endpoint; `verify` answers `422 auth.<outcome>` with `next_steps` like email |
+| Worker separation | Proposal only: [`docs/operations/solid_queue_worker_separation_proposal.md`](../operations/solid_queue_worker_separation_proposal.md) (W1–W4); nothing changed |
+| T86 / E2E (§15.4) | 3asb `feature/phone-otp-sign-in`, `e2e/phone-sign-in.spec.ts`, against Rails `test` + E2E profile on the disposable cluster. First run (before §2.12): 3 of 3 passed. **After §2.12 (2026-12-22): 4 of 4 passed**: an unknown number gets the same screen and a real code; after it, `422 auth.no_account` with Join (`/join`) and Create (not available yet), no cookie, no realm; sign-in, cookie `HttpOnly`/`SameSite=Strict`, realm header on `/me`, reload, sign-out with the phone token; realm kept on `401 auth.api_session_ended`. A temporary (not committed) check with phone switched off in that database: a real 404 leads to the password step after one request; 500, 503 and 429 show an error and never the password |
 
 **Behaviour of the compatibility release worth knowing**
 
