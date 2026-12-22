@@ -534,6 +534,20 @@ RSpec.describe "Phone sign-in session isolation", type: :request do
       expect(data.dig("user", "id")).to eq(html_user.id)
     end
 
+    it "refuses every API route that is not public, without a phone cookie, and never answers as A" do
+      html_sign_in!
+      stray = realm_actions.filter_map do |verb, path, controller, action|
+        public_send(verb, path, headers: phone_browser_headers.merge(marker), as: :json)
+        code = response.parsed_body.dig("error", "details", 0, "code") if response.media_type == "application/json"
+        next if response.status == 401 && code == "auth.api_session_ended" && html_cookie_lines.empty? &&
+                !response.body.include?(html_user.email)
+
+        "#{verb} #{path} (#{controller}##{action}): #{response.status} #{code}"
+      end
+      expect(realm_actions.size).to be > 100
+      expect(stray).to be_empty, stray.join("\n")
+    end
+
     it "leaves public actions, HTML sign-in and HTML pages as they were" do
       get "/api/v1/auth/csrf", headers: marker, as: :json
       expect(response).to have_http_status(:ok)
