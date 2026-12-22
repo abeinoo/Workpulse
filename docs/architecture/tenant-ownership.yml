@@ -77,6 +77,7 @@ direct:
   - permission_role_branch_scopes
   - permission_role_warehouse_scopes
   - permission_roles
+  - phone_session_generation_events
   - pos_import_ignored_rows
   - pos_imports
   - pos_terminals
@@ -222,6 +223,13 @@ infrastructure:
     reason: >-
       Single-use Google Sign-In nonces (10 minutes); keyed digests only. A sign-in nonce is anonymous and a link
       nonce carries only a keyed digest of the requesting user, so no row holds business data.
+  phone_sign_in_switch:              { reason: Platform-wide phone sign-in switch (one row); no business data. }
+  phone_sign_in_switch_events:       { reason: Append-only log of the platform-wide phone sign-in switch; no business data. }
+  user_phone_session_generation_events:
+    reason: >-
+      Append-only log of each user's phone session generation (no phone value). It IS about one tenant's user, but has
+      no business_id and no foreign key on user_id, because deleting a user must keep the log (approved columns, M-P1).
+      No category fits it better; every read must be scoped through a user of the reader's own business.
   solid_cache_entries:               { reason: Solid Cache store; tenant-relevant keys must include the business id. }
   solid_queue_blocked_executions:    { reason: Solid Queue job state. }
   solid_queue_claimed_executions:    { reason: Solid Queue job state. }

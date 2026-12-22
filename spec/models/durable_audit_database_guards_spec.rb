@@ -165,6 +165,12 @@ RSpec.describe "Durable audit database guards" do
                           "stock_issues_attribution_matches_source", "stock_issues_attribution_frozen",
                           "inventory_movements_branch_frozen",
                           # Location ↔ warehouse association (20261203100000): same business only.
-                          "warehouses_association_same_business")
+                          "warehouses_association_same_business",
+                          # Phone sign-in (20261221100000, M-P1): generations, session bindings, append-only events.
+                          *%w[phone_sign_in_switch businesses_phone_session users_phone_session]
+                            .flat_map { [ "zz_#{_1}_before", "zz_#{_1}_after" ] },
+                          "zz_api_sessions_phone_binding_immutable", "zz_verification_challenges_phone_binding_immutable",
+                          *%w[phone_sign_in_switch_events phone_session_generation_events user_phone_session_generation_events]
+                            .flat_map { [ "#{_1}_append_only", "#{_1}_insert_guard" ] })
   end
 end

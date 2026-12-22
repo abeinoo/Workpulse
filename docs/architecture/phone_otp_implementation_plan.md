@@ -14,7 +14,8 @@ Updated with each pull request. Anything not listed here is not implemented.
 | Stage | State |
 |---|---|
 | Compatibility release (B-1) | Implemented. `Flags::PHONE_SIGN_IN`, `FlagChange` refusal, `EncryptionReadinessGuard`, `Api::PhoneCookieRealm` (refusal only), `ApiSession::REVOKE_REASONS`, `api.errors.api_session_ended` (en, ar). Runs on the current schema; no migration. Tests: `spec/requests/phone_otp_session_isolation_spec.rb`, `spec/architecture/api_phone_realm_spec.rb`, and additions to `flags_spec`, `me_spec`, `encryption_readiness_guard_spec` (T104). Results: CI of its pull request |
-| M-P1, B1–B6, C | Not implemented |
+| M-P1 (B0) | Written, rehearsed on a disposable database (proposal §12), **run nowhere else**. Tests: `spec/db/phone_otp_sessions_migration_spec.rb`, `spec/models/phone_session_generation_triggers_spec.rb` (T23, T31, T41–T43, T45, T52, T54–T58, T60–T71, T76–T78, T81, T82, T84, T85, T103 at database level) |
+| B1–B6, C | Not implemented |
 
 **Behaviour of the compatibility release worth knowing**
 
