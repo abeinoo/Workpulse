@@ -74,11 +74,18 @@ The complete suite was not run locally; CI runs it on each pull request.
 
 ### 0.4 Not done
 
-- T86 in a browser and the E2E run (§15.4): need 3asb and the E2E database.
-- The timing diagnostics of specification §15.3. They need a production-sized dataset and are **required before
-  activation**; the statement parity test does not replace them.
 - Privilege spec for SR-9 and SR-29: after R26.
-- Open: R25, R26, R27, SR-26. Pending: Q4, V1–V6.
+- Open: R25, R26, R27, SR-26. Pending: Q4, V1–V6 (register: specification §20).
+
+### 0.5 Readiness work (2026-12-22, branch `feature/phone-otp-readiness`)
+
+| Item | State |
+|---|---|
+| Timing diagnostics (§15.3) | Run on the disposable cluster (method §15.3.1, results §15.3.2). The first run **failed**; the §6.1 symmetric-work fix followed |
+| §6.1 fix | `PhoneSignIn#start` asks deliverability for every number; `Verification.issue` repeats, for a phone sign-in decoy, the channel routing and the destination encryption a real start does, and discards them. No query, write or answer changes. Spec: `phone_sign_in_spec.rb` ("does the same deliverability and encryption work …") |
+| M-P1 review | Merged file re-rehearsed; preflight, lock risk, rollback limits, sequence and approval checkpoint: proposal §13. **Not run anywhere shared** |
+| Decision register | Specification §20; nothing approved |
+| T86 / E2E (§15.4) | 3asb `feature/phone-otp-sign-in`, `e2e/phone-sign-in.spec.ts`, against Rails `test` + E2E profile on the disposable cluster |
 
 **Behaviour of the compatibility release worth knowing**
 

@@ -962,3 +962,95 @@ long Production takes. P1–P5 remain to be measured there.
 
 **Repeatable checks:** `spec/db/phone_otp_sessions_migration_spec.rb` (up, down, rerun, refusal, lock timeout) and
 `spec/models/phone_session_generation_triggers_spec.rb` (triggers, constraints, failures, order).
+
+## 13. Review of the merged migration file and Production readiness (2026-12-22)
+
+**Scope.** The file as merged to `main` (`db/migrate/20261221100000_add_phone_sign_in_sessions_and_generations.rb`,
+655 lines, added by #294 `372ddb84`; unchanged since). It was committed after the §12 rehearsal, so it was rehearsed again
+here. **It has not been run on Development, the shared E2E database, Staging or Production.**
+
+### 13.1 Rehearsal of the merged file
+
+New database `mp1_review_20261222` on the throw-away cluster of §12 (PostgreSQL 16.14, `127.0.0.1:5499`,
+`cluster_name = phone-otp-throwaway-rehearsal`; isolation checked through Rails before the first write). Schema loaded
+from `08a1318e` (the compatibility release, last migration `20261219100000`), then synthetic data: 20 businesses,
+200,000 users (70 MB), 200,000 Bearer sessions (51 MB), 1,667 challenges.
+
+| Run | Result |
+|---|---|
+| `up` while another transaction held a row lock on `users` | `LockWaitTimeout` after 5 s at the first `ADD COLUMN`; four new tables already created; version not recorded; rerunnable |
+| `up` | 0.397 s. Existing rows unchanged (values, `xmin`, `ctid`); no `relfilenode` changed (no rewrite). 39 columns (new tables included), 26 constraints all validated, `revoked_reason_check` replaced, 7 indexes valid, 11 functions, 14 triggers enabled, switch `enabled = false`, `generation = 1` with one `initialized` event ("migration M-P1"); every business and user generation 1; every existing session `transport = bearer`, `method` null |
+| `up` again | 0.06 s, nothing changed |
+| `down` in state A | 0.087 s; catalog as before `up` except the text of `revoked_reason_check` (casts and parentheses only, same values) |
+| `down` after one phone edit | refused (`IrreversibleMigration`): event `phone_number_changed` 1 → 2 recorded; nothing removed |
+| Trigger cost | 10,000-row `users` update 397.5 ms with triggers against 361.7 ms without (about 3.6 µs per row) |
+| Slowest statements | concurrent index 52.7 ms; `VALIDATE` on `users` 42 ms; `api_sessions` `VALIDATE`s 27–33 ms; switch insert 29.7 ms |
+
+### 13.2 SQL review
+
+| Area | Finding |
+|---|---|
+| Columns | Constant defaults only (`ADD COLUMN … DEFAULT const NOT NULL`): metadata-only on PostgreSQL ≥ 11, no table rewrite (confirmed by `relfilenode`) |
+| Constraints | Added `NOT VALID` under the 5 s lock timeout, then `VALIDATE` outside it. `VALIDATE` takes `SHARE UPDATE EXCLUSIVE`: reads and writes continue, but it scans the table and waits, **without a timeout**, behind any conflicting DDL or `VACUUM FULL` |
+| Index | `CREATE INDEX CONCURRENTLY` (partial, live phone sessions by business), **no lock timeout**; waits for every older transaction to finish. An interrupted build leaves an invalid index; the migration refuses to continue and says `DROP INDEX CONCURRENTLY IF EXISTS …; then rerun` |
+| Functions | 11, `CREATE OR REPLACE`, `plpgsql`, no dynamic SQL, `search_path` not set (they run with the caller's path; all names `public.`-qualified) |
+| Triggers | 14, created in one transaction under the 5 s lock timeout; `CREATE TRIGGER` takes `SHARE ROW EXCLUSIVE` on each table, so the whole batch waits for, and then briefly blocks, writes on `users`, `businesses`, `api_sessions`, `verification_challenges` and the switch |
+| Reason list | `revoked_reason_check` dropped and re-added in one transaction under the lock timeout |
+| Existing data | No `UPDATE` of existing rows, no backfill: every generation comes from the column default (1). Existing Bearer sessions read as `transport = bearer`; existing challenges keep their columns. P3 must be 0 or the challenge `CHECK` fails to validate |
+| `disable_ddl_transaction!` | Needed for `CONCURRENTLY`; each step is idempotent, so a partial run is completed by a plain rerun (proved above) |
+| Prepared statements | Running web processes may log one `cached plan must not change result type` per process after the columns appear (§7); they retry |
+| Roles | Needs a role that can `CREATE TRIGGER` and own the new tables: today the single runtime role (superuser, owner). Under R26 option B it must run as `wp_migrator`; the guarded-table ownership check of `PhoneSignInDatabaseGuards` then passes |
+| PostgreSQL version | 16 in Production compose and CI; the rehearsal used 16.14. ≥ 11 is required (fast defaults) |
+| Sessions and OTP | Phone sign-in stays off (switch row disabled, no override, no provider). Email OTP, Google, password and Bearer sessions keep working; the only change they see is the trigger cost per write |
+
+### 13.3 Lock and downtime risk
+
+No rewrite and no long exclusive lock. The risks are **waits**:
+
+1. `ADD COLUMN`, the reason swap and `CREATE TRIGGER` need short exclusive or share-row-exclusive locks. Behind a long
+   transaction they wait up to 5 s **and block new queries on that table while waiting**, then fail cleanly. A rerun is
+   safe.
+2. `VALIDATE` and `CREATE INDEX CONCURRENTLY` have no lock timeout. They do not block traffic, but `bin/migrate` can hang
+   behind an old transaction (P2) until it ends.
+3. With P2 clean, the expected total is well under a second of DDL on Production-sized tables (§12, §13.1); no
+   maintenance window beyond the deploy itself is needed, but one is recommended for the first run (D-5: no rollback
+   below the compatibility release afterwards).
+
+### 13.4 Rollback limits
+
+- **State A** (nothing written by the new code, no phone edit since `up`): `down` restores the previous catalog.
+- After **any** phone edit, switch change or phone session: `down` is refused by design; roll forward or restore from
+  backup (§8, states B–D).
+- Never roll the **code** back below the compatibility release `08a1318e` (D-5).
+- The event tables are append-only: once they hold rows, removing them destroys evidence and needs its own approval.
+
+### 13.5 Preflight checklist (operator; read-only; NOT RUN)
+
+| # | Check | Expected |
+|---|---|---|
+| F1 | `SELECT max(version) FROM schema_migrations` and `bin/rails db:migrate:status` in the **target image** | the compatibility release's migrations applied; the only pending migration is `20261221100000` |
+| F2 | §6 P1 sizes | recorded; size the window |
+| F3 | §6 P2 long transactions | none |
+| F4 | §6 P3 | 0 |
+| F5 | §6 P4 `server_version` | ≥ 11 (16 expected) |
+| F6 | §6 P5 existing triggers | none on the five tables |
+| F7 | Verified backup (`docs/rollback_strategy.md`) | restore tested |
+| F8 | V1–V6 (`phone_otp_sign_in.md` §8.5.1) | done before the compatibility release (D-3) |
+| F9 | Role: `SELECT rolsuper FROM pg_roles WHERE rolname = current_user` | recorded (R26) |
+
+### 13.6 Deployment sequence (each step needs its own owner approval)
+
+| Step | Action | Commit |
+|---|---|---|
+| 0 | V1–V6 recorded | — |
+| 1 | Deploy the **compatibility release**; run its own pending migrations through `bin/migrate` (the database was at `20261203100000` on 2026-12-17, unverified since) | `08a1318e` |
+| 2 | F1–F9; then `bin/migrate` from an image of `372ddb84` (migration only) or `main`: the pending list must be exactly `20261221100000` | `372ddb84` |
+| 3 | V-after queries (§6) | — |
+| 4 | Deploy `main` web and jobs with the switch **off** (`PendingMigrationGuard` refuses to boot while any migration is pending) | `c403091f` or later |
+| 5 | Enabling: separate decision, blocked by R26 in code (`PhoneSignInDatabaseGuards`) and by §15.3 | — |
+
+### 13.7 Owner approval checkpoint
+
+**Not approved; not run.** Before step 2 the owner must approve, explicitly and separately: running M-P1 on
+Development; running it on Production in the window chosen from F2; the preflight results F1–F9. This review approves
+nothing.

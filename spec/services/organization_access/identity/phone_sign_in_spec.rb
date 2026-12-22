@@ -102,6 +102,27 @@ RSpec.describe OrganizationAccess::Identity::PhoneSignIn do
       expect(real?).to be(false)
     end
 
+    # §6.1 symmetric work: the §15.3 timing diagnostics measured the decoy path
+    # skipping the deliverability check, the channel routing and the encryption of
+    # the stored destination. Timing is not asserted in CI; the work is.
+    it "does the same deliverability and encryption work for a decoy as for a real start" do
+      work = lambda do |value|
+        counts = Hash.new(0)
+        allow(Messaging).to receive(:deliverable?).and_wrap_original { |m, *args| counts[:deliverable] += 1; m.call(*args) }
+        allow(ActiveRecord::Encryption.encryptor).to receive(:encrypt).and_wrap_original { |m, *args, **kw| counts[:encrypt] += 1; m.call(*args, **kw) }
+        expect(flow.start(phone: value, locale: "en")).to be_ok
+        counts
+      end
+      unknown = work.call("+201199990000")
+      holder
+      real = work.call(number)
+
+      expect(Verification::Challenge.order(:id).pluck(:decoy)).to eq([ true, false ])
+      expect(unknown).to eq(real)
+      expect(real[:deliverable]).to be >= 2 # start asks, then the issue routes
+      expect(real[:encrypt]).to be >= 1
+    end
+
     it "supersedes the previous challenge of the same number, real or decoy" do
       2.times { start }
       holder

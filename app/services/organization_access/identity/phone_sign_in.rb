@@ -41,8 +41,10 @@ module OrganizationAccess
                    supersede_key: AnonymousChallenge.lookup_key(number) }
         account = PhoneSignInAccounts.eligible_for(number)
         # A number no channel may deliver to gets a decoy, so that deliverability
-        # never reveals the account.
-        return wrap(Verification.issue(**common, decoy: true)) if account.nil? || !Verification.deliverable?(chosen, number)
+        # never reveals the account. Asked for every number, account or not
+        # (§6.1 symmetric work; §15.3 measured the skipped check).
+        deliverable = Verification.deliverable?(chosen, number)
+        return wrap(Verification.issue(**common, decoy: true)) if account.nil? || !deliverable
 
         wrap Verification.issue(**common, subject: account.user, business_id: account.business.id,
                                           generations: account.generations)

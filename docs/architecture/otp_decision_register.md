@@ -126,8 +126,8 @@ Migration package (schema approved in principle, not written or executed):
 | **D-3** | **APPROVED with conditions.** Exact Origin validation instead of the Rails HTML session token for the phone cookie flow (SR-35). Mandatory: (1) reject missing, `null`, malformed or untrusted `Origin`; (2) exact approved HTTPS origin, never the request `Host`; (3) every cookie-authenticated phone API operation needing CSRF protection; (4) reject before any state change; (5) CORS alone is not a CSRF defence; (6) interaction with Fetch Metadata and `SameSite` documented (specification §8.5); (7) V1–V6 complete before any production deployment or activation |
 | **D-4** | **APPROVED.** Business event foreign key, `ON DELETE NO ACTION` (SR-25) |
 | **D-5** | **APPROVED.** Compatibility release before the migration and the feature; never roll back below it (SR-21, SR-33) |
-| **Open** | SR-26 (existing requests can restore an HTML session after logout); R25 (event retention); R26 (database privileges); R27 (future triggers) |
-| **Pending** | Q4 (number formats); V1–V6 (origin checks); `www` redirect (operator) |
+| **Open** | SR-26 (existing requests can restore an HTML session after logout); R25 (event retention); R26 (database privileges); R27 (future triggers). Questions, implications, recommendations and alternatives: [`phone_otp_sign_in.md`](phone_otp_sign_in.md) §20 (2026-12-22); none approved |
+| **Pending** | Q4 (number formats); V1–V6 (origin checks); `www` redirect (operator); §15.3 timing pass before activation (results in specification §15.3.2) |
 | **Not authorized** | Running M-P1 on Development, shared E2E, Staging or Production; any deployment or activation; merging the pull requests |
 
 D-1…D-5 (with a hyphen) in this section are the phone sign-in decisions of 2026-12-21. They are not CG-011-D1…D5 and not the

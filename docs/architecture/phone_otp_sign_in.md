@@ -1194,6 +1194,22 @@ Documented for the 3asb team; nothing changes in React in this phase.
 - For phone sign-in itself, send no Rails session token and do not call `/auth/csrf` (D-3); the browser adds `Origin`.
 - Links to Rails HTML pages open the HTML session's own state (often the password sign-in page) — R7.
 
+**Update 2026-12-22 (realm header; 3asb implementation).** Since the realm header follow-up (plan §0, "Behaviour of the
+compatibility release"), a client that sends `X-WorkPulse-Auth-Realm` is never answered as the HTML user, so the
+second half of the `api_session_ended` rule ("if `/me` now answers a `cookie` session …") cannot happen for it. The rule
+becomes: keep the realm, drop the cached data, show sign-in. 3asb Web (`feature/phone-otp-sign-in`, FD-46) implements:
+
+| Moment | Client action |
+|---|---|
+| Phone start, resend, session | No `X-CSRF-Token`, no `/auth/csrf`, no realm header |
+| `POST phone_otp/session` → 200 | Then `enterPhone()` (stored as `api_cookie`; held in memory if storage refuses the write), adopt the `csrf_token` of the answer, read `/me` with the header |
+| Any later request | Header on every request; writes carry the phone token (`GET phone_otp/csrf` when none is held) |
+| `401 auth.api_session_ended` | Realm **kept**; cached data dropped; sign-in screen |
+| Phone sign-out | `DELETE phone_otp/session` with the phone token, never `/auth/logout`; then `leave()` |
+| Password, email-code, Google or activation sign-in | `leave()` before reading `/me` |
+| Wrong code, decoy, `403`, `404` | Realm not entered |
+| `404` on start (not offered) | The password step, same for every number |
+
 ### 8.12 Remaining risks
 
 | # | Risk | Status / mitigation |
@@ -1676,6 +1692,57 @@ the absence of a detected difference.
 7. **Report:** medians, trimmed means, p90, intervals, classifier accuracy, environment; attached to the PR. A failure
    leads to the symmetric-work fixes of §6.1, not to a wider margin without owner approval.
 
+### 15.3.1 Timing diagnostics as run (2026-12-22)
+
+Scripts: `script/phone_otp_timing/` — `seed.rb` (synthetic data), `server.ru` (the app with a server-side clock
+header), `run.rb` (client), `analyze.rb` (the pre-registered analysis). Output goes to `tmp/phone_otp_timing/`
+(gitignored).
+
+| Item | As run | Against §15.3 |
+|---|---|---|
+| Database | Disposable PostgreSQL 16.14 cluster (`127.0.0.1:5499`, `cluster_name = phone-otp-throwaway-rehearsal`), database `work_pulse_3asb_e2e`; the seed refuses any other cluster and a database that has users | as required |
+| Profile | `RAILS_ENV=test`, `WORK_PULSE_E2E=1` (fake adapters; codes to the outbox file); log level `info`, SQL logging off | "production log level": `info` |
+| Data | 40,800 synthetic users in 5 businesses: 10,000 background users in every stored format (E.164, `00`, national, bare digits, Saudi `05…`), plus fresh numbers per round and class | ≥ 10,000 users, every format |
+| Classes | eligible, eligible (legacy), unknown, inactive, pending, unverified, flow off, inactive business, shared (eligible + eligible / + pending / + unverified); added: **undeliverable** (an eligible account on a British number, which no channel serves) and **undeliverable_unknown** (a British number without an account) | §15.3 list plus the deliverability decoy |
+| Design | randomized complete blocks, 2,200 rounds, the first 200 discarded (warm-up), seed 20261222; a fresh client IP per request (`X-Forwarded-For` from `2001:db8::/32`) so per-IP limits and captcha do not interfere; the daily message budget waived in that database (`Messaging::CircuitBreaker.reset!`) | "limits raised only inside this diagnostic profile": done by fresh IPs and the budget waiver, no code change |
+| Server | Puma, runs with 1, 3 (`config/puma.rb` default) and 5 threads (`docker-compose.yml` default; the live Production value was not read), loopback, one client connection | as required |
+| Measure | server-side: Rack entry to the end of the body; client-side: loopback round trip | server-side is the pre-registered one |
+| Answer check | every answer `202` with the same body after replacing token, hint and times by their presence | — |
+| Analysis | per-round paired differences against eligible; 90 % bootstrap CIs (10,000 resamples) of the median and the 20 % trimmed mean; p90 difference; threshold classifier trained on even rounds, tested on odd; δ = 1 ms | as pre-registered. The British classes are compared with **each other** (same country, account or not), because the country changes parsing and routing cost and the caller already knows it |
+
+**Limits.** One laptop (macOS, Intel Core i7-9750H), loopback, no other load, `fsync` off; Production adds network jitter of
+milliseconds, which hides sub-millisecond differences but does not remove them for an attacker who can average many
+requests. Per-number limits (5 per 15 minutes per IP and number, 10 per hour per number) bound how many samples one
+number yields; IP rotation is not bounded by them.
+
+### 15.3.2 Timing results (2026-12-22)
+
+**Before the §6.1 fix** (`c403091f`; 2,000 measured rounds per class; server-side; δ = 1 ms). Classes not listed passed
+at both thread counts.
+
+| Class vs eligible | Threads | Median diff 90 % CI (ms) | Trimmed-mean diff 90 % CI (ms) | p90 diff | Classifier | Verdict |
+|---|---|---|---|---|---|---|
+| unknown | 1 | [−1.027, −0.582] | [−0.884, −0.347] | +0.921 | 51.4 % | **FAIL** |
+| unknown | 3 | [−0.739, −0.482] | [−0.738, −0.421] | −0.591 | 55.8 % | **FAIL** |
+| unverified | 3 | [−0.638, −0.334] | [−0.544, −0.211] | +0.608 | 55.3 % | **FAIL** (classifier) |
+| undeliverable (British, vs Egyptian eligible) | 1 / 3 | [+1.108, +1.564] / [+0.912, +1.221] | [+1.418, +1.960] / [+0.929, +1.269] | +3.33 / +1.57 | 56.6 / 55.6 % | FAIL, **confounded by country** (no British control in that run) |
+
+Medians: eligible 19.2 ms (1 thread), 16.3 ms (3 threads). Client-side results gave the same verdicts.
+
+**Cause (step timings on the same data, read-only).** An unknown number skips the per-candidate work in
+`PhoneSignInAccounts.holders` and `eligible_for` (about −0.28 ms) and the `deliverable?` check; every decoy skips the
+channel routing and the encryption of the stored destination that a real challenge does (about −0.3 ms, seen as all
+decoy classes being slightly faster). A British number costs more to parse and route (+0.19 ms per parse, +0.39 ms for
+`deliverable?`) whether or not it has an account.
+
+**Fix (§6.1, as the specification prescribes for a failure).** See plan §0.5. The remaining in-memory difference for an
+unknown number (no candidate rows to instantiate and check) is **not** equalized: doing so would mean running the rule
+on a stand-in account, which this review did not do without the owner.
+
+**After the fix.** Pending: the 1-thread run completed (data collected under normal load); its analysis and the 3- and
+5-thread runs could not finish because the machine was saturated by unrelated processes (load average 13–32), which
+makes timing meaningless. To be completed before activation; §15.3 is **not passed**.
+
 ### 15.4 E2E (3asb, after Phase B)
 
 Through the E2E profile (§14): sign-in with a `legacy` and a `verified` synthetic number by code read from the outbox;
@@ -1777,21 +1844,23 @@ channel in this phase.
 | Email and Google unchanged | Their controllers and services are not modified; their sessions stay Devise sessions. The masking predicate keeps email `sign_in` disclosing. |
 | Logs | `phone`, `otp_code`, `challenge_token` and `captcha_token` are already filtered (`filter_parameter_logging.rb`: `:phone`, `:otp`, `:token`). |
 
-## 20. Remaining open items (owner)
+## 20. Remaining open items (owner) — decision register (2026-12-22)
 
-| # | Item | Status |
-|---|---|---|
-| Phase B | Implementation, including the compatibility release | **Not authorized** |
-| M-P1 | Migration | **Writing not authorized.** Schema approved in principle; SQL never executed or validated by PostgreSQL ([proposal](phone_otp_migration_proposal.md)); writing and each execution need approval |
-| Tests | T1–T104 | **Planned only**; none written or run |
-| R25 | User-event retention | **Open** (options §8.12.1; nothing selected) |
-| R26 | Database privileges | **Open** (requirements §8.12.2; database-roles P0 pack not run) |
-| R27 | Future-trigger rule | **Open** (rule and enforcement §8.12.3) |
-| SR-26 | Restore race in existing API requests | **Open**, separate from phone sign-in |
-| Q4 | Production number formats | **Open** — operator report pending (§17); not run |
-| V1–V6 | Canonical origin verification | **Pending, not run**; any production deployment or activation blocked (§8.5.1, D-3) |
-| O7 | Final approval of §8 for implementation | With the Phase B decision |
-| www | Operator-managed redirect (O9) | Infrastructure change, separate approval |
+Phase B is implemented and merged (#293 `08a1318e`, #294 `372ddb84`, #295–#298; `main` `c403091f`); nothing is deployed;
+M-P1 is run nowhere shared. **No item below is approved.** Each keeps the status the owner last gave it; the
+recommendations are this review's, for the owner to accept or reject.
+
+| # | Question (as recorded) | What the code and tests show | Implications | Recommendation | Alternatives | Status |
+|---|---|---|---|---|---|---|
+| V1–V6 | "Verification before any production deployment or activation" of the canonical origin (§8.5.1) | `config/phone_sign_in.yml` trusts exactly `https://workpulse.info`; Origin specs prove exact comparison and refusal of `www` and the request `Host` | Until done, D-3 condition 7 blocks deploying even the compatibility release | Operator runs the six read-only checks and records them in §8.5.1 | None that keep D-3 | **Pending; not run** (no Production access from this work) |
+| Q4 | Production phone number formats (§17) | Non-Egyptian national numbers match only through `businesses.phone_country`; numbers whose business has no country get decoys (spec "no country for a national number") | Affected employees can't sign in by phone until their number is E.164 or their business has a country; they keep other methods | Operator runs the §17 aggregate query; the owner decides on data clean-up from the counts | Enable regardless and accept decoys for those employees | **Pending; not run** |
+| R25 | Retention of user generation events (§8.12.1) | Events hold user id, generations, cause, count; append-only trigger; no deletion path exists | Rows outlive a deleted account | A (keep) until the platform audit-retention policy is decided | B (delete after a period), C (replace `user_id`) — both need an exception to append-only | **Open; nothing selected** |
+| R26 | Database privileges (§8.12.2) | `PhoneSignInDatabaseGuards` refuses switch-on in Production while the role is superuser or owns a guarded table (plan §0.2); specs cover the refusal | Production activation is blocked in code until the roles programme lands | B before activation, C with the event tables | A (accept; would need removing the guard — **not done, not proposed**) | **Open; Production restriction kept** |
+| R27 | Future triggers (§8.12.3) | Catalog specs T66, T68 check names and order in CI (B is effectively in place for migrations in the repository) | Hand-made Production triggers are not seen | B now (record it), C as a `bin/migrate` step | A, D | **Open** |
+| SR-26 | Requests outside the phone realm can restore an HTML session after logout (security review) | Existing behaviour; control case in T86; phone-realm requests never commit the session | Not created by phone sign-in; a fix changes existing API behaviour | A separate change skipping the session commit on API requests that do not write it, with its own decision | Accept as existing behaviour | **Open; separate decision** |
+| §15.3 | Timing diagnostics, required before activation | Run 2026-12-22 (§15.3.2): FAIL before the §6.1 fix; result after it in §15.3.2 | Activation needs a pass, or an owner decision on a measured residual | See §15.3.2 | A wider margin only with owner approval (§15.3 step 7) | **See §15.3.2** |
+| M-P1 | Running the migration | Merged file re-rehearsed (proposal §13); preflight and sequence written | Feature code on `main` needs it; `PendingMigrationGuard` refuses boot without it | Approve per proposal §13.7 when deploying | — | **Not approved; run nowhere shared** |
+| www | Operator-managed redirect (O9) | Phone writes from `www` are refused | — | Operator `301` | — | **Separate approval** |
 
 ## 21. History
 

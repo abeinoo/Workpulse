@@ -92,6 +92,7 @@ module Verification
     elsif quiet then allowed_channel(channel, destination)
     else start_channel(channel, destination)
     end
+    mirror_real_work(channel, destination) if decoy && quiet
     return failure(:invalid_destination) unless delivery_channel
     # Phone sign-in asks about the channel it answers with, so real and decoy
     # starts do the same work; the delivery job checks the one it uses.
@@ -237,6 +238,16 @@ module Verification
 
     fallback = FALLBACK_CHANNELS[channel]
     fallback if fallback && Messaging.deliverable?(fallback, destination) && Messaging.available?(fallback)
+  end
+
+  # Phone sign-in decoys (§6.1 symmetric work, measured by §15.3): the in-memory
+  # work a real start does and a decoy skips — the channel routing and the
+  # encryption of the stored destination — done on the typed number and
+  # discarded. Nothing is stored, sent or queried.
+  def mirror_real_work(channel, destination)
+    allowed_channel(channel, destination)
+    Challenge.type_for_attribute(:destination).serialize(destination.to_s)
+    nil
   end
 
   def create_challenge(purpose, channel, delivery_channel, destination, locale, subject, business_id, decoy, supersede_key,
@@ -425,7 +436,7 @@ module Verification
   def success(record) = Result.new(ok: true, record: record)
   def failure(error, retry_after: nil) = Result.new(ok: false, error: error, retry_after: retry_after)
 
-  private_class_method :create_challenge, :start_channel, :allowed_channel, :destination_kind, :resend_locked, :verify_locked, :expire_if_over!, :normalize_code,
+  private_class_method :create_challenge, :mirror_real_work, :start_channel, :allowed_channel, :destination_kind, :resend_locked, :verify_locked, :expire_if_over!, :normalize_code,
                        :enqueue_delivery, :kind_matches?, :hint,
                        :handle_for, :undisclosed_expires_at, :undisclosed?, :phone_sign_in?, :generations_of, :proof_for, :success, :failure
 end
