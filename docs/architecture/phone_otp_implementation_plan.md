@@ -15,7 +15,70 @@ Updated with each pull request. Anything not listed here is not implemented.
 |---|---|
 | Compatibility release (B-1) | Implemented. `Flags::PHONE_SIGN_IN`, `FlagChange` refusal, `EncryptionReadinessGuard`, `Api::PhoneCookieRealm` (refusal only), `ApiSession::REVOKE_REASONS`, `api.errors.api_session_ended` (en, ar). Runs on the current schema; no migration. Tests: `spec/requests/phone_otp_session_isolation_spec.rb`, `spec/architecture/api_phone_realm_spec.rb`, and additions to `flags_spec`, `me_spec`, `encryption_readiness_guard_spec` (T104). Results: CI of its pull request |
 | M-P1 (B0) | Written, rehearsed on a disposable database (proposal §12), **run nowhere else**. Tests: `spec/db/phone_otp_sessions_migration_spec.rb`, `spec/models/phone_session_generation_triggers_spec.rb` (T23, T31, T41–T43, T45, T52, T54–T58, T60–T71, T76–T78, T81, T82, T84, T85, T103 at database level) |
-| B1–B6, C | Not implemented |
+| B1 Flags and switch | Implemented. `PhoneSignInSwitch`, `PhoneSignInGlobalSwitch` (`otp:phone_sign_in:{enable,disable,end_all_sessions,status}` with `REASON`, `OPERATOR`, optional `ACTOR_ID`), `Flags` reads the switch row, `FlagChange` accepts ON |
+| B2 Challenge | Implemented in `Verification`: three generations stored at issue and returned in the proof, cancellation of a verified proof, quiet resend. Still free of any Identity name |
+| B3 Sessions | Implemented. `CookieIssuer`, `CookieAuthenticator`, `PhoneSession` (checks at every use), `SessionLimit` |
+| B4 API realm | Implemented in `Api::PhoneCookieRealm` |
+| B5 Service and endpoints | Implemented. `Identity::PhoneSignIn`, `PhoneSignInAccounts`, `PhoneSignInOrigin`, six routes, OpenAPI, generated client types |
+| B6 E2E profile | Implemented (`lib/deployment/e2e_profile.rb`, `e2e_outbox.rb`). Not used against any database yet |
+| C Tests | T1–T104 written, except those listed under "Not done" |
+| R, O | Not started; separate approvals |
+
+**Phone sign-in is off everywhere.** M-P1 creates the switch row as disabled, no business has an override, and no provider
+is configured. The B1–B6 code **needs M-P1**: the token issuer writes the new columns for every method. Never deploy it to
+a database without M-P1 (`pending_migration_guard.rb` refuses to start).
+
+### 0.1 Clarifications and deviations made while implementing
+
+None changes an approved decision.
+
+| Subject | What the code does |
+|---|---|
+| Realm header (2026-12-22) | `X-WorkPulse-Auth-Realm` puts a non-public API request in the phone realm with or without the cookie, so a browser restart (cookie gone, HTML "remember me" kept) can never answer as the HTML user. The cookie alone still enters the realm as before. A Bearer token is never used in the realm: the realm's own skip was shadowed by `BaseController#authenticate_api_token` and is now there. The realm's `verify_browser_cookie_write` was shadowed too; it was never needed, since `BaseController` checks Devise cookie writes only. The web client (3asb) must send the header |
+| Undeliverable number at start | A number whose country no channel may serve gets a decoy, decided **before** a challenge is issued. A first version tried a real one first; the parity test found the extra statements |
+| Undeliverable number at resend | Answers like a decoy and sends nothing |
+| Parity after the start | The start is compared statement by statement (§15.3 of the specification). For resend and verify the comparison leaves out which columns an `UPDATE` sets: a decoy never held a code, so the same statement sets two columns fewer |
+| `GET …/phone_otp/csrf` | Answers for a valid session even while phone sign-in is not offered (O8); without a session `404` when not offered, else `401` |
+| `/me` | Reads the switch row to list the feature, so other methods can cost one more statement on this endpoint only |
+| Password changed behind the triggers | Recorded as `password_changed` when only the fingerprint differs |
+| Replaced session (T24) | Audited to the account it belonged to |
+| Lock wait or deadlock in the second transaction | `otp.invalid`, reported; the code is spent |
+| Event tables | Read by SQL in tests and by `otp:phone_sign_in:status`; no models were added (the plan expected read-only models) |
+| Names and places | `end_all_sessions` instead of "disable and enable"; CSRF tests in `spec/requests/phone_otp_csrf_spec.rb`; expiry and revocation tests in `spec/requests/phone_otp_session_lifecycle_spec.rb` |
+
+### 0.2 R26 — what was done and what is still open
+
+The repository configures one database role for web, jobs and migrations. It owns the tables and is the bootstrap
+superuser of the container ([`database-roles-least-privilege.md`](database-roles-least-privilege.md)). Such a role can disable every trigger, so
+**the triggers do not protect against the application role itself**. The live server was not inspected.
+
+Implemented: in Production, `PhoneSignInDatabaseGuards` refuses to switch phone sign-in **on** (global switch or business
+override) while the connected role is, or can become, a superuser or owns a guarded table. Switching off always works.
+This is a lock, not the privilege separation itself. **R26 stays open and blocks Production activation** until the roles
+of the database-roles design are in place.
+
+### 0.3 Test results
+
+All on a throw-away PostgreSQL 16.14 (127.0.0.1:5499, cluster `phone-otp-throwaway-rehearsal`). See the pull requests for
+CI.
+
+| Run | Result |
+|---|---|
+| Affected suites with the finished code: every API request spec, authentication, session and OTP request specs, organization access, messaging, verification, architecture, lib, db, jobs, user and business models | 3,562 examples, 1 failure: the pinned number of API write routes (135, now 140) |
+| That spec, the leakage, lifecycle, sign-in and parity specs, after the correction and with the last tests added | 223 examples, 1 failure: a new assertion of the lifecycle spec expected `403` from `GET /shifts`, which applies no permission check (existing behaviour) |
+| Lifecycle spec with that assertion moved to a write | 28 examples, 0 failures |
+| RuboCop (whole repository), Brakeman | no offenses, 0 warnings |
+| Client types | generated, type check clean |
+
+The complete suite was not run locally; CI runs it on each pull request.
+
+### 0.4 Not done
+
+- T86 in a browser and the E2E run (§15.4): need 3asb and the E2E database.
+- The timing diagnostics of specification §15.3. They need a production-sized dataset and are **required before
+  activation**; the statement parity test does not replace them.
+- Privilege spec for SR-9 and SR-29: after R26.
+- Open: R25, R26, R27, SR-26. Pending: Q4, V1–V6.
 
 **Behaviour of the compatibility release worth knowing**
 

@@ -99,7 +99,7 @@ Design and behaviour: [`otp_channel_fallback.md`](otp_channel_fallback.md). Migr
 | CP-D | `channel` is optional for phone OTP requests (default WhatsApp when available); `delivery_state` (and `delivery_channel`) are added to OTP responses; OpenAPI and the pinned TypeScript client are updated |
 | CP-E | **Approved 2026-12-17 (D1–D5):** the Meta WhatsApp Cloud API webhook (`GET`/`POST /webhooks/meta/whatsapp`, verify token for GET, App Secret HMAC over the raw body for POST, no timestamp window — idempotent events instead; incoming messages acknowledged and dropped) and a Meta sending adapter that stays **disabled** (selected by no channel, not live-capable without credentials and an owner-approved template). Secrets in Rails credentials `messaging.meta_whatsapp.*`. **Not approved:** credentials, template name / language, deployment, the public callback URL, Meta app configuration, any SMS provider, real phone delivery, enabling OTP |
 
-## 4d. Phone one-time-code sign-in (owner-approved, 2026-12-21) — Phase A CLOSED, not implemented
+## 4d. Phone one-time-code sign-in (owner-approved, 2026-12-21) — Phase A CLOSED; backend written, off, not deployed
 
 **Status: Phase A CLOSED (owner, 2026-12-21).** History: first closed on 2026-12-21; reopened the same day by the owner
 review, because the SR-2 isolation design was unsafe and several technical claims were wrong; closed again after the owner

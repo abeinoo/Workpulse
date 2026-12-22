@@ -46,10 +46,11 @@ RSpec.describe "AddPhoneSignInSessionsAndGenerations migration (up / down / retr
   end
 
   it "keeps existing rows valid and unchanged, writes no event for them, and leaves the switch off" do
-    run(:down)
+    # Created first (this release's code needs the new columns); down removes them.
     user = create(:user, phone_number: "+201001234567")
     pair = OrganizationAccess::ApiTokens::Issuer.new.call(user_id: user.id, device: { platform: "ios" }, ip: "127.0.0.1")
     challenge = Verification.issue(purpose: "sign_in", channel: "email", destination: "a@example.com", locale: "en").record
+    run(:down)
     before = ApiSession.last.attributes.merge(User.find(user.id).attributes)
 
     run(:up)

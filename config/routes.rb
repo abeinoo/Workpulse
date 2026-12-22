@@ -118,6 +118,16 @@ Rails.application.routes.draw do
       post   "auth/email_otp/session",  to: "auth/email_otps#create_session"
       post   "auth/email_otp/tokens",   to: "auth/email_otps#create_tokens"
 
+      # Phone one-time-code sign-in, API only (docs/architecture/phone_otp_sign_in.md).
+      # 404 until the database switch or a business override offers it. Its browser
+      # session never signs in to the HTML pages.
+      post   "auth/phone_otp",          to: "auth/phone_otps#create"
+      post   "auth/phone_otp/resend",   to: "auth/phone_otps#resend"
+      post   "auth/phone_otp/session",  to: "auth/phone_otps#create_session"
+      delete "auth/phone_otp/session",  to: "auth/phone_otps#destroy_session"
+      get    "auth/phone_otp/csrf",     to: "auth/phone_otps#csrf"
+      post   "auth/phone_otp/tokens",   to: "auth/phone_otps#create_tokens"
+
       # Google Sign-In (docs/architecture/google_sign_in.md; G-1…G-6). 404 until
       # config/google_sign_in.yml enables it. Issues the existing cookie session
       # or API tokens; never creates an account. A first sign-in links an

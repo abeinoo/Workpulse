@@ -1,8 +1,8 @@
 module Api
   module V1
     # GET /api/v1/me — the signed-in user's own context (Api::V1::MeSerializer).
-    # Standard contract. Works for a cookie session and for a Bearer access
-    # token; the response says which.
+    # Standard contract. Works for a cookie session, a Bearer access token and
+    # the phone sign-in cookie; the response says which.
     class MeController < BaseController
       standard_api_contract!
 
@@ -12,7 +12,8 @@ module Api
       def show
         response.headers["Cache-Control"] = "no-store"
         render_api_success(MeSerializer.one(current_user, request_locale: I18n.locale,
-                                                          api_session: current_api_session))
+                                                          api_session: current_api_session,
+                                                          credential_source: credential_source))
       end
     end
   end

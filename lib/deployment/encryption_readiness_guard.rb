@@ -22,8 +22,9 @@ module Deployment
       flags = OrganizationAccess::Identity::Flags
       list = []
       list << API_TOKENS if OrganizationAccess::ApiTokens.configured_on?
-      # Not phone sign-in: its switch will live in the database, and this runs at
-      # boot, also of bin/migrate, before the table exists.
+      # Not phone sign-in: its switch is in the database, and this runs at boot,
+      # also of bin/migrate, before the table exists. Switching it on checks
+      # encryption instead (Identity::PhoneSignInGlobalSwitch).
       list << OTP_FLOWS if (flags::FLOWS - [ flags::PHONE_SIGN_IN ]).any? { |flow| flags.global(flow) }
       list << EMAIL_SIGN_IN if OrganizationAccess::Identity::SignInMethods.config[:email_otp] == true
       list

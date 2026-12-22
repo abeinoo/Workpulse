@@ -20,4 +20,48 @@ namespace :otp do
                   OrganizationAccess::Identity::Flags.enabled?(flow, business: business))
     end
   end
+
+  # Global phone sign-in switch (docs/architecture/phone_otp_sign_in.md §7).
+  #   OPERATOR="name" REASON="why" [ACTOR_ID=user_id] bin/rails otp:phone_sign_in:disable
+  namespace :phone_sign_in do
+    switch = lambda do
+      OrganizationAccess::Identity::PhoneSignInGlobalSwitch.new(operator: ENV["OPERATOR"], reason: ENV["REASON"],
+                                                                actor_id: ENV["ACTOR_ID"])
+    end
+    overridden_on = lambda do
+      Business.order(:id).select { |business| business.otp_flow_overrides["phone_sign_in"] == true }
+    end
+    report = lambda do |row|
+      puts "global phone sign-in: #{row.enabled ? 'ON' : 'OFF'} (generation #{row.generation}, since #{row.changed_at.iso8601})"
+      businesses = overridden_on.call
+      next if businesses.empty?
+
+      puts "Businesses with their own override ON: #{businesses.map { |b| "#{b.id} #{b.name}" }.join(', ')}."
+      puts "Their employees can sign in by phone whatever the global switch says. To stop them, run otp:flow[<id>,phone_sign_in,off,<owner_id>]."
+    end
+
+    desc "Switch phone sign-in ON for businesses without an override (OPERATOR, REASON, ACTOR_ID)"
+    task(enable: :environment) { report.call(switch.call.enable!) }
+
+    desc "Switch phone sign-in OFF globally and end every phone session (OPERATOR, REASON, ACTOR_ID)"
+    task(disable: :environment) { report.call(switch.call.disable!) }
+
+    desc "End every phone session and pending code, leaving the switch as it is (OPERATOR, REASON, ACTOR_ID)"
+    task end_all_sessions: :environment do
+      report.call(switch.call.end_all_sessions!)
+      puts "Every phone session and code issued before this moment is invalid."
+    end
+
+    desc "Show the global phone sign-in switch and what stops it from being offered"
+    task status: :environment do
+      row = PhoneSignInSwitch.current
+      row ? report.call(row) : puts("global phone sign-in: switch row MISSING (off for everybody)")
+      flags = OrganizationAccess::Identity::Flags
+      puts "trusted web origin: #{OrganizationAccess::Identity::PhoneSignInOrigin.trusted || 'NOT CONFIGURED (not offered)'}"
+      puts "encryption and a live phone channel: #{flags.phone_sign_in_ready? ? 'ready' : 'NOT READY (not offered)'}"
+      bypasses = OrganizationAccess::Identity::PhoneSignInDatabaseGuards.bypasses
+      puts "database role: #{bypasses.empty? ? 'cannot bypass the guards' : "CAN BYPASS THE GUARDS (#{bypasses.join('; ')})"}"
+      puts "offered: #{flags.phone_sign_in_offered?}"
+    end
+  end
 end

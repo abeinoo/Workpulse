@@ -14,8 +14,8 @@ module Api
     # * Api::AuthorizationEnforcement — fail-closed check that every 2xx action
     #                            went through Pundit (or is an explicit,
     #                            reasoned exemption)
-    # * Api::PhoneCookieRealm  — a request relying on the phone sign-in cookie is
-    #                            never treated as the HTML session's user
+    # * Api::PhoneCookieRealm  — the phone sign-in cookie: its own identity and
+    #                            CSRF rules, never the HTML session
     #
     # No business logic belongs here.
     class BaseController < ApplicationController
@@ -50,6 +50,8 @@ module Api
       # write and a native HTTP client does not (Origin, Sec-Fetch-*); outdated
       # browsers that might omit them are already refused by allow_browser.
       #
+      # The phone sign-in cookie has stricter rules of its own (PhoneCookieRealm).
+      #
       # Not checked: Bearer-token requests (no cookie, so no CSRF), requests
       # without a signed-in cookie session, and reads. A native cookie client's
       # write without a token is still accepted and logged (token design T6:
@@ -59,7 +61,7 @@ module Api
         # The method as sent (request.method), not as rewritten by a `_method`
         # override, so a POST overridden to GET is still checked as a write.
         return if %w[GET HEAD].include?(request.method)
-        return unless current_api_session.nil? && user_signed_in?
+        return unless credential_source == "devise_cookie"
         return if cookie_write_verified?
 
         if browser_request?

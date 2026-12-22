@@ -3,8 +3,7 @@
 # Written only through OrganizationAccess::ApiTokens services.
 class ApiSession < ApplicationRecord
   PLATFORMS = %w[ios android web other].freeze
-  # The last three belong to phone sign-in. Until its migration runs, the
-  # database refuses them (api_sessions_revoked_reason_check); nothing writes them.
+  # The last three end phone sign-in sessions only (PhoneSession, database triggers).
   REVOKE_REASONS = %w[logout logout_all admin_revoked refresh_reuse password_changed deactivated deleted
                       session_limit replaced_by_login
                       contact_changed business_deactivated feature_disabled].freeze

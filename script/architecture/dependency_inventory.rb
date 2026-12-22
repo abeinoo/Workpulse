@@ -206,7 +206,8 @@ module ArchitectureTools
     # (constants, not files: a model file maps through its constant).
     MODEL_OWNERS = {
       OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope BusinessRegistrationLink
-               RegistrationRequest ApiSession ApiAccessToken ApiRefreshToken ExternalIdentity ExternalIdentityNonce],
+               RegistrationRequest ApiSession ApiAccessToken ApiRefreshToken ExternalIdentity ExternalIdentityNonce
+               PhoneSignInSwitch],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest
                EvaluationTemplate EvaluationCriterion PerformanceReview PerformanceReviewScore PerformanceObservation
@@ -317,6 +318,10 @@ module ArchitectureTools
                     constants: /\AOrganizationAccess::ApiTokens(::|\z)/,
                     reason: "the staff API realm authenticates Bearer access tokens through the Organization & Access token service (PR #223, T-1…T-7)",
                     guard: "spec/requests/api/v1/token_authentication_spec.rb; this inventory (constant set)"),
+      Exception.new(id: "X-INFRA-PHONE-REALM", owner: INFRA, files: %r{\Aapp/controllers/concerns/api/phone_cookie_realm\.rb\z},
+                    constants: /\AOrganizationAccess::(ApiTokens(::CookieAuthenticator)?|Identity::(Flags|PhoneSignInOrigin))\z/,
+                    reason: "the staff API realm authenticates the phone sign-in cookie through the Organization & Access token service (phone sign-in D-1…D-3)",
+                    guard: "spec/requests/phone_otp_session_isolation_spec.rb; phone_otp_csrf_spec.rb; this inventory (constant set)"),
       Exception.new(id: "X-SK-CURRENCY", owner: SHARED, files: %r{\Aapp/helpers/application_helper\.rb\z},
                     constants: /\ABusiness::CURRENCIES\z/,
                     reason: "format_currency reads the business currency table (Shared Kernel money formatting, §15)",
@@ -569,14 +574,18 @@ module ArchitectureTools
       # or writer; the tables are dropped by the prepared migration
       # db/migrate_pending_approval/20261127100000 once it is approved and applied.
       "inventory_access_scopes" => IP, "inventory_access_scope_branches" => IP, "warehouse_assignments" => IP,
-      # Phone sign-in switch and generation events (M-P1): written by the database's own triggers.
-      "phone_sign_in_switch" => OA, "phone_sign_in_switch_events" => OA,
+      # Phone sign-in events (M-P1): written by the database's own triggers.
+      "phone_sign_in_switch_events" => OA,
       "phone_session_generation_events" => OA, "user_phone_session_generation_events" => OA
     }.freeze
     INFRA_TABLE_PREFIXES = %w[solid_queue_ solid_cache_ solid_cable_ active_storage_ action_text_ action_mailbox_ messaging_ verification_].freeze
 
+    # Models whose table is not the Rails plural.
+    MODEL_TABLES = { "PhoneSignInSwitch" => "phone_sign_in_switch" }.freeze # one row
+
     TABLE_OWNERS = MODEL_OWNERS.to_h do |model, domain|
-      table = defined?(ActiveSupport::Inflector) ? ActiveSupport::Inflector.tableize(model) : "#{model.downcase}s"
+      table = MODEL_TABLES[model]
+      table ||= defined?(ActiveSupport::Inflector) ? ActiveSupport::Inflector.tableize(model) : "#{model.downcase}s"
       [ table, { owner: domain, model: model } ]
     end.merge(NON_MODEL_TABLES.transform_values { |domain| { owner: domain, model: nil } }).freeze
 

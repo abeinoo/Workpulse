@@ -71,3 +71,57 @@ end
 RSpec.configure do |config|
   config.include PhoneSignInHelpers
 end
+
+# Phone sign-in through the API, as the browser application calls it.
+module PhoneSignInRequestHelpers
+  PHONE_ORIGIN = "http://app.test".freeze # config/phone_sign_in.yml, test
+
+  def phone_browser_headers(**extra) = { "Origin" => PHONE_ORIGIN, "Sec-Fetch-Site" => "same-origin", "Sec-Fetch-Mode" => "cors" }.merge(extra)
+
+  def phone_cookie_name = Api::PhoneCookieRealm.cookie_name
+
+  def set_cookie_lines = Array(response.headers["Set-Cookie"]).flat_map { |value| value.split("\n") }
+
+  # The two cookies that can sign somebody in to the HTML application.
+  def html_cookie_lines = set_cookie_lines.grep(/\A(_work_pulse_session|remember_user_token)=/)
+
+  def expect_no_html_cookies = expect(html_cookie_lines).to be_empty, html_cookie_lines.join("\n")
+
+  # Requests a code and returns [challenge_token, code]; code nil when nothing was sent.
+  def request_phone_code(number, headers: phone_browser_headers, **params)
+    Messaging::Adapters::Fake.clear!
+    perform_enqueued_jobs do
+      post "/api/v1/auth/phone_otp", params: { phone: number, **params }, headers: headers, as: :json
+    end
+    [ response.parsed_body.dig("data", "challenge_token"), otp_code_sent_to(number) ]
+  end
+
+  def verify_phone_session(token, code, headers: phone_browser_headers)
+    post "/api/v1/auth/phone_otp/session", params: { challenge_token: token, otp_code: code }, headers: headers, as: :json
+  end
+
+  def verify_phone_tokens(token, code, headers: {}, device: { platform: "ios", install_id: SecureRandom.uuid })
+    post "/api/v1/auth/phone_otp/tokens", params: { challenge_token: token, otp_code: code, device: device },
+                                          headers: headers, as: :json
+  end
+
+  # Signs in by phone in this example's browser; returns the CSRF token.
+  def phone_sign_in!(user)
+    verify_phone_session(*request_phone_code(user.phone_number))
+    expect(response).to have_http_status(:ok), response.body
+    response.parsed_body.dig("data", "csrf_token")
+  end
+
+  def phone_write_headers(csrf, **extra) = phone_browser_headers("X-CSRF-Token" => csrf, **extra)
+
+  def expect_phone_session_ended
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "details", 0, "code")).to eq("auth.api_session_ended")
+    expect(set_cookie_lines.grep(/\A#{Regexp.escape(phone_cookie_name)}=;/).size).to eq(1)
+    expect_no_html_cookies
+  end
+end
+
+RSpec.configure do |config|
+  config.include PhoneSignInRequestHelpers, type: :request
+end

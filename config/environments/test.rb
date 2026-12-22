@@ -28,6 +28,14 @@ Rails.application.configure do
   # Disable request forgery protection in test environment.
   config.action_controller.allow_forgery_protection = false
 
+  # End-to-end profile (WORK_PULSE_E2E=1, lib/deployment/e2e_profile.rb): the
+  # API's browser CSRF checks and the rate limits run, as in production.
+  if ENV["WORK_PULSE_E2E"] == "1"
+    config.action_controller.allow_forgery_protection = true
+    config.cache_store = :memory_store
+    config.active_job.queue_adapter = :async
+  end
+
   # Store uploaded files on the local file system in a temporary directory.
   config.active_storage.service = :test
 

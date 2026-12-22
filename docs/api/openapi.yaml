@@ -50,6 +50,17 @@ components:
       description: >-
         API access token (wpa_…, 15 minutes) from POST /api/v1/auth/tokens. Works on every staff /api/v1 endpoint and
         wins over a cookie on the same request; an invalid token is 401 and never falls back to the cookie.
+    phoneSessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-wp_phone_session
+      description: >-
+        API-only browser session set by POST /api/v1/auth/phone_otp/session (HttpOnly; plain-HTTP development uses the
+        name wp_phone_session). Works on every staff /api/v1 endpoint, wins over sessionCookie on the same request and
+        never signs in to the web app's pages. Every write needs the browser's own Origin and the session's
+        X-CSRF-Token (GET /api/v1/auth/phone_otp/csrf). When it is no longer valid the answer is 401 with
+        details[0].code = auth.api_session_ended and the cookie is cleared; the request is never answered as the
+        sessionCookie user.
     deviceToken:
       type: http
       scheme: bearer
@@ -179,7 +190,7 @@ components:
           type: object
           required: [realm, locale]
           properties:
-            realm: { type: string, enum: [cookie, token] }
+            realm: { type: string, enum: [cookie, token, api_cookie] }
             api_session_id: { type: [string, "null"] }
             locale: { type: string, enum: [en, ar] }
         features:
@@ -653,7 +664,7 @@ components:
       description: >-
         A one-time-code challenge. Never contains a code. Phone codes go by WhatsApp by default and fall back to SMS
         automatically on a definitive WhatsApp failure (same challenge and token, no resend consumed). Anonymous flows
-        (account activation) never disclose delivery progress: delivery_state is always "queued",
+        (account activation, phone sign-in) never disclose delivery progress: delivery_state is always "queued",
         delivery_channel equals channel, and expires_at is account-independent (see expires_at).
 
         Polling (status endpoints): while delivery_state is queued or submitted, poll every 5–10 seconds for at most
@@ -2322,6 +2333,159 @@ paths:
                     install_id: { type: string }
       responses:
         "201": { $ref: "#/components/responses/StandardOk" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/phone_otp:
+    post:
+      operationId: startPhoneOtpSignIn
+      tags: [Authentication]
+      summary: Passwordless sign-in — send a one-time code to a phone number
+      security: []
+      x-contract: standard
+      description: >-
+        phone is a complete E.164 number (+ and digits, no separators), otherwise 422 otp.invalid_destination. The
+        answer is the same for every well-formed number, whether or not an account can sign in with it: delivery_state
+        is always queued and delivery_channel the started channel. There is no status endpoint. channel is optional:
+        WhatsApp first, with an automatic SMS fallback. Other 422 codes: otp.invalid_channel,
+        otp.channel_unavailable. 429 otp.captcha_required. 404 while phone sign-in is not offered. 403 when an Origin
+        header is present and is not the web application's. Never cached. Rate limits: 5 / 15 minutes per IP + number,
+        10 / hour per number.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, pattern: '^\+[1-9][0-9]{6,14}$' }
+                channel: { type: string, enum: [whatsapp, sms] }
+                captcha_token: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/phone_otp/resend:
+    post:
+      operationId: resendPhoneOtpSignInCode
+      tags: [Authentication]
+      summary: Send a new phone sign-in code on the same challenge
+      security: []
+      x-contract: standard
+      description: >-
+        Cooldowns 60 / 120 / 300 seconds, 3 resends (switching the channel counts as one). 429 otp.cooldown with
+        Retry-After; 422 otp.resend_limit, otp.not_found, otp.invalid_channel or otp.channel_unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+                channel: { type: string, enum: [whatsapp, sms] }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/phone_otp/session:
+    post:
+      operationId: loginWithPhoneOtpSession
+      tags: [Authentication]
+      summary: Verify the phone code and start an API-only browser session
+      security: []
+      x-contract: standard
+      description: >-
+        200, data = { user, csrf_token }: user as POST /auth/login; csrf_token is this session's X-CSRF-Token. Sets the
+        phoneSessionCookie, replacing the browser's earlier phone session. It does not sign in to the web app's pages
+        and does not need GET /auth/csrf. 422 otp.invalid (wrong or expired code, or a number that cannot sign in),
+        otp.locked (5 wrong codes), otp.expired (30 minutes) or otp.not_found. 403 without the web application's own
+        Origin, before the code is read; native apps use /auth/phone_otp/tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token, otp_code]
+              properties:
+                challenge_token: { type: string }
+                otp_code: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+    delete:
+      operationId: logoutPhoneOtpSession
+      tags: [Authentication]
+      summary: End the phone sign-in session of this browser, and only that one
+      security: [{ phoneSessionCookie: [] }]
+      x-contract: standard
+      description: >-
+        data = { ended }: phone_api_session, or null when there was no valid phone session. Answers also while phone
+        sign-in is not offered. The web app's own session is not touched; DELETE /auth/logout ends that one and never
+        this one. Needs the web application's Origin and, with a valid session, its X-CSRF-Token; otherwise 403.
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/phone_otp/csrf:
+    get:
+      operationId: getPhoneOtpSessionCsrfToken
+      tags: [Authentication]
+      summary: The CSRF token of the current phone sign-in session
+      security: [{ phoneSessionCookie: [] }]
+      x-contract: standard
+      description: >-
+        data = { csrf_token }, to send as X-CSRF-Token on every write (for example after a page reload). Never cached.
+        Without a valid phone session: 401 auth.api_session_ended, or 404 while phone sign-in is not offered.
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/phone_otp/tokens:
+    post:
+      operationId: createApiTokensWithPhoneOtp
+      tags: [Authentication]
+      summary: Verify the phone code and issue API tokens (same body, lifetimes, refresh and logout as /auth/tokens)
+      security: []
+      x-contract: standard
+      description: >-
+        Same code check and refusals as /auth/phone_otp/session, for native apps (no Origin needed; a wrong one is 403):
+        201, data = { access_token, access_token_expires_at, refresh_token, refresh_token_expires_at, session: { id },
+        user }. 404 while API tokens or phone sign-in are off. The session ends when the phone number changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token, otp_code]
+              properties:
+                challenge_token: { type: string }
+                otp_code: { type: string }
+                device:
+                  type: object
+                  properties:
+                    name: { type: string }
+                    platform: { type: string, enum: [ios, android, web, other] }
+                    app_version: { type: string }
+                    install_id: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/StandardOk" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
         "404": { $ref: "#/components/responses/StandardFailure" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }

@@ -28,6 +28,9 @@ class Business < ApplicationRecord
 
   belongs_to :owner, class_name: "User", optional: true
 
+  # Phone sign-in generation: only database triggers change it (phone_otp_sign_in.md §8.6.4).
+  attr_readonly :phone_session_generation
+
   has_many :branches,              dependent: :destroy
   has_many :users,                 dependent: :destroy
   has_many :permission_roles,      dependent: :destroy

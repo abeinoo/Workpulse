@@ -15,6 +15,20 @@ approved on paper only: nothing is implemented, and T1–T104 are neither writte
 incomplete and has been changed; the design is not yet implemented. *Open*: an owner decision or a prerequisite outside
 this work remains.
 
+## 0. State after implementation (2026-12-21)
+
+The review below is kept as written before the code existed. Since then:
+
+- The code follows every *Corrected* finding; tests T1–T104 are written and run, except those in
+  [plan](phone_otp_implementation_plan.md) §0.4. Results: plan §0.3.
+- M-P1 was parsed, rehearsed and tested on a disposable PostgreSQL 16 (proposal §12).
+- The race and isolation tests have controls: without the locks, the generation comparison or the phone cookie, the unsafe
+  outcome appears.
+- **Found by the parity test and fixed:** starting with a number that no channel may deliver to ran extra statements when an
+  eligible account held it, which could reveal the account by timing.
+- **Still open:** SR-9 and SR-29 (R26: Production switch-on is refused in code, privileges are not separated), SR-12
+  (inherent), SR-26 (existing behaviour, not changed; a control test shows it), R25, R27.
+
 ## 1. Verdicts
 
 | Subject | Verdict |

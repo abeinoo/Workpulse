@@ -1,0 +1,17 @@
+# Phone sign-in on the API (docs/architecture/phone_otp_sign_in.md §8.5.1).
+#
+# trusted_origin — the only web origin accepted for the phone sign-in cookie,
+#   compared byte for byte with the Origin header. Production: approved by the
+#   owner (O9); changing it needs an owner decision, and it is used only while
+#   APP_HOST gives the same origin. Development and test may use plain HTTP.
+#
+# Whether phone sign-in is on is not configured here: the global switch is in
+# the database (bin/rails otp:phone_sign_in:status) and businesses can override it.
+development:
+  trusted_origin: <%= ENV.fetch("PHONE_SIGN_IN_ORIGIN", "http://localhost:3000") %>
+
+test:
+  trusted_origin: <%= ENV.fetch("PHONE_SIGN_IN_ORIGIN", "http://app.test") %>
+
+production:
+  trusted_origin: https://workpulse.info
