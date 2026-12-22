@@ -99,6 +99,40 @@ Design and behaviour: [`otp_channel_fallback.md`](otp_channel_fallback.md). Migr
 | CP-D | `channel` is optional for phone OTP requests (default WhatsApp when available); `delivery_state` (and `delivery_channel`) are added to OTP responses; OpenAPI and the pinned TypeScript client are updated |
 | CP-E | **Approved 2026-12-17 (D1–D5):** the Meta WhatsApp Cloud API webhook (`GET`/`POST /webhooks/meta/whatsapp`, verify token for GET, App Secret HMAC over the raw body for POST, no timestamp window — idempotent events instead; incoming messages acknowledged and dropped) and a Meta sending adapter that stays **disabled** (selected by no channel, not live-capable without credentials and an owner-approved template). Secrets in Rails credentials `messaging.meta_whatsapp.*`. **Not approved:** credentials, template name / language, deployment, the public callback URL, Meta app configuration, any SMS provider, real phone delivery, enabling OTP |
 
+## 4d. Phone one-time-code sign-in (owner-approved, 2026-12-21) — Phase A CLOSED, not implemented
+
+**Status: Phase A CLOSED (owner, 2026-12-21).** History: first closed on 2026-12-21; reopened the same day by the owner
+review, because the SR-2 isolation design was unsafe and several technical claims were wrong; closed again after the owner
+approved D-1…D-5 below. **Phase B, including writing M-P1 and rehearsing it on a disposable database, was authorized on 2026-12-21 (state: `phone_otp_implementation_plan.md` §0).** What is written,
+tested and rehearsed is recorded there only. Decision record:
+[`phone_otp_decision_package.md`](phone_otp_decision_package.md).
+
+Specification: [`phone_otp_sign_in.md`](phone_otp_sign_in.md) (decision tables §2.1–§2.8, §2.11; reviews
+§2.9–§2.10).
+Migration package (schema approved in principle, not written or executed):
+[`phone_otp_migration_proposal.md`](phone_otp_migration_proposal.md). Review:
+[`phone_otp_security_review.md`](phone_otp_security_review.md). Plan and traceability:
+[`phone_otp_implementation_plan.md`](phone_otp_implementation_plan.md).
+
+| ID | Decision (summary; the specification is authoritative) |
+|---|---|
+| CG-011-D1…D5 | Code-only phone sign-in; decoys; `legacy`/`verified` eligible; global switch off + per-business override; E.164 only; E2E via test-only retrieval |
+| Q1–Q10 | Phase A review (shared numbers, channel, no status endpoint, Q4 pending, HTML never authenticated, E2E outbox safeguards, no activation signal, email rate limits, notification deferred, SQL parity in CI) |
+| Option B, R1, R4–R6 | API-only cookie session; isolated coexisting identities; `api_cookie` realm; phone logout ends only the phone session; no dependency on the mobile token switch |
+| O1–O10 | Lifetimes 30 d idle sliding / 90 d absolute; audited endings for phone change, business deactivation and feature off; `auth.api_session_ended`; origin `https://workpulse.info` (V1–V6 pending); encryption/channel loss keeps live sessions; active business required |
+| R15, R18, R20 | Generation-based invalidation (global, business, user) bound at challenge issue; user generation; user event table |
+| **D-1** | **APPROVED.** Request-only phone API identity; no Warden/Devise authentication calls; no HTML session-cookie writes (SR-2). The earlier snapshot-and-restore proposal is superseded and stays recorded (specification §2.8, security review §2, §4) |
+| **D-2** | **APPROVED.** `__Host-` cookie prefix with `Secure`, `Path=/`, no `Domain` (SR-28). Supersedes `__Secure-` with `Path=/api/` |
+| **D-3** | **APPROVED with conditions.** Exact Origin validation instead of the Rails HTML session token for the phone cookie flow (SR-35). Mandatory: (1) reject missing, `null`, malformed or untrusted `Origin`; (2) exact approved HTTPS origin, never the request `Host`; (3) every cookie-authenticated phone API operation needing CSRF protection; (4) reject before any state change; (5) CORS alone is not a CSRF defence; (6) interaction with Fetch Metadata and `SameSite` documented (specification §8.5); (7) V1–V6 complete before any production deployment or activation |
+| **D-4** | **APPROVED.** Business event foreign key, `ON DELETE NO ACTION` (SR-25) |
+| **D-5** | **APPROVED.** Compatibility release before the migration and the feature; never roll back below it (SR-21, SR-33) |
+| **Open** | SR-26 (existing requests can restore an HTML session after logout); R25 (event retention); R26 (database privileges); R27 (future triggers) |
+| **Pending** | Q4 (number formats); V1–V6 (origin checks); `www` redirect (operator) |
+| **Not authorized** | Running M-P1 on Development, shared E2E, Staging or Production; any deployment or activation; merging the pull requests |
+
+D-1…D-5 (with a hyphen) in this section are the phone sign-in decisions of 2026-12-21. They are not CG-011-D1…D5 and not the
+platform decisions D-1 and D-2.
+
 ## 5. Implementation status (2026-12-11)
 
 Implemented, tested and **merged** to `main`; **not deployed** (no migration has been run on Development or

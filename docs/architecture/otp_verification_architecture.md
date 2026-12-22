@@ -16,11 +16,18 @@ for:
 - password recovery;
 - contact verification;
 - contact change;
-- self-registration with administrator approval.
+- self-registration with administrator approval;
+- passwordless sign-in for API clients, purpose `sign_in`: by email (`authentication_modernization.md` §4, built) and
+  by phone (`phone_otp_sign_in.md`, approved 2026-12-21, **not implemented**).
 
 Out of scope:
 
-- **Login stays password-only.** There is no OTP on every login and no mandatory 2FA.
+- ~~**Login stays password-only.**~~ **Superseded for API sign-in only.** Email codes (owner, 2026-12-19,
+  `authentication_modernization.md`) and phone codes (owner, 2026-12-21, CG-011-D1…D5, `phone_otp_sign_in.md`) sign an
+  API client in without a password. The WorkPulse **HTML** sign-in stays password-based and unchanged, and a phone
+  sign-in **never authenticates HTML views** (owner, Phase A review Q5; `phone_otp_sign_in.md` §8), as do
+  `/api/v1/auth/login`, `/api/v1/auth/tokens` and password confirmation of sensitive actions. There is still no OTP on
+  every login and no mandatory 2FA.
 - **Platform administrators** use TOTP on a separate identity (ADR D-2) and never use this engine.
 
 ## 2. Principles
@@ -585,6 +592,10 @@ personal data.
 - `flows.registration`
 - `flows.contact_verification`
 - `flows.contact_change`
+- `phone_sign_in` — approved 2026-12-21 (CG-011-D3), **not implemented yet**; its global value is **not** a YAML
+  flow but the audited database switch `phone_sign_in_switch` (R15, `phone_otp_sign_in.md` §7.1, §8.6.3); the
+  per-business override works as above; requires a live **phone** channel, and its endpoints answer 404 while it is
+  offered nowhere (`phone_otp_sign_in.md` §7)
 - `captcha.threshold`, `captcha.provider`
 
 Per-business overrides live in `Business#settings["otp_flows"]`. A flow is effectively enabled for a business only when
@@ -596,11 +607,33 @@ both of these hold:
 No business is ever switched over implicitly. Rollout is an explicit per-business setting after a live channel passes a
 delivery smoke test.
 
+### 16.1 Phone sign-in (CG-011, owner decisions 2026-12-21)
+
+Final, approved decisions, specified in `phone_otp_sign_in.md` (Phase A; not implemented):
+
+- **D1** unknown and ineligible numbers get a decoy and a generic answer; no message is sent for a decoy; phone
+  `sign_in` challenges never disclose delivery progress, real or decoy (masked like `UNDISCLOSED_DELIVERY_PURPOSES`,
+  while email `sign_in` keeps disclosing).
+- **D2** `legacy` and `verified` phone contacts are eligible, `unverified` is not; sign-in never changes the trust
+  state (no `legacy` → `verified` promotion).
+- **D3** global phone sign-in off by default (database switch, R15 — superseding the earlier YAML proposal);
+  per-business override as above; a business with the flow off
+  answers like an unknown number.
+- **D4** complete E.164 input only; no account is ever chosen arbitrarily; no phone record is modified. Tightened by the
+  Phase A review (Q1): any other **active** account holding the number (eligible, pending activation or `unverified`)
+  makes it a shared number and gets the decoy.
+- **D5** E2E in the `test` environment against the synthetic E2E database with the fake adapters; codes reach the test
+  runner only through a test-only mechanism outside the application API (the one approved exception to principle 3,
+  limited to that profile, with the Q6 safeguards of §14 of the spec).
+- **Q5 (Phase A review)** a phone sign-in creates API tokens or an API-only browser session; it never writes the Devise
+  session that HTML views use (§8 of the spec).
+
 ## 17. Testing guards
 
 - Boundary specs (§3).
 - Tenant registry.
-- Enumeration-parity request specs (real vs decoy: status, body, visible limits).
+- Enumeration-parity request specs (real vs decoy: status, body, visible limits); for phone sign-in also the SQL
+  statement count at start (`phone_otp_sign_in.md` §14).
 - Two-connection concurrency specs: verify/verify, consume/consume, deactivate during verification, contact change
   during verification.
 - Leakage specs: database, job arguments, logs, responses.

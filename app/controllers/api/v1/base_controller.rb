@@ -14,6 +14,8 @@ module Api
     # * Api::AuthorizationEnforcement — fail-closed check that every 2xx action
     #                            went through Pundit (or is an explicit,
     #                            reasoned exemption)
+    # * Api::PhoneCookieRealm  — a request relying on the phone sign-in cookie is
+    #                            never treated as the HTML session's user
     #
     # No business logic belongs here.
     class BaseController < ApplicationController
@@ -23,6 +25,7 @@ module Api
       include Api::Pagination
       include Api::RequestContext
       include Api::AuthorizationEnforcement
+      include Api::PhoneCookieRealm
 
       skip_before_action :verify_authenticity_token
       # Token realm (PR #223, T-1…T-7): a `Authorization: Bearer wpa_…` access

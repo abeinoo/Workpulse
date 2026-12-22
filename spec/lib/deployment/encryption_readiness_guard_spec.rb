@@ -52,6 +52,13 @@ RSpec.describe Deployment::EncryptionReadinessGuard do
       expect(described_class.features).to eq([ api_tokens, described_class::OTP_FLOWS ])
     end
 
+    it "never asks for the phone sign-in switch (it will live in a table that may not exist at boot)" do
+      switch
+      described_class.features
+      expect(OrganizationAccess::Identity::Flags).not_to have_received(:global).with("phone_sign_in")
+      expect(OrganizationAccess::Identity::Flags).to have_received(:global).with("registration")
+    end
+
     it "matches the committed production configuration: email sign-in only (API tokens and OTP flows off)" do
       production_auth = Rails.application.config_for(:authentication, env: "production")
       expect(production_auth[:email_otp]).to be(true)

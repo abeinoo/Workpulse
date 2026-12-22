@@ -6,7 +6,15 @@ module OrganizationAccess
     # business only when it is switched on AND at least one live Messaging
     # channel exists that the flow can use.
     module Flags
-      FLOWS = %w[password_recovery account_activation registration contact_verification contact_change].freeze
+      # Phone sign-in on the API (docs/architecture/phone_otp_sign_in.md). This
+      # release only knows its name, so that a stored business override survives
+      # every write of the other flows. The flow is off for everybody, whatever
+      # config or an override says, without a database read, and it cannot be
+      # switched on (FlagChange).
+      PHONE_SIGN_IN = "phone_sign_in".freeze
+
+      FLOWS = (%w[password_recovery account_activation registration contact_verification contact_change] +
+               [ PHONE_SIGN_IN ]).freeze
 
       module_function
 
@@ -21,6 +29,8 @@ module OrganizationAccess
       end
 
       def switched_on?(flow, business)
+        return false if flow.to_s == PHONE_SIGN_IN
+
         override = business.otp_flow_overrides[flow.to_s]
         override.nil? ? global(flow) : override == true
       end
@@ -46,7 +56,7 @@ module OrganizationAccess
         candidates.select { |channel| Messaging.live?(channel) && Messaging.available?(channel) }
       end
 
-      def global(flow) = config.dig(:flows, flow.to_sym) == true
+      def global(flow) = flow.to_s != PHONE_SIGN_IN && config.dig(:flows, flow.to_sym) == true
 
       def captcha_distinct_identifiers_per_ip = Integer(config.dig(:captcha, :distinct_identifiers_per_ip_per_hour))
       def captcha_starts_per_identifier = Integer(config.dig(:captcha, :starts_per_identifier_per_hour))
