@@ -99,7 +99,7 @@ module Api
 
       def authenticate_api_token
         token = bearer_access_token
-        return if token.nil?
+        return if token.nil? || phone_realm? # a phone-realm request never uses a Bearer token
 
         return render_invalid_api_token unless OrganizationAccess::ApiTokens.enabled?
 
