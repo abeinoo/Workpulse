@@ -1739,9 +1739,35 @@ decoy classes being slightly faster). A British number costs more to parse and r
 unknown number (no candidate rows to instantiate and check) is **not** equalized: doing so would mean running the rule
 on a stand-in account, which this review did not do without the owner.
 
-**After the fix.** Pending: the 1-thread run completed (data collected under normal load); its analysis and the 3- and
-5-thread runs could not finish because the machine was saturated by unrelated processes (load average 13–32), which
-makes timing meaningless. To be completed before activation; §15.3 is **not passed**.
+**After the fix, 1 thread** (2,000 rounds, server-side, δ = 1 ms; measured before the machine became loaded):
+
+| Class | Reference | Median diff 90 % CI | Trimmed-mean diff 90 % CI | p90 diff | Classifier | Verdict |
+|---|---|---|---|---|---|---|
+| eligible_legacy | eligible | [−0.167, +0.192] | [−0.151, +0.164] | −0.142 | 49.2 % | PASS |
+| unknown | eligible | [−0.390, −0.032] | [−0.324, +0.029] | +2.201 | 52.1 % | FAIL (p90) |
+| inactive | eligible | [−0.200, +0.183] | [−0.101, +0.228] | +2.216 | 51.0 % | FAIL (p90) |
+| pending | eligible | [+0.091, +0.413] | [+0.096, +0.450] | +2.496 | 53.0 % | FAIL (p90) |
+| unverified | eligible | [−0.211, +0.141] | [−0.083, +0.276] | +2.105 | 53.0 % | FAIL (p90) |
+| flow_off | eligible | [−0.146, +0.192] | [−0.071, +0.259] | +1.538 | 50.0 % | PASS |
+| inactive_business | eligible | [+0.033, +0.311] | [+0.051, +0.386] | +2.397 | 52.4 % | FAIL (p90) |
+| shared | eligible | [−0.093, +0.237] | [−0.089, +0.249] | +2.229 | 51.6 % | FAIL (p90) |
+| shared_with_pending | eligible | [−0.089, +0.217] | [−0.000, +0.344] | +2.447 | 52.5 % | FAIL (p90) |
+| shared_with_unverified | eligible | [−0.061, +0.209] | [−0.055, +0.276] | +1.796 | 52.4 % | PASS |
+| undeliverable | undeliverable_unknown | [+0.429, +0.902] | [+0.480, +0.874] | +1.250 | 53.9 % | PASS |
+
+Eligible: median 15.9 ms, p90 23.4 ms. **Overall: FAIL.**
+
+**Reading.** The fix removed the central gap: every median and trimmed-mean interval now lies inside ±0.45 ms (unknown
+moved from about −0.8 ms to about −0.2 ms) and no classifier exceeds 53 %. What fails is the tail: the decoy classes'
+90th percentile is about 2.2 ms above the eligible one (eligible_legacy, also real, matches eligible). The cause is not
+established; candidates are allocation and garbage-collection differences between the real and decoy paths and the
+in-process delivery job of the E2E profile. The p90 difference has no confidence interval in the pre-registered method,
+so part of it may be noise; a repeat run would show.
+
+**Not done:** the 3- and 5-thread runs after the fix. The machine was saturated by unrelated processes (load average
+13–32) from about 11:30 on 2026-12-22, so the run was stopped; timing under that load is meaningless. §15.3 is **not
+passed**; activation stays blocked on it. Next steps: repeat at 1, 3 and 5 threads on a quiet machine; if the tail
+persists, profile allocations on both paths (§6.1); a wider margin only with owner approval (§15.3 step 7).
 
 ### 15.4 E2E (3asb, after Phase B)
 

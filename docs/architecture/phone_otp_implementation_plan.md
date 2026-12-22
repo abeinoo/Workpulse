@@ -81,11 +81,11 @@ The complete suite was not run locally; CI runs it on each pull request.
 
 | Item | State |
 |---|---|
-| Timing diagnostics (§15.3) | Run on the disposable cluster (method §15.3.1, results §15.3.2). The first run **failed**; the §6.1 symmetric-work fix followed |
+| Timing diagnostics (§15.3) | Run on the disposable cluster (method §15.3.1, results §15.3.2). The first run **failed**; after the §6.1 fix the central differences pass but the p90 criterion still **fails** (1 thread); 3- and 5-thread runs not done (machine load). Not passed |
 | §6.1 fix | `PhoneSignIn#start` asks deliverability for every number; `Verification.issue` repeats, for a phone sign-in decoy, the channel routing and the destination encryption a real start does, and discards them. No query, write or answer changes. Spec: `phone_sign_in_spec.rb` ("does the same deliverability and encryption work …") |
 | M-P1 review | Merged file re-rehearsed; preflight, lock risk, rollback limits, sequence and approval checkpoint: proposal §13. **Not run anywhere shared** |
 | Decision register | Specification §20; nothing approved |
-| T86 / E2E (§15.4) | 3asb `feature/phone-otp-sign-in`, `e2e/phone-sign-in.spec.ts`, against Rails `test` + E2E profile on the disposable cluster |
+| T86 / E2E (§15.4) | 3asb `feature/phone-otp-sign-in`, `e2e/phone-sign-in.spec.ts`, against Rails `test` + E2E profile on the disposable cluster: **3 of 3 passed** (unknown-number parity and no code; sign-in, cookie `HttpOnly`/`SameSite=Strict`, realm header on `/me`, no Rails token, reload, sign-out through `DELETE phone_otp/session` with the phone token; realm kept on `401 auth.api_session_ended`) |
 
 **Behaviour of the compatibility release worth knowing**
 
