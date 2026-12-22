@@ -172,6 +172,58 @@ RSpec.describe "Phone sign-in cookie on a release without phone sign-in", type: 
     ActiveSupport::Notifications.unsubscribe(subscriber)
   end
 
+  describe "a request that names the phone realm (#{Api::PhoneCookieRealm::REALM_HEADER})" do
+    let(:marker) { { Api::PhoneCookieRealm::REALM_HEADER => "api_cookie" } }
+
+    # A real sign-in with "remember me", then the browser restarts: the session
+    # cookie and the phone cookie (both end with the browser) are gone, the
+    # remember cookie is not.
+    def restarted_browser!
+      html_user.update!(password: "secret-pass-1", password_confirmation: "secret-pass-1")
+      post "/users/sign_in", params: { user: { login: html_user.email, password: "secret-pass-1", remember_me: "1" } }
+      expect(cookies["remember_user_token"]).to be_present
+      cookies.delete("_work_pulse_session")
+      cookies.delete(cookie_name)
+    end
+
+    it "answers 401 without the cookie after a browser restart, never as the HTML user" do
+      Rails.application.reload_routes_unless_loaded
+      restarted_browser!
+      get "/api/v1/me", headers: marker, as: :json
+
+      expect_phone_sign_in_ended
+      expect(response.body).not_to include(html_user.email)
+      expect(session_cookie_written?).to be(false)
+      expect(set_cookies.grep(/\Aremember_user_token=/)).to be_empty
+    end
+
+    it "control: the same request without the header acts as the HTML user (the defect being prevented)" do
+      Rails.application.reload_routes_unless_loaded
+      restarted_browser!
+      get "/api/v1/me", as: :json
+      expect(api_data.dig("user", "id")).to eq(html_user.id)
+    end
+
+    it "is refused with any value, with a cookie, and with a Bearer token" do
+      html_session!
+      [ { headers: { Api::PhoneCookieRealm::REALM_HEADER => "other" } }, { headers: marker, cookie: true },
+        { headers: marker.merge("Authorization" => "Bearer wpa_whatever") } ].each do |request|
+        hold_phone_cookie if request[:cookie]
+        get "/api/v1/me", headers: request[:headers], as: :json
+        expect_phone_sign_in_ended
+        cookies.delete(cookie_name)
+      end
+    end
+
+    it "keeps public actions and HTML pages unchanged" do
+      get "/api/v1/auth/csrf", headers: marker, as: :json
+      expect_standard_success
+      html_session!
+      get "/", headers: marker
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
   it "recognises only its own environment's cookie name" do
     expect(Api::PhoneCookieRealm.cookie_name(env: "production".inquiry)).to eq("__Host-wp_phone_session")
     expect(Api::PhoneCookieRealm.cookie_name(env: "development".inquiry)).to eq("wp_phone_session")

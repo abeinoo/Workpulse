@@ -8,9 +8,15 @@ module Api
   # another person — so an API request that relies on it is refused instead:
   # 401 `auth.api_session_ended`, and the cookie is cleared.
   #
+  # The same holds for a request that names the phone realm in REALM_HEADER,
+  # with or without the cookie: a browser drops the cookie when it restarts,
+  # while the HTML "remember me" cookie survives, so the cookie's absence must
+  # never let such a request fall back to the HTML user.
+  #
   # Such a request never reads, sets or clears Warden and never writes the
   # Rails session cookie. Bearer requests and the public actions below ignore
-  # the phone cookie and behave exactly as before. HTML pages never read it.
+  # the phone cookie and behave exactly as before. HTML pages never read the
+  # cookie or the header.
   #
   # Include after Api::ErrorHandling (its authenticate_user! must be found second).
   module PhoneCookieRealm
@@ -20,6 +26,13 @@ module Api
     # name without it. Each environment recognises its own name only.
     PRODUCTION_COOKIE = "__Host-wp_phone_session".freeze
     LOCAL_COOKIE      = "wp_phone_session".freeze
+
+    # Sent by the web client on every API request it makes for a phone sign-in.
+    # Not a credential: it can only make a request answer as the phone session
+    # or be refused, never as anybody else. The value is `api_cookie` (the realm
+    # of GET /me); any value counts, so a request that names a realm never falls
+    # back to another one.
+    REALM_HEADER = "X-WorkPulse-Auth-Realm".freeze
 
     # Actions that never act for a signed-in user (plus the cookie logout,
     # which ends only the HTML session). Any other action is treated as
@@ -59,7 +72,7 @@ module Api
     # callback can load the session. `skip` makes the session middleware write
     # no session cookie; it is never unset, so nothing can undo it.
     def process_action(*)
-      @phone_realm = phone_cookie_presented? && !bearer_access_token && !public_api_action?
+      @phone_realm = !public_api_action? && (phone_realm_requested? || (phone_cookie_presented? && !bearer_access_token))
       request.session_options[:skip] = true if @phone_realm
       super
     end
@@ -67,6 +80,8 @@ module Api
     def phone_realm? = @phone_realm == true
 
     def phone_cookie_presented? = request.cookies.key?(PhoneCookieRealm.cookie_name)
+
+    def phone_realm_requested? = !request.get_header("HTTP_X_WORKPULSE_AUTH_REALM").nil?
 
     def public_api_action?
       return false unless PUBLIC_ACTIONS[controller_path.delete_prefix("api/v1/")]&.include?(action_name)
