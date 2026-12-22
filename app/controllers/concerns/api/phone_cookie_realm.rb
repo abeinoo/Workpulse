@@ -2,16 +2,19 @@ module Api
   # The phone sign-in realm of /api/v1 (docs/architecture/phone_otp_sign_in.md
   # §8.4, §8.5; D-1, D-2, D-3).
   #
-  # A request is in the realm when it goes to a phone sign-in endpoint, or when it
-  # carries the phone cookie, no Bearer token, and its action is not public. Its
-  # user comes from that cookie only, for this request only:
+  # A request is in the realm when it goes to a phone sign-in endpoint, or when
+  # its action is not public and it either names the realm in REALM_HEADER or
+  # carries the phone cookie without a Bearer token. Its user comes from that
+  # cookie only, for this request only:
   #
   #   * Warden and Devise are never called, and the Rails session cookie is never
   #     written, so nothing here can sign anybody in to the HTML application, or
   #     bring back an HTML session that ended meanwhile;
-  #   * an invalid cookie is answered 401 `auth.api_session_ended` and cleared. It
-  #     never falls back to the HTML session of the same browser, which may
-  #     belong to another person;
+  #   * an invalid or missing cookie is answered 401 `auth.api_session_ended`
+  #     (and cleared). It never falls back to the HTML session of the same
+  #     browser, which may belong to another person. The cookie ends with the
+  #     browser while the HTML "remember me" cookie does not, which is why the
+  #     web client names the realm instead of relying on the cookie's presence;
   #   * writes need the exact trusted Origin AND the phone session's own CSRF
   #     token, from every client; there is no exemption for native ones.
   #
@@ -29,6 +32,13 @@ module Api
     # name without it. Each environment recognises its own name only.
     PRODUCTION_COOKIE = "__Host-wp_phone_session".freeze
     LOCAL_COOKIE      = "wp_phone_session".freeze
+
+    # Sent by the web client on every API request it makes for a phone sign-in.
+    # Not a credential: it can only make a request answer as the phone session
+    # or be refused, never as anybody else. The value is `api_cookie` (the realm
+    # of GET /me); any value counts, so a request that names a realm never falls
+    # back to another one.
+    REALM_HEADER = "X-WorkPulse-Auth-Realm".freeze
 
     # Actions that never act for a signed-in user (plus the cookie logout,
     # which ends only the HTML session). Any other action is treated as
@@ -96,7 +106,8 @@ module Api
     # no session cookie; it is never unset, so nothing can undo it.
     def process_action(*)
       @phone_endpoint = PHONE_ENDPOINTS[action_name] if realm_controller == PHONE_CONTROLLER
-      @phone_realm = !@phone_endpoint.nil? || (phone_cookie_presented? && !bearer_access_token && !public_api_action?)
+      @phone_realm = !@phone_endpoint.nil? ||
+                     (!public_api_action? && (phone_realm_requested? || (phone_cookie_presented? && !bearer_access_token)))
       if @phone_realm
         request.session_options[:skip] = true
         request.env["workpulse.credential_source"] = phone_cookie_used? ? "phone_cookie" : "none"
@@ -111,6 +122,8 @@ module Api
     def phone_cookie_used? = @phone_endpoint.nil? || %i[session logout].include?(@phone_endpoint)
 
     def phone_cookie_presented? = request.cookies.key?(PhoneCookieRealm.cookie_name)
+
+    def phone_realm_requested? = !request.get_header("HTTP_X_WORKPULSE_AUTH_REALM").nil?
 
     def realm_controller = controller_path.delete_prefix("api/v1/")
 
@@ -132,9 +145,8 @@ module Api
       user_signed_in? ? "devise_cookie" : "none"
     end
 
-    # A Bearer token means nothing on the phone endpoints, and there is none on
-    # any other request of the realm.
-    def authenticate_api_token = phone_realm? ? nil : super
+    # A Bearer token is never used in the realm: BaseController#authenticate_api_token
+    # checks phone_realm? (a definition here would be shadowed by that one).
 
     # ── The gate ─────────────────────────────────────────────────────────────
     #
@@ -224,8 +236,8 @@ module Api
       ActiveSupport::SecurityUtils.secure_compare(request.get_header("HTTP_X_CSRF_TOKEN").to_s, expected)
     end
 
-    # Applied above for the phone cookie, to native clients too.
-    def verify_browser_cookie_write = phone_realm? ? nil : super
+    # BaseController#verify_browser_cookie_write checks Devise cookie writes only
+    # (credential_source), so it never applies here; the gate above does.
 
     # ApplicationController would sign the HTML user out.
     def ensure_active_user
