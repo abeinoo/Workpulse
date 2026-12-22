@@ -13,11 +13,16 @@ module Api
       #
       # It never creates a Devise session: HTML pages stay signed out. Origin,
       # CSRF, the cookie and `no-store` are handled by Api::PhoneCookieRealm.
-      # 404 while phone sign-in is offered nowhere. Nothing tells whether a
-      # number has an account; there is no status endpoint on purpose.
+      # 404 while phone sign-in is offered nowhere. Before a valid code nothing
+      # tells whether a number has an account; there is no status endpoint on
+      # purpose. After a valid code that signs nobody in, the account outcome of
+      # the proven number is answered as for email (AccountOutcomes: 422
+      # auth.no_account with join / create workspace next steps, …; §4.5,
+      # owner decision 2026-12-22).
       class PhoneOtpsController < BaseController
         standard_api_contract!
         include OtpResponses
+        include AccountOutcomes
         include LoginPayload
         include TokenResponse
 
@@ -103,7 +108,11 @@ module Api
           result = flow.verify(public_id: challenge_public_id(PURPOSE), otp_code: params.require(:otp_code), &issue)
           return result.record if result.ok?
 
-          render_otp_failure(result)
+          if account_outcome?(result.error)
+            render_account_outcome(result.error, account: result.record)
+          else
+            render_otp_failure(result)
+          end
           nil
         end
 

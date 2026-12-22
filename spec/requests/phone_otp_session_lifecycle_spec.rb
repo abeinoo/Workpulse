@@ -285,12 +285,18 @@ RSpec.describe "Phone sign-in session lifecycle", type: :request do
 
       token, code = request_phone_code(user.phone_number)
       expect(response).to have_http_status(:accepted)
-      expect(code.present?).to eq(effective)
-      next unless effective
-
+      expect(code).to be_present # §2.12: the number is proven first, whatever the flag
       verify_phone_session(token, code)
-      get "/api/v1/me", as: :json
-      expect(response).to have_http_status(:ok)
+      if effective
+        get "/api/v1/me", as: :json
+        expect(response).to have_http_status(:ok)
+      else
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.parsed_body.dig("error", "details", 0, "code")).to eq("auth.account_unavailable")
+        expect(ApiSession.count).to eq(0)
+        get "/api/v1/me", as: :json
+        expect(response).to have_http_status(:unauthorized)
+      end
     end
   end
 

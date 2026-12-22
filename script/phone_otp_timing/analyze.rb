@@ -14,6 +14,7 @@
 #   * PASS when both intervals lie inside [-δ, +δ] and the p90 difference inside
 #     [-2δ, +2δ]; INCONCLUSIVE when an interval is wider than δ (more rounds needed,
 #     never a pass); FAIL otherwise. δ = 1 ms, fixed before the run;
+#   * reported only, not a criterion: the 95th percentiles and their difference;
 #   * a threshold classifier trained on the even rounds and tested on the odd ones
 #     must not tell the class from an eligible start more than 55 % of the time.
 require "csv"
@@ -92,7 +93,7 @@ COUNTRY_PAIRS.each do |name, reference|
   references.delete(reference)
 end
 
-HEADER = "| Class | reference | n | median ms | p90 ms | median diff 90 % CI | trimmed-mean diff 90 % CI | p90 diff | classifier | verdict |"
+HEADER = "| Class | reference | n | median ms | p90 ms | p95 ms | median diff 90 % CI | trimmed-mean diff 90 % CI | p90 diff | p95 diff | classifier | verdict |"
 
 def compare(name, reference, by_round, random)
   values = by_round.values.map { |round| round.fetch(name) }
@@ -101,6 +102,7 @@ def compare(name, reference, by_round, random)
   sorted = values.sort
   median_ci, trimmed_ci = bootstrap_intervals(diffs, random)
   p90_diff = quantile(sorted, 0.9) - quantile(base.sort, 0.9)
+  p95_diff = quantile(sorted, 0.95) - quantile(base.sort, 0.95) # reported only
   train, test = by_round.keys.sort.partition(&:even?)
   accuracy = classifier_accuracy(train.map { |r| by_round[r][reference] }, train.map { |r| by_round[r][name] },
                                  test.map { |r| by_round[r][reference] }, test.map { |r| by_round[r][name] })
@@ -111,15 +113,15 @@ def compare(name, reference, by_round, random)
       "PASS"
     else "FAIL"
     end
-  puts "| #{name} | #{reference} | #{values.size} | #{format('%.3f', median(values))} | #{format('%.3f', quantile(sorted, 0.9))} | " \
-       "[#{fmt(median_ci[0])}, #{fmt(median_ci[1])}] | [#{fmt(trimmed_ci[0])}, #{fmt(trimmed_ci[1])}] | #{fmt(p90_diff)} | " \
+  puts "| #{name} | #{reference} | #{values.size} | #{format('%.3f', median(values))} | #{format('%.3f', quantile(sorted, 0.9))} | #{format('%.3f', quantile(sorted, 0.95))} | " \
+       "[#{fmt(median_ci[0])}, #{fmt(median_ci[1])}] | [#{fmt(trimmed_ci[0])}, #{fmt(trimmed_ci[1])}] | #{fmt(p90_diff)} | #{fmt(p95_diff)} | " \
        "#{format('%.1f', accuracy * 100)} % | #{verdict} |"
   verdict
 end
 
 puts HEADER
-puts "|---|---|---|---|---|---|---|---|---|---|"
-puts "| eligible | — | #{eligible.size} | #{format('%.3f', median(eligible))} | #{format('%.3f', quantile(eligible.sort, 0.9))} | — | — | — | — | — |"
+puts "|---|---|---|---|---|---|---|---|---|---|---|---|"
+puts "| eligible | — | #{eligible.size} | #{format('%.3f', median(eligible))} | #{format('%.3f', quantile(eligible.sort, 0.9))} | #{format('%.3f', quantile(eligible.sort, 0.95))} | — | — | — | — | — | — |"
 verdicts = references.filter_map do |name, reference|
   next if name == "eligible"
 

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -3299,7 +3299,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_100000) do
     t.check_constraint "deliveries_count >= 0", name: "verification_challenges_deliveries_count_check"
     t.check_constraint "delivery_channel IS NULL OR (delivery_channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying, 'email'::character varying]::text[]))", name: "verification_challenges_delivery_channel_check"
     t.check_constraint "delivery_state IS NULL OR (delivery_state::text = ANY (ARRAY['queued'::character varying, 'submitted'::character varying, 'delivered'::character varying, 'failed'::character varying]::text[]))", name: "verification_challenges_delivery_state_check"
-    t.check_constraint "num_nonnulls(feature_generation, business_generation, user_generation) =\nCASE\n    WHEN purpose::text = 'sign_in'::text AND (channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying]::text[])) AND NOT decoy THEN 3\n    ELSE 0\nEND", name: "verification_challenges_phone_sign_in_generations"
+    t.check_constraint "\nCASE\n    WHEN purpose::text = 'sign_in'::text AND (channel::text = ANY (ARRAY['sms'::character varying, 'whatsapp'::character varying]::text[])) AND NOT decoy THEN num_nonnulls(feature_generation, business_generation, user_generation) = 3 OR num_nonnulls(feature_generation, business_generation, user_generation) = 0 AND subject_id IS NULL AND subject_type IS NULL AND business_id IS NULL\n    ELSE num_nonnulls(feature_generation, business_generation, user_generation) = 0\nEND", name: "verification_challenges_phone_sign_in_generations"
     t.check_constraint "purpose::text = ANY (ARRAY['account_activation'::character varying, 'password_recovery'::character varying, 'contact_verification'::character varying, 'contact_change'::character varying, 'registration'::character varying, 'sign_in'::character varying]::text[])", name: "verification_challenges_purpose_check"
     t.check_constraint "resends_count >= 0 AND resends_count <= 3", name: "verification_challenges_resends_check"
     t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'verified'::character varying, 'consumed'::character varying, 'expired'::character varying, 'locked'::character varying, 'cancelled'::character varying]::text[])", name: "verification_challenges_status_check"

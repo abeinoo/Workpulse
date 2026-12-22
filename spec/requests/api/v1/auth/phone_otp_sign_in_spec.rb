@@ -117,8 +117,10 @@ RSpec.describe "Phone one-time-code sign-in API", type: :request do
       expect(entry.metadata).to include("method" => "phone_otp", "realm" => "api_cookie")
     end
 
-    it "never touches the trust state of the number" do
-      user.update_columns(phone_number_status: "legacy")
+    it "marks a legacy number verified on sign-in (§2.12 point 6), and leaves a verified one as it was" do
+      user.update_columns(phone_number_status: "legacy", phone_number_verified_at: nil)
+      phone_sign_in!(user)
+      expect(user.reload).to have_attributes(phone_number_status: "verified", phone_number_verified_at: be_present)
       expect { phone_sign_in!(user) }.not_to(change { user.reload.attributes.slice("phone_number_status", "phone_number_verified_at") })
     end
 
@@ -198,6 +200,7 @@ RSpec.describe "Phone one-time-code sign-in API", type: :request do
     end
 
     it "never signs in with a decoy, whatever the code" do
+      allow(Messaging).to receive(:deliverable?).and_return(false) # §2.12: only an undeliverable number gets a decoy
       token, code = request_phone_code("+201055555555")
       expect(code).to be_nil
       4.times do
@@ -217,6 +220,72 @@ RSpec.describe "Phone one-time-code sign-in API", type: :request do
       other = OrganizationAccess::Identity::ChallengeToken.generate(Verification::Challenge.last.public_id, purpose: "sign_in")
       verify_phone_session(other, code)
       expect_otp_refusal("otp.not_found")
+    end
+  end
+
+  # Owner decision 2026-12-22 (§2.12, §4.5): the phone is proven first; only then
+  # is the account outcome answered, with the email sign-in contract.
+  describe "after a valid code" do
+    let(:unknown) { "+201099990078" }
+
+    def phone_cookie_set? = Array(response.headers["Set-Cookie"]).join("\n").include?("#{phone_cookie_name}=") &&
+                            !Array(response.headers["Set-Cookie"]).join("\n").include?("#{phone_cookie_name}=;")
+
+    it "answers no_account with the join / create next steps for a number nobody holds, issuing and creating nothing" do
+      token, code = request_phone_code(unknown)
+      expect(code).to match(/\A\d{6}\z/)
+      expect(phone_cookie_set?).to be(false) # nothing before the code
+      expect { verify_phone_session(token, code) }
+        .not_to change { [ User.count, Business.count, ApiSession.count, RegistrationRequest.count ] }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "details", 0)).to eq(
+        "code" => "auth.no_account",
+        "next_steps" => [ { "action" => "join_workspace", "available" => true, "requires" => "registration_link" },
+                          { "action" => "create_workspace", "available" => false } ]
+      )
+      expect(response.parsed_body["data"]).to be_nil
+      expect(response.headers["Cache-Control"]).to include("no-store")
+      expect(phone_cookie_set?).to be(false)
+      expect_no_html_cookies
+      verify_phone_session(token, code)
+      expect(error_code).to eq("otp.invalid") # single use
+    end
+
+    it "answers no_account on the tokens endpoint too" do
+      enable_api_tokens
+      token, code = request_phone_code(unknown)
+      verify_phone_tokens(token, code)
+      expect(error_code).to eq("auth.no_account")
+      expect(ApiSession.count).to eq(0)
+    end
+
+    it "signs in an account whose number was unverified, and makes it verified" do
+      user.update_columns(phone_number_status: "unverified", phone_number_verified_at: nil)
+      token, code = request_phone_code(number)
+      verify_phone_session(token, code)
+      expect(response).to have_http_status(:ok)
+      expect(user.reload).to have_attributes(phone_number_status: "verified", phone_number_verified_at: be_present)
+      get "/api/v1/me", as: :json
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "answers an inactive and a pending account explicitly, without a session" do
+      user.update_columns(active: false)
+      verify_phone_session(*request_phone_code(number))
+      expect(error_code).to eq("auth.account_inactive")
+      user.update_columns(active: true, encrypted_password: "")
+      verify_phone_session(*request_phone_code(number))
+      expect(error_code).to eq("auth.account_pending_activation")
+      expect(response.parsed_body.dig("error", "details", 0, "next_steps").map { |step| step["action"] }).to eq([ "activate_account" ])
+      expect(ApiSession.count).to eq(0)
+    end
+
+    it "answers a wrong code the same way for every number, before anything about an account" do
+      [ number, unknown ].each do |value|
+        token, = request_phone_code(value)
+        verify_phone_session(token, "000000")
+        expect_otp_refusal("otp.invalid")
+      end
     end
   end
 
@@ -240,9 +309,15 @@ RSpec.describe "Phone one-time-code sign-in API", type: :request do
       phone_user!("+201099999999", status: "verified", business: other)
       enable_otp_flow(other, :phone_sign_in)
 
-      expect(request_phone_code(number).last).to be_nil
+      token, code = request_phone_code(number) # §2.12: a real code, then the outcome
       expect(response).to have_http_status(:accepted)
-      expect(request_phone_code("+201099999999").last).to be_present
+      verify_phone_session(token, code)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(error_code).to eq("auth.account_unavailable")
+      expect(ApiSession.count).to eq(0)
+      token, code = request_phone_code("+201099999999")
+      verify_phone_session(token, code)
+      expect(response).to have_http_status(:ok)
     end
 
     it "needs encryption for a new sign-in only (T49, O8)" do

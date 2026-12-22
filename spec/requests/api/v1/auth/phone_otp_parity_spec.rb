@@ -104,7 +104,11 @@ RSpec.describe "Phone sign-in enumeration parity", type: :request do
     end
     expect(results[:eligible][0][0]).to eq(202)
     expect(results[:eligible][2]).to eq([ "Verification::DeliverCodeJob" ])
-    expect(Verification::Challenge.where(decoy: false).count).to eq(2) # control: only the eligible ones are real
+    # Controls (§2.12): every deliverable number gets a real code; only the eligible
+    # ones (unverified included) are bound to an account; the only decoy is the
+    # number that cannot be delivered to.
+    expect(Verification::Challenge.where(decoy: true).count).to eq(1)
+    expect(Verification::Challenge.where.not(subject_id: nil).count).to eq(3)
     expect_same(results)
   end
 
@@ -150,7 +154,10 @@ RSpec.describe "Phone sign-in enumeration parity", type: :request do
     expect_same(results)
   end
 
-  it "answers a challenge that can no longer sign in like a decoy, and sends nothing (T74)" do
+  # A bound challenge whose account can no longer sign in answers like any other
+  # challenge (here an unbound one) and sends nothing; the unbound one is
+  # delivered (§2.12).
+  it "answers a challenge that can no longer sign in like any other, and sends nothing (T74)" do
     freeze_time
     phone_number = "+201011111178"
     user = person(phone_number)
@@ -168,8 +175,9 @@ RSpec.describe "Phone sign-in enumeration parity", type: :request do
       change.call
       travel 61.seconds
       expect(resend.call(real)).to eq(resend.call(decoy))
-      expect { perform_enqueued_jobs }.not_to change(Messaging::Delivery, :count)
-      expect(Messaging::Adapters::Fake.inbox).to be_empty
+      perform_enqueued_jobs
+      expect(otp_code_sent_to(phone_number)).to be_nil
+      expect(otp_code_sent_to("+201011111378")).to be_present
     end
   end
 

@@ -8,9 +8,15 @@
 # follow a real start get a heavier tail. Plain Ruby, no Rails.
 #
 #   ruby script/phone_otp_timing/tail_by_previous.rb tmp/phone_otp_timing/<label>.csv
+#   FLOW=revised ruby script/phone_otp_timing/tail_by_previous.rb ...   (runs of the §2.12 flow)
+#
+# Before §2.12 only numbers an eligible account held got a real code. Since §2.12 every deliverable
+# number does, and only the two undeliverable classes get decoys.
 require "csv"
 
-REAL = %w[eligible eligible_legacy].freeze
+DECOYS_SINCE_2_12 = %w[undeliverable undeliverable_unknown].freeze
+REAL_BEFORE_2_12 = %w[eligible eligible_legacy].freeze
+real = ->(name) { ENV["FLOW"] == "revised" ? !DECOYS_SINCE_2_12.include?(name) : REAL_BEFORE_2_12.include?(name) }
 
 def quantile(values, q)
   sorted = values.sort
@@ -23,7 +29,7 @@ end
 rows.sort_by! { |round, position, _, _| [ round, position ] }
 
 split = Hash.new { |hash, key| hash[key] = { real: [], decoy: [] } }
-rows.each_cons(2) { |previous, current| split[current[2]][REAL.include?(previous[2]) ? :real : :decoy] << current[3] }
+rows.each_cons(2) { |previous, current| split[current[2]][real.call(previous[2]) ? :real : :decoy] << current[3] }
 
 puts "| Class | after a real start: n, median, p90 (ms) | after a decoy start: n, median, p90 (ms) |"
 puts "|---|---|---|"
@@ -32,11 +38,13 @@ split.sort.each do |name, by|
   puts "| #{name} | #{cells.join(' | ')} |"
 end
 
-reference = split.fetch("eligible")[:decoy]
-puts
-puts "p90 difference against eligible, both restricted to requests that follow a decoy start (ms):"
-split.sort.each do |name, by|
-  next if name == "eligible"
+%i[decoy real].each do |after|
+  reference = split.fetch("eligible")[after]
+  puts
+  puts "p90 difference against eligible, both restricted to requests that follow a #{after} start (ms):"
+  split.sort.each do |name, by|
+    next if name == "eligible"
 
-  puts format("  %-24s %+.2f", name, quantile(by[:decoy], 0.9) - quantile(reference, 0.9))
+    puts format("  %-24s %+.2f", name, quantile(by[after], 0.9) - quantile(reference, 0.9))
+  end
 end

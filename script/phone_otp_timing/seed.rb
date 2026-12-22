@@ -138,11 +138,14 @@ module PhoneOtpTiming
     # It also creates both channel rows, which otherwise appear on first use.
     def waive_delivery_budgets = %w[whatsapp sms].each { |channel| Messaging::CircuitBreaker.reset!(channel) }
 
-    # The data mean what their class says: only the eligible ones find an account.
+    # The data mean what their class says: only the eligible ones find an account
+    # (since §2.12, 2026-12-22, an unverified number is eligible too).
+    BOUND = %w[eligible eligible_legacy unverified undeliverable].freeze
+
     def check_sample!(by_class)
       wrong = by_class.reject do |name, number|
         found = OrganizationAccess::Identity::PhoneSignInAccounts.eligible_for(number)
-        name.start_with?("eligible") || name == "undeliverable" ? found : found.nil?
+        BOUND.include?(name) ? found : found.nil?
       end
       abort "class set-up is wrong for: #{wrong.keys.join(', ')}" if wrong.any?
     end

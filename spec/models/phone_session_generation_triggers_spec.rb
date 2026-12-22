@@ -289,7 +289,10 @@ RSpec.describe "Phone session generation triggers" do
       insert.call(channel: "whatsapp", decoy: false, generations: [ 1, 1, 1 ])
       insert.call(channel: "whatsapp", decoy: true, generations: none)
       insert.call(channel: "email", decoy: false, generations: none)
-      [ [ "sms", false, none ], [ "sms", false, [ 1, 1, nil ] ], [ "sms", true, [ 1, 1, 1 ] ], [ "sms", true, [ nil, 1, nil ] ],
+      # §2.12 / M-P2: a real phone code may be unbound (no subject, business or generations); partial bindings
+      # stay refused (spec/db/phone_otp_unbound_challenges_migration_spec.rb covers subject and business).
+      insert.call(channel: "sms", decoy: false, generations: none)
+      [ [ "sms", false, [ 1, 1, nil ] ], [ "sms", false, [ nil, nil, 1 ] ], [ "sms", true, [ 1, 1, 1 ] ], [ "sms", true, [ nil, 1, nil ] ],
         [ "email", false, [ 1, 1, 1 ] ], [ "sms", false, [ 0, 1, 1 ] ] ].each do |channel, decoy, generations|
         expect_refused(/verification_challenges_.*generations/) { insert.call(channel: channel, decoy: decoy, generations: generations) }
       end

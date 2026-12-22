@@ -1054,3 +1054,71 @@ No rewrite and no long exclusive lock. The risks are **waits**:
 **Not approved; not run.** Before step 2 the owner must approve, explicitly and separately: running M-P1 on
 Development; running it on Production in the window chosen from F2; the preflight results F1–F9. This review approves
 nothing.
+
+## 14. M-P2 — unbound phone sign-in codes (owner decision 2026-12-22) [written; rehearsed on a disposable database only; NOT RUN anywhere shared]
+
+### 14.1 Why
+
+§2.12 of the [specification](phone_otp_sign_in.md) sends a real code to every deliverable number. When no eligible
+account holds the number at start, the challenge is **unbound**: no subject, no business, no generations. M-P1's CHECK
+`verification_challenges_phone_sign_in_generations` requires all three generations on every real phone `sign_in`
+challenge, so it refuses an unbound one. M-P1 is unchanged (it is merged; editing a merged migration could leave a
+database that ran the old text behind). M-P2 replaces that one CHECK under the same name.
+
+### 14.2 Generated SQL (`db/migrate/20261222100000_allow_unbound_phone_sign_in_challenges.rb`)
+
+```sql
+SET lock_timeout = '5s';
+BEGIN;
+ALTER TABLE public.verification_challenges DROP CONSTRAINT IF EXISTS verification_challenges_phone_sign_in_generations;
+ALTER TABLE public.verification_challenges ADD CONSTRAINT verification_challenges_phone_sign_in_generations CHECK (
+  CASE WHEN purpose = 'sign_in' AND channel IN ('sms','whatsapp') AND NOT decoy
+    THEN num_nonnulls(feature_generation, business_generation, user_generation) = 3
+      OR (num_nonnulls(feature_generation, business_generation, user_generation) = 0
+          AND subject_id IS NULL AND subject_type IS NULL AND business_id IS NULL)
+    ELSE num_nonnulls(feature_generation, business_generation, user_generation) = 0
+  END) NOT VALID;
+COMMIT;
+ALTER TABLE public.verification_challenges VALIDATE CONSTRAINT verification_challenges_phone_sign_in_generations;
+RESET lock_timeout;
+```
+
+### 14.3 Locks, rewrite and data compatibility
+
+| Statement | Lock on `verification_challenges` | Scan / rewrite |
+|---|---|---|
+| DROP + ADD … NOT VALID (one transaction) | ACCESS EXCLUSIVE, catalog only, `lock_timeout` 5 s | none |
+| VALIDATE | SHARE UPDATE EXCLUSIVE (reads and writes continue) | one sequential read; no rewrite |
+
+- **Strictly looser.** Every row valid under M-P1 stays valid, so VALIDATE cannot fail on existing data.
+- No column, index, function, trigger or data change.
+- `db/schema.rb` holds the new definition, and its version is `2026_12_22_100000`.
+- The binding-immutability trigger (M-P1) is unchanged. An unbound challenge can never gain a binding later.
+
+### 14.4 Rehearsal (2026-12-22, throw-away PostgreSQL 16.14, cluster `phone-otp-throwaway-rehearsal`, port 5499)
+
+`work_pulse_3asb_e2e` on that cluster was dropped, recreated and loaded with the M-P1 schema, then:
+
+- `up` took 6–7 ms and the constraint was validated.
+- **Accepted:** an unbound real phone challenge.
+- **Refused by the CHECK:** one generation only; a subject without generations; a business without generations; a decoy with generations; an email challenge with generations.
+- A bound row with three generations passed the CHECK. It was stopped only by the foreign key, because the probe used no real user.
+- `down` with an unbound row was refused (`IrreversibleMigration`) and left M-P2 in place.
+- `down` without one restored M-P1's CHECK, validated.
+- `up` twice is idempotent.
+
+Specs:
+- `spec/db/phone_otp_unbound_challenges_migration_spec.rb` (2 examples);
+- `spec/db/phone_otp_sessions_migration_spec.rb`, which now checks that M-P1 followed by M-P2 is exactly `db/schema.rb`, and that M-P1 alone still builds its own CHECK.
+
+### 14.5 Rollback limits
+
+- `down` takes ACCESS EXCLUSIVE, counts unbound real phone sign-in challenges, and refuses while any exist.
+- Unbound challenges end within the 30-minute challenge lifetime and are then removed by the retention job. So a rollback is possible after the feature has been off for longer than that, once the retention job has run.
+- Rolling back M-P2 means rolling back the code of §2.12 first. Code written for §2.12 cannot run on M-P1's CHECK: every unbound start would fail with a CHECK violation (500).
+
+### 14.6 Order and approval checkpoint
+
+- M-P2 runs in the same `bin/migrate` step as M-P1, after it (version order). §13.6 step 2 then expects exactly `20261221100000, 20261222100000` pending.
+- `PendingMigrationGuard` refuses to boot `main` while either is pending.
+- **Not approved; not run** on Development, shared E2E, Staging or Production. Running it needs the same explicit approval as M-P1 (§13.7), recorded separately.

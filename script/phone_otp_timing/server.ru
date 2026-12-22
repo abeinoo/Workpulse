@@ -12,6 +12,12 @@ require_relative "../../config/environment"
 Rails.logger.level = :info
 ActiveRecord::Base.logger = nil
 
+# PHONE_OTP_TIMING_JOBS=worker: the code is delivered by a separate Solid Queue
+# worker (bin/jobs, same throw-away database), as in production without
+# SOLID_QUEUE_IN_PUMA; the request only enqueues. Default: the test
+# environment's in-process :async adapter, i.e. delivery inside the web process.
+ActiveJob::Base.queue_adapter = :solid_queue if ENV["PHONE_OTP_TIMING_JOBS"] == "worker"
+
 # Wraps the whole Rails stack; the body is materialised before the clock stops.
 class PhoneOtpTimingClock
   HEADER = "x-timing-server-ns"
