@@ -81,7 +81,17 @@ RSpec.describe "Phone sign-in CSRF protection", type: :request do
     expect(response).to have_http_status(:created)
   end
 
-  it "has no exemption for a client without browser headers (T8, T36)" do
+  it "lets the realm header get past neither the Origin check nor the CSRF token" do
+    marker = { Api::PhoneCookieRealm::REALM_HEADER => "api_cookie" }
+    csrf = phone_sign_in!(user)
+    expect(touched_tables { post "/api/v1/shifts", params: { shift: { name: "X" } }, headers: headers_with(csrf, Origin: "https://evil.example").merge(marker), as: :json }).to be_empty
+    expect(response).to have_http_status(:forbidden)
+    post "/api/v1/shifts", params: { shift: { name: "X" } }, headers: headers_with(nil).merge(marker), as: :json
+    expect(response).to have_http_status(:forbidden)
+    expect(Shift.count).to eq(0)
+  end
+
+    it "has no exemption for a client without browser headers (T8, T36)" do
     csrf = phone_sign_in!(user)
     post "/api/v1/shifts", params: { shift: { name: "X" } }, headers: { "X-CSRF-Token" => csrf }, as: :json
     expect(response).to have_http_status(:forbidden)
