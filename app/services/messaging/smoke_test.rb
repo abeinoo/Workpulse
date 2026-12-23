@@ -42,6 +42,34 @@ module Messaging
       Outcome.new(status: result.sent? ? :accepted : :failed, reference: reference, error_code: result.error_code)
     end
 
+    # Operator-only WhatsApp delivery check (docs/operations/whatsapp_otp_activation.md),
+    # run by `bin/rails "messaging:smoke_test_whatsapp[+E164,locale]" CONFIRM=yes`
+    # on the server, to the operator's OWN phone, with the owner's approval.
+    #
+    # Sends ONE approved authentication template (the only kind Meta allows
+    # here) through the Meta adapter directly, so it works while the whatsapp
+    # channel is still enabled: false / live: false. The code in it is random,
+    # generated here, never stored, never printed and valid for nothing — no
+    # challenge exists. No database row is written and the circuit breaker is
+    # not touched; the delivery callback for it is answered as `unknown`.
+    # Returns the status, Meta's message id (wamid — not secret; it lets the
+    # operator match the webhook log) and a sanitized error code.
+    def whatsapp(destination:, locale: I18n.default_locale)
+      adapter = Adapters::MetaWhatsapp
+      number = destination.to_s.strip
+      parsed = Phonelib.parse(number)
+      return refused(:invalid_destination) unless number.match?(/\A\+[1-9]\d{6,14}\z/) && parsed.valid? && parsed.e164 == number
+      return refused(:invalid_locale) unless I18n.available_locales.map(&:to_s).include?(locale.to_s)
+      return refused(:not_production) unless adapter.network_allowed?
+      return refused(:not_configured) unless adapter.live_capable?
+
+      message = Templates::Message.new(subject: nil, body: "", template: "verification_code",
+                                       variables: { code: format("%06d", SecureRandom.random_number(1_000_000)) }, locale: locale.to_s)
+      result = adapter.deliver(channel: "whatsapp", destination: number, message: message)
+      Outcome.new(status: result.sent? ? :accepted : :failed, reference: result.provider_message_id,
+                  error_code: result.error_code)
+    end
+
     def refused(reason) = Outcome.new(status: :refused, reference: nil, error_code: reason.to_s)
   end
 end

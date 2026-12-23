@@ -34,4 +34,36 @@ namespace :messaging do
       abort "refused: #{outcome.error_code}"
     end
   end
+
+  # Operator-only WhatsApp delivery check (docs/operations/whatsapp_otp_activation.md §6).
+  # Sends ONE approved authentication template, with a random code valid for
+  # nothing, to the operator's own phone. Production only; owner approval first.
+  # Prints no number, code or secret. "accepted" means Meta took the message —
+  # NOT that it reached the phone: confirm on the phone and in the webhook log.
+  desc "Send one WhatsApp test message (code valid for nothing): messaging:smoke_test_whatsapp[+E164,locale] CONFIRM=yes"
+  task :smoke_test_whatsapp, %i[destination locale] => :environment do |_task, args|
+    abort "Refused: set CONFIRM=yes to send one WhatsApp test message." unless ENV["CONFIRM"] == "yes"
+
+    outcome = Messaging::SmokeTest.whatsapp(destination: args[:destination], locale: args[:locale].presence || I18n.default_locale)
+    case outcome.status
+    when :accepted
+      puts "accepted by Meta (message id #{outcome.reference}). Not proof of delivery: confirm on the phone, " \
+           "then look for meta_whatsapp_webhook outcome=ok … unknown=1 in the log (the test message has no delivery row)."
+    when :failed
+      abort "failed: #{outcome.error_code}"
+    else
+      abort "refused: #{outcome.error_code}"
+    end
+  end
+
+  namespace :whatsapp do
+    # Read-only. REMOTE=yes adds Meta Graph API GET requests (production only).
+    desc "WhatsApp OTP readiness report (no secrets; read-only): messaging:whatsapp:readiness [REMOTE=yes]"
+    task readiness: :environment do
+      checks = Deployment::WhatsappReadiness.report(remote: ENV["REMOTE"] == "yes")
+      checks.each { |check| puts check }
+      puts(Deployment::WhatsappReadiness.ready?(checks) ? "READY (no FAIL)" : "NOT READY (#{checks.count { |c| c.status == :fail }} FAIL)")
+      puts "Also run: bin/rails otp:phone_sign_in:status"
+    end
+  end
 end

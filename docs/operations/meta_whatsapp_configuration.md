@@ -5,6 +5,12 @@ design: [`docs/architecture/otp_channel_fallback.md`](../architecture/otp_channe
 been done. **Each step needs its own owner approval.** The integration is not live until a real, signed Meta
 callback has been received and verified on the deployed server.
 
+**2026-12-22:** the end-to-end production activation order (backup, migrations, credentials, Meta, configuration,
+smoke test, controlled test, rollback) and the blockers found by a read-only Meta check are in
+[`whatsapp_otp_activation.md`](whatsapp_otp_activation.md). Operator tools:
+`bin/rails messaging:whatsapp:readiness [REMOTE=yes]` (read-only) and
+`bin/rails "messaging:smoke_test_whatsapp[+E164,locale]" CONFIRM=yes` (one message, owner approval).
+
 **Code readiness is not deployment readiness.** Merging the code makes the endpoint *exist* once deployed; it does
 not make it safe to register with Meta. The reverse-proxy requirements in §5 are outside the application and must be
 verified on the server (§6, step 0) **before** the callback URL is entered in Meta.

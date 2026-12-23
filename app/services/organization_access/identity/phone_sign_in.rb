@@ -37,9 +37,26 @@ module OrganizationAccess
       Result = Struct.new(:ok, :record, :error, :retry_after, keyword_init: true) { def ok? = ok }
       SignedIn = Data.define(:user, :issued)
 
+      # The canonical E.164 form of a typed number, or nil (CG-011-D4: complete
+      # E.164 input only; national, "00", spaced or non-ASCII forms are refused,
+      # never guessed). A well-formed E.164 string is not always canonical:
+      # "+2001012345678" (the trunk "0" kept after the country code) is the same
+      # number as "+201012345678", and a string of the right shape may be no
+      # valid number at all. Phonelib decides both, from the number alone, so
+      # every number — held or not — takes the same path. The controller keys
+      # its rate limits and CAPTCHA on this form, so formatting variants of one
+      # number share one bucket.
+      def self.canonical(phone)
+        typed = phone.to_s.strip
+        return nil unless typed.match?(E164)
+
+        parsed = Phonelib.parse(typed)
+        parsed.valid? ? parsed.e164 : nil
+      end
+
       def start(phone:, channel: nil, locale: I18n.locale)
-        number = phone.to_s.strip
-        return failure(:invalid_destination) unless number.match?(E164)
+        number = self.class.canonical(phone)
+        return failure(:invalid_destination) if number.nil?
 
         requested = channel.to_s.presence
         return failure(:invalid_channel) unless requested.nil? || Destination.channels_for_kind(:phone).include?(requested)

@@ -75,10 +75,24 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       expect(described_class.live_capable?).to be(false)
     end
 
-    it "refuses the real network in the test environment" do
+    it "refuses the real network outside production (test and development read the same credentials file)" do
       stub_meta_sending_configuration
+      expect(described_class.network_allowed?).to be(false)
       expect { described_class.deliver(channel: "whatsapp", destination: "+201012345678", message: message) }
-        .to raise_error(RuntimeError, /disabled in the test environment/)
+        .to raise_error(described_class::NetworkRefused, /production only/)
+
+      allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new("development"))
+      expect(described_class.network_allowed?).to be(false)
+      expect { described_class.deliver(channel: "whatsapp", destination: "+201012345678", message: message) }
+        .to raise_error(described_class::NetworkRefused)
+    end
+
+    it "records a refused send as a transient exception through Messaging, never as a real attempt" do
+      stub_meta_sending_configuration
+      expect(Messaging.send(:attempt, Messaging::Config.channel("whatsapp").with(adapter_name: "meta_whatsapp"), "whatsapp",
+                            "+201012345678", "verification_code", { code: "482913", minutes: 10 }, "en", "k-2"))
+        .to have_attributes(status: :failed, failure_kind: :transient,
+                            error_code: "exception:Messaging::Adapters::MetaWhatsapp::NetworkRefused")
     end
   end
 
@@ -278,6 +292,48 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       expect(described_class.webhook_verify_token_matches?("wrong")).to be(false)
       expect(described_class.webhook_verify_token_matches?("")).to be(false)
       expect(described_class.webhook_verify_token_matches?(nil)).to be(false)
+    end
+  end
+  describe ".graph_get (read-only, operator readiness report)" do
+    before { stub_meta_sending_configuration }
+
+    it "GETs the versioned Graph API with the bearer token and returns the parsed object" do
+      result = described_class.with_transport(respond_with(200, { "data" => [ { "id" => "1" } ] })) do
+        described_class.graph_get("200000000000002/phone_numbers", fields: "id,status")
+      end
+
+      expect(result).to eq("data" => [ { "id" => "1" } ])
+      request = requests.sole
+      expect(request).to be_a(Net::HTTP::Get)
+      expect(request.uri.to_s).to eq("https://graph.facebook.com/v27.0/200000000000002/phone_numbers?fields=id%2Cstatus")
+      expect(request["Authorization"]).to eq("Bearer #{MetaWhatsappHelpers::META_TEST_ACCESS_TOKEN}")
+    end
+
+    it "answers only a numeric error code, never Meta's message text" do
+      body = { "error" => { "code" => 100, "message" => "Object with ID '123' does not exist +201012345678" } }
+      result = described_class.with_transport(respond_with(400, body)) { described_class.graph_get("123") }
+
+      expect(result).to eq("error" => "meta:100")
+      expect(described_class.with_transport(->(_) { described_class::HttpResponse.new(code: 502, body: "<html>") }) do
+        described_class.graph_get("123")
+      end).to eq("error" => "http_502")
+    end
+
+    it "is refused outside production and without configuration, never reaching the network" do
+      expect(described_class.graph_get("123")).to eq("error" => "unreachable:NetworkRefused")
+
+      stub_meta_credentials
+      expect(described_class.graph_get("123")).to eq("error" => "meta:not_configured")
+    end
+
+    it "debugs the configured token without returning it" do
+      result = described_class.with_transport(respond_with(200, { "data" => { "is_valid" => true } })) do
+        described_class.access_token_facts
+      end
+
+      expect(result).to eq("data" => { "is_valid" => true })
+      expect(requests.sole.uri.path).to eq("/v27.0/debug_token")
+      expect(result.to_s).not_to include(MetaWhatsappHelpers::META_TEST_ACCESS_TOKEN)
     end
   end
 end
