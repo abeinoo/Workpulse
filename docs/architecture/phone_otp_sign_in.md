@@ -232,6 +232,33 @@ needed to implement it, and are recorded so the owner can correct them:
 | N6 | Join after a phone code | The registration request sends its own code (the phone proof is not reused) | A stored, single-use, short-lived onboarding capability bound to the proven number (contract plus schema) |
 | N7 | Accepted risk: an `unverified` number typed wrongly by an administrator lets the real owner of that number into the account | Accepted by the decision; the sign-in promotes the number | Restrict unverified sign-in to accounts created by activation |
 
+### 2.13 Canonical web origin `https://3asb.com` (owner, 2026-12-22) [APPROVED; implemented, not deployed]
+
+**Decision (owner, 2026-12-22).** The official web origin of 3asb, including phone sign-in, is **`https://3asb.com`**.
+
+**Why the old rule failed.** The production readiness audit (2026-12-22) found that the 3asb web app is served at
+`https://3asb.com`, whose Nginx passes `/api/*` to Work Pulse; `https://workpulse.info` serves the Rails HTML pages
+(its `/sign-in` is a Rails 404). Browsers on 3asb therefore send `Origin: https://3asb.com`. The approved production
+value was `https://workpulse.info` and had to equal `https://<APP_HOST>`, so **every** cookie-flow phone request from
+the real web app would have been refused with `403` (`api.phone_cookie_origin_refused`).
+
+| | Old rule | New rule |
+|---|---|---|
+| Production trusted origin | `https://workpulse.info` (O9) | **`https://3asb.com`** (literal in `config/phone_sign_in.yml`, never from the environment) |
+| Relation to `APP_HOST` | Must equal `https://<APP_HOST>` (O6, §8.5.1 rule 1) | **None.** `APP_HOST` stays the backend host (`workpulse.info`): Rails HTML and admin pages and the links in emails (`PublicUrls`: activation invite, registration link and QR), which open Rails pages that 3asb.com does not serve |
+| Fail closed | Mismatch with `APP_HOST` → not offered | A production value that is not a plain `https` origin (lower-case DNS name, default port, no path, wildcard, IP, user part, `localhost`, `example.com`) → not offered, reported at boot |
+| Comparison | Byte for byte | **Unchanged** |
+| `www` | `www.workpulse.info` refused; operator `301` | `www.3asb.com` refused unless separately approved; operator `301` to `https://3asb.com` |
+| CSRF, Fetch Metadata, cookie (`__Host-`, `HttpOnly`, `SameSite=Strict`, `Secure`), realm isolation | — | **Unchanged** |
+
+**Responsibilities.** Backend: one trusted origin, exact match, fail closed; `APP_HOST` for backend links only.
+Frontend: calls `/api` on its own origin (`window.location.origin`), never sets `Origin` itself, never names a backend
+host. Operator: 3asb.com Nginx passes `/api/*` to Work Pulse without rewriting `Origin` or `Sec-Fetch-*`, redirects
+`www` and HTTP to `https://3asb.com` ([operations note](../operations/canonical_origin_3asb.md)).
+
+**Still open.** V1–V6 against the new origin (§8.5.1); whether email links should move to the 3asb pages (`/activate`,
+`/join`) — a separate product change, not made here.
+
 ### 2.10 Decision preparation (2026-12-21, third pass) — superseded by the approval in §2.11
 
 The owner asked for the evidence before deciding. At that time nothing in this section was approved. Recorded: exact lifecycle, cookie behaviour and proof (§8.4.1–§8.4.5); cookie prefix evaluation (§8.12.4);
@@ -268,7 +295,7 @@ realm, not only Bearer requests.
 |---|---|---|
 | **M-P1** | Schema design approved **in principle** (`sign_in_method`, `transport`, the three reasons, the partial index). **Not** permission to write, run or deploy it. Before implementation: the complete migration, generated SQL, locking and table-size impact, preservation of existing rows and rollback analysis, for separate approval. R15 adds schema (§13). | §13 |
 | **O8** | Encryption unavailable or no live phone channel: new phone sign-in unavailable; existing valid phone sessions stay valid; every other revocation condition still applies. | §8.6.1 |
-| **O9** | Preferred canonical origin `https://workpulse.info`; `www.workpulse.info` → operator-managed redirect to the apex. No Nginx, DNS, certificate or Production change by this work; V1–V6 read-only verification first. | §8.5.1 |
+| **O9** | **[Superseded 2026-12-22 by §2.13: the canonical web origin is `https://3asb.com`.]** Preferred canonical origin `https://workpulse.info`; `www.workpulse.info` → operator-managed redirect to the apex. No Nginx, DNS, certificate or Production change by this work; V1–V6 read-only verification first. | §8.5.1 |
 | **O10** | The business must be active for phone sign-in eligibility (inactive → the same decoy). Existing phone sessions are refused and revoked when their business becomes inactive. | §5, §8.6.1, §8.6.3 |
 | **R15** | Blocking correction: the 5-minute sweep is insufficient. Durable invalidation that relies on neither session use nor a sweep, survives restarts and many processes, is auditable, and cannot be escaped by concurrent sign-in / disable / re-enable. | §8.6.3 |
 
@@ -281,7 +308,7 @@ realm, not only Bearer requests.
 | **O3** | Approved: error code `auth.api_session_ended` and session realm `api_cookie`. | §8.4, §8.7 |
 | **O4** | Correction: a deactivated business must not keep using its phone API sessions: immediate rejection and termination, not relying on `users.active` alone. | §8.6.1 |
 | **O5** | Correction: switching the phone OTP feature off (globally or for a business) **invalidates** existing phone sessions; they can never become valid again when it is switched back on. Auditable; schema needs kept apart from existing behaviour. | §8.6.1, §13 (M-P1) |
-| **O6** | Approved, conditionally: strict trusted-origin matching on `APP_HOST`, once it is verified to be the canonical public origin and the production host topology is documented. No wildcards, no implicit subdomains. | §8.5.1 |
+| **O6** | **[Superseded in part 2026-12-22 by §2.13: the trusted origin is no longer tied to `APP_HOST`; strict exact matching stays.]** Approved, conditionally: strict trusted-origin matching on `APP_HOST`, once it is verified to be the canonical public origin and the production host topology is documented. No wildcards, no implicit subdomains. | §8.5.1 |
 | Browser-only | Phone cookie authentication serves the 3asb browser application only: CSRF token, strict Origin, Fetch Metadata on every cookie write; no native-client exception. Mobile clients use the existing Bearer contract (`/phone_otp/tokens`). Bearer behaviour preserved. | §8.5 |
 | Token separation | The `wpc_` credential is reviewed against the access/refresh lifecycle: no cross-transport use, independent validation and revocation, no regression of refresh rotation, replay protection, session limits or token clients. | §8.6.2 |
 
@@ -802,9 +829,9 @@ resulting behaviour is identical to today (spec-proved).
 
 | Check | Rule |
 |---|---|
-| Trusted value | One configured string. In production exactly `https://workpulse.info` (O9, §8.5.1). In development and test one explicit configured value (HTTP is allowed only there). **Never** derived from `Host`, `X-Forwarded-Host`, `base_url` or any other part of the request, in any environment. |
+| Trusted value | One configured string. In production exactly `https://3asb.com` (§2.13, §8.5.1; ~~`https://workpulse.info`~~, O9 superseded). In development and test one explicit configured value (HTTP is allowed only there). **Never** derived from `Host`, `X-Forwarded-Host`, `base_url` or any other part of the request, in any environment. |
 | Comparison | Byte for byte with the `Origin` header. No parsing, lower-casing, trimming, list, wildcard or subdomain match. |
-| Refused | Missing or empty; `null`; more than one value; a path, trailing slash, port or user part; another scheme, host or port, including `http://workpulse.info` and `https://www.workpulse.info`. `Referer` is never a substitute. |
+| Refused | Missing or empty; `null`; more than one value; a path, trailing slash, port or user part; another scheme, host or port, including `http://3asb.com`, `https://www.3asb.com` and the backend host `https://workpulse.info`. `Referer` is never a substitute. |
 | Order | First check of the request, from headers only (§8.4.1 step 5): before the credential lookup, attempt count, session creation or revocation, `last_used_at`, audit entry or any cookie change. |
 | Independence | Written explicitly; does not rely on Rails' origin check, which production disables (F8). |
 
@@ -827,9 +854,9 @@ only after step 7.
 
 | Layer | What it does | What it does **not** do |
 |---|---|---|
-| **`Origin`** (primary) | Browsers set it on every `POST`, `PUT`, `PATCH`, `DELETE`; page script cannot change it. Refuses other sites **and** subdomains | Stop script on `workpulse.info` itself (R29) |
+| **`Origin`** (primary) | Browsers set it on every `POST`, `PUT`, `PATCH`, `DELETE`; page script cannot change it. Refuses other sites **and** subdomains | Stop script on `3asb.com` itself (R29) |
 | **Fetch Metadata** (second) | Writes: `Sec-Fetch-Site`, when present, must be `same-origin`; `Sec-Fetch-Mode` must not be `navigate`. Reads: `cross-site` and `same-site` refused; `same-origin`, `none` or absent allowed | It can only **refuse**. A good value never replaces a missing or wrong `Origin` |
-| **`SameSite=Strict`** (third) | The browser does not send the phone cookie with requests from other sites | Protect against subdomains: `www.workpulse.info` is the *same site*, so the cookie rules alone would not stop it. Protect sign-in: no cookie exists yet |
+| **`SameSite=Strict`** (third) | The browser does not send the phone cookie with requests from other sites | Protect against subdomains: `www.3asb.com` is the *same site*, so the cookie rules alone would not stop it. Protect sign-in: no cookie exists yet |
 | **Phone CSRF token** (fourth) | Proves that the caller could read a response of this origin for this session | Exist before sign-in |
 | **CORS** | **Not a CSRF defence.** It decides whether another site may *read* a response. A simple cross-site `POST` is still delivered and executed | Must never be counted as protection. Adding CORS headers later must not change any rule above |
 
@@ -851,7 +878,52 @@ request is refused.
 | Phone cookie unknown, revoked, expired or fingerprint mismatch | `401 auth.api_session_ended` | cookie cleared; no fallback in that request |
 | Bearer present and valid | Bearer wins; the phone cookie is ignored for that request | as today |
 
-### 8.5.1 Canonical public origin (O6)
+### 8.5.1 Canonical public origin (O6; §2.13)
+
+**Owner decision 2026-12-22 (§2.13): the canonical web origin is `https://3asb.com`.** The earlier text below the line
+is kept as history.
+
+**Production as found by the readiness audit (2026-12-22, read-only):**
+
+| Name | Serves | Role for phone sign-in |
+|---|---|---|
+| `https://3asb.com` | The 3asb web app (SPA) for every path; `/api/*` passed to Work Pulse | **The trusted origin** |
+| `https://www.3asb.com` | `301` to `http://3asb.com/` (plain HTTP; to be fixed by the operator) | Refused |
+| `https://workpulse.info` | Rails HTML and admin pages; `APP_HOST` (email links) | Refused for phone sign-in (backend host) |
+| `https://www.workpulse.info` | The Rails app as well (`200`, no redirect) | Refused |
+
+Stack (P0 operator evidence 2026-12-10): Docker Compose (`workpulse` project, web on loopback `:3000`) behind host Nginx
+1.24 with Certbot; no Kamal proxy. The 3asb.com server block is managed on the host and is in neither repository.
+
+**Rule [APPROVED D-3 and §2.13; implemented in `PhoneSignInOrigin`].**
+
+0. **Production has one approved value: `https://3asb.com`**, written literally in `config/phone_sign_in.yml` (never read
+   from the environment). Changing it needs an owner decision.
+1. In production the value must be a plain `https` origin: lower-case DNS name with at least one dot, default port,
+   nothing after the host; no wildcard, IP literal, user part, `localhost` or `example.com`. Otherwise phone sign-in is
+   **not offered** (`404`) and an error is reported once at boot. Fail closed. ~~The canonical origin is exactly
+   `https://<APP_HOST>`~~ (superseded by §2.13: `APP_HOST` is the backend host and is not used here).
+2. The request's own `Host` / `base_url` is **never** used, in any environment.
+3. Exactly one origin. `https://www.3asb.com`, `http://3asb.com` and `https://workpulse.info` are refused. `www` is to be
+   redirected by the operator to `https://3asb.com` (no second trusted origin).
+
+**Verification before any production deployment or activation (D-3 condition 7; operator, read-only):**
+
+| # | Check | Expected | 2026-12-22 audit |
+|---|---|---|---|
+| V1 | `APP_HOST` inside the running web container (`printenv APP_HOST`) | `workpulse.info` (backend host; it no longer decides the phone origin) | not run |
+| V2 | Which stack is live (`docker ps`, `systemctl status nginx`) | Compose behind host Nginx | Compose + host Nginx (2026-12-10) |
+| V3 | Host Nginx effective config (`nginx -T`): the 3asb.com block passes `/api/` to Work Pulse and does not set or strip `Origin` / `Sec-Fetch-*`; `www` and HTTP redirects | as in the [operations note](../operations/canonical_origin_3asb.md) | not run |
+| V4 | `curl -sI https://3asb.com/`, `https://www.3asb.com/`, `http://3asb.com/` | apex `200`; `www` and HTTP `301` to `https://3asb.com/…` | apex 200; `www` → **http**://3asb.com/ (fix) |
+| V5 | TLS certificate names for 3asb.com and www.3asb.com (`openssl s_client -servername …`) | both names covered | not run for 3asb.com |
+| V6 | `https://3asb.com/api/v1/me` is answered by Work Pulse (JSON `401` with `request_id` when signed out) | confirmed | confirmed |
+
+V1–V6 status: partly recorded above; **not complete**. Production deployment and enablement stay blocked until done.
+
+---
+
+*History (superseded by §2.13; kept as written).*
+
 
 **What the repository says [EXISTING, read-only inspection; not verified against the live servers]:**
 
@@ -866,9 +938,9 @@ request is refused.
 Two deployment descriptions exist (Kamal and Docker Compose + Nginx), and the Nginx file serves `www.workpulse.info`
 as well, so the repository alone **does not establish** that `APP_HOST` is the one public origin browsers use.
 
-**Rule [APPROVED with D-3; not implemented].**
+**Rule [superseded by §2.13 on 2026-12-22].**
 
-0. **Production has one approved value: `https://workpulse.info`.** Configuration that yields any other origin keeps phone
+0. ~~**Production has one approved value: `https://workpulse.info`.**~~ Configuration that yields any other origin keeps phone
    sign-in switched off (fail closed). Changing the value needs an owner decision.
 1. The canonical origin is exactly `https://<APP_HOST>` (default port). `APP_HOST` must be a lowercase host name:
    no scheme, port, path, wildcard (`*`), leading dot, IP literal, `localhost` or `example.com`. Otherwise phone
@@ -880,7 +952,7 @@ as well, so the repository alone **does not establish** that `APP_HOST` is the o
    trusted and is to be handled by an **operator-managed** `301` to the apex (Nginx is not changed by this work). No
    second trusted origin.
 
-**Verification before any production deployment or activation (D-3 condition 7; operator, read-only; no change, no database access):**
+**Verification as first written (superseded by the table above):**
 
 | # | Check | Expected |
 |---|---|---|
@@ -893,7 +965,7 @@ as well, so the repository alone **does not establish** that `APP_HOST` is the o
 
 The results are recorded in this document (§8.5.1 table) before **any** release of the plan's §4.1 sequence, including the
 compatibility release, is deployed to Production. Until V1–V6 are done and `APP_HOST = workpulse.info` is confirmed, O6 stays
-conditional and production deployment and enablement are blocked. V1–V6 status: **not run** (no Production access from this work).
+conditional and production deployment and enablement are blocked. V1–V6 status at the time: not run.
 
 ### 8.6 Session lifecycle [PROPOSED unless marked]
 
@@ -1549,7 +1621,7 @@ canonical origin, so V1–V6 must be complete before any production deployment o
 | T49 | Encryption not ready or no live phone channel with live phone sessions | new sign-in `404`; existing sessions valid (O8) |
 | T33 | Credential separation: `wpc_` as Bearer; `wpa_` in the cookie; a `wpc_` string forced past the prefix check into the Bearer lookup; a cookie session's id used with the refresher | all refused (§8.6.2) |
 | T34 | Refresh rotation, 10-second replay, reuse detection, install replacement, session limit with mixed cookie and Bearer sessions | existing token specs green unchanged; the cookie session counts toward the limit and is never touched by the refresher |
-| T35 | Canonical origin: `APP_HOST` invalid (scheme, wildcard, port, `example.com`) in production configuration | phone endpoints `404`, error reported at boot; valid → origin `https://<APP_HOST>` only; `Origin: https://www.<APP_HOST>` and `Origin: https://x.<APP_HOST>` refused; forged `Host` and `X-Forwarded-Host` equal to a foreign `Origin` → still refused, in every environment; a valid `APP_HOST` other than the approved one in production → not offered |
+| T35 | Canonical origin: production value `https://3asb.com`, independent of `APP_HOST`; a value that is not a plain `https` origin (scheme, case, wildcard, port, path, IP, `localhost`, `example.com`) keeps the phone endpoints at `404` and is reported at boot; `www.3asb.com`, `http://3asb.com`, `https://workpulse.info` and look-alikes refused (§2.13) | `phone_sign_in_origin_spec.rb`, `phone_otp_canonical_origin_spec.rb` |
 | T36 | Cookie write or `/phone_otp/session` from a native client without `Origin`; `/phone_otp`, `/resend`, `/tokens` without `Origin` and with a foreign one | cookie operations `403` (no native exception); the other three work without `Origin` and answer `403` for a foreign one |
 | T72 | Effective-on (SR-1): global off + override on → sign-in and session valid; global on → off advances `G` and ends override-on sessions too; new sign-in for the override-on business works while global is off | as stated |
 | T73 | Inactive user (SR-2, replaces the snapshot test): phone cookie of a deactivated user, with HTML session A and a remember-me cookie present; repeated with the authenticator stubbed to return the inactive user | `401`; no Devise hook runs; A's session and remember-me cookies untouched; no write to either user row |
@@ -2019,7 +2091,7 @@ unknown, `unverified`, flow-off and each shared-number kind get the same screen 
 | `app/services/verification.rb` | neutral additions only: opaque binding values stored at issue and returned in `Proof`, cancel one proof with a reason, resend without delivery. Locks and comparisons are in `identity/phone_sign_in.rb` (SR-23) |
 | `docs/architecture/tenant-ownership.yml` | the four new tables |
 | global switch (§8.6.3) | model for `phone_sign_in_switch` (advance, events and revocations are in triggers), `otp:phone_sign_in:global[on|off]` task setting `workpulse.operator` / `workpulse.change_reason`, `Flags.global(:phone_sign_in)` reading it, issuance under `FOR SHARE`, generation check joined into the authenticators |
-| canonical origin (§8.5.1) | `APP_HOST` validation; phone sign-in not offered in production when invalid |
+| canonical origin (§8.5.1, §2.13) | production value `https://3asb.com`, form validation (not `APP_HOST`); phone sign-in not offered in production when invalid |
 | `app/serializers/api/v1/me_serializer.rb` | `session.realm` from the credential source; `api_cookie` (§8.7) |
 | `config/routes.rb` | six routes inside `namespace :api / :v1` only |
 | `app/services/verification.rb` | `undisclosed?(challenge)` predicate (§10.3) |
@@ -2105,7 +2177,7 @@ recommendations are this review's, for the owner to accept or reject.
 
 | # | Question (as recorded) | What the code and tests show | Implications | Recommendation | Alternatives | Status |
 |---|---|---|---|---|---|---|
-| V1–V6 | "Verification before any production deployment or activation" of the canonical origin (§8.5.1) | `config/phone_sign_in.yml` trusts exactly `https://workpulse.info`; Origin specs prove exact comparison and refusal of `www` and the request `Host` | Until done, D-3 condition 7 blocks deploying even the compatibility release | Operator runs the six read-only checks and records them in §8.5.1 | None that keep D-3 | **Pending; not run** (no Production access from this work) |
+| V1–V6 | "Verification before any production deployment or activation" of the canonical origin (§8.5.1) | Since §2.13 `config/phone_sign_in.yml` trusts exactly `https://3asb.com`, independent of `APP_HOST`; specs prove exact comparison and refusal of `www.3asb.com`, HTTP, the backend host and look-alikes | Until done, D-3 condition 7 blocks deploying even the compatibility release | Operator runs the read-only checks of §8.5.1 and the [operations note](../operations/canonical_origin_3asb.md) | — | **Partly recorded (audit 2026-12-22); V1, V3, V5 not run** |
 | Q4 | Production phone number formats (§17) | Non-Egyptian national numbers match only through `businesses.phone_country`; numbers whose business has no country get decoys (spec "no country for a national number") | Affected employees can't sign in by phone until their number is E.164 or their business has a country; they keep other methods | Operator runs the §17 aggregate query; the owner decides on data clean-up from the counts | Enable regardless and accept decoys for those employees | **Pending; not run** |
 | R25 | Retention of user generation events (§8.12.1) | Events hold user id, generations, cause, count; append-only trigger; no deletion path exists | Rows outlive a deleted account | A (keep) until the platform audit-retention policy is decided | B (delete after a period), C (replace `user_id`) — both need an exception to append-only | **Open; nothing selected** |
 | R26 | Database privileges (§8.12.2) | `PhoneSignInDatabaseGuards` refuses switch-on in Production while the role is superuser or owns a guarded table (plan §0.2); specs cover the refusal | Production activation is blocked in code until the roles programme lands | B before activation, C with the event tables | A (accept; would need removing the guard — **not done, not proposed**) | **Open; Production restriction kept** |
@@ -2116,7 +2188,7 @@ recommendations are this review's, for the owner to accept or reject.
 | M-P2 | Running migration `20261222100000` (§2.12; proposal §14) | Rehearsed on a disposable database: up, refusal of partial bindings, refused down while unbound rows exist, restore, idempotent up | Needed with the §2.12 code; strictly looser CHECK, no rewrite, brief ACCESS EXCLUSIVE lock (`lock_timeout` 5 s) | Approve together with M-P1, run right after it | — | **Not approved; run nowhere shared** |
 | N1–N7 | Questions left by the 2026-12-22 flow decision (§2.12) | See §2.12 | — | See §2.12 | See §2.12 | N1 and N4 **resolved** by the final flow (§2.12.1); N2, N3, N5, N6, N7 **open** |
 | W1–W4 | Running Solid Queue in its own container ([proposal](../operations/solid_queue_worker_separation_proposal.md)) | Production runs jobs inside the web container (`SOLID_QUEUE_IN_PUMA`) | Production infrastructure change | See the proposal | Keep jobs in Puma | **Proposal only; nothing changed** |
-| www | Operator-managed redirect (O9) | Phone writes from `www` are refused | — | Operator `301` | — | **Separate approval** |
+| www | Operator-managed redirects: `https://www.3asb.com` and `http://` → `https://3asb.com` (§2.13; O9's `www.workpulse.info` redirect still recommended) | Phone writes from `www` are refused | — | Operator applies the reviewed Nginx proposal | — | **Separate approval** |
 
 ## 21. History
 
@@ -2179,3 +2251,8 @@ recommendations are this review's, for the owner to accept or reject.
   valid code as for email (§5.1). CG-011-D1/D2 superseded. Migration M-P2 written and rehearsed on a disposable
   database only (proposal §14). Worker-separation proposal written (W1–W4, no change). N1–N7 open. Not deployed;
   nothing run on a shared database; phone sign-in stays off everywhere.
+- 2026-12-22: **canonical web origin `https://3asb.com`** (owner; §2.13). The production trusted origin moves from
+  `https://workpulse.info` to `https://3asb.com` and is no longer tied to `APP_HOST`, which stays the backend host for
+  admin pages and email links. Strict exact matching, fail-closed form check, CSRF, Fetch Metadata and cookie rules
+  unchanged. Nginx redirects proposed for the operator ([operations note](../operations/canonical_origin_3asb.md)); no
+  Production change made.

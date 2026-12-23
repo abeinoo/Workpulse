@@ -116,7 +116,7 @@ Required values to set:
 | `POSTGRES_PASSWORD` | Choose a strong random password |
 | `DATABASE_URL` | `postgresql://work_pulse:<POSTGRES_PASSWORD>@db/work_pulse_production` |
 | `RAILS_MASTER_KEY` | Copy the content of `config/master.key` from your development machine |
-| `APP_HOST` | Your domain name, e.g. `workpulse.example.com` |
+| `APP_HOST` | The backend host name (Production: `workpulse.info`), used for the links in emails (activation, registration). It is **not** the 3asb web origin: phone sign-in trusts `https://3asb.com` from `config/phone_sign_in.yml` (see `docs/operations/canonical_origin_3asb.md`) |
 
 > **Never commit `.env` to Git.** It is already listed in `.gitignore`.
 

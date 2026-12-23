@@ -454,7 +454,7 @@ The review below is kept as written before the code existed. Since then:
 
 | Item | Result |
 |---|---|
-| Trusted origin | Exactly `https://workpulse.info` (O9, D-3), from configuration validated at boot; any other value in Production keeps the feature off; request `Host` never used, in any environment. V1–V6 **not run**. |
+| Trusted origin | Exactly `https://3asb.com` (§2.13 of the specification, D-3; ~~`https://workpulse.info`~~, O9 superseded 2026-12-22), from configuration validated at boot; any other value in Production keeps the feature off; request `Host` never used, in any environment. V1–V6 **not run**. |
 | Origin header | Required on every phone-cookie write and on phone sign-in and sign-out; missing, `null`, malformed, other scheme/host/port → `403` before any lookup or change. Reads: checked if present. Operation table: spec §8.5. |
 | CORS | Not a CSRF defence and not counted as one (D-3 condition 5). |
 | `SameSite=Strict` | Stops other sites, not subdomains, and does not protect sign-in; third layer only. |
