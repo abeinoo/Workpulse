@@ -54,7 +54,7 @@ module Api
 
         def create
           phone = params.require(:phone).to_s
-          unless OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, identifier: phone,
+          unless OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, identifier: limit_identifier,
                                                               captcha_token: params[:captcha_token])
             return render_otp_error(:captcha_required, retry_after: 3600)
           end
@@ -124,7 +124,14 @@ module Api
 
         def number_digest
           identity = OrganizationAccess::Identity
-          identity::Captcha.digest(identity::AnonymousChallenge.lookup_key(params[:phone]))
+          identity::Captcha.digest(identity::AnonymousChallenge.lookup_key(limit_identifier))
+        end
+
+        # Rate limits and the CAPTCHA count one number once, whatever E.164
+        # spelling was typed ("+2001…" and "+201…" are one number); anything
+        # that is not a number is counted as typed (it is refused anyway).
+        def limit_identifier
+          @limit_identifier ||= OrganizationAccess::Identity::PhoneSignIn.canonical(params[:phone]) || params[:phone].to_s
         end
       end
     end

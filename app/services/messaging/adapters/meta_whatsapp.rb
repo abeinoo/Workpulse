@@ -71,6 +71,9 @@ module Messaging
 
       HttpResponse = Data.define(:code, :body)
 
+      # Raised by the transport outside production (never reaches Meta).
+      class NetworkRefused < StandardError; end
+
       class << self
         def provider_name = PROVIDER
 
@@ -136,6 +139,40 @@ module Messaging
           @transport = previous
         end
 
+        # Read-only Graph API GET for the operator readiness report
+        # (Messaging::WhatsappReadiness, REMOTE=yes). path: an id or "id/edge";
+        # query: plain fields. Returns the parsed JSON object, or
+        # { "error" => "meta:<code>" | "http_<status>" | "unreachable:<class>" } —
+        # never Meta's message text, the token or a full number. Production only
+        # (network_allowed?), like every other call.
+        def graph_get(path, query = {})
+          return { "error" => "meta:not_configured" } if access_token.blank? || api_version.blank?
+
+          uri = URI::HTTPS.build(host: GRAPH_HOST, path: "/#{api_version}/#{path}", query: URI.encode_www_form(query))
+          request = Net::HTTP::Get.new(uri)
+          request["Authorization"] = "Bearer #{access_token}"
+          response = transport.call(request)
+          body = parse_json(response.body.to_s)
+          return body if response.code.to_i.between?(200, 299) && body.is_a?(Hash)
+
+          code = body.is_a?(Hash) ? body.dig("error", "code") : nil
+          { "error" => code ? "meta:#{code.to_i}" : "http_#{response.code.to_i}" }
+        rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout, Timeout::Error, SocketError,
+               SystemCallError, OpenSSL::SSL::SSLError, IOError, NetworkRefused => e
+          { "error" => "unreachable:#{e.class.name.demodulize}" }
+        end
+
+        # Meta's facts about the configured access token (type, validity, expiry,
+        # scopes) — the token itself is sent to Meta only, never returned.
+        def access_token_facts = graph_get("debug_token", input_token: access_token.to_s)
+
+        # Non-secret identifiers the readiness report compares (never printed whole).
+        def configured_phone_number_id = phone_number_id.to_s
+        def configured_business_account_id = credentials[:business_account_id].to_s
+
+        # Sending is possible from this process at all (production only).
+        def network_allowed? = Rails.env.production?
+
         # Test hook: a correctly signed header set for a raw body.
         def signed_headers(raw_body, secret: app_secret)
           { SIGNATURE_HEADER => "sha256=#{OpenSSL::HMAC.hexdigest('SHA256', secret.to_s, raw_body.to_s)}" }
@@ -195,13 +232,16 @@ module Messaging
         end
 
         def transport
-          @transport || method(:http_post)
+          @transport || method(:http_request)
         end
 
-        # The only network call. Refused in the test environment, so no spec
-        # can ever reach Meta (specs use with_transport).
-        def http_post(request)
-          raise "Meta WhatsApp HTTP is disabled in the test environment" if Rails.env.test?
+        # The only network call. Production only: config/credentials.yml.enc is
+        # shared by every environment, so a development or test process holding
+        # config/master.key reads the real Meta credentials too, and must still
+        # never message a real person. No spec can reach Meta (specs use
+        # with_transport), and no development action can either.
+        def http_request(request)
+          raise NetworkRefused, "Meta WhatsApp HTTP is allowed in production only" unless network_allowed?
 
           Net::HTTP.start(request.uri.host, request.uri.port, use_ssl: true, open_timeout: OPEN_TIMEOUT,
                           read_timeout: READ_TIMEOUT, write_timeout: WRITE_TIMEOUT) do |http|

@@ -371,6 +371,21 @@ RSpec.describe "Phone one-time-code sign-in API", type: :request do
       expect(response).to have_http_status(:too_many_requests)
     end
 
+    it "counts every E.164 spelling of one number in one bucket (trunk 0 kept or not)" do
+      3.times { request_phone_code("+201066666666") }
+      2.times { request_phone_code("+2001066666666") }
+      expect(response).to have_http_status(:accepted)
+      request_phone_code("+2001066666666")
+      expect(response).to have_http_status(:too_many_requests)
+    end
+
+    it "counts the spellings of one number as one identifier for the CAPTCHA" do
+      allow(OrganizationAccess::Identity::Flags).to receive(:captcha_distinct_identifiers_per_ip).and_return(1)
+      request_phone_code(number)
+      request_phone_code(number.sub("+20", "+200"))
+      expect(response).to have_http_status(:accepted)
+    end
+
     it "asks for a CAPTCHA after many different numbers from one address" do
       allow(OrganizationAccess::Identity::Flags).to receive(:captcha_distinct_identifiers_per_ip).and_return(1)
       request_phone_code(number)

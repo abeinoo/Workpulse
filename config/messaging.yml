@@ -23,8 +23,12 @@
 #                                         one name, approved in every language below
 #   templates.verification_code.languages application locale → its approved Meta language code, exactly
 #                                         as in Meta's template manager; every locale (en, ar) is required
-# The approved template prints a fixed 10-minute expiry (code_expiration_minutes),
+# The approved template carries a fixed 10-minute expiry (code_expiration_minutes),
 # so Verification::Policy::VALIDITY["whatsapp"] is 10 minutes: change both together.
+# Read from Meta on 2026-12-22 (Graph API, read-only): en_US prints "Expires in 10
+# minutes." (footer, code_expiration_minutes=10); ar is APPROVED without a footer,
+# so Arabic users see no expiry. Both have message_send_ttl_seconds 600.
+# bin/rails messaging:whatsapp:readiness REMOTE=yes re-checks this.
 # The adapter stays unable to send (not live-capable) while any of these, or its
 # credentials, is missing — and no channel below selects it.
 shared:

@@ -9,8 +9,9 @@ module Verification
     #
     # WhatsApp: 10 minutes (owner decision 2026-12-21). It MUST equal the
     # code_expiration_minutes of the approved Meta authentication template
-    # (workpulse_verification_code, en_US and ar): Meta prints that fixed
-    # expiry under the code, and the send request cannot change it.
+    # (workpulse_verification_code): Meta prints that fixed expiry under the
+    # code (en_US; the approved ar version has no expiry footer — read
+    # 2026-12-22), and the send request cannot change it.
     VALIDITY = { "sms" => 5.minutes, "whatsapp" => 10.minutes, "email" => 10.minutes }.freeze
 
     # Purpose overrides, per channel. Email sign-in codes (owner policy
