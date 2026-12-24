@@ -5,8 +5,9 @@ module OrganizationAccess
     # triggers advance the generation, revoke the sessions and write the event,
     # all in this transaction; the event names the operator and the reason.
     #
-    # Disabling is not an emergency stop for businesses with an override ON: their
-    # sessions end, but they can sign in again (SR-31).
+    # Disabling is the emergency stop for every business (owner decision D4,
+    # 2026-12-24, resolving SR-31): sessions end, and no override can bring
+    # phone sign-in back while the switch is OFF.
     class PhoneSignInGlobalSwitch
       LOCK_TIMEOUT = "5s".freeze # SR-32: never wait behind a stuck sign-in without limit
 

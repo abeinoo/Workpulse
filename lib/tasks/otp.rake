@@ -28,22 +28,25 @@ namespace :otp do
       OrganizationAccess::Identity::PhoneSignInGlobalSwitch.new(operator: ENV["OPERATOR"], reason: ENV["REASON"],
                                                                 actor_id: ENV["ACTOR_ID"])
     end
-    overridden_on = lambda do
-      Business.order(:id).select { |business| business.otp_flow_overrides["phone_sign_in"] == true }
+    overridden_off = lambda do
+      Business.order(:id).select { |business| business.otp_flow_overrides["phone_sign_in"] == false }
     end
     report = lambda do |row|
       puts "global phone sign-in: #{row.enabled ? 'ON' : 'OFF'} (generation #{row.generation}, since #{row.changed_at.iso8601})"
-      businesses = overridden_on.call
+      # D4 (2026-12-24): the global switch is the master. While it is OFF no
+      # business can sign in by phone, whatever its override says.
+      next puts("Off for every business: no override reaches past the global switch.") unless row.enabled
+
+      businesses = overridden_off.call
       next if businesses.empty?
 
-      puts "Businesses with their own override ON: #{businesses.map { |b| "#{b.id} #{b.name}" }.join(', ')}."
-      puts "Their employees can sign in by phone whatever the global switch says. To stop them, run otp:flow[<id>,phone_sign_in,off,<owner_id>]."
+      puts "Businesses kept out by their own override OFF: #{businesses.map { |b| "#{b.id} #{b.name}" }.join(', ')}."
     end
 
-    desc "Switch phone sign-in ON for businesses without an override (OPERATOR, REASON, ACTOR_ID)"
+    desc "Switch phone sign-in ON for every business without an override OFF (OPERATOR, REASON, ACTOR_ID)"
     task(enable: :environment) { report.call(switch.call.enable!) }
 
-    desc "Switch phone sign-in OFF globally and end every phone session (OPERATOR, REASON, ACTOR_ID)"
+    desc "Switch phone sign-in OFF for every business and end every phone session (OPERATOR, REASON, ACTOR_ID)"
     task(disable: :environment) { report.call(switch.call.disable!) }
 
     desc "End every phone session and pending code, leaving the switch as it is (OPERATOR, REASON, ACTOR_ID)"

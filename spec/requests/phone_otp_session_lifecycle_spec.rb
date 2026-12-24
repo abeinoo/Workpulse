@@ -274,11 +274,29 @@ RSpec.describe "Phone sign-in session lifecycle", type: :request do
     end
   end
 
-  # §7.2: [global switch, business override] => may sign in.
-  { [ false, nil ] => false, [ false, true ] => true, [ true, nil ] => true, [ true, false ] => false }.each do |(global, override), effective|
-    it "with the switch #{global ? 'on' : 'off'} and the override #{override.inspect}: #{effective ? 'signs in' : 'does not'} (T72, T83)" do
+  # §7.2 as amended by owner decision D4 (2026-12-24): the global switch is the
+  # master. OFF: not offered at all (404, no code), whatever any override says.
+  # ON: an override can only keep one business out.
+  [ [ false, nil ], [ false, true ], [ false, false ] ].each do |(global, override)|
+    it "with the switch off and the override #{override.inspect}: not offered, no code sent (T72, T83, D4)" do
       other = create(:business, phone_country: "EG")
-      enable_otp_flow(other, :phone_sign_in) # keeps the endpoints offered in every row
+      enable_otp_flow(other, :phone_sign_in) # an override ON elsewhere must not offer it either
+      set_phone_switch!(global)
+      flags.set!(business: business, flow: :phone_sign_in, value: override, actor: owner) unless override.nil?
+      expect(flags.enabled?(:phone_sign_in, business: business.reload)).to be(false)
+      expect(flags.enabled?(:phone_sign_in, business: other.reload)).to be(false)
+      expect(flags.phone_sign_in_offered?).to be(false)
+
+      _token, code = request_phone_code(user.phone_number) # runs any delivery job it would enqueue
+      expect(response).to have_http_status(:not_found)
+      expect(code).to be_nil
+      expect(Messaging::Adapters::Fake.inbox).to be_empty
+      expect(Verification::Challenge.count).to eq(0)
+    end
+  end
+
+  { [ true, nil ] => true, [ true, true ] => true, [ true, false ] => false }.each do |(global, override), effective|
+    it "with the switch on and the override #{override.inspect}: #{effective ? 'signs in' : 'does not'} (T72, T83, D4)" do
       set_phone_switch!(global)
       flags.set!(business: business, flow: :phone_sign_in, value: override, actor: owner) unless override.nil?
       expect(flags.enabled?(:phone_sign_in, business: business.reload)).to eq(effective)
@@ -300,12 +318,19 @@ RSpec.describe "Phone sign-in session lifecycle", type: :request do
     end
   end
 
-  it "ends the sessions of a business with its override on when the global switch goes off, and lets it sign in again (T72)" do
+  it "ends the sessions of a business with its override on when the global switch goes off, and keeps it out until the switch is on again (T72, D4)" do
     enable_otp_flow(business, :phone_sign_in)
     credentials = sign_in_everywhere!
     set_phone_switch!(false)
     expect_ended(credentials, reason: "feature_disabled")
     travel 1.hour
+    _token, code = request_phone_code(user.phone_number)
+    expect(response).to have_http_status(:not_found)
+    expect(code).to be_nil
+    get "/api/v1/me", as: :json
+    expect(response).to have_http_status(:unauthorized)
+
+    set_phone_switch!(true)
     phone_sign_in!(user)
     get "/api/v1/me", as: :json
     expect(response).to have_http_status(:ok)

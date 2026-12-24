@@ -8,8 +8,9 @@ module OrganizationAccess
     module Flags
       # Phone sign-in on the API (docs/architecture/phone_otp_sign_in.md §7). Its
       # global default is the database switch (PhoneSignInSwitch), not
-      # config/otp.yml, and it needs a live PHONE channel. Without the switch row
-      # it is off for everybody, businesses with an override on included.
+      # config/otp.yml, and it needs a live PHONE channel. While the switch is
+      # OFF, or its row is missing, it is off for everybody, businesses with an
+      # override on included (D4); an override can only switch one business off.
       PHONE_SIGN_IN = "phone_sign_in".freeze
 
       FLOWS = (%w[password_recovery account_activation registration contact_verification contact_change] +
@@ -38,12 +39,17 @@ module OrganizationAccess
       end
 
       # "Effectively on" for one business, from a switch row the caller read
-      # (and possibly locked): the override when set, else the global switch.
+      # (and possibly locked). The global switch is the master: while it is OFF
+      # (or its row is missing) phone sign-in is off for EVERY business,
+      # whatever its override says. While it is ON, an override can only take
+      # one business out (false); true or unset follows the switch. Owner
+      # decision D4, 2026-12-24 (amends CG-011-D3; resolves SR-31: the global
+      # OFF is an emergency stop).
       def phone_sign_in_on?(business, switch)
-        return false if switch.nil?
+        return false unless switch&.enabled == true
 
         override = business.otp_flow_overrides[PHONE_SIGN_IN]
-        override.nil? ? switch.enabled == true : override == true
+        override.nil? || override == true
       end
 
       # Whether new phone codes can be issued by this deployment.
@@ -56,10 +62,9 @@ module OrganizationAccess
       def phone_sign_in_offered?
         return false unless PhoneSignInOrigin.trusted && phone_sign_in_ready?
 
-        switch = PhoneSignInSwitch.current
-        return false if switch.nil?
-
-        switch.enabled || overridden_on_somewhere?(PHONE_SIGN_IN)
+        # Only the global switch can offer it (D4): no override reaches past an
+        # OFF or missing switch.
+        PhoneSignInSwitch.current&.enabled == true
       end
 
       def live_channels = Messaging::CHANNELS.select { |channel| Messaging.live?(channel) }

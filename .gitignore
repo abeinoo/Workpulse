@@ -38,3 +38,7 @@
 # Ignore key files for decrypting credentials and more.
 /config/credentials/*.key
 
+# Development-only Meta test credentials (lib/development/whatsapp_delivery.rb):
+# local to each developer, never committed (owner decision D3, 2026-12-24).
+/config/credentials/development.yml.enc
+
