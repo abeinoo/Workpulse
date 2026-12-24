@@ -51,6 +51,12 @@ gem "solid_cable"
 # Reduces boot times through caching; required in config/boot.rb
 gem "bootsnap", require: false
 
+# YAML parser. Pinned explicitly (security, 2026-12-24): rdoc 8 no longer depends
+# on it, so without this line the lockfile would drop it and the app would load
+# the default gem bundled with Ruby 4.0.10 (psych 5.3.1, vulnerable to
+# GHSA-cc8r-2g8f-7gh9, GHSA-g66p-mmhj-j648 and GHSA-jq8v-72r3-49jr).
+gem "psych", "~> 5.5", ">= 5.5.4"
+
 # Deploy this application anywhere as a Docker container [https://kamal-deploy.org]
 gem "kamal", require: false
 
