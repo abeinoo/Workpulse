@@ -79,7 +79,7 @@ Sequence diagram: [specification](phone_otp_sign_in.md) §8.4.5. In short:
 | The database runtime role can bypass every trigger (SR-9, SR-29, R26) | Open |
 | Event retention (R25) and future triggers (R27) | Open |
 | Subdomain planting (SR-28), login CSRF (SR-35), rollback (SR-21, SR-33) | Closed in design (D-2, D-3, D-5); not implemented |
-| Global OFF does not stop override-ON businesses (SR-31) | Intended; operators must know |
+| Global OFF does not stop override-ON businesses (SR-31) | **Resolved 2026-12-24 (D4):** the global OFF stops every business |
 | A code already queued can arrive after a disable; it cannot sign in (SR-24) | Documented residual |
 | Q4 and V1–V6 not answered | Pending |
 

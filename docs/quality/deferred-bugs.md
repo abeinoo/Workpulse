@@ -94,6 +94,7 @@ here only so its stable ID and history are kept.
 | BUG-083 | API attendance summary report admits `view_employees` / `manage_employees` holders without `view_attendance` | Attendance & Payroll (JSON API report) | High (unauthorized read of per-employee attendance; branch-scoped) | Confirmed (code read, permissions audit 2026-11-28 F2) | **Resolved** — re-landed by PR #233 (merge `f363545c`, 2026-12-11) after PR #222 had been merged into its stale stack branch and never reached `main` (audit H2); not deployed | — |
 | BUG-084 | Payroll entry totals mix Float arithmetic into money; the minutes overtime override can round one cent off | Attendance & Payroll (entry totals) | Low (±0.01 on a minutes-overridden overtime figure; no other observed difference) | Confirmed (Ruby reproduction, 2026-12-13) | **Open** — deferred; calculation change needs owner approval | — |
 | BUG-085 | First concurrent use of a messaging channel can answer 500 (`ChannelState.for!` rescue inside an aborted transaction) | Messaging (circuit breaker) | Low (one request, once per channel per database, ever) | Confirmed (two-connection spec, 2026-12-19) | **Resolved** (2026-12-19, uncommitted on `feature/auth-modernization`) | — |
+| BUG-086 | OTP delivery fell back to a merely enabled (not live) SMS channel after a WhatsApp rejection | Identity / Messaging (OTP channel fallback) | Low (Production: none, SMS disabled; development: a code screen with no message) | Confirmed (local Meta test, 2026-12-24) | **Resolved** (2026-12-24, WhatsApp OTP consolidation, owner decision D1) | — |
 
 ---
 
@@ -2279,3 +2280,28 @@ here only so its stable ID and history are kept.
   `CircuitBreaker.allow?` calls and three simultaneous `for!` calls inside transactions, on separate connections,
   starting from an empty table) failed 3/3 before the fix with `PG::InFailedSqlTransaction` and passes 3/3 after it.
   The workaround in `email_sign_in_concurrency_spec.rb` was removed; full relevant regression 3,955 examples, 0 failures.
+
+## BUG-086 — OTP delivery fell back to a merely enabled (not live) SMS channel after a WhatsApp rejection
+
+* **Source:** local Meta WhatsApp test (development opt-in, `docs/architecture/whatsapp_otp_pause_and_resume.md` §7,
+  §10 item 1). **Discovered:** 2026-12-24. **Status:** **Resolved** 2026-12-24 (owner decision D1, WhatsApp OTP
+  consolidation into `main`).
+* **Domain / files:** Identity / Messaging — `app/jobs/verification/deliver_code_job.rb` (`#send_code`,
+  `#after_failure`).
+* **Observed:** a WhatsApp send through Meta's test number failed at once (`132001`, template missing); the job then
+  sent the same code by SMS. In development the SMS channel is enabled but not live (Fake adapter), so the "SMS" reached
+  no one, yet the challenge showed as submitted and the user saw the code screen.
+* **Expected vs actual:** a fallback may use only an **available** channel (live and its breaker closed), as
+  `Verification::DeliveryStatus` (the provider-callback path) and `Verification#allowed_channel` already required;
+  the job's two fallbacks (immediate rejection; WhatsApp's transient retries exhausted) checked only the country list
+  (`Messaging.deliverable?`).
+* **Impact:** Production none today (SMS `enabled: false`, so the fallback attempt was skipped and failed safely).
+  Development and any deployment with an enabled-but-not-live SMS channel: a code screen with no message, and a
+  fallback attempt recorded against a channel that must not carry OTP traffic (audit L12).
+* **Fix:** both fallbacks go through `#fallback_possible?` = `Messaging.available?(sms)` **and**
+  `Messaging.deliverable?(sms, destination)`. With SMS unavailable the challenge ends `delivery_state: "failed"` with
+  no valid code; the user may resend (cooldowns and limits apply).
+* **Verification:** `spec/services/verification_channel_fallback_spec.rb` "SMS fallback only to an available channel
+  (BUG-086)": SMS enabled but not live (immediate rejection, and transient retries exhausted) and SMS breaker open.
+  The three examples failed 3/3 against the previous job and pass after the fix; the fallback, job and cap-race specs
+  pass (37 examples, 0 failures).

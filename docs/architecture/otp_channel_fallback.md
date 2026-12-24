@@ -26,6 +26,10 @@ Invariants:
   challenge row lock) and the unique `messaging_deliveries.fallback_of_id`. A user resend starts a new send with its own
   allowance.
 - **The fallback never counts as a resend.** `resends_count` and the cooldowns are unchanged by it.
+- **Only to an available SMS channel.** Every fallback (immediate, after exhausted retries, after a callback) needs SMS
+  to be available (enabled, live, breaker closed) and the destination's country allowed; otherwise `delivery_state:
+  failed` and no valid code. A merely enabled channel (the Fake adapter in development) never receives one (BUG-086,
+  owner decision D1, 2026-12-24).
 - **Never two valid codes.** A later failure clears `code_digest` before the SMS job runs. An immediate failure reuses
   the one code.
 - **Sequential, never simultaneous.** Fallback sends happen in the same job under the per-destination advisory lock, or

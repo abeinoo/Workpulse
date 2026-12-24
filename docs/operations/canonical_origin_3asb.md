@@ -110,7 +110,8 @@ Notes:
 - `add_header` inside a `location` replaces the server-level headers for that location; if the current block relies on
   server-level security headers, repeat them in the `/assets/` and `/index.html` locations.
 - Work Pulse's `/up` health check stays on `workpulse.info`; nothing else of Rails is served on 3asb.com.
-- `www.workpulse.info` → `https://workpulse.info` (O9) is still recommended, separately.
+- `workpulse.info` and `www.workpulse.info` stay exactly as they are (owner, 2026-12-23): the earlier `www.workpulse.info`
+  → `https://workpulse.info` redirect recommendation (O9) is withdrawn.
 
 ## 6. Verification (read-only, after the operator's change)
 

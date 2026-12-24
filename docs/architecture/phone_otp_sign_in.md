@@ -46,7 +46,7 @@ each execution elsewhere needs separate owner approval.
 | Code only | Phone number → one-time code → signed in. No password before or after the code. No `next: "password"`, no `sign_in_token`, no `sign_in/complete`. Only a code of the dedicated `sign_in` purpose signs in; codes of any other purpose are refused, and a phone sign-in code is refused by every other flow. No session or token before a valid code. Single use, expiry, attempt, resend and rate limits as `Verification::Policy`. |
 | **CG-011-D1** | **[Superseded 2026-12-22 by §2.12: every deliverable number gets a real code; a decoy only for an undeliverable number; the account outcome after a valid code.]** Unknown and ineligible numbers get a **decoy** challenge and a generic answer. A decoy never sends a WhatsApp or SMS message (no adapter call, no `messaging_deliveries` row). No delivery status is exposed for phone sign-in, for real and decoy challenges alike. Response content, status codes, headers, visible limits, timing and status must not tell a real challenge from a decoy. Wrong, expired and locked codes answer alike. |
 | **CG-011-D2** | **[Superseded 2026-12-22 by §2.12: `unverified` is eligible and a successful sign-in makes it `verified`; since the final flow (§2.12.1) `legacy` is made `verified` too.]** `legacy` and `verified` phone contacts are eligible; `unverified` is not (it gets the D1 decoy). A successful sign-in **never** changes the trust state: `legacy` stays `legacy`, `phone_number_verified_at` is untouched. Only activation, recovery and contact verification (`ContactTrust.mark_verified!`) may change it. |
-| **CG-011-D3** | A global switch, **OFF by default**, with optional per-business overrides. Precedence as `Identity::Flags.switched_on?`: an override, when set (on or off), replaces the global default for that business; without one the global default applies. Effective only while Active Record encryption is ready and a live phone channel exists. A business with the flow off answers exactly like an unknown number. |
+| **CG-011-D3** (amended by **D4**, owner, 2026-12-24) | A global switch, **OFF by default**, with optional per-business overrides. **The global switch is the master** (D4): while it is OFF, or its row is missing, phone sign-in is off for every business and not offered, whatever any override says; while it is ON, an override `false` keeps that business out and `true` or unset follows the switch (`Identity::Flags.phone_sign_in_on?`). *Superseded:* until D4 an override, when set, replaced the global default, so an override ON worked while the global switch was OFF. Effective only while Active Record encryption is ready and a live phone channel exists. A business with the flow off answers exactly like an unknown number. |
 | **CG-011-D4** | Complete E.164 numbers only. An account is never chosen arbitrarily; shared numbers get the generic D1 answer (made stricter by Q1). Equivalent stored forms (`PhoneNumber.equivalent?`) count as the same number. No phone record is modified and no uniqueness constraint is added. |
 | **CG-011-D5** | E2E runs Rails with `RAILS_ENV=test` against the synthetic E2E database, with the fake WhatsApp and SMS adapters. The test runner reads codes through a test-only mechanism outside the application-facing API. Codes never appear in application endpoints, browser responses or application logs. No development-only fake sender. |
 
@@ -84,7 +84,7 @@ Final review corrections (technical, within approved decisions; details in the s
 
 | # | Correction | Where |
 |---|---|---|
-| SR-1 | Validity = generations equal **and** phone sign-in effectively on for the business (override `true`, or no override and the switch enabled). The earlier `switch.enabled` requirement contradicted CG-011-D3 (global off + override on). | §8.6.3 |
+| SR-1 | Validity = generations equal **and** phone sign-in effectively on for the business. Since D4 (2026-12-24) that is: the switch enabled **and** the override not `false` (an override `true` no longer reaches past a global OFF). | §8.6.3 |
 | SR-2 | **[SUPERSEDED by §2.9: this design does not work]** The Warden snapshot is taken inside the first prepended callback, before `warden.set_user`, so `ensure_active_user` / Devise's activatable hook can never clear the HTML session's key. | §8.4 |
 | SR-3 | Resend of a stale real challenge behaves like a decoy resend (no message). | §8.6.3 |
 | SR-4 | Request-time and refresh checks use plain reads (no row locks); only verification locks. | §8.6.3 |
@@ -524,7 +524,7 @@ inactive business still counts as a holder.
 | Flow name | `phone_sign_in`, added to `OrganizationAccess::Identity::Flags::FLOWS` |
 | Global switch | **Not** in `config/otp.yml` (R15): the global value is the durable database switch of §8.6.3 (`phone_sign_in_switch`, seeded **off**), changed only by an audited operator task. A missing or unreadable row is **not** "global off": it refuses phone sign-in and every phone session for **every** business, including those with an override on, because no global generation exists to compare with. `Flags.global(:phone_sign_in)` reads the row from the database on each use (never memoized); every other flow keeps its YAML default. |
 | Per-business override | `Business#settings["otp_flows"]["phone_sign_in"]` = `true` / `false` / absent, written only by `Flags.set!` → `FlagChange` (row lock, audited; switching it off also advances the business's phone-session generation, §8.6.3) through `bin/rails "otp:flow[<business_id>,phone_sign_in,on|off]"`. `Business#otp_flow_overrides` and the rake task pick it up through `FLOWS`. |
-| Effective for a business | `switched_on?` (override when set, else global) **and** `EncryptionReadiness.ready?` **and** a live **phone** channel (`Messaging.live?("whatsapp") || Messaging.live?("sms")`). A live email channel alone does not count. |
+| Effective for a business | `switched_on?` (D4: the global switch ON **and** the override not `false`) **and** `EncryptionReadiness.ready?` **and** a live **phone** channel (`Messaging.live?("whatsapp") || Messaging.live?("sms")`). A live email channel alone does not count. |
 | Encryption guard | `Deployment::EncryptionReadinessGuard` reads YAML flows at boot, so it does **not** cover the database switch. Instead the switch-on task refuses unless `EncryptionReadiness.ready?`, and offering phone sign-in requires it anyway (O8). |
 | `/api/v1/me` | `features.otp.phone_sign_in` appears for signed-in users (the schema is an open boolean map, so this is additive). |
 
@@ -535,56 +535,58 @@ inactive business still counts as a holder.
 | Concept | Source | Question it answers |
 |---|---|---|
 | Global default | `phone_sign_in_switch.enabled` | What applies to a business without an override? |
-| Effective enablement | override, else global default (`Flags.switched_on?`, `flags.rb:23-26`) | May this business use phone sign-in **now**? |
+| Effective enablement | global default ON and override not `false` (D4; `Flags.phone_sign_in_on?`) | May this business use phone sign-in **now**? |
 | Global generation `G` | `phone_sign_in_switch.generation` | Was this challenge / session issued before the last global disable? |
 | Business generation `B` | `businesses.phone_session_generation` | Was it issued before the business last lost the feature, its active state or its country? |
 
-**Truth table (switch row present).**
+**Truth table (D4, owner decision 2026-12-24: the global switch is the master).**
 
 | Global | Override | Effective | Why |
 |---|---|---|---|
-| OFF | unset (absent or JSON `null`) | OFF | `override.nil? ? global` |
-| OFF | ON (`true`) | ON | `override == true` |
+| OFF | unset (absent or JSON `null`) | OFF | global OFF |
+| OFF | ON (`true`) | **OFF** | global OFF wins (D4; was ON before D4) |
+| OFF | OFF | OFF | global OFF |
 | ON | unset | ON | global |
-| ON | OFF (`false` or any value other than `true`) | OFF | `override == true` is false |
+| ON | ON (`true`) | ON | global |
+| ON | OFF (`false` or any value other than `true` or unset) | OFF | the override keeps this business out |
 | row missing / unreadable | any, **including ON** | refused | no `G` to compare; fail closed |
 
 **Every transition.** A session or challenge survives only if **no** generation it holds advanced.
 
 | Transition | Effective before → after | Advances | Old phone sessions |
 |---|---|---|---|
-| Global ON → OFF | unset: ON → OFF; override ON: stays ON; override OFF: stays OFF | `G` | all ended, override-ON businesses included |
-| Global OFF → ON | unset: OFF → ON | nothing | not revived (they hold an older `G`); an override-ON business's current sessions continue |
-| Override ON → OFF | ON → OFF | `B` | ended |
-| Override ON → unset | global OFF: ON → OFF; global ON: stays ON | `B` | ended; with global ON this ends more than needed, deliberately |
+| Global ON → OFF | every business: → OFF (D4) | `G` | all ended, override-ON businesses included |
+| Global OFF → ON | unset or override ON: OFF → ON; override OFF: stays OFF | nothing | not revived (they hold an older `G`) |
+| Override ON → OFF | global ON: ON → OFF; global OFF: stays OFF | `B` | ended |
+| Override ON → unset | no change (both follow the switch) | `B` | ended; this ends more than needed, deliberately (the database rule predates D4) |
 | Override unset → OFF | global ON: ON → OFF | `B` | ended |
 | Override OFF → ON, unset → ON, OFF → unset | may turn on | nothing, or `B` (OFF → unset) | never revived |
 | `settings` changed while unreadable to PostgreSQL | unknown | `B` | ended (SR-20) |
 
 Every ON → OFF path advances `G` or `B`, so no OFF → ON path can revive anything.
 
-**Operational consequence (SR-31).** Turning the global switch off is **not** an emergency stop for override-ON
-businesses: their old sessions end, but employees can sign in again at once, as the truth table requires. Stopping phone
-sign-in everywhere also needs every override ON to be turned off. While the global switch is already off, turning it off
-again changes nothing; to end all sessions then, enable and disable it **in one transaction** (`G` advances, two events
-are written, and no other connection ever sees it on). The operator task must offer both operations by name.
+**Operational consequence (SR-31, resolved by D4).** Turning the global switch off **is** the emergency stop for every
+business: every phone session and challenge ends (`G` advances) and nobody can sign in by phone again, override ON
+included, until the switch is turned on again. *Superseded:* before D4, override-ON businesses could sign in again at
+once. While the global switch is already off, turning it off again changes nothing; to end all sessions then, enable and
+disable it **in one transaction** (`G` advances, two events are written, and no other connection ever sees it on). The
+operator task offers both operations by name.
 
-Effective for a business (used by sign-in **and** by session validity, SR-1): the override when set (`true` = on;
-`false` or any other value = off), otherwise the global switch's `enabled`. A business with override on works while
-the global switch is off; turning the global switch off still advances the global generation, ending every older
-phone session and challenge, including those of override-on businesses (they sign in again).
+Effective for a business (used by sign-in **and** by session validity, SR-1): the global switch's `enabled` **and** the
+override not `false` (`true` or unset follow the switch; `false` or any other value keeps the business out). This is
+application code only (`Flags.phone_sign_in_on?`); the database functions of M-P1 read the override only to decide
+which change **revokes** sessions (`phone_session_business_cause`), never to grant one, so D4 needed no migration.
 
 The endpoints answer `404 not_found` unless phone sign-in is **offered**: encryption ready, a live phone channel, and
-the flow on globally **or** overridden on for at least one business (the same shape as `Flags.activation_offered?`).
-This is a property of the deployment, never of the number typed. The tokens endpoint is also `404` while
-`ApiTokens.enabled?` is false. The logout endpoint always answers (it only ends an existing session).
+the **global switch on** (D4; before D4 an override on for one business was enough). This is a property of the
+deployment, never of the number typed. The tokens endpoint is also `404` while `ApiTokens.enabled?` is false. The
+logout endpoint always answers (it only ends an existing session).
 
 | Global | Overrides | Endpoints | Real codes |
 |---|---|---|---|
-| off | none on | 404 | none |
-| off | business A on | answer | A's eligible numbers only; everyone else gets decoys |
+| off (or row missing) | any, **including on** | 404 | none (D4) |
 | on | business B off | answer | every business's eligible numbers except B's; B's numbers get decoys |
-| on | none | answer | every eligible number |
+| on | none, or some on | answer | every eligible number |
 | any | any, but encryption not ready or no live phone channel | 404 | none |
 
 ## 8. Session isolation: HTML views never accept a phone sign-in (Q5, Option B)
@@ -1627,7 +1629,7 @@ canonical origin, so V1–V6 must be complete before any production deployment o
 | T34 | Refresh rotation, 10-second replay, reuse detection, install replacement, session limit with mixed cookie and Bearer sessions | existing token specs green unchanged; the cookie session counts toward the limit and is never touched by the refresher |
 | T35 | Canonical origin: production value `https://3asb.com`, independent of `APP_HOST`; a value that is not a plain `https` origin (scheme, case, wildcard, port, path, IP, `localhost`, `example.com`) keeps the phone endpoints at `404` and is reported at boot; `www.3asb.com`, `http://3asb.com`, `https://workpulse.info` and look-alikes refused (§2.13) | `phone_sign_in_origin_spec.rb`, `phone_otp_canonical_origin_spec.rb` |
 | T36 | Cookie write or `/phone_otp/session` from a native client without `Origin`; `/phone_otp`, `/resend`, `/tokens` without `Origin` and with a foreign one | cookie operations `403` (no native exception); the other three work without `Origin` and answer `403` for a foreign one |
-| T72 | Effective-on (SR-1): global off + override on → sign-in and session valid; global on → off advances `G` and ends override-on sessions too; new sign-in for the override-on business works while global is off | as stated |
+| T72 | Effective-on (SR-1, as amended by D4 2026-12-24): global off + any override → not offered (404), no code; global on → off advances `G` and ends override-on sessions too; no new sign-in for the override-on business until global is on again | as stated |
 | T73 | Inactive user (SR-2, replaces the snapshot test): phone cookie of a deactivated user, with HTML session A and a remember-me cookie present; repeated with the authenticator stubbed to return the inactive user | `401`; no Devise hook runs; A's session and remember-me cookies untouched; no write to either user row |
 | T74 | Resend of a stale real challenge (after global disable, override off, phone change) | no adapter call, no `messaging_deliveries` row; answer, counters and cooldown identical to a decoy resend |
 | T75 | Two connections: a refresh of a phone Bearer session holds its session row; a global disable runs | no deadlock; the refreshed session ends revoked `feature_disabled`; request-time checks take no row locks (`pg_locks` shows none for the request) |

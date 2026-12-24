@@ -149,8 +149,8 @@ The complete suite was not run locally; CI runs it on each pull request.
   (`encryption_readiness_guard.rb:25`). A database-backed phone flag there would query a table that may not exist yet and
   stop `bin/migrate` itself. The phone flow must be left out of that list; the enable task checks encryption instead.
 - **Rules:** row locks through `Model.lock(…)`, never a hand-written locking `SELECT` (query cache). The task offers
-  "disable" and "end all sessions" (enable and disable in one transaction) as separate operations and states that
-  override-on businesses can sign in again (SR-31). `phone_sign_in` is already in
+  "disable" and "end all sessions" (enable and disable in one transaction) as separate operations. Since D4
+  (2026-12-24) it states that the global OFF stops every business, override ON included (SR-31 resolved). `phone_sign_in` is already in
   `FLOWS` from the compatibility release (D-5).
 - **Acceptance:** D3 precedence unchanged for every other flow; `phone_sign_in` absent from `config/otp.yml`;
   effective-on rule of SR-1.
@@ -276,7 +276,7 @@ any flow name).
 **Rollback from release 3 after phone sessions exist:**
 
 1. With release 3 still running: global switch OFF. `G` advances and all phone sessions are revoked and recorded.
-2. Global OFF does not stop override-ON businesses. If the problem is security related, also turn each of them OFF.
+2. Since D4 (2026-12-24) the global OFF stops every business, override ON included; no per-business step is needed.
 3. Record the current overrides.
 4. Deploy release 2, which has release 1 behaviour and the migration file. Release 1 also runs on the new schema. Overrides
    are kept because `FLOWS` contains the key; phone cookies get `401`; phone Bearer tokens fail (revoked, and the

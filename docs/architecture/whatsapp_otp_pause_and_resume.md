@@ -1,9 +1,23 @@
 # WhatsApp OTP and phone OTP sign-in — pause record and resume guide
 
-**Status: PAUSED** (owner decision, 2026-12-24). This is a postponement, not a cancellation. All code, decisions,
-tests and configuration listed here are kept. Do not continue the WhatsApp OTP or phone OTP sign-in work until the owner
-writes exactly: **"Resume WhatsApp OTP implementation for 3asb."** Unrelated requests (deployments, bug fixes,
-authentication discussions) do not resume it.
+**Status: PAUSED, indefinitely** (owner decision, 2026-12-24). This is a postponement, not a cancellation. All code,
+decisions, tests and configuration listed here are kept. Do not continue the WhatsApp OTP or phone OTP sign-in work until
+the owner writes exactly: **"Resume WhatsApp OTP implementation for 3asb."** Unrelated requests (deployments, bug fixes,
+authentication discussions) do not resume it, and nothing here is activated without the owner's explicit authorization.
+
+**Paused state (owner strategy change, 2026-12-24): `main` is the single source of truth.**
+
+- The WhatsApp OTP implementation is **consolidated into `main`** (one PR from branch
+  `feature/whatsapp-otp-consolidation`: the local opt-in commit `fc840aaf`, the pause safety commit, this document).
+  No long-lived WhatsApp branch is needed any more; the earlier ones are kept as history (§6).
+- The **global phone sign-in switch is OFF** everywhere (no switch row on any shared database), and since owner decision
+  **D4** no per-business override can enable phone sign-in while it is OFF (§3a, §8).
+- **Password login remains the normal sign-in method** (HTML and API). Email one-time code and Google Sign-In are
+  unchanged.
+- **No WhatsApp messages are sent.** Production keeps WhatsApp and SMS on the fake adapter, disabled and not live, with no
+  Meta API version; the Meta adapter refuses every HTTP request outside Production; nothing activates by itself from
+  Meta readiness or environment settings (`spec/security/whatsapp_otp_paused_state_spec.rb`).
+- All remaining Meta and Production blockers are listed in §11.
 
 The facts below were verified on 2026-12-24 (about 05:30 UTC) unless they are marked *historical* or *last read*.
 Identifiers are shortened to their last digits because this repository is public. Never add token values, keys,
@@ -30,7 +44,8 @@ those documents. Until then, production WhatsApp delivery cannot be activated, s
 
 ## 2. Authentication today (unchanged by the pause)
 
-Nothing about authentication was changed for the pause. The repository state on `main` (`0bc315f5`):
+Nothing about authentication was changed for the pause or the consolidation. The repository state on `main` (after
+the consolidation PR; `0bc315f5` before it):
 
 | Method | Where | State |
 |---|---|---|
@@ -38,7 +53,7 @@ Nothing about authentication was changed for the pause. The repository state on 
 | **Password, API** (`POST /api/v1/auth/login`, `POST /api/v1/auth/tokens`) | `config/authentication.yml` `password_login: true` | **On** (deprecated with `Deprecation` / `Link` headers, no sunset date). Used by 3asb-web and the mobile app. |
 | Email one-time code (`/api/v1/auth/email_otp…`) | `config/authentication.yml` | Production `email_otp: true`, but it answers 404 unless encryption keys and the live email channel are present. Not touched. |
 | Google Sign-In (`/api/v1/auth/google/*`) | `config/google_sign_in.yml` | Production `enabled: true`, effective only with `GOOGLE_SIGN_IN_CLIENT_IDS` on the server. Not touched. |
-| **Phone one-time code** (`/api/v1/auth/phone_otp…`) | Database switch `phone_sign_in_switch` + per-business override | **Off everywhere.** No switch row exists on any shared database (M-P1 not run there); a missing row refuses everything. The start endpoint answers **404**. |
+| **Phone one-time code** (`/api/v1/auth/phone_otp…`) | Database switch `phone_sign_in_switch` (the master, D4) + per-business override (can only switch a business off) | **Off everywhere.** No switch row exists on any shared database (M-P1 not run there); a missing or OFF switch refuses everything, overrides included. The start endpoint answers **404**. |
 
 **3asb-web** (`main` `a92cc68`): the first sign-in screen asks for the mobile number. When Work Pulse answers `404` to
 `POST /api/v1/auth/phone_otp` (phone sign-in not offered — the case on every server while paused), the screen goes to
@@ -66,11 +81,24 @@ Verified 2026-12-24:
 | Operator tools | `bin/rails otp:phone_sign_in:{status,enable,disable}` (audited, append-only events), `messaging:smoke_test_whatsapp[+E164,locale] CONFIRM=yes`, `messaging:whatsapp:readiness [REMOTE=yes]` | DONE + TESTED; never run on Production | `docs/operations/whatsapp_otp_activation.md` |
 | Migrations | M-P1 `20261221100000`, M-P2 `20261222100000` (plus earlier OTP migrations) | Written, rehearsed on disposable DBs only. **Not run** on Development, shared E2E, Staging or Production. | `phone_otp_migration_proposal.md` |
 | Timing parity | §15.3 timing scripts `script/phone_otp_timing/` | PASS at 1/3/5 threads + worker variant (2026-12-22); owner acceptance pending | plan §0.5 |
-| Local Meta test opt-in | `DEVELOPMENT_WHATSAPP_DELIVERY=meta` (development only): Meta adapter with **separate development credentials** `config/credentials/development.yml.enc` (never the shared file, no production fallback), any valid E.164 recipient (Meta enforces its own test-recipient list), Meta error `131030` classified as a recipient failure. | DONE + TESTED (stubbed) — **only on branch `feature/whatsapp-local-otp-testing`**, not on `main` | `lib/development/whatsapp_delivery.rb`, `config/messaging.yml` comments |
+| Local Meta test opt-in | `DEVELOPMENT_WHATSAPP_DELIVERY=meta` (development only): Meta adapter with **separate development credentials** `config/credentials/development.yml.enc` (never the shared file, no production fallback), any valid E.164 recipient (Meta enforces its own test-recipient list), Meta error `131030` classified as a recipient failure. | DONE + TESTED (stubbed) — **on `main`** since the consolidation (2026-12-24); off unless the variable is set in development | `lib/development/whatsapp_delivery.rb`, `config/messaging.yml` comments |
 
 Note on `131030`: the opt-in commit adds `131030` to `RECIPIENT_CODES`, which also changes the classification in
-Production (a recipient failure instead of a provider failure: it never trips the breaker). The owner has not yet
-decided whether that should stay global or be development-only.
+Production (a recipient failure instead of a provider failure: it never trips the breaker). **Decided 2026-12-24 (D2):
+global.** It describes the recipient, not an outage, and does not occur with real numbers.
+
+## 3a. Consolidation decisions (owner, 2026-12-24)
+
+| # | Decision | Implemented | Verified by |
+|---|---|---|---|
+| D1 | SMS fallback only to an **available** SMS channel (live, breaker closed) — registered and resolved as **BUG-086** | `Verification::DeliverCodeJob#fallback_possible?` (both fallbacks) | `verification_channel_fallback_spec.rb` "BUG-086" (3 examples; failed 3/3 on the old job) |
+| D2 | `131030` classified as a recipient failure **globally** | `MetaWhatsapp::RECIPIENT_CODES` (from `fc840aaf`) | `meta_whatsapp_spec.rb` |
+| D3 | Development Meta delivery stays exactly as in `fc840aaf` (development only, `DEVELOPMENT_WHATSAPP_DELIVERY=meta`, development credentials required, any valid E.164, Meta's test list authoritative); `config/credentials/development.yml.enc` and `config/credentials/*.key` are git-ignored | `lib/development/whatsapp_delivery.rb`, `.gitignore` | `whatsapp_delivery_spec.rb`, `config_spec.rb`, paused-state spec |
+| D4 | **The global switch is the master.** OFF or missing: off for every business and not offered (404), whatever any override says; ON: an override `false` keeps one business out. Amends CG-011-D3, resolves SR-31. Application code only (the database uses overrides only to revoke), no migration | `Flags.phone_sign_in_on?`, `Flags.phone_sign_in_offered?`, `otp:phone_sign_in:*` reports | `flags_spec.rb` (every switch × override combination), `phone_otp_session_lifecycle_spec.rb` T72/T83, `phone_otp_sign_in_spec.rb`, paused-state spec; the new examples failed 10/10 on the old `Flags` |
+| D5 | The superseded allow-list draft (6 uncommitted files in the primary checkout) is preserved | local branch `archive/whatsapp-otp-allowlist-draft-2026-12-23` (`523d777c`, never to be merged) + patch backup `~/WorkPulse-backups/2026-12-24-superseded-whatsapp-allowlist/` (SHA256SUMS) | byte-for-byte `cmp` against the primary checkout |
+
+Consequence of D4 for activation: a single-business pilot is no longer "override ON with the global switch OFF". It is
+"override OFF for every other business, then the global switch ON" (`docs/operations/whatsapp_otp_activation.md` §6).
 
 ## 4. Frontend work completed (3asb-web, merged to `main` `a92cc68`, not deployed)
 
@@ -121,9 +149,11 @@ No token value has been written to Git, documentation or reports in this work.
 
 | Repository | Item | State |
 |---|---|---|
-| Work Pulse | `main` `0bc315f5` | Contains everything in §3 except the local opt-in. Not deployed. |
-| Work Pulse | branch **`feature/whatsapp-local-otp-testing`**, worktree **`/Users/mrsool/RubymineProjects/WorkPulse-whatsapp-local-test`** | Local only, **not pushed**. One commit on top of `0bc315f5`: the development opt-in, its specs, this document and the pause notes. |
-| Work Pulse | primary checkout `/Users/mrsool/RubymineProjects/WorkPulse` (`main`) | Holds **uncommitted, superseded** copies of the opt-in (the older version with a recipient allow-list) in 6 files, plus the owner's own `db/schema.rb` change. The worktree commit is authoritative. Leave them; discard only with owner approval. Also `tmp/whatsapp-phone-number-id/set_phone_number_id.rb` (prepared production fix). |
+| Work Pulse | **`main`** | **Single source of truth** since the consolidation PR (2026-12-24, merge commit, so `fc840aaf` stays reachable): everything in §3 and §3a. Not deployed. |
+| Work Pulse | branch `feature/whatsapp-otp-consolidation`, worktree `~/RubymineProjects/WorkPulse-whatsapp-consolidation` | The consolidation PR's branch: `fc840aaf` + the pause safety commit + the documentation commit. History after the merge. |
+| Work Pulse | branch `feature/whatsapp-local-otp-testing`, worktree `~/RubymineProjects/WorkPulse-whatsapp-local-test` | Local only. Its one commit `fc840aaf` is now in `main`; the worktree keeps the git-ignored isolated environment of §7 (data, scripts, development credentials). **Keep it.** |
+| Work Pulse | branch `archive/whatsapp-otp-allowlist-draft-2026-12-23` (`523d777c`), worktree `~/RubymineProjects/WorkPulse-whatsapp-allowlist-archive` | Local only, **never merge**: the superseded allow-list draft (D5), byte-for-byte as it was in the primary checkout. Patch backup: `~/WorkPulse-backups/2026-12-24-superseded-whatsapp-allowlist/`. |
+| Work Pulse | primary checkout `~/RubymineProjects/WorkPulse` (`main`) | Still holds the **uncommitted, superseded** copies of the opt-in in 6 files (preserved by D5) and the owner's own `db/schema.rb` change (check-constraint order only). They block a plain `git pull` of the consolidated files; removing them needs **separate owner approval**. Also `tmp/whatsapp-phone-number-id/set_phone_number_id.rb` (prepared production fix). |
 | Work Pulse | merged PRs | #280, #281, #285, #292, #293–#301 |
 | Work Pulse | worktrees from earlier phone work | `WorkPulse-phone-otp`, `WorkPulse-whatsapp-otp` (detached at `0bc315f5`), `WorkPulse-meta-webhook`, `WorkPulse-otp-fallback`, `WorkPulse-otp`, `WorkPulse-signin` |
 | 3asb-web | `main` `a92cc68` | Phone UI merged (#11, #12) |
@@ -151,9 +181,9 @@ on 5173/5174.
 
 | Switch | Development (isolated DB) | `main` defaults | Production |
 |---|---|---|---|
-| Global phone sign-in (`phone_sign_in_switch`) | **OFF**, generation 2 (turned on for the test, then off for the pause via `otp:phone_sign_in:disable`, both audited) | No row after `schema:load` → refused | No table (M-P1 not run) → refused; enabling is also refused in code while the DB role is a superuser (R26) |
-| Per-business `phone_sign_in` override | none | none | none |
-| `DEVELOPMENT_WHATSAPP_DELIVERY` | `meta` only inside the isolated `env.sh`; unset everywhere else | (opt-in not on `main`) | ignored |
+| Global phone sign-in (`phone_sign_in_switch`) — **the master (D4)** | **OFF**, generation 2 (turned on for the test, then off for the pause via `otp:phone_sign_in:disable`, both audited) | No row after `schema:load` → refused | No table (M-P1 not run) → refused; enabling is also refused in code while the DB role is a superuser (R26) |
+| Per-business `phone_sign_in` override | none | none | none — and since D4 an override can only switch a business **off**; it never enables anything while the global switch is OFF |
+| `DEVELOPMENT_WHATSAPP_DELIVERY` | `meta` only inside the isolated `env.sh`; unset everywhere else | on `main`; unset → off (fake adapter, no network) | ignored (test and production) |
 | `messaging.yml` whatsapp / sms | fake + not live (meta only with the opt-in) | fake, disabled | fake, disabled |
 | `password_login` | on | on | on |
 
@@ -169,16 +199,17 @@ on 5173/5174.
 | 2026-12-24 | Pause verification (13 files: password/email/Google/phone sign-in + opt-in) | 276 examples, 0 failures |
 | 2026-12-24 | 3asb-web sign-in unit tests (4 files) | 143 passed |
 | 2026-12-24 | First real WhatsApp send through Meta's test number | **FAILED**: Meta `132001` (template missing). No message delivered. |
+| 2026-12-24 | Consolidation, focused (90 files: phone/email/Google/password sign-in, OTP engine, messaging, Meta adapter and webhook, opt-in, readiness, paused-state spec; throw-away PostgreSQL 14 on 5497) | **1421 examples, 0 failures** |
+| 2026-12-24 | Consolidation, architecture specs + every spec using OTP flags (51 more files) | **656 examples, 0 failures** |
+| 2026-12-24 | Regression proof: new D1 examples on the old job; new D4 examples on the old `Flags` | failed 3/3 and 10/10 before, pass after |
+| 2026-12-24 | RuboCop (changed Ruby files), Brakeman | 0 offenses; 0 warnings |
 | never | Real send to a production number, smoke test on Production, real webhook callback | NOT STARTED |
 
 ## 10. Outstanding implementation tasks
 
-1. Development fallback gap: `Verification::DeliverCodeJob#send_code` falls back to SMS after an immediate WhatsApp
-   rejection checking only `Messaging.deliverable?`, not `Messaging.available?` (the status-callback path checks it).
-   In development the fake SMS adapter therefore "sends", and the UI shows a code screen. Proposed: switch SMS off while
-   the development opt-in is on, and register the gap as a BUG in `docs/quality/deferred-bugs.md`. Not done (needs approval).
-2. Decide whether `131030` → recipient failure stays global or development-only (§3 note).
-3. Decide whether the opt-in branch becomes a PR (it is local only).
+1. ~~Development fallback gap~~ — **resolved 2026-12-24** (D1, BUG-086): every fallback needs an available SMS channel.
+2. ~~`131030` scope~~ — **decided 2026-12-24** (D2): global.
+3. ~~Opt-in branch as a PR~~ — **done 2026-12-24**: consolidated into `main` in one PR.
 4. Remove the temporary 3asb-web password fallback only once Production offers phone OTP (FD-46 point 5).
 5. 3asb-web PR #13 and #10: review and merge decisions.
 6. Open owner decisions recorded elsewhere: N2, N3, N5–N7 (§2.12), V1–V6, Q4, R25, R27, SR-26, W1–W4, timing acceptance,
@@ -202,6 +233,11 @@ From `docs/operations/whatsapp_otp_activation.md` §0, updated:
 | B7 | Production Active Record encryption keys unverified | Operator check |
 | — | No scheduled database backups on the server | Operator |
 | — | Nginx / canonical origin proposal (`docs/operations/canonical_origin_3asb.md`) | Not applied; `workpulse.info` and `www.workpulse.info` must stay unchanged |
+| — | SMS provider | NOT STARTED: Production SMS stays disabled, so there is no fallback channel |
+| — | Production `messaging.yml`: WhatsApp `adapter: meta_whatsapp`, `enabled`/`live`, `allowed_countries`, `api_version` | Activation PR only, after the smoke test (`whatsapp_otp_activation.md` §5) |
+| — | Arabic template has no expiry footer; timing-parity acceptance (§15.3) | Owner decisions |
+| — | Development test WABA: template `workpulse_verification_code` missing (`132001`); development token expired 2026-12-24 | Owner, in Meta, before any further local test |
+| — | Pilot procedure since D4: override OFF for every other business, then the global switch ON | Documented in `whatsapp_otp_activation.md` §6–§7 |
 
 ## 12. Security considerations
 
@@ -220,8 +256,8 @@ From `docs/operations/whatsapp_otp_activation.md` §0, updated:
 Only after the owner writes **"Resume WhatsApp OTP implementation for 3asb."**:
 
 1. Re-read this file, `phone_otp_sign_in.md` §2.12–§2.13, `whatsapp_otp_activation.md` and plan §0.
-2. `git fetch`; check whether `main` moved past `0bc315f5`; rebase or merge `feature/whatsapp-local-otp-testing` only
-   with approval (it is local, so rewriting it is safe; never force-push a shared branch).
+2. `git fetch`; work from `main`, which already holds all of this (the consolidation PR). Branch from `main` for new
+   work. The old branches (§6) are history only; never merge the archive branch.
 3. Confirm with the owner the Meta state: business verification, app published, WABA restriction lifted.
 4. Development test: the owner creates `workpulse_verification_code` (AUTHENTICATION, copy-code, 10 minutes, `en_US` +
    `ar`) in the test WABA and gets it approved, issues a new token, enters it with
@@ -235,13 +271,16 @@ Only after the owner writes **"Resume WhatsApp OTP implementation for 3asb."**:
 ## 14. Checklist for the first session after resumption
 
 - [ ] Resume phrase received verbatim from the owner.
-- [ ] `git status` in the primary checkout and the worktree; nothing lost; superseded primary copies still untouched.
-- [ ] Branch `feature/whatsapp-local-otp-testing` and the worktree exist; the commit is intact.
+- [ ] `main` contains the consolidation merge (`git log --merges --oneline -- lib/development/whatsapp_delivery.rb`);
+      `git status` in the primary checkout and the worktrees; nothing lost.
+- [ ] Primary checkout: the superseded copies are either still there or were removed with the owner's approval; the
+      archive branch `archive/whatsapp-otp-allowlist-draft-2026-12-23` and the patch backup exist either way.
+- [ ] Branch `feature/whatsapp-local-otp-testing` and its worktree exist (isolated environment of §7).
 - [ ] Puma 11663 and other users' servers identified and left alone.
 - [ ] Isolated cluster starts and passes both guards; the isolated switch is still OFF.
 - [ ] Development token replaced (old one expired); `5_meta_get_checks.rb` shows a valid token, the test number
       CONNECTED and the template APPROVED in `en_US` (and `ar`).
-- [ ] Decisions taken: SMS off under the opt-in / DeliverCodeJob fallback BUG; `131030` scope; PR for the opt-in.
+- [x] Decisions taken 2026-12-24: D1 (BUG-086), D2 (`131030` global), D3, D4 (global switch is the master), D5 (§3a).
 - [ ] Production Meta status re-read with GET only: verification, restriction, `subscribed_apps`, templates, number.
 - [ ] B1–B7 re-checked; nothing on Production changed without per-step approval.
 - [ ] Pre-send report delivered and approved before the first real WhatsApp message.

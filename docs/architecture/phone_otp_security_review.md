@@ -75,7 +75,7 @@ The review below is kept as written before the code existed. Since then:
 | Several processes | The switch and generations are database reads; only YAML is memoized, and the phone flag is not in YAML |
 | Query cache | Locked relations bypass it (`query_cache.rb:266-268`); raw SQL strings do not, so the spec requires `Model.lock` |
 | Other flows | `FLOWS` gains one entry; precedence for email and the rest is unchanged |
-| Emergency stop | Global OFF is **not** one for override-ON businesses (SR-31) |
+| Emergency stop | Global OFF **is** one for every business since D4, 2026-12-24 (SR-31 resolved) |
 
 - **Failure scenario:** (first pass) every override-ON business refused while global is OFF; (this pass) a lost switch row
   leaving override-ON businesses working without a generation check.
@@ -387,7 +387,10 @@ The review below is kept as written before the code existed. Since then:
 - **Failure scenario:** An operator turns global off during an incident; employees of override-ON businesses sign in again.
 - **Correction:** Documented; the task must say so and offer "end all sessions".
 - **Regression test:** T96
-- **Status:** Corrected (documented)
+- **Status:** **Resolved (owner decision D4, 2026-12-24).** The global switch is now the master: while it is OFF no
+  business can sign in by phone, override ON included, and the endpoints answer 404 (`Flags.phone_sign_in_on?`,
+  `phone_sign_in_offered?`; specs `flags_spec.rb`, `phone_otp_session_lifecycle_spec.rb` T72,
+  `spec/security/whatsapp_otp_paused_state_spec.rb`). Application code only; no migration.
 
 ### SR-32 — Lock wait can delay a disable
 
