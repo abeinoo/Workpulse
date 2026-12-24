@@ -1,5 +1,8 @@
 # WhatsApp phone sign-in on https://3asb.com — production activation checklist
 
+> **PAUSED (owner, 2026-12-24).** Do not run any step below until the owner resumes the work. State, blockers and
+> resume steps: `docs/architecture/whatsapp_otp_pause_and_resume.md`.
+
 Status: **prepared, not executed** (2026-12-22). Nothing here has been run on
 Production. Every step that changes Production (backup restore test, migration,
 configuration, credentials, switch, first real message) needs the owner's

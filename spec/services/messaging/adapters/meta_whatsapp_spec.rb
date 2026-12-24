@@ -96,6 +96,121 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
     end
   end
 
+  # lib/development/whatsapp_delivery.rb: a local end-to-end test against a
+  # Meta test number. Net::HTTP is stubbed: no spec reaches Meta.
+  describe "development opt-in (DEVELOPMENT_WHATSAPP_DELIVERY=meta)" do
+    let(:development) { ActiveSupport::EnvironmentInquirer.new("development") }
+    let(:fake_http) { instance_double(Net::HTTP) }
+
+    def opt_in(delivery: "meta")
+      stub_const("ENV", ENV.to_h.merge("DEVELOPMENT_WHATSAPP_DELIVERY" => delivery))
+    end
+
+    def allow_net_http(code: "200", body: { "messages" => [ { "id" => "wamid.DEV" } ] })
+      allow(Net::HTTP).to receive(:start).and_yield(fake_http)
+      allow(fake_http).to receive(:request) do |request|
+        requests << request
+        instance_double(Net::HTTPResponse, code: code, body: JSON.generate(body))
+      end
+    end
+
+    before do
+      stub_meta_sending_configuration
+      allow(Rails).to receive(:env).and_return(development)
+      allow(Development::WhatsappDelivery).to receive(:development_credentials?).and_return(true)
+    end
+
+    it "stays refused in development without the opt-in" do
+      expect(Net::HTTP).not_to receive(:start)
+      expect(described_class.network_allowed?).to be(false)
+      expect { described_class.deliver(channel: "whatsapp", destination: "+201012345678", message: message) }
+        .to raise_error(described_class::NetworkRefused, /production only/)
+    end
+
+    it "sends to any valid E.164 number through the real transport, with no local allow-list" do
+      opt_in
+      allow_net_http
+
+      %w[+201012345678 +966501234567 +14155552671].each do |destination|
+        result = described_class.deliver(channel: "whatsapp", destination: destination, message: message)
+        expect(result).to have_attributes(status: :sent, provider_message_id: "wamid.DEV")
+      end
+      expect(requests.map { |r| JSON.parse(r.body)["to"] }).to eq(%w[201012345678 966501234567 14155552671])
+    end
+
+    it "refuses an invalid number before any network request" do
+      opt_in
+      expect(Net::HTTP).not_to receive(:start)
+
+      [ "201012345678", "+20 101 234 5678", "+2001012345678", "+20101234", "" ].each do |destination|
+        result = described_class.deliver(channel: "whatsapp", destination: destination, message: message)
+        expect(result).to have_attributes(status: :failed, failure_kind: :recipient, error_code: "meta:invalid_destination")
+      end
+    end
+
+    it "re-checks the recipient at the transport, whoever built the request (only GETs pass without one)" do
+      opt_in
+      expect(Net::HTTP).not_to receive(:start)
+
+      post = Net::HTTP::Post.new(URI("https://graph.facebook.com/v27.0/100000000000001/messages"))
+      [ JSON.generate("to" => "2001012345678"), JSON.generate("to" => "+201012345678"), JSON.generate({}), "not json" ].each do |body|
+        post.body = body
+        expect { described_class.send(:http_request, post) }
+          .to raise_error(described_class::NetworkRefused, /not a valid E\.164 number/)
+      end
+    end
+
+    it "leaves Meta's test-recipient restriction authoritative: 131030 is a recipient failure, recorded safely" do
+      opt_in
+      allow_net_http(code: "400", body: { "error" => { "code" => 131_030, "type" => "OAuthException",
+                                                      "message" => "(#131030) Recipient phone number not in allowed list +201012345678",
+                                                      "error_data" => { "details" => "Recipient +201012345678 482913" },
+                                                      "fbtrace_id" => "AbCdEf" } })
+
+      result = described_class.deliver(channel: "whatsapp", destination: "+201012345678", message: message)
+
+      expect(result).to have_attributes(status: :failed, failure_kind: :recipient, error_code: "meta:131030",
+                                        provider_message_id: nil)
+      recorded = result.to_h.values.map(&:to_s).join(" ")
+      expect(recorded).not_to include("201012345678")
+      expect(recorded).not_to include("482913")
+      expect(recorded).not_to include(MetaWhatsappHelpers::META_TEST_ACCESS_TOKEN)
+      expect(recorded).not_to include("allowed list")
+    end
+
+    it "allows read-only GETs once opted in" do
+      opt_in
+      allow_net_http
+
+      described_class.graph_get("100000000000001", fields: "id")
+
+      expect(requests.sole).to be_a(Net::HTTP::Get)
+    end
+
+    it "refuses the shared credentials file even when opted in" do
+      opt_in
+      allow(Development::WhatsappDelivery).to receive(:development_credentials?).and_call_original
+      expect(Net::HTTP).not_to receive(:start)
+
+      expect { described_class.network_allowed? }
+        .to raise_error(Development::WhatsappDelivery::ConfigurationError, %r{config/credentials/development\.yml\.enc})
+    end
+
+    it "ignores the opt-in entirely in test and production (production keeps its own rule)" do
+      opt_in
+      allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new("test"))
+      expect(described_class.network_allowed?).to be(false)
+
+      allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new("production"))
+      expect(Development::WhatsappDelivery.enabled?).to be(false)
+      expect(Development::WhatsappDelivery.allowed_countries).to eq([])
+      allow_net_http
+      expect(described_class.network_allowed?).to be(true)
+      expect(described_class.deliver(channel: "whatsapp", destination: "+201098765432", message: message))
+        .to have_attributes(status: :sent)
+    end
+  end
+
   describe "#deliver (configured, transport stubbed)" do
     before { stub_meta_sending_configuration }
 
@@ -121,7 +236,7 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
 
     it "classifies Meta errors by code, recording only the numeric code" do
       {
-        131_026 => :recipient, 131_050 => :recipient, 130_403 => :recipient,
+        131_026 => :recipient, 131_050 => :recipient, 130_403 => :recipient, 131_030 => :recipient,
         130_429 => :transient, 131_000 => :transient, 133_004 => :transient,
         190 => :provider, 132_001 => :provider, 999_999 => :provider
       }.each do |code, kind|

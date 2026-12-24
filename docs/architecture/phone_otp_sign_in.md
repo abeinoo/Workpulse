@@ -1,5 +1,9 @@
 # Phone one-time-code sign-in (API only) — Phase A specification
 
+> **PAUSED (owner, 2026-12-24).** WhatsApp OTP and phone OTP sign-in work is postponed until the 3asb company
+> registration is complete. Current state, blockers and the exact resume steps:
+> [`whatsapp_otp_pause_and_resume.md`](whatsapp_otp_pause_and_resume.md).
+
 **Status:** **Phase A CLOSED** (owner, 2026-12-21, second closure; §2.11). It was first closed the same day (§2.8), reopened
 by the owner review (§2.9), and closed again after D-1…D-5 were approved. **Phase B is
 authorized** (owner, 2026-12-21, second authorization): implementation, writing M-P1 and rehearsing it on a disposable

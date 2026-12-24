@@ -1,4 +1,5 @@
 require "net/http"
+require_relative "../../../../lib/development/whatsapp_delivery"
 
 module Messaging
   module Adapters
@@ -53,8 +54,9 @@ module Messaging
       #   130403 business blocked the user · 131021 sender = recipient ·
       #   131026 undeliverable (not on WhatsApp, terms, old client) ·
       #   131047 24-hour window · 131049 per-user engagement limit ·
-      #   131050 user stopped messages · 131056 pair rate limit
-      RECIPIENT_CODES = [ 130403, 131021, 131026, 131047, 131049, 131050, 131056 ].freeze
+      #   131050 user stopped messages · 131056 pair rate limit ·
+      #   131030 recipient not in a TEST number's allowed list (Meta-enforced)
+      RECIPIENT_CODES = [ 130403, 131021, 131026, 131030, 131047, 131049, 131050, 131056 ].freeze
       # Temporary conditions Meta says to retry later:
       #   2 temporary downtime · 4 app call rate limit · 80007 account rate
       #   limit · 130429 throughput limit · 131000 unknown error ("try again") ·
@@ -86,6 +88,12 @@ module Messaging
         def deliver(channel:, destination:, message:, idempotency_key: nil)
           return failure(:provider, "meta:unsupported_channel") unless channel.to_s == "whatsapp"
           return failure(:provider, "meta:not_configured") unless sending_configured?
+          # Development opt-in (lib/development/whatsapp_delivery.rb): a valid
+          # canonical E.164 number, else refused before any network request.
+          # Which numbers a Meta test account accepts is Meta's decision (131030).
+          if Development::WhatsappDelivery.enabled? && !Development::WhatsappDelivery.valid_recipient?(destination)
+            return failure(:recipient, "meta:invalid_destination")
+          end
 
           template = template_config(message.template, message.locale)
           return failure(:provider, "meta:template_not_configured") unless template
@@ -170,8 +178,10 @@ module Messaging
         def configured_phone_number_id = phone_number_id.to_s
         def configured_business_account_id = credentials[:business_account_id].to_s
 
-        # Sending is possible from this process at all (production only).
-        def network_allowed? = Rails.env.production?
+        # Sending is possible from this process at all: production, or
+        # development explicitly opted in on development-only credentials
+        # (lib/development/whatsapp_delivery.rb). Never test.
+        def network_allowed? = Rails.env.production? || Development::WhatsappDelivery.network_allowed?
 
         # Test hook: a correctly signed header set for a raw body.
         def signed_headers(raw_body, secret: app_secret)
@@ -239,15 +249,26 @@ module Messaging
         # shared by every environment, so a development or test process holding
         # config/master.key reads the real Meta credentials too, and must still
         # never message a real person. No spec can reach Meta (specs use
-        # with_transport), and no development action can either.
+        # with_transport). The one development exception is the explicit opt-in
+        # (network_allowed?), and there every request but a GET must address a
+        # valid E.164 recipient — checked here again, whoever built the request.
         def http_request(request)
           raise NetworkRefused, "Meta WhatsApp HTTP is allowed in production only" unless network_allowed?
+          unless Rails.env.production? || request.is_a?(Net::HTTP::Get) || development_recipient_valid?(request)
+            raise NetworkRefused, "Meta WhatsApp recipient is not a valid E.164 number"
+          end
 
           Net::HTTP.start(request.uri.host, request.uri.port, use_ssl: true, open_timeout: OPEN_TIMEOUT,
                           read_timeout: READ_TIMEOUT, write_timeout: WRITE_TIMEOUT) do |http|
             response = http.request(request)
             HttpResponse.new(code: response.code.to_i, body: response.body.to_s)
           end
+        end
+
+        def development_recipient_valid?(request)
+          body = parse_json(request.body.to_s)
+          to = body.is_a?(Hash) ? body["to"].to_s : ""
+          to.match?(/\A\d+\z/) && Development::WhatsappDelivery.valid_recipient?("+#{to}")
         end
 
         # ── status callbacks ──────────────────────────────────────────────

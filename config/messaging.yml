@@ -86,12 +86,28 @@ production:
 # Development: the email channel stays on the fake adapter (no real email)
 # unless DEVELOPMENT_EMAIL_DELIVERY=resend, which selects the real Action Mailer
 # adapter (Resend SMTP, config/environments/development.rb) and marks it live.
+#
+# WhatsApp stays on the fake adapter unless DEVELOPMENT_WHATSAPP_DELIVERY=meta
+# (lib/development/whatsapp_delivery.rb): then the Meta adapter, live, with the
+# API version below, on development-only credentials
+# (config/credentials/development.yml.enc), to any valid E.164 number: the
+# Meta test account itself accepts only its registered recipients (131030).
+# Both phone channels take every country (identical lists, M-1); SMS stays
+# fake and not live. Off, every value below is what it was before
+# (allowed_countries []).
 development:
+  providers:
+    meta_whatsapp:
+      api_version: <%= (require Rails.root.join("lib/development/whatsapp_delivery").to_s; Development::WhatsappDelivery.enabled?) && Development::WhatsappDelivery::API_VERSION || "null" %>
   channels:
     sms:
       enabled: true
+      allowed_countries: <%= (require Rails.root.join("lib/development/whatsapp_delivery").to_s; Development::WhatsappDelivery.allowed_countries).to_json %>
     whatsapp:
       enabled: true
+      adapter: <%= (require Rails.root.join("lib/development/whatsapp_delivery").to_s; Development::WhatsappDelivery.enabled?) && "meta_whatsapp" || "fake" %>
+      live: <%= (require Rails.root.join("lib/development/whatsapp_delivery").to_s; Development::WhatsappDelivery.enabled?) %>
+      allowed_countries: <%= (require Rails.root.join("lib/development/whatsapp_delivery").to_s; Development::WhatsappDelivery.allowed_countries).to_json %>
     email:
       enabled: true
       # Inline ERB only (no ERB control lines), so the file also parses as plain YAML.
