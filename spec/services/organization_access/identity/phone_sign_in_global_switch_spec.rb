@@ -105,11 +105,14 @@ RSpec.describe OrganizationAccess::Identity::PhoneSignInGlobalSwitch do
 
     def run(task) = Rake::Task["otp:phone_sign_in:#{task}"].tap(&:reenable).invoke
 
-    it "says which businesses can still sign in after a global disable (SR-31)" do
-      pilot = enable_otp_flow(create(:business, name: "Pilot"), :phone_sign_in)
+    it "says the global disable stops every business, overrides included (SR-31 resolved by D4)" do
+      enable_otp_flow(create(:business, name: "Pilot"), :phone_sign_in)
+      kept_out = create(:business, name: "Kept out")
+      kept_out.assign_otp_flow_override("phone_sign_in", false)
+      kept_out.save!
       ENV.update("OPERATOR" => "Sam", "REASON" => "stop")
-      expect { run("enable") }.to output(/ON \(generation/).to_stdout
-      expect { run("disable") }.to output(/OFF.*\n.*#{pilot.id} Pilot.*\n.*can sign in by phone whatever/).to_stdout
+      expect { run("enable") }.to output(/ON \(generation.*\n.*kept out by their own override OFF: #{kept_out.id} Kept out\.\n\z/).to_stdout
+      expect { run("disable") }.to output(/OFF \(generation.*\nOff for every business: no override reaches past the global switch\.\n\z/).to_stdout
       expect { run("end_all_sessions") }.to output(/before this moment is invalid/).to_stdout
       expect { run("status") }.to output(/CAN BYPASS THE GUARDS/).to_stdout
       ENV.delete("REASON")

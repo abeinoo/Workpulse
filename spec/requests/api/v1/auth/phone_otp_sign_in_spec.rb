@@ -303,19 +303,35 @@ RSpec.describe "Phone one-time-code sign-in API", type: :request do
       expect(data).to eq("ended" => nil)
     end
 
-    it "is offered while one business has an override on, to that business only" do
+    it "is not offered while the switch is off, even with a business override on, and sends no code (D4)" do
       set_phone_switch!(false)
       other = create(:business, phone_country: "EG")
       phone_user!("+201099999999", status: "verified", business: other)
       enable_otp_flow(other, :phone_sign_in)
 
-      token, code = request_phone_code(number) # §2.12: a real code, then the outcome
+      [ number, "+201099999999" ].each do |phone|
+        _token, code = request_phone_code(phone)
+        expect(response).to have_http_status(:not_found)
+        expect(code).to be_nil
+      end
+      expect(Messaging::Adapters::Fake.inbox).to be_empty
+      expect(Verification::Challenge.count).to eq(0)
+    end
+
+    it "with the switch on, keeps out only the business whose override is off (D4)" do
+      set_phone_switch!(true)
+      other = create(:business, phone_country: "EG")
+      phone_user!("+201099999999", status: "verified", business: other)
+      other.assign_otp_flow_override("phone_sign_in", false)
+      other.save!
+
+      token, code = request_phone_code("+201099999999") # §2.12: a real code, then the outcome
       expect(response).to have_http_status(:accepted)
       verify_phone_session(token, code)
       expect(response).to have_http_status(:unprocessable_content)
       expect(error_code).to eq("auth.account_unavailable")
       expect(ApiSession.count).to eq(0)
-      token, code = request_phone_code("+201099999999")
+      token, code = request_phone_code(number)
       verify_phone_session(token, code)
       expect(response).to have_http_status(:ok)
     end

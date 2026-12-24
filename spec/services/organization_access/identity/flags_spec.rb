@@ -87,7 +87,7 @@ RSpec.describe OrganizationAccess::Identity::Flags do
 
     def on? = described_class.enabled?(:phone_sign_in, business: business)
 
-    it "follows the override when set, else the switch, read again every time" do
+    it "follows the switch, read again every time; an override can only keep a business out (D4)" do
       create_phone_switch!
       expect(on?).to be(false)
       set_phone_switch!(true)
@@ -95,10 +95,27 @@ RSpec.describe OrganizationAccess::Identity::Flags do
       override(false)
       expect(on?).to be(false)
       override(true)
-      set_phone_switch!(false)
       expect(on?).to be(true)
+      set_phone_switch!(false)
+      expect(on?).to be(false) # the global OFF wins over an override ON
       override(nil)
       expect(on?).to be(false)
+      set_phone_switch!(true)
+      expect(on?).to be(true)
+    end
+
+    # Owner decision D4 (2026-12-24): no per-business override can enable phone
+    # sign-in while the global switch is OFF or missing — every combination.
+    [ :missing, false ].product([ nil, true, false ]).each do |switch_state, value|
+      it "is off with the switch #{switch_state} and the override #{value.inspect}, and is not offered (D4)" do
+        create_phone_switch! unless switch_state == :missing
+        override(value) unless value.nil?
+        enable_otp_flow(create(:business), :phone_sign_in) # an override ON elsewhere too
+        expect(on?).to be(false)
+        expect(described_class.switched_on?(:phone_sign_in, business)).to be(false)
+        expect(described_class.phone_sign_in_on?(business, PhoneSignInSwitch.current)).to be(false)
+        expect(described_class.phone_sign_in_offered?).to be(false)
+      end
     end
 
     it "is off for everybody without the switch row, override on included (T44)" do
@@ -122,15 +139,17 @@ RSpec.describe OrganizationAccess::Identity::Flags do
       expect(described_class.phone_sign_in_offered?).to be(false)
     end
 
-    it "is offered while the switch, or one override, is on" do
+    it "is offered only while the global switch is on, never by an override (D4)" do
       create_phone_switch!
       expect(described_class.phone_sign_in_offered?).to be(false)
       override(true)
-      expect(described_class.phone_sign_in_offered?).to be(true)
-      override(false)
       expect(described_class.phone_sign_in_offered?).to be(false)
       set_phone_switch!(true)
       expect(described_class.phone_sign_in_offered?).to be(true)
+      override(false)
+      expect(described_class.phone_sign_in_offered?).to be(true) # a property of the deployment (§7.2)
+      set_phone_switch!(false)
+      expect(described_class.phone_sign_in_offered?).to be(false)
     end
 
     it "revokes the business's phone sessions with the audited change (T31)" do

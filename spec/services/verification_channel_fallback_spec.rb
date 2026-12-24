@@ -279,6 +279,51 @@ RSpec.describe "Verification channel policy: WhatsApp default, SMS fallback" do
     end
   end
 
+  # BUG-086 (owner decision D1, 2026-12-24): the job's fallbacks used to check
+  # only the country list, so a merely ENABLED SMS channel (the Fake adapter in
+  # development) "received" the code and the user saw a code screen although no
+  # message existed. Every fallback now needs SMS to be available, as the
+  # provider-callback path always did.
+  describe "SMS fallback only to an available channel (BUG-086)" do
+    def sms_not_live!
+      allow(Messaging).to receive(:live?).and_call_original
+      allow(Messaging).to receive(:live?).with("sms").and_return(false)
+    end
+
+    it "sends nothing by SMS after an immediate rejection while SMS is enabled but not live" do
+      sms_not_live!
+      fake.fail_next!(retryable: false, failure_kind: :recipient, error_code: "meta:131030")
+      handle = issue
+
+      expect(deliveries.pluck(:channel, :status)).to eq([ %w[whatsapp failed] ])
+      expect(sent_on("sms")).to be_empty
+      expect(challenge_for(handle)).to have_attributes(delivery_state: "failed", delivery_channel: "whatsapp",
+                                                       code_digest: nil, fallback_at: nil)
+      expect(current(handle).delivery_state).to eq("failed")
+    end
+
+    it "sends nothing by SMS after an immediate rejection while the SMS breaker is open" do
+      Messaging::ChannelState.for!("sms").update!(state: "open", reason: "manual", reopen_at: 1.hour.from_now)
+      fake.fail_next!(retryable: false, failure_kind: :recipient)
+      handle = issue
+
+      expect(deliveries.pluck(:channel)).to eq(%w[whatsapp])
+      expect(sent_on("sms")).to be_empty
+      expect(challenge_for(handle)).to have_attributes(delivery_state: "failed", fallback_at: nil)
+    end
+
+    it "does not schedule an SMS attempt when WhatsApp's transient retries run out and SMS is not live" do
+      sms_not_live!
+      fake.fail_next!(3, retryable: true)
+      handle = issue
+
+      expect(deliveries.pluck(:channel)).to eq(%w[whatsapp whatsapp whatsapp])
+      expect(sent_on("sms")).to be_empty
+      expect(challenge_for(handle)).to have_attributes(delivery_state: "failed", delivery_channel: "whatsapp",
+                                                       fallback_at: nil)
+    end
+  end
+
   describe "silent per-destination caps (5 / hour, 10 / day) across both channels" do
     it "counts every WhatsApp and SMS attempt and never sends the fallback past the cap" do
       3.times do

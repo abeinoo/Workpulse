@@ -20,7 +20,10 @@ module Verification
   #     new code (RETRY_WAITS); when WhatsApp's retries are exhausted the next
   #     attempt goes by SMS;
   #   * at most one fallback per send (fallback_at; unique fallback_of_id), and
-  #     it never consumes a user resend.
+  #     it never consumes a user resend;
+  #   * SMS is used only while it is AVAILABLE (live and its breaker closed),
+  #     as in the provider-callback path: a merely enabled channel (the Fake
+  #     adapter in development) never receives a fallback (BUG-086, D1).
   # Both channels failing leaves the challenge pending with no valid code and
   # delivery_state "failed": the user may resend (cooldowns and limits apply).
   class DeliverCodeJob < ApplicationJob
@@ -91,8 +94,7 @@ module Verification
 
       result = deliver(challenge, code, plan.channel, plan.idempotency_key, plan.fallback_of_id, plan.fallback_reason)
       fallback = FALLBACK_CHANNELS[plan.channel]
-      unless fallback && !challenge.fallback_used? && immediate_rejection?(result) &&
-             Messaging.deliverable?(fallback, challenge.destination)
+      unless fallback && !challenge.fallback_used? && immediate_rejection?(result) && fallback_possible?(fallback, challenge)
         return Outcome.new(final: result, channel: plan.channel, fallback_reason: nil, capped: false)
       end
 
@@ -173,8 +175,7 @@ module Verification
       elsif outcome.final.failure_kind&.to_sym == :transient && retry_wait
         challenge.update!(attrs.merge(delivery_state: "queued"))
         { wait: retry_wait, attempt: attempt + 1 }
-      elsif fallback && !challenge.fallback_used? && !attrs.key?(:fallback_at) &&
-            Messaging.deliverable?(fallback, challenge.destination)
+      elsif fallback && !challenge.fallback_used? && !attrs.key?(:fallback_at) && fallback_possible?(fallback, challenge)
         challenge.update!(attrs.merge(delivery_state: "queued", delivery_channel: fallback, fallback_at: now,
                                       fallback_reason: fallback_reason(outcome.channel, outcome.final)))
         { wait: nil, attempt: 1 }
@@ -182,6 +183,13 @@ module Verification
         challenge.update!(attrs.merge(delivery_state: "failed"))
         nil
       end
+    end
+
+    # The fallback channel may take this destination now: available (live, not
+    # tripped — Verification::DeliveryStatus checks the same) and allowed for
+    # the destination's country.
+    def fallback_possible?(fallback, challenge)
+      Messaging.available?(fallback) && Messaging.deliverable?(fallback, challenge.destination)
     end
 
     # One sender at a time per destination (session advisory lock): the cap

@@ -74,4 +74,46 @@ RSpec.describe Messaging::Config do
     initializer = Rails.root.join("config/initializers/messaging_configuration_check.rb").read
     expect(initializer).to include("Messaging::Config.validate!(Rails.application.config_for(:messaging)")
   end
+
+  # lib/development/whatsapp_delivery.rb: the development section changes only
+  # with DEVELOPMENT_WHATSAPP_DELIVERY=meta; test and production never change.
+  describe "development WhatsApp opt-in (config/messaging.yml)" do
+    def load_for(rails_env, env = {})
+      stub_const("ENV", ENV.to_h.except("DEVELOPMENT_WHATSAPP_DELIVERY", "DEVELOPMENT_WHATSAPP_RECIPIENTS").merge(env))
+      allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new(rails_env))
+      Rails.application.config_for(:messaging, env: rails_env).deep_symbolize_keys
+    end
+
+    let(:opted_in) { { "DEVELOPMENT_WHATSAPP_DELIVERY" => "meta" } }
+    let(:every_country) { Phonelib.phone_data.keys.grep(/\A[A-Z]{2}\z/).sort }
+
+    it "keeps development as before without the opt-in" do
+      settings = load_for("development")
+      expect(settings.dig(:channels, :whatsapp)).to include(adapter: "fake", live: false, allowed_countries: [])
+      expect(settings.dig(:channels, :sms)).to include(adapter: "fake", live: false, allowed_countries: [])
+      expect(settings.dig(:providers, :meta_whatsapp, :api_version)).to be_nil
+      expect(described_class.validate!(settings)).to be(true)
+    end
+
+    it "selects the live Meta adapter, every country on both phone channels, when opted in (no recipient list)" do
+      settings = load_for("development", opted_in)
+      expect(settings.dig(:channels, :whatsapp)).to include(adapter: "meta_whatsapp", live: true, enabled: true,
+                                                            allowed_countries: every_country)
+      expect(settings.dig(:channels, :sms)).to include(adapter: "fake", live: false, allowed_countries: every_country)
+      expect(every_country).to include("EG", "SA", "US")
+      expect(settings.dig(:providers, :meta_whatsapp)).to include(api_version: "v27.0")
+      expect(settings.dig(:providers, :meta_whatsapp, :templates, :verification_code, :name))
+        .to eq("workpulse_verification_code")
+      expect(described_class.validate!(settings)).to be(true)
+    end
+
+    it "never changes test or production, whatever the environment holds" do
+      { "test" => %w[EG SA AE], "production" => [] }.each do |rails_env, countries|
+        settings = load_for(rails_env, opted_in)
+        expect(settings.dig(:channels, :whatsapp)).to include(adapter: "fake", allowed_countries: countries)
+        expect(settings.dig(:providers, :meta_whatsapp, :api_version)).to be_nil
+      end
+      expect(load_for("production", opted_in).dig(:channels, :whatsapp)).to include(enabled: false, live: false)
+    end
+  end
 end

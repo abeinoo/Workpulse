@@ -1,5 +1,8 @@
 # WhatsApp phone sign-in on https://3asb.com — production activation checklist
 
+> **PAUSED (owner, 2026-12-24).** Do not run any step below until the owner resumes the work. State, blockers and
+> resume steps: `docs/architecture/whatsapp_otp_pause_and_resume.md`.
+
 Status: **prepared, not executed** (2026-12-22). Nothing here has been run on
 Production. Every step that changes Production (backup restore test, migration,
 configuration, credentials, switch, first real message) needs the owner's
@@ -21,7 +24,7 @@ Every command below prints presence, statuses and counts only.
 | B2 | No app is subscribed to the WhatsApp Business Account's webhooks (`subscribed_apps` is empty): delivery statuses (delivered / failed) never arrive. | Owner in Meta (§4). |
 | B3 | `providers.meta_whatsapp.api_version` is blank: the adapter cannot send. | Owner chooses the Graph API version (§5). |
 | B4 | R26: the production database role is a superuser and owns the tables, so `otp:phone_sign_in:enable` **and** a per-business override are refused in code. | Owner + operator: run the approved database-roles P0 pack, or decide R26 otherwise. |
-| B5 | `config/phone_sign_in.yml` production `trusted_origin` is `https://workpulse.info`; the SPA is served at `https://3asb.com`, so every phone request is refused (403). | Owner: merge WorkPulse PR #300 (approved origin `https://3asb.com`). |
+| B5 | `config/phone_sign_in.yml` production `trusted_origin` was `https://workpulse.info` (Production keeps it until the next deploy); the SPA is served at `https://3asb.com`, so every phone request would be refused (403). | **Resolved in code:** PR #300 merged 2026-12-23 (`e20d8ccd`, origin `https://3asb.com`); takes effect with the next deploy. |
 | B6 | Production is behind `main` by 14 migrations (last read 2026-12-17: `20261203100000`), including M-P1 and M-P2, which have never run on a shared database. | Owner approval for §1 + §3. |
 | B7 | Production Active Record encryption keys: not verifiable from the repository (they live only in the server's `.env`). | Operator check in §2. |
 
@@ -163,9 +166,13 @@ any template-expiry WARN. Any other FAIL stops the activation.
    operator's phone, and `docker compose logs web | grep meta_whatsapp_webhook`
    shows `outcome=ok … unknown=1` within a minute (proves webhook + signature).
 2. Set `live: true` for whatsapp (activation PR, rebuild); readiness: READY.
-3. Enable phone sign-in for ONE test business only (requires B4 cleared):
-   `bin/rails "otp:flow[<business_id>,phone_sign_in,on,<owner_user_id>]"`; the
-   global switch stays OFF.
+3. Enable phone sign-in for ONE test business only (requires B4 cleared). Since
+   owner decision D4 (2026-12-24) the global switch is the master: an override ON
+   alone never enables anything while it is OFF. So first keep every OTHER
+   business out — `bin/rails "otp:flow[<business_id>,phone_sign_in,off,<owner_user_id>]"`
+   for each — then `OPERATOR=… REASON=… bin/rails otp:phone_sign_in:enable`.
+   `bin/rails otp:phone_sign_in:status` lists the businesses kept out; check it
+   before and after. Each step needs its own owner approval.
 4. On https://3asb.com, with a test account of that business whose number is
    the operator's: enter the number, receive the WhatsApp code, enter it, land
    in the app. Then: wrong code → `otp.invalid`; reused code → `otp.invalid`;
@@ -174,9 +181,11 @@ any template-expiry WARN. Any other FAIL stops the activation.
 
 ## 7. Rollback (any time, in this order)
 
-1. Stop new codes: `bin/rails "otp:flow[<business_id>,phone_sign_in,default,<owner_user_id>]"`
-   and/or `OPERATOR=… REASON=… bin/rails otp:phone_sign_in:disable` (ends every
-   phone session; the endpoints answer 404; 3asb falls back to password sign-in).
+1. Stop new codes everywhere: `OPERATOR=… REASON=… bin/rails otp:phone_sign_in:disable`
+   (the emergency stop since D4: ends every phone session, overrides included; the
+   endpoints answer 404; 3asb falls back to password sign-in). For one business
+   only: `bin/rails "otp:flow[<business_id>,phone_sign_in,off,<owner_user_id>]"`
+   (`default` would follow the global switch, i.e. stay ON while it is ON).
 2. If Meta misbehaves: set whatsapp `enabled: false` (rebuild) — or let the
    circuit breaker hold it (`messaging:status`; `messaging:reset[whatsapp]` reopens).
 3. Remove the callback URL in Meta only if the webhook itself misbehaves.
