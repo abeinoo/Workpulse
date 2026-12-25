@@ -141,9 +141,10 @@ module ArchitectureTools
       [ %r{\Aapp/views/(users|profile)/}, OA ],
       [ %r{\Aapp/views/admin/(branches|settings|permission_roles|user_passwords)/}, OA ],
       [ %r{\Aapp/policies/(branch|permission_role|registration_request)_policy\.rb\z}, OA ],
-      # OTP self-registration (P6): public /join, admin review and link management.
-      [ %r{\Aapp/controllers/admin/registration_(requests|links)_controller\.rb\z}, OA ],
-      [ %r{\Aapp/views/admin/registration_(requests|links)/}, OA ],
+      # OTP self-registration (P6): public /join and link management. The review
+      # UI lives in Employee Add Requests (Workforce, consolidated 2026-12-25).
+      [ %r{\Aapp/controllers/admin/registration_links_controller\.rb\z}, OA ],
+      [ %r{\Aapp/views/admin/registration_links/}, OA ],
       [ %r{\Aapp/controllers/api/v1/registration_(links|requests)_controller\.rb\z}, OA ],
       # Business discovery + self-service join requests (2026-12-25): public directory and join endpoints.
       [ %r{\Aapp/controllers/api/v1/business_(directory|join_requests)_controller\.rb\z}, OA ],
@@ -169,6 +170,8 @@ module ArchitectureTools
       [ %r{\Aapp/services/(employee_data_requests|employee|shifts|scheduling|requests|performance|workforce)/}, WF ],
       [ %r{\Aapp/services/(branch_membership\.rb|dashboard/birthdays\.rb)\z}, WF ],
       [ %r{\Aapp/controllers/(shifts|shift_assignments|employee_requests|employee_data_requests|birthday_celebrations|holidays)_controller\.rb\z}, WF ],
+      # Self-service join / invite-link review inside Employee Add Requests (WF → OA services).
+      [ %r{\Aapp/controllers/employee_data_requests/}, WF ],
       [ %r{\Aapp/controllers/performance/}, WF ],
       [ %r{\Aapp/controllers/admin/(users|employee_insurance_profiles|departments|job_titles|evaluation_templates|shifts|shift_templates|shift_rule_profiles)_controller\.rb\z}, WF ],
       # /api/v1 business reference data (departments, job titles, holiday calendar).

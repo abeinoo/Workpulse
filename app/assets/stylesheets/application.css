@@ -16140,9 +16140,15 @@ a.exec-card, .exec-card a.exec-card-link { text-decoration: none; }
 .edr-table__name:hover { color: var(--accent); }
 .edr-row--pending td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
 [dir="rtl"] .edr-row--pending td:first-child { box-shadow: inset -3px 0 0 var(--warning); }
+/* Source tabs: which request workflow (manager / self-service join / invite link). */
+.edr-sources { margin-bottom: var(--space-4); }
+.edr-sources__count { margin-inline-start: var(--space-1); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.edr-source { white-space: nowrap; }
+.edr-table__source { display: block; margin-top: var(--space-1); }
 
 /* ── Review page ── */
 .edr-show__name { font-size: var(--text-lg); color: var(--text-1); font-weight: 600; }
+.edr-show__badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .edr-show__grid { display: grid; grid-template-columns: 1fr; gap: var(--space-4); margin-bottom: var(--space-4); }
 .edr-show__main { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 @media (min-width: 900px) {

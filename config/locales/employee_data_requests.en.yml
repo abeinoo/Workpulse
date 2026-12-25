@@ -1,9 +1,18 @@
 en:
   employee_data_requests:
-    back_to_list: "Employee Data Requests"
+    back_to_list: "Employee Add Requests"
     back_to_request: "Back to request"
     by_actor_at_html: "by %{name} — %{time}"
+    sources:
+      manager: "Manager request"
+      directory: "Self-service join"
+      link: "Invite link"
+    join_request:
+      title: "Join Request"
+      pending_reviewer: "Check the applicant's information and ID photos, then approve or reject. No account exists until you approve."
+      pending_viewer: "This request is waiting for a reviewer's decision."
     statuses:
+      expired: "Expired"
       pending_review: "Pending Review"
       changes_requested: "Needs Changes"
       approved: "Approved"
@@ -24,6 +33,7 @@ en:
       id_back: "ID Card — Back"
       manager_notes: "Manager Notes"
     columns:
+      source: "Source"
       employee: "Employee"
       submitted_by: "Submitted By"
       submitted_at: "Request Date"
@@ -31,6 +41,8 @@ en:
       updated_at: "Last Updated"
       reviewer: "Reviewer"
     filters:
+      source: "Request source"
+      all_sources: "All"
       status: "Status"
       all_statuses: "All statuses"
       submitted_by: "Submitted by"
@@ -40,7 +52,8 @@ en:
       apply: "Apply"
       clear: "Clear"
     index:
-      title: "Employee Data Requests"
+      submitted_by_applicant: "The applicant"
+      title: "Employee Add Requests"
       subtitle: "New employees' personal data and documents, for review and approval."
       pending_alert:
         one: "1 request is waiting for your review"

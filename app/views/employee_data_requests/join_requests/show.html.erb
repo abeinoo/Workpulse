@@ -1,13 +1,30 @@
-<% content_for :title, "#{t('registration.review.show_title')} — WorkPulse" %>
+<% content_for :title, "#{t('employee_data_requests.join_request.title')} — WorkPulse" %>
 <% record_policy = policy(@request_record) %>
-<div class="admin-page">
-  <%= link_to t("forms.back"), admin_registration_requests_path, class: "back-link" %>
+<%# A self-service join / invite-link request (RegistrationRequest) in the one
+    Employee Add Requests experience: its own workflow and policy, the same
+    page layout as an Employee Add Request. %>
+<div class="admin-page edr-page edr-show">
+  <%= link_to employee_data_requests_path, class: "back-link" do %>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    <%= t("employee_data_requests.back_to_list") %>
+  <% end %>
+
   <div class="page-header">
     <div>
-      <h1 class="page-title"><%= @request_record.full_name.presence || t("registration.review.redacted") %></h1>
-      <p class="page-subtitle"><span class="badge"><%= t("registration.statuses.#{@request_record.status}") %></span></p>
+      <h1 class="page-title"><%= t("employee_data_requests.join_request.title") %></h1>
+      <p class="page-subtitle edr-show__name"><%= @request_record.full_name.presence || t("registration.review.redacted") %></p>
+    </div>
+    <div class="edr-show__badges">
+      <%= edr_source_badge(@request_record.source) %>
+      <%= edr_status_badge(@request_record) %>
     </div>
   </div>
+
+  <% if @request_record.pending_review? %>
+    <div class="alert <%= @may_decide ? 'alert-warning' : 'alert-info' %> edr-status-note" data-testid="status-note">
+      <%= @may_decide ? t("employee_data_requests.join_request.pending_reviewer") : t("employee_data_requests.join_request.pending_viewer") %>
+    </div>
+  <% end %>
 
   <div class="form-card">
     <dl class="data-list">
@@ -43,10 +60,6 @@
           <dd class="data-list__value"><%= @request_record.decision_note %></dd>
         </div>
       <% end %>
-      <div class="data-list__item">
-        <dt class="data-list__label"><%= t("registration.fields.source") %></dt>
-        <dd class="data-list__value"><span class="badge" data-testid="request-source"><%= t("registration.sources.#{@request_record.source}") %></span></dd>
-      </div>
     </dl>
   </div>
 
@@ -98,7 +111,7 @@
         <div class="edr-photos">
           <% %i[front back].each do |side| %>
             <%= render "employee_data_requests/id_photo", side: side,
-                       src: document_admin_registration_request_path(@request_record, side: side) %>
+                       src: document_employee_data_requests_join_request_path(@request_record, side: side) %>
           <% end %>
         </div>
       </section>
@@ -115,7 +128,7 @@
         <% if record_policy.approve? && @identifier_available %>
           <% if @request_record.directory? %>
             <%# The applicant never enters a hire date: the reviewer sets it with the approval. %>
-            <%= form_with url: approve_admin_registration_request_path(@request_record), method: :post, class: "form-card",
+            <%= form_with url: approve_employee_data_requests_join_request_path(@request_record), method: :post, class: "form-card",
                   data: { turbo_confirm: t("registration.review.approve_confirm") } do |f| %>
               <div class="form-group">
                 <%= f.label :hire_date, t("registration.review.hire_date"), class: "form-label form-label--required" %>
@@ -126,13 +139,13 @@
               <%= f.submit t("registration.review.approve"), class: "btn btn-primary" %>
             <% end %>
           <% else %>
-            <%= button_to t("registration.review.approve"), approve_admin_registration_request_path(@request_record), method: :post,
+            <%= button_to t("registration.review.approve"), approve_employee_data_requests_join_request_path(@request_record), method: :post,
                   class: "btn btn-primary", form: { data: { turbo_confirm: t("registration.review.approve_confirm") } } %>
           <% end %>
         <% end %>
       </div>
       <% if record_policy.reject? %>
-        <%= form_with url: reject_admin_registration_request_path(@request_record), method: :post, class: "form-card", style: "margin-top: var(--space-3);" do |f| %>
+        <%= form_with url: reject_employee_data_requests_join_request_path(@request_record), method: :post, class: "form-card", style: "margin-top: var(--space-3);" do |f| %>
           <div class="form-group form-group--full">
             <%= f.label :decision_note, t("registration.fields.decision_note"), class: "form-label form-label--required" %>
             <%= f.text_area :decision_note, required: true, rows: 3, class: "form-control" %>

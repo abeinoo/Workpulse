@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Admin self-registration review and links", type: :request do
+RSpec.describe "Employee Add Requests: review of invite-link requests, and the link page", type: :request do
   let(:business) { registration_business }
   let!(:owner) { create(:user, :owner, business: business) }
   let!(:link) { registration_link_for(business, actor: owner) }
@@ -13,10 +13,10 @@ RSpec.describe "Admin self-registration review and links", type: :request do
   it "lists and approves for an all-branches reviewer" do
     reviewer = registration_reviewer(business)
     sign_in reviewer
-    get admin_registration_requests_path
+    get employee_data_requests_path
     expect(response.body).to include("Mona Ali")
-    post approve_admin_registration_request_path(request_record)
-    expect(response).to redirect_to(admin_registration_request_path(request_record))
+    post approve_employee_data_requests_join_request_path(request_record)
+    expect(response).to redirect_to(employee_data_requests_join_request_path(request_record))
     expect(request_record.reload.status).to eq("approved")
     expect(User.find_by(phone_number: "+201012345678").business).to eq(business)
   end
@@ -25,12 +25,12 @@ RSpec.describe "Admin self-registration review and links", type: :request do
     other = create(:business, name: "Secret Salon")
     create(:user, business: other, first_name: "Hidden", last_name: "Person", phone_number: "01012345678")
     sign_in owner
-    get admin_registration_request_path(request_record)
+    get employee_data_requests_join_request_path(request_record)
     expect(response.body).to include(I18n.t("registration.review.errors.identifier_unavailable"))
     expect(response.body).not_to include("Secret Salon", "Hidden", "Person")
     expect(response.body).not_to include(I18n.t("registration.review.approve"))
 
-    post approve_admin_registration_request_path(request_record)
+    post approve_employee_data_requests_join_request_path(request_record)
     expect(flash[:alert]).to eq(I18n.t("registration.review.errors.identifier_unavailable"))
     expect(request_record.reload.status).to eq("pending_review")
   end
@@ -52,19 +52,19 @@ RSpec.describe "Admin self-registration review and links", type: :request do
 
     it "is shown to a reviewer who may approve" do
       sign_in reviewer_with("approve_employee_requests")
-      get admin_registration_request_path(request_record)
+      get employee_data_requests_join_request_path(request_record)
       expect(signal_shown?).to be(true)
     end
 
     it "is shown to a reviewer who may reject" do
       sign_in reviewer_with("reject_employee_requests")
-      get admin_registration_request_path(request_record)
+      get employee_data_requests_join_request_path(request_record)
       expect(signal_shown?).to be(true)
     end
 
     it "is never shown to a view-only reviewer" do
       sign_in reviewer_with
-      get admin_registration_request_path(request_record)
+      get employee_data_requests_join_request_path(request_record)
       expect(response).to have_http_status(:ok)
       expect(signal_shown?).to be(false)
       expect(response.body).not_to include("Secret Salon", "Hidden")
@@ -73,27 +73,31 @@ RSpec.describe "Admin self-registration review and links", type: :request do
 
   it "refuses reviewers without an All Branches scope or the decision permission" do
     sign_in registration_reviewer(business, scope: "selected_branches")
-    get admin_registration_requests_path
-    expect(response).to redirect_to(root_path)
+    # The unified list is theirs (an Employee Add Request permission), but no join / invite-link request is (TQ-3).
+    get employee_data_requests_path
+    expect(response).to have_http_status(:ok)
+    expect(response.body).not_to include("Mona Ali")
+    get employee_data_requests_join_request_path(request_record)
+    expect(response).to have_http_status(:not_found).or redirect_to(root_path)
 
     role = create(:permission_role, business: business, permissions: %w[view_employee_requests view_all_employee_requests],
                                     permission_scopes: { "view_all_employee_requests" => "all_branches" })
     viewer = create(:user, business: business, permission_role: role)
     sign_in viewer
-    post approve_admin_registration_request_path(request_record)
+    post approve_employee_data_requests_join_request_path(request_record)
     expect(request_record.reload.status).to eq("pending_review")
   end
 
   it "never shows another business's request" do
     sign_in registration_reviewer(create(:business))
-    get admin_registration_request_path(request_record)
+    get employee_data_requests_join_request_path(request_record)
     expect(response).to have_http_status(:not_found).or redirect_to(root_path)
   end
 
   it "rejects with a reason" do
     sign_in owner
-    post reject_admin_registration_request_path(request_record), params: { decision_note: "No vacancy" }
-    expect(response).to redirect_to(admin_registration_requests_path)
+    post reject_employee_data_requests_join_request_path(request_record), params: { decision_note: "No vacancy" }
+    expect(response).to redirect_to(employee_data_requests_path)
     expect(request_record.reload.status).to eq("rejected")
   end
 
@@ -102,7 +106,7 @@ RSpec.describe "Admin self-registration review and links", type: :request do
     get admin_registration_link_path, headers: { "Host" => "evil.example.net" }
     expect(response.body).to include("http://example.com/join?registration_token=")
     expect(response.body).not_to include("evil.example.net/join")
-    post approve_admin_registration_request_path(request_record), headers: { "Host" => "evil.example.net" }
+    post approve_employee_data_requests_join_request_path(request_record), headers: { "Host" => "evil.example.net" }
     notice = Messaging::Adapters::Fake.last_to("+201012345678").body
     expect(notice).to include("http://example.com/users/activation/new")
     expect(notice).not_to include("evil.example.net")

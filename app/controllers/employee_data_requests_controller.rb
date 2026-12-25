@@ -1,4 +1,6 @@
 # "طلبات إضافة موظف" — requesters submit a new employee's data and ID photos;
+# the list also carries self-service join / invite-link requests, reviewed in
+# EmployeeDataRequests::JoinRequestsController under their own policy;
 # reviewers correct it; approvers approve / reject / send it back. Every action
 # is authorized server-side by EmployeeDataRequestPolicy (one explicit
 # permission per action) — the UI only hides what the policy already denies.
@@ -13,33 +15,36 @@ class EmployeeDataRequestsController < ApplicationController
 
   PER_PAGE = 25
 
+  # The one Employee Add Requests list: manager requests together with
+  # self-service join and invite-link requests (RegistrationRequest). Each
+  # workflow's rows come through its OWN policy scope — nothing here widens
+  # what either page showed before the consolidation.
   def index
     authorize EmployeeDataRequest
     base = policy_scope(EmployeeDataRequest)
-
-    # Header counts reflect every visible request, not just the filtered page.
-    @status_counts = base.group(:status).count
-    @reviewer      = policy(EmployeeDataRequest).view_all?
+    @reviewer = policy(EmployeeDataRequest).view_all?
+    @registration_visible = policy(RegistrationRequest).index?
 
     @filters = {
-      status:          params[:status].presence_in(EmployeeDataRequest::STATUSES),
+      source:          params[:source].presence,
+      status:          params[:status].presence_in(EmployeeDataRequests::UnifiedList::STATUSES),
       submitted_by_id: params[:submitted_by_id].presence,
       date_from:       parse_date(params[:date_from]),
       date_to:         parse_date(params[:date_to])
     }
-    @active_filters = @filters.values.any?(&:present?)
+    @list = EmployeeDataRequests::UnifiedList.new(manager_scope: base, registration_scope: policy_scope(RegistrationRequest),
+                                                  registration_visible: @registration_visible, filters: @filters)
+    @filters[:source] = @filters[:source].presence_in(@list.visible_sources)
+    @active_filters = @filters.except(:source).values.any?(&:present?)
 
-    scope = base.with_status(@filters[:status])
-                .submitted_by_user(@filters[:submitted_by_id])
-                .submitted_on_or_after(@filters[:date_from])
-                .submitted_on_or_before(@filters[:date_to])
+    # Header counts reflect every visible request of the selected source, not just the filtered page.
+    @status_counts = @list.status_counts
+    @source_counts = @list.source_counts
 
-    @total_count = scope.count
+    @total_count = @list.total_count
     @total_pages = [ (@total_count.to_f / PER_PAGE).ceil, 1 ].max
     @page        = params[:page].to_i.clamp(1, @total_pages)
-    @requests    = scope.includes(:latest_revision, :submitted_by, :reviewed_by)
-                        .review_order
-                        .offset((@page - 1) * PER_PAGE).limit(PER_PAGE)
+    @rows        = @list.page(offset: (@page - 1) * PER_PAGE, limit: PER_PAGE)
 
     @submitters = @reviewer ? User.where(id: base.select(:submitted_by_id)).order(:first_name, :last_name) : []
   end

@@ -3,7 +3,16 @@ ar:
     back_to_list: "طلبات إضافة الموظفين"
     back_to_request: "العودة للطلب"
     by_actor_at_html: "بواسطة %{name} — %{time}"
+    sources:
+      manager: "طلب مدير"
+      directory: "انضمام ذاتي"
+      link: "رابط الدعوة"
+    join_request:
+      title: "طلب انضمام"
+      pending_reviewer: "راجع بيانات مقدّم الطلب وصورتي بطاقته، ثم وافق أو ارفض. لا يوجد حساب قبل موافقتك."
+      pending_viewer: "هذا الطلب بانتظار قرار المراجع."
     statuses:
+      expired: "منتهي الصلاحية"
       pending_review: "بانتظار المراجعة"
       changes_requested: "يحتاج تعديل"
       approved: "تم الاعتماد"
@@ -24,6 +33,7 @@ ar:
       id_back: "صورة البطاقة - الوجه الخلفي"
       manager_notes: "ملاحظات المدير"
     columns:
+      source: "المصدر"
       employee: "الموظف"
       submitted_by: "مقدم الطلب"
       submitted_at: "تاريخ الطلب"
@@ -31,6 +41,8 @@ ar:
       updated_at: "آخر تحديث"
       reviewer: "المراجع"
     filters:
+      source: "مصدر الطلب"
+      all_sources: "الكل"
       status: "الحالة"
       all_statuses: "كل الحالات"
       submitted_by: "مقدم الطلب"
@@ -40,6 +52,7 @@ ar:
       apply: "تطبيق"
       clear: "مسح"
     index:
+      submitted_by_applicant: "مقدّم الطلب نفسه"
       title: "طلبات إضافة الموظفين"
       subtitle: "بيانات الموظفين الجدد الشخصية ومستنداتهم للمراجعة والاعتماد."
       pending_alert:

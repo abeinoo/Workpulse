@@ -16,7 +16,7 @@ en:
       last_name: "Last name"
       identifier_hint: "Your mobile number or email — at least one is required."
       name: "Name"
-      contact: "Verified contact"
+      contact: "Contact"
       submitted_at: "Submitted"
       expires_at: "Expires"
       status: "Status"
@@ -38,13 +38,6 @@ en:
       rejected: "Rejected"
       expired: "Expired"
     review:
-      index_title: "Registration requests"
-      index_subtitle: "People who asked to join your business, through your registration link or by finding it in the business search. Approving creates their account; they activate it with a one-time code."
-      show_title: "Registration request"
-      pending_alert:
-        one: "1 registration request is waiting for review"
-        other: "%{count} registration requests are waiting for review"
-      empty: "No registration requests here."
       redacted: "Redacted request"
       employee_data: "Applicant's employee information"
       id_photos: "National ID photos"
@@ -84,8 +77,6 @@ en:
       revoked: "The registration link was revoked."
       encryption_unavailable: "Registration links cannot be created until encryption is configured for this installation. Ask your system administrator."
       unavailable: "Self-registration is not enabled for this business yet. The link can be prepared, but requests cannot be sent until it is enabled."
-  nav:
-    registration_requests: "Registration Requests"
   api:
     business_directory:
       query_too_short:

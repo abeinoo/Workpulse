@@ -298,15 +298,20 @@ Rails.application.routes.draw do
 
   # ── Super Admin ───────────────────────────────────────────────────────────
   namespace :admin do
-    # OTP self-registration review and link / QR management (D3, D4, TQ-3).
-    resources :registration_requests, only: %i[index show] do
-      member do
-        post :approve
-        post :reject
-        # A directory applicant's ID photo (side=front|back): authorized, never cached.
-        get  :document
-      end
-    end
+    # Self-registration review moved into Employee Add Requests (2026-12-25):
+    # old GET links (bookmarks, history) land on the unified list or the
+    # request's new page. Approve / reject exist only on the new page.
+    get "registration_requests", as: nil, to: redirect(status: 302) { |_params, request|
+      status = request.query_parameters["status"].presence_in(RegistrationRequest::STATUSES) || "pending_review"
+      "/employee_data_requests?#{{ status: status }.to_query}"
+    }
+    get "registration_requests/:id", as: nil, constraints: { id: /\d+/ },
+                                     to: redirect("/employee_data_requests/join_requests/%{id}", status: 302)
+    get "registration_requests/:id/document", as: nil, constraints: { id: /\d+/ }, to: redirect(status: 302) { |params, request|
+      side = request.query_parameters["side"].presence_in(%w[front back])
+      "/employee_data_requests/join_requests/#{params[:id]}/document#{"?side=#{side}" if side}"
+    }
+    # OTP self-registration link / QR management (D3) — opened from Employee Add Requests.
     resource :registration_link, only: %i[show] do
       post :rotate
       post :revoke
@@ -473,6 +478,19 @@ Rails.application.routes.draw do
 
   # Employee data submission ("طلب إضافة موظف") — personal data + ID photos
   # only; employment configuration happens on the employee after approval.
+  # Self-service join and invite-link requests (RegistrationRequest), reviewed
+  # inside the same experience; their own workflow and policy. Declared first so
+  # /employee_data_requests/join_requests/... never reaches the member routes below.
+  scope "employee_data_requests", module: "employee_data_requests", as: "employee_data_requests" do
+    resources :join_requests, only: :show, constraints: { id: /\d+/ } do
+      member do
+        post :approve
+        post :reject
+        # A directory applicant's ID photo (side=front|back): authorized, never cached.
+        get  :document
+      end
+    end
+  end
   resources :employee_data_requests, only: [ :index, :new, :create, :show, :edit, :update ] do
     member do
       patch :correct

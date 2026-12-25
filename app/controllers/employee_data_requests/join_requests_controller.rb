@@ -1,24 +1,21 @@
-# Self-registration review (OTP §9.5; D4 — separate from Employee Data Requests,
-# reusing its permission codes; TQ-3 all-branches rule; Q-F2 limited signal).
-# Not under Admin::BaseController: reviewers may hold only onboarding
-# permissions; RegistrationRequestPolicy decides.
-class Admin::RegistrationRequestsController < ApplicationController
+# Review of self-service join and invite-link requests (RegistrationRequest),
+# inside the one Employee Add Requests experience (consolidated 2026-12-25;
+# the separate /admin/registration_requests page is gone and its GET links
+# redirect here). The workflow itself is unchanged and stays Organization &
+# Access's: RegistrationRequestPolicy decides every action (D4 permission
+# codes, TQ-3 all-branches rule, Q-F2 limited signal) and RegistrationReview
+# is the only path that approves or rejects. Orchestration only.
+class EmployeeDataRequests::JoinRequestsController < ApplicationController
   include ActiveStorage::Streaming
 
   before_action :authenticate_user!
-
-  def index
-    authorize RegistrationRequest, :index?
-    base = policy_scope(RegistrationRequest)
-    @status_counts = base.group(:status).count
-    @status = RegistrationRequest::STATUSES.include?(params[:status]) ? params[:status] : "pending_review"
-    @requests = base.where(status: @status).order(created_at: :desc).limit(200)
-  end
+  # HTML only — as for Employee Add Requests: no JSON/XML of personal data.
+  before_action :reject_data_formats
 
   def show
-    @request_record = policy_scope(RegistrationRequest).includes(profile: [ { id_front_attachment: :blob },
-                                                                             { id_back_attachment: :blob } ])
-                                                     .find(params[:id])
+    @request_record = policy_scope(RegistrationRequest)
+                        .includes(:reviewed_by, profile: [ { id_front_attachment: :blob }, { id_back_attachment: :blob } ])
+                        .find(params[:id])
     authorize @request_record
     @profile = @request_record.profile unless @request_record.profile&.redacted?
     @may_review_documents = @profile && policy(@request_record).document?
@@ -33,47 +30,54 @@ class Admin::RegistrationRequestsController < ApplicationController
   end
 
   def approve
-    request_record = policy_scope(RegistrationRequest).find(params[:id])
-    authorize request_record, :approve?
+    request_record = find_request(:approve?)
     result = OrganizationAccess::Identity::RegistrationReview.new.approve(
       actor: current_user, request_id: request_record.id, activation_url: OrganizationAccess::Identity::PublicUrls.activation_url,
       hire_date: params[:hire_date].presence
     )
     if result.ok?
-      redirect_to admin_registration_request_path(request_record), notice: t("registration.review.approved")
+      redirect_to employee_data_requests_join_request_path(request_record), notice: t("registration.review.approved")
     elsif result.error == :invalid && result.record.present?
-      redirect_to admin_registration_request_path(request_record),
+      redirect_to employee_data_requests_join_request_path(request_record),
                   alert: t("registration.review.errors.employee_invalid", errors: Array(result.record).to_sentence)
     else
-      redirect_to admin_registration_request_path(request_record), alert: t("registration.review.errors.#{result.error}")
+      redirect_to employee_data_requests_join_request_path(request_record), alert: t("registration.review.errors.#{result.error}")
     end
   end
 
   def reject
-    request_record = policy_scope(RegistrationRequest).find(params[:id])
-    authorize request_record, :reject?
+    request_record = find_request(:reject?)
     result = OrganizationAccess::Identity::RegistrationReview.new.reject(
       actor: current_user, request_id: request_record.id, note: params[:decision_note]
     )
     if result.ok?
-      redirect_to admin_registration_requests_path, notice: t("registration.review.rejected")
+      redirect_to employee_data_requests_path, notice: t("registration.review.rejected")
     else
-      redirect_to admin_registration_request_path(request_record), alert: t("registration.review.errors.#{result.error}")
+      redirect_to employee_data_requests_join_request_path(request_record), alert: t("registration.review.errors.#{result.error}")
     end
   end
 
+  # A directory applicant's ID photo (side=front|back): authorized, never cached.
   def document
-    request_record = policy_scope(RegistrationRequest).find(params[:id])
-    authorize request_record, :document?
-    profile = request_record.profile
+    request_record = find_request(:document?)
     attachment = case params[:side]
-    when "front" then profile&.id_front
-    when "back"  then profile&.id_back
+    when "front" then request_record.profile&.id_front
+    when "back"  then request_record.profile&.id_back
     end
     raise ActiveRecord::RecordNotFound unless attachment&.attached?
 
     response.headers["Cache-Control"]          = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     send_blob_stream attachment.blob, disposition: :inline
+  end
+
+  private
+
+  def find_request(action)
+    policy_scope(RegistrationRequest).find(params[:id]).tap { authorize _1, action }
+  end
+
+  def reject_data_formats
+    head :not_acceptable if request.format.json? || request.format.xml?
   end
 end

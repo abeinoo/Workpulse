@@ -94,12 +94,12 @@ module MainNavHelper
       [
         (nav_link(:employees, t("nav.employees"), admin_users_path, request.path.start_with?("/admin/users")) if current_user.can?(:view_employees)),
         # Employee Add Requests: nested under "Employees" (never top-level),
-        # shown with any Employee Add Request permission.
+        # shown with any Employee Add Request permission. The one entry for
+        # manager, self-service join and invite-link requests (and the invite
+        # link / QR page opened from it) — consolidated 2026-12-25.
         (nav_link(:employee_data_requests, t("nav.employee_data_requests"), employee_data_requests_path,
-                  controller_name == "employee_data_requests", testid: "nav-employee-data-requests") if policy(EmployeeDataRequest).index?),
-        # OTP self-registration requests (D4: a separate workflow, same Employees group).
-        (nav_link(:employee_data_requests, t("nav.registration_requests"), admin_registration_requests_path,
-                  request.path.start_with?("/admin/registration_"), testid: "nav-registration-requests") if policy(RegistrationRequest).index?),
+                  request.path.start_with?("/employee_data_requests", "/admin/registration_link"),
+                  testid: "nav-employee-data-requests") if policy(EmployeeDataRequest).index?),
         (nav_link(:employee_obligations, t("nav.employee_obligations"), admin_employee_obligations_path,
                   request.path.start_with?("/admin/employee_obligations")) if current_user.can?(:manage_obligations)),
         (nav_link(:payroll, t("nav.payroll"), payroll_periods_path, payroll_active) if current_user.can?(:view_payroll)),

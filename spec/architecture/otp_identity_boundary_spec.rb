@@ -38,7 +38,7 @@ RSpec.describe "OTP identity boundary" do
       controllers/(users|profile)/ |
       controllers/api/v1/(auth|me)/ |
       controllers/api/v1/registration_(links|requests)_controller\.rb\z |
-      controllers/admin/(registration_(requests|links)|activation_invites)_controller\.rb\z |
+      controllers/admin/(registration_links|activation_invites)_controller\.rb\z |
       views/(users|profile)/ |
       views/admin/users/_activation_invite\.html\.erb\z
     )}x
