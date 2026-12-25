@@ -22,6 +22,11 @@ en:
       status: "Status"
       reviewed: "Reviewed by"
       decision_note: "Reason"
+      source: "Submitted through"
+      applicant_notes: "Applicant's notes"
+    sources:
+      link: "Registration link"
+      directory: "Business search"
     errors:
       link_invalid: "The registration link is no longer active."
       names_required: "Enter your first and last name."
@@ -33,13 +38,15 @@ en:
       expired: "Expired"
     review:
       index_title: "Registration requests"
-      index_subtitle: "People who registered through your business link. Approving creates their account; they activate it with a one-time code."
+      index_subtitle: "People who asked to join your business, through your registration link or by finding it in the business search. Approving creates their account; they activate it with a one-time code."
       show_title: "Registration request"
       pending_alert:
         one: "1 registration request is waiting for review"
         other: "%{count} registration requests are waiting for review"
       empty: "No registration requests here."
       redacted: "Redacted request"
+      employee_data: "Applicant's employee information"
+      id_photos: "National ID photos"
       contact_verified: "Verified by %{channel}"
       approve: "Approve and create account"
       approve_confirm: "Create an account for this person?"
@@ -51,6 +58,7 @@ en:
         not_open: "This request is no longer open."
         note_required: "Enter a reason to reject the request."
         invalid: "The account could not be created from this request."
+        employee_invalid: "The account could not be created from this request: %{errors}"
     links:
       title: "Registration link"
       subtitle: "Share this link or QR code so new staff can request to join. Rotate or revoke it at any time."
@@ -70,3 +78,8 @@ en:
       unavailable: "Self-registration is not enabled for this business yet. The link can be prepared, but requests cannot be sent until it is enabled."
   nav:
     registration_requests: "Registration Requests"
+  api:
+    business_directory:
+      query_too_short:
+        one: "Type at least %{count} character to search."
+        other: "Type at least %{count} characters to search."

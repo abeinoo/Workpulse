@@ -1,0 +1,38 @@
+# A self-service join request profile (RegistrationRequestProfile): the same
+# field labels and messages as an Employee Add Request revision, generated
+# from config/locales/employee_data_requests.en.yml (no "already registered"
+# messages: an applicant never learns whether an account exists, D7).
+en:
+  activerecord:
+    attributes:
+      registration_request_profile:
+        full_name: Full name
+        national_id: National ID
+        phone_number: Phone number
+        address: Address
+        date_of_birth: Date of birth
+        identity_card_expiry_date: ID expiry date
+        hire_date: Hire date
+        emergency_contact_name: Emergency contact name
+        emergency_contact_phone: Emergency contact phone
+        emergency_contact_relationship: Relationship
+        id_front: ID card front photo
+        id_back: ID card back photo
+        applicant_notes: Your notes for the business
+    errors:
+      models:
+        registration_request_profile:
+          attributes:
+            full_name:
+              needs_two_parts: must include at least a first and a last name
+            national_id:
+              invalid_national_id: must be exactly 14 digits
+            date_of_birth:
+              in_future: can't be in the future
+              too_old: is not valid
+            hire_date:
+              before_birth: must be after the date of birth
+            identity_card_expiry_date:
+              before_birth: must be after the date of birth
+            phone_number:
+              verified_mismatch: must be the phone number you are verifying

@@ -54,7 +54,9 @@ module Api
       "auth/activations"      => %w[create resend status verify complete],
       "auth/csrf_tokens"      => %w[show],
       "registration_links"    => %w[resolve],
-      "registration_requests" => %w[create resend status verify]
+      "registration_requests" => %w[create resend status verify],
+      "business_directory"    => %w[index logo],
+      "business_join_requests" => %w[validate create resend status verify]
     }.freeze
 
     # The phone sign-in endpoints, always in the realm, and what each one needs:

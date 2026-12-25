@@ -150,6 +150,7 @@ indirect:
   attendance_adjustments:        { via: attendance_record_id, parent: attendance_records }
   employee_data_request_events:  { via: employee_data_request_id, parent: employee_data_requests }
   employee_data_request_revisions: { via: employee_data_request_id, parent: employee_data_requests }
+  registration_request_profiles: { via: registration_request_id, parent: registration_requests }
   evaluation_criteria:           { via: evaluation_template_id, parent: evaluation_templates }
   performance_review_scores:     { via: performance_review_id, parent: performance_reviews }
   shift_template_entries:        { via: shift_template_id, parent: shift_templates }

@@ -1,17 +1,31 @@
 module OrganizationAccess
   module Identity
-    # Anonymous self-registration through a business link (OTP §9.5; D3, D7, D14).
+    # Anonymous self-registration (OTP §9.5; D3, D7, D14), by either route:
     #
+    # Through a business link (source "link"):
     #   start  — names + phone or email + channel → a one-time code to that
     #            contact (no account involved; the business comes only from
     #            the link, never from the request);
     #   verify — code → in one transaction: consume the proof, apply the
     #            one-open-request and 7-day reapply rules, create the request.
-    #            The answer is ALWAYS "submitted" (D7), also when no row was
-    #            created or the identifier already belongs to an account.
+    #
+    # Through the public business directory (source "directory", 2026-12-25):
+    #   start_directory  — the business the directory id named + phone or email
+    #                      + channel → a one-time code. The business is signed
+    #                      into the challenge token (.directory_token), so it
+    #                      cannot change between start and verify;
+    #   verify_directory — the applicant's employee data and ID photos are
+    #                      validated FIRST (no code attempt is spent on an
+    #                      invalid form), then the code; then, in one
+    #                      transaction, the request AND its profile are created
+    #                      under the same rules as a link request.
+    #
+    # Either way the answer is ALWAYS "submitted" (D7), also when no row was
+    # created or the identifier already belongs to an account.
     class RegistrationSubmission
       PURPOSE = "registration".freeze
       NAME_MAX = 100
+      DIRECTORY_TOKEN_PURPOSE = "otp_challenge:#{PURPOSE}:directory".freeze
 
       Result = Struct.new(:ok, :record, :error, :retry_after, keyword_init: true) { def ok? = ok }
 
@@ -24,12 +38,15 @@ module OrganizationAccess
         return failure(:unavailable) unless self.class.available?(link.business)
         return failure(:names_required) unless valid_name?(first_name) && valid_name?(last_name)
 
-        destination = Destination.canonical(identifier, business: link.business)
-        return failure(:invalid_destination) if destination.nil?
-        return failure(:invalid_channel) unless channel.blank? || Destination.channels_for_kind(Destination.kind_of(destination)).include?(channel.to_s)
+        issue_code(link.business, identifier, channel, locale)
+      end
 
-        wrap Verification.issue(purpose: PURPOSE, channel: channel, destination: destination, locale: locale,
-                                business_id: link.business_id)
+      # `business` comes from OrganizationAccess::BusinessDirectory.find (an
+      # active business named by a signed directory id), never from free input.
+      def start_directory(business:, identifier:, channel:, locale: I18n.locale)
+        return failure(:unavailable) unless business&.active? && self.class.available?(business)
+
+        issue_code(business, identifier, channel, locale)
       end
 
       def resend(public_id:, channel: nil)
@@ -55,18 +72,113 @@ module OrganizationAccess
           destination = Verification.consume!(proof, purpose: PURPOSE)
           raise ActiveRecord::Rollback unless locked_link.active? && destination.present?
 
-          create_unless_duplicate(locked_link, destination, proof, first_name, last_name, ip_address)
+          create_unless_duplicate(locked_link.business_id, locked_link, destination, proof, first_name, last_name, ip_address)
         end
         Result.new(ok: true, record: :submitted)
       rescue Verification::NotConsumable
         failure(:invalid)
       end
 
+      # `payload` is the verified directory token (.directory_payload): the
+      # business, contact kind and contact digest fixed at start.
+      # `profile_params` are the applicant's employee data and ID photos.
+      def verify_directory(payload:, otp_code:, profile_params:, ip_address: nil)
+        business = Business.find_by(id: payload["business_id"])
+        return failure(:not_found) unless business&.active?
+
+        profile = build_profile(business, profile_params)
+        return Result.new(ok: false, error: :profile_invalid, record: profile) unless profile_matches_contact?(profile, business, payload)
+
+        verified = Verification.verify(public_id: payload["public_id"].to_s, purpose: PURPOSE, otp_code: otp_code)
+        return wrap(verified) unless verified.ok?
+
+        proof = verified.record
+        return failure(:invalid) unless proof.business_id == business.id && proof.destination_digest == payload["contact_digest"]
+
+        RegistrationRequest.transaction do
+          destination = Verification.consume!(proof, purpose: PURPOSE)
+          raise ActiveRecord::Rollback if destination.blank?
+
+          first_name, last_name = profile.name_parts
+          create_unless_duplicate(business.id, nil, destination, proof, first_name, last_name, ip_address, profile: profile)
+        end
+        Result.new(ok: true, record: :submitted)
+      rescue Verification::NotConsumable
+        failure(:invalid)
+      end
+
+      # Validates the applicant's employee data and ID photos only — nothing is
+      # stored and no code is involved. Lets the form report field errors
+      # before the applicant reaches the code step.
+      def validate_profile(business:, profile_params:)
+        return failure(:unavailable) unless business&.active? && self.class.available?(business)
+
+        profile = build_profile(business, profile_params)
+        # The ID photos are uploaded once, with the code; this step checks
+        # only the fields the applicant can still edit here.
+        profile.valid?
+        %i[id_front id_back].each { |side| profile.errors.delete(side) } unless photos_given?(profile_params)
+        profile.errors.empty? ? Result.new(ok: true, record: profile) : Result.new(ok: false, error: :profile_invalid, record: profile)
+      end
+
+      # The signed challenge token of a directory request: the challenge, the
+      # business, and the kind and digest of the contact being verified. Read
+      # back only by .directory_payload; the client can neither forge nor alter it.
+      def self.directory_token(handle:, business:, identifier:)
+        destination = Destination.canonical(identifier, business: business)
+        verifier.generate({ "public_id" => handle.public_id, "business_id" => business.id,
+                            "kind" => Destination.kind_of(destination).to_s,
+                            "contact_digest" => Destination.digest(destination) },
+                          purpose: DIRECTORY_TOKEN_PURPOSE, expires_in: Verification::Policy::CHALLENGE_LIFETIME)
+      end
+
+      def self.directory_payload(token)
+        return nil if token.blank?
+
+        verifier.verified(token.to_s, purpose: DIRECTORY_TOKEN_PURPOSE)
+      rescue ActiveSupport::MessageVerifier::InvalidSignature, ArgumentError
+        nil
+      end
+
+      def self.verifier = Rails.application.message_verifier("otp_registration_directory_challenge")
+
       private
 
-      def create_unless_duplicate(link, destination, proof, first_name, last_name, ip_address)
+      def issue_code(business, identifier, channel, locale)
+        destination = Destination.canonical(identifier, business: business)
+        return failure(:invalid_destination) if destination.nil?
+        return failure(:invalid_channel) unless channel.blank? || Destination.channels_for_kind(Destination.kind_of(destination)).include?(channel.to_s)
+
+        wrap Verification.issue(purpose: PURPOSE, channel: channel, destination: destination, locale: locale,
+                                business_id: business.id)
+      end
+
+      def build_profile(business, params)
+        attributes = params.to_h.symbolize_keys.slice(*RegistrationRequestProfile::PERMITTED)
+        RegistrationRequestProfile.new(attributes).tap { |profile| profile.business = business }
+      end
+
+      def photos_given?(params)
+        params.to_h.symbolize_keys.values_at(:id_front, :id_back).any?(&:present?)
+      end
+
+      # Valid employee data and, for a phone verification, the same phone
+      # number as the one being verified — the account's login must be the
+      # number the code proved.
+      def profile_matches_contact?(profile, business, payload)
+        return false unless profile.valid?
+        return true unless payload["kind"] == "phone"
+
+        canonical = Destination.canonical(profile.phone_number, business: business)
+        return true if canonical && Destination.digest(canonical) == payload["contact_digest"]
+
+        profile.errors.add(:phone_number, :verified_mismatch)
+        false
+      end
+
+      def create_unless_duplicate(business_id, link, destination, proof, first_name, last_name, ip_address, profile: nil)
         digest = Destination.digest(destination)
-        scope  = RegistrationRequest.where(business_id: link.business_id, contact_digest: digest)
+        scope  = RegistrationRequest.where(business_id: business_id, contact_digest: digest)
         return if scope.pending_review.where("expires_at > ?", Time.current).exists?
         return if scope.where(status: "rejected").where("reviewed_at > ?", RegistrationRequest::REAPPLY_AFTER.ago).exists?
 
@@ -76,14 +188,20 @@ module OrganizationAccess
         # Savepoint (audit L1): a concurrent identical submission's unique
         # violation rolls back only this insert, not the surrounding
         # transaction (the proof consumption stays committed).
-        RegistrationRequest.transaction(requires_new: true) { create_request!(link, destination, digest, email, proof, first_name, last_name, ip_address, now) }
+        RegistrationRequest.transaction(requires_new: true) do
+          request = create_request!(business_id, link, destination, digest, email, proof, first_name, last_name, ip_address, now)
+          if profile
+            profile.registration_request = request
+            profile.save!
+          end
+        end
       rescue ActiveRecord::RecordNotUnique
         nil # a concurrent identical submission won; the answer is the same
       end
 
-      def create_request!(link, destination, digest, email, proof, first_name, last_name, ip_address, now)
+      def create_request!(business_id, link, destination, digest, email, proof, first_name, last_name, ip_address, now)
         RegistrationRequest.create!(
-          business_id: link.business_id, registration_link: link, status: "pending_review",
+          business_id: business_id, registration_link: link, source: link ? "link" : "directory", status: "pending_review",
           first_name: first_name.to_s.strip, last_name: last_name.to_s.strip,
           phone_number: email ? nil : destination, email: email ? destination : nil,
           contact_digest: digest, verified_channel: proof.channel, contact_verified_at: now,

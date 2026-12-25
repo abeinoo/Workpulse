@@ -10,6 +10,9 @@ class RegistrationRequestPolicy < ApplicationPolicy
   def show?    = reviewer? && same_business?
   def approve? = show? && can?(:approve_employee_requests)
   def reject?  = show? && can?(:reject_employee_requests)
+  # A directory applicant's ID photos: reviewers in reviewer mode only, as
+  # for an Employee Add Request's photos (EmployeeDataRequestPolicy#document?).
+  def document? = show? && can?(:review_employee_requests)
 
   # Registration link / QR management: who may approve may invite applicants.
   def manage_links? = reviewer? && can?(:approve_employee_requests)

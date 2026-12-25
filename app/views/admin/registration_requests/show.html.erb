@@ -38,8 +38,65 @@
           <dd class="data-list__value"><%= @request_record.decision_note %></dd>
         </div>
       <% end %>
+      <div class="data-list__item">
+        <dt class="data-list__label"><%= t("registration.fields.source") %></dt>
+        <dd class="data-list__value"><span class="badge" data-testid="request-source"><%= t("registration.sources.#{@request_record.source}") %></span></dd>
+      </div>
     </dl>
+  </div>
 
+  <% if @profile %>
+    <section class="info-card edr-card" aria-labelledby="reg-employee-data" data-testid="applicant-employee-data">
+      <h2 class="info-card__section-title" id="reg-employee-data"><%= t("registration.review.employee_data") %></h2>
+      <% RegistrationRequestProfile::FIELD_GROUPS.each do |group, fields| %>
+        <% fields = fields & RegistrationRequestProfile::APPLICANT_FIELDS %>
+        <% next if fields.empty? %>
+        <p class="edr-card__group"><%= t("employee_data_requests.form.sections.#{group}") %></p>
+        <% fields.each do |field| %>
+          <% value = @profile.public_send(field) %>
+          <div class="info-card__row">
+            <span class="info-card__label"><%= t("employee_data_requests.fields.#{field}") %></span>
+            <span class="edr-value <%= 'edr-value--ltr' if field.in?(RegistrationRequestProfile::LTR_FIELDS) %>" data-testid="field-<%= field %>">
+              <bdi><%= value.is_a?(Date) ? local_date(value) : (value.presence || "—") %></bdi>
+            </span>
+          </div>
+        <% end %>
+      <% end %>
+      <% if @profile.applicant_notes.present? %>
+        <p class="edr-card__group"><%= t("registration.fields.applicant_notes") %></p>
+        <p class="edr-notes" data-testid="applicant-notes"><%= @profile.applicant_notes %></p>
+      <% end %>
+    </section>
+
+    <% if @may_review_documents %>
+      <% if @verification_checks.present? %>
+        <section class="info-card edr-card edr-checks" aria-labelledby="reg-checks" data-testid="verification-checks">
+          <h2 class="info-card__section-title" id="reg-checks"><%= t("employee_data_requests.checks.title") %></h2>
+          <ul class="edr-checks__list">
+            <% @verification_checks.each do |check| %>
+              <% params = check.params.transform_values { |v| v.is_a?(Date) ? local_date(v) : v } %>
+              <li class="edr-checks__item edr-checks__item--<%= check.status %>" data-testid="check-<%= check.key %>">
+                <span class="edr-checks__icon" aria-hidden="true"><%= check.ok? ? "✓" : "!" %></span>
+                <span><%= t("employee_data_requests.checks.#{check.key}", **params) %></span>
+              </li>
+            <% end %>
+          </ul>
+          <p class="edr-notes__hint"><%= t("employee_data_requests.checks.advisory") %></p>
+        </section>
+      <% end %>
+      <section class="info-card edr-card" aria-labelledby="reg-photos" data-testid="applicant-id-photos">
+        <h2 class="info-card__section-title" id="reg-photos"><%= t("registration.review.id_photos") %></h2>
+        <div class="edr-photos">
+          <% %i[front back].each do |side| %>
+            <%= render "employee_data_requests/id_photo", side: side,
+                       src: document_admin_registration_request_path(@request_record, side: side) %>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+  <% end %>
+
+  <div class="form-card">
     <% if @request_record.open? %>
       <% if @may_decide && @identifier_available == false %>
         <%# Q-F2: the limited availability signal — nothing about who or where. %>

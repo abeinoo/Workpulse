@@ -35,6 +35,7 @@
           <tr>
             <th><%= t("registration.fields.name") %></th>
             <th><%= t("registration.fields.contact") %></th>
+            <th><%= t("registration.fields.source") %></th>
             <th><%= t("registration.fields.submitted_at") %></th>
             <th><%= t("registration.fields.status") %></th>
           </tr>
@@ -44,6 +45,7 @@
             <tr>
               <td><%= link_to(request_record.full_name.presence || "—", admin_registration_request_path(request_record)) %></td>
               <td dir="ltr"><%= request_record.contact || "—" %></td>
+              <td><span class="badge"><%= t("registration.sources.#{request_record.source}") %></span></td>
               <td><%= l(request_record.created_at, format: :short) %></td>
               <td><span class="badge"><%= t("registration.statuses.#{request_record.status}") %></span></td>
             </tr>

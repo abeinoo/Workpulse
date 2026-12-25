@@ -81,6 +81,13 @@ POST /api/v1/registration_requests createRegistrationRequest
 POST /api/v1/registration_requests/resend resendRegistrationCode
 POST /api/v1/registration_requests/status getRegistrationChallengeStatus
 POST /api/v1/registration_requests/verify verifyRegistrationRequest
+GET /api/v1/business_directory searchBusinessDirectory
+GET /api/v1/business_directory/{id}/logo getBusinessDirectoryLogo
+POST /api/v1/business_join_requests/validate validateBusinessJoinProfile
+POST /api/v1/business_join_requests createBusinessJoinRequest
+POST /api/v1/business_join_requests/resend resendBusinessJoinCode
+POST /api/v1/business_join_requests/status getBusinessJoinChallengeStatus
+POST /api/v1/business_join_requests/verify verifyBusinessJoinRequest
 GET /api/v1/reports/attendance getAttendanceReport
 GET /api/v1/reports/payroll/export exportPayrollReport
 GET /api/v1/reports/payroll/summary getPayrollSummaryReport

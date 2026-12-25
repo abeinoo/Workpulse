@@ -123,7 +123,7 @@ module ArchitectureTools
 
       # Organization & Access (§4).
       [ %r{\Aapp/models/organization_access/}, OA ],
-      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|api_session|api_access_token|api_refresh_token|external_identity|external_identity_nonce)\.rb\z}, OA ],
+      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|registration_request_profile|api_session|api_access_token|api_refresh_token|external_identity|external_identity_nonce)\.rb\z}, OA ],
       [ %r{\Aapp/services/(organization_access|users|approvals)/}, OA ],
       [ %r{\Aapp/jobs/organization_access/}, OA ],
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
@@ -145,6 +145,8 @@ module ArchitectureTools
       [ %r{\Aapp/controllers/admin/registration_(requests|links)_controller\.rb\z}, OA ],
       [ %r{\Aapp/views/admin/registration_(requests|links)/}, OA ],
       [ %r{\Aapp/controllers/api/v1/registration_(links|requests)_controller\.rb\z}, OA ],
+      # Business discovery + self-service join requests (2026-12-25): public directory and join endpoints.
+      [ %r{\Aapp/controllers/api/v1/business_(directory|join_requests)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/permission_roles_controller\.rb\z}, OA ], # /api/v1 role administration
       [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
       [ %r{\Aapp/helpers/contact_trust_helper\.rb\z}, OA ], # OTP contact trust badges (TQ-1)
@@ -206,7 +208,7 @@ module ArchitectureTools
     # (constants, not files: a model file maps through its constant).
     MODEL_OWNERS = {
       OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope BusinessRegistrationLink
-               RegistrationRequest ApiSession ApiAccessToken ApiRefreshToken ExternalIdentity ExternalIdentityNonce
+               RegistrationRequest RegistrationRequestProfile ApiSession ApiAccessToken ApiRefreshToken ExternalIdentity ExternalIdentityNonce
                PhoneSignInSwitch],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest

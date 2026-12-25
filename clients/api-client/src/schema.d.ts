@@ -153,6 +153,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business_directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the public business directory by name (business discovery)
+         * @description Every active business whose name contains q (case-insensitive), by name; also those not accepting join requests (accepting_requests false). q needs at least 2 characters (422 validation_failed, field q, otherwise). Paginated: page (default 1), per_page (default 20, at most 50); meta.pagination. Cache-Control: no-store. Rate limit: 120 per 15 minutes per IP.
+         */
+        get: operations["searchBusinessDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business_directory/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A directory business's logo image (JPEG, PNG or WebP)
+         * @description The image itself (not an envelope), with a short public cache. 404 when the id is unknown or the business has no raster logo. Rate limit: 600 per 15 minutes per IP.
+         */
+        get: operations["getBusinessDirectoryLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business_join_requests/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the applicant's employee information before the code step (nothing is stored)
+         * @description 200 {valid:true}, or 422 validation_failed with one detail per invalid field (details[].field is a JoinRequestProfile property, or id_front / id_back when photos are sent). Never reveals whether a phone number or national ID already belongs to an account. 404 for an unknown business id; 422 otp.unavailable when the business does not accept join requests. Rate limit: 30 per 15 minutes per IP.
+         */
+        post: operations["validateBusinessJoinProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business_join_requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a self-service join request — send a one-time code to the applicant's phone or email
+         * @description The business is the directory id; it is bound into the returned challenge token and cannot change afterwards. Exactly one of phone_number / email. 404 for an unknown business id; 422 otp.unavailable when the business does not accept join requests. CAPTCHA threshold and rate limits as for registration through a link.
+         */
+        post: operations["createBusinessJoinRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business_join_requests/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend the join-request code, optionally switching channel */
+        post: operations["resendBusinessJoinCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business_join_requests/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Current status of the join-request challenge (read-only)
+         * @description As getRegistrationChallengeStatus. Rate limit 60 per 15 minutes per IP.
+         */
+        post: operations["getBusinessJoinChallengeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business_join_requests/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify the code and submit the request with the employee information and ID photos — always 202 {status:"submitted"} (D7)
+         * @description multipart/form-data. The employee information and both ID photos are validated first: 422 validation_failed (details per field, as validateBusinessJoinProfile, now including id_front / id_back) spends no code attempt. Then the code (422 otp.* as for every code step). The request is bound to the business in the challenge token. 202 {status:"submitted"} whether or not a new request was created (one open request per contact and business; a rejected contact may apply again after 7 days). No account exists until an administrator approves it. ID photos: JPEG, PNG or WebP, at most 10 MB each. Rate limit: 30 per 15 minutes per IP (with resend).
+         */
+        post: operations["verifyBusinessJoinRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/activation": {
         parameters: {
             query?: never;
@@ -3485,6 +3622,35 @@ export interface components {
             /** @description Legacy-compatibility messages. */
             errors: string[];
         };
+        /** @description One business in the public directory. Public fields only — nothing about employees, contacts, owners or configuration. id is an opaque signed directory id (not a database id): the only way to name a business in the join-request endpoints. */
+        BusinessDirectoryEntry: {
+            id: string;
+            name: string;
+            /** @description Active branches. */
+            branch_count: number;
+            /** @description Whether the business currently accepts self-service join requests (its registration flow is on). */
+            accepting_requests: boolean;
+            /** @description Same-origin path of the logo (getBusinessDirectoryLogo), or null when there is none. */
+            logo_url: string | null;
+        };
+        /** @description The applicant's own employee information — the Employee Add Request fields (same normalization and rules), without job_title. Dates are YYYY-MM-DD. national_id: 14 digits (Arabic-Indic digits accepted). phone_number: when the contact verified is a phone, it must be that number. */
+        JoinRequestProfile: {
+            /** @description At least a first and a last name. */
+            full_name?: string;
+            national_id?: string;
+            /** Format: date */
+            identity_card_expiry_date?: string;
+            /** Format: date */
+            date_of_birth?: string;
+            phone_number?: string;
+            address?: string;
+            /** Format: date */
+            hire_date?: string;
+            emergency_contact_name?: string;
+            emergency_contact_phone?: string;
+            emergency_contact_relationship?: string;
+            applicant_notes?: string;
+        };
         Pagination: {
             page?: number;
             per_page?: number;
@@ -4019,6 +4185,201 @@ export interface operations {
                 "application/json": {
                     challenge_token: string;
                     otp_code: string;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["StandardOk"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    searchBusinessDirectory: {
+        parameters: {
+            query: {
+                q: string;
+                /** @description 1-based page. Sending page or per_page enables pagination. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 25, capped at 100). */
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of directory entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardSuccess"] & {
+                        data?: components["schemas"]["BusinessDirectoryEntry"][];
+                        meta?: {
+                            pagination?: components["schemas"]["Pagination"];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    getBusinessDirectoryLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A BusinessDirectoryEntry id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            404: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    validateBusinessJoinProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A BusinessDirectoryEntry id. */
+                    business_id: string;
+                    profile: components["schemas"]["JoinRequestProfile"];
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["StandardOk"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    createBusinessJoinRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A BusinessDirectoryEntry id. */
+                    business_id: string;
+                    phone_number?: string;
+                    email?: string;
+                    /**
+                     * @description Optional; as for createRegistrationRequest.
+                     * @enum {string}
+                     */
+                    channel?: "sms" | "whatsapp" | "email";
+                    captcha_token?: string;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["OtpChallenge"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    resendBusinessJoinCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                    /** @enum {string} */
+                    channel?: "sms" | "whatsapp" | "email";
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["OtpChallenge"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    getBusinessJoinChallengeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge_token: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["OtpStatus"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    verifyBusinessJoinRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    challenge_token: string;
+                    otp_code: string;
+                    "profile[full_name]"?: string;
+                    "profile[national_id]"?: string;
+                    /** Format: date */
+                    "profile[identity_card_expiry_date]"?: string;
+                    /** Format: date */
+                    "profile[date_of_birth]"?: string;
+                    "profile[phone_number]"?: string;
+                    "profile[address]"?: string;
+                    /** Format: date */
+                    "profile[hire_date]"?: string;
+                    "profile[emergency_contact_name]"?: string;
+                    "profile[emergency_contact_phone]"?: string;
+                    "profile[emergency_contact_relationship]"?: string;
+                    "profile[applicant_notes]"?: string;
+                    /** Format: binary */
+                    "profile[id_front]": string;
+                    /** Format: binary */
+                    "profile[id_back]": string;
                 };
             };
         };

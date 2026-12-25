@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -2158,9 +2158,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
     t.index ["expense_type_id"], name: "index_recurring_expenses_on_expense_type_id"
   end
 
+  create_table "registration_request_profiles", force: :cascade do |t|
+    t.bigint "registration_request_id", null: false
+    t.string "full_name"
+    t.string "national_id"
+    t.date "identity_card_expiry_date"
+    t.date "date_of_birth"
+    t.string "phone_number"
+    t.text "address"
+    t.string "job_title"
+    t.date "hire_date"
+    t.string "emergency_contact_name"
+    t.string "emergency_contact_phone"
+    t.string "emergency_contact_relationship"
+    t.text "applicant_notes"
+    t.datetime "redacted_at"
+    t.datetime "created_at", null: false
+    t.index ["registration_request_id"], name: "index_registration_request_profiles_on_registration_request_id", unique: true
+  end
+
   create_table "registration_requests", force: :cascade do |t|
     t.bigint "business_id", null: false
-    t.bigint "registration_link_id", null: false
+    t.bigint "registration_link_id"
     t.string "status", default: "pending_review", null: false
     t.string "first_name"
     t.string "last_name"
@@ -2178,6 +2197,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
     t.datetime "redacted_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "source", default: "link", null: false
     t.index ["business_id", "contact_digest", "reviewed_at"], name: "index_registration_requests_on_reapply_lookup"
     t.index ["business_id", "contact_digest"], name: "index_registration_requests_one_open_per_contact", unique: true, where: "((status)::text = 'pending_review'::text)"
     t.index ["business_id", "status", "created_at"], name: "idx_on_business_id_status_created_at_e1016f1bc1"
@@ -2187,6 +2207,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
     t.index ["user_id"], name: "index_registration_requests_on_user_id"
     t.check_constraint "redacted_at IS NOT NULL OR first_name IS NOT NULL AND last_name IS NOT NULL AND contact_digest IS NOT NULL", name: "registration_requests_unredacted_complete"
     t.check_constraint "redacted_at IS NOT NULL OR phone_number IS NOT NULL OR email IS NOT NULL", name: "registration_requests_contact_present"
+    t.check_constraint "source::text <> 'link'::text OR registration_link_id IS NOT NULL", name: "registration_requests_link_source_has_link"
+    t.check_constraint "source::text = ANY (ARRAY['link'::character varying, 'directory'::character varying]::text[])", name: "registration_requests_source_check"
     t.check_constraint "status::text <> 'approved'::text OR user_id IS NOT NULL AND reviewed_by_id IS NOT NULL", name: "registration_requests_approved_has_user"
     t.check_constraint "status::text <> 'rejected'::text OR redacted_at IS NOT NULL OR reviewed_by_id IS NOT NULL AND decision_note IS NOT NULL", name: "registration_requests_rejected_has_note"
     t.check_constraint "status::text = ANY (ARRAY['pending_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'expired'::character varying]::text[])", name: "registration_requests_status_check"
@@ -3671,6 +3693,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
   add_foreign_key "recurring_expenses", "expense_categories"
   add_foreign_key "recurring_expenses", "expense_types"
   add_foreign_key "recurring_expenses", "users", column: "created_by_id"
+  add_foreign_key "registration_request_profiles", "registration_requests"
   add_foreign_key "registration_requests", "business_registration_links", column: "registration_link_id"
   add_foreign_key "registration_requests", "businesses"
   add_foreign_key "registration_requests", "users"

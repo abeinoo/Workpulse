@@ -1,0 +1,66 @@
+# A self-service join request profile (RegistrationRequestProfile): the same
+# field labels and messages as an Employee Add Request revision, generated
+# from config/locales/employee_data_requests.ar.yml (no "already registered"
+# messages: an applicant never learns whether an account exists, D7).
+ar:
+  activerecord:
+    attributes:
+      registration_request_profile:
+        full_name: الاسم بالكامل
+        national_id: الرقم القومي
+        phone_number: رقم الهاتف
+        address: العنوان
+        date_of_birth: تاريخ الميلاد
+        identity_card_expiry_date: تاريخ انتهاء البطاقة
+        hire_date: تاريخ التعيين
+        emergency_contact_name: اسم جهة اتصال الطوارئ
+        emergency_contact_phone: رقم هاتف الطوارئ
+        emergency_contact_relationship: صلة القرابة
+        id_front: صورة البطاقة - الوجه الأمامي
+        id_back: صورة البطاقة - الوجه الخلفي
+        applicant_notes: ملاحظاتك للنشاط
+    errors:
+      models:
+        registration_request_profile:
+          attributes:
+            full_name:
+              blank: مطلوب
+              needs_two_parts: يجب أن يحتوي على الاسم الأول واسم العائلة على الأقل
+              too_long: طويل جداً
+            national_id:
+              blank: مطلوب
+              invalid_national_id: يجب أن يكون 14 رقم
+              too_short: قصير جداً
+              too_long: طويل جداً
+            phone_number:
+              blank: مطلوب
+              invalid: غير صحيح
+              verified_mismatch: يجب أن يكون رقم الهاتف الذي يجري توثيقه
+            emergency_contact_phone:
+              blank: مطلوب
+              invalid: غير صحيح
+              too_short: قصير جداً
+              too_long: طويل جداً
+            emergency_contact_name:
+              too_long: طويل جداً
+            emergency_contact_relationship:
+              too_long: طويلة جداً
+            hire_date:
+              blank: مطلوب
+              before_birth: يجب أن يكون بعد تاريخ الميلاد
+            identity_card_expiry_date:
+              blank: مطلوب
+              before_birth: يجب أن يكون بعد تاريخ الميلاد
+            address:
+              blank: مطلوب
+              too_long: طويل جداً
+            date_of_birth:
+              blank: مطلوب
+              in_future: لا يمكن أن يكون في المستقبل
+              too_old: غير صحيح
+            id_front:
+              blank: مطلوبة
+            id_back:
+              blank: مطلوبة
+            manager_notes:
+              too_long: طويلة جداً

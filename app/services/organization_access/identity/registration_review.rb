@@ -11,6 +11,13 @@ module OrganizationAccess
     # Otherwise build the account through OrganizationAccess::Accounts, set the
     # names through the Workforce contract, mark the contact verified, audit, and
     # after commit send the applicant the activation link (TQ-8).
+    # A directory request carries the applicant's own employee data and ID
+    # photos (RegistrationRequestProfile): the account is then built from it
+    # through the same contract (RegistrationProfile.assign_employee_data!),
+    # with the verified contact as login, and refused with the employee
+    # model's own messages when that data no longer passes them (e.g. the
+    # national ID now belongs to another employee).
+    #
     # Reject: a note is required; no message is sent (TQ-8).
     class RegistrationReview
       include AuditLoggable
@@ -35,13 +42,13 @@ module OrganizationAccess
           end
 
           kind = request.contact_kind
-          user = OrganizationAccess::Accounts.build(business_id: request.business_id, login: { kind => request.contact })
-          OrganizationAccess::RegistrationProfile.assign!(user, first_name: request.first_name, last_name: request.last_name)
+          user = build_account(request, kind)
           user.save!
           ContactTrust.mark_verified!(user, kind, at: request.contact_verified_at)
           request.update!(status: "approved", reviewed_by: actor, reviewed_at: Time.current, user: user)
           log_audit!(actor: actor, auditable: request, action: "registration_approved",
-                     metadata: { user_id: user.id, kind: kind, channel: request.verified_channel })
+                     metadata: { user_id: user.id, kind: kind, channel: request.verified_channel,
+                                 source: request.source, employee_data: request.profile.present? })
         end
 
         return failure(:identifier_unavailable) if refused
@@ -51,8 +58,8 @@ module OrganizationAccess
         Result.new(ok: true, record: user)
       rescue ActiveRecord::RecordNotUnique
         failure(:identifier_unavailable)
-      rescue ActiveRecord::RecordInvalid
-        failure(:invalid)
+      rescue ActiveRecord::RecordInvalid => e
+        Result.new(ok: false, error: :invalid, record: e.record.is_a?(User) ? e.record.errors.full_messages : nil)
       end
 
       def reject(actor:, request_id:, note:)
@@ -74,6 +81,22 @@ module OrganizationAccess
       def self.identifier_available?(request) = !new.send(:identifier_taken?, request)
 
       private
+
+      # The verified contact is the login. A directory applicant's phone,
+      # when the code went to their email, is added as a second (unverified)
+      # login — exactly as an Employee Add Request's phone becomes one.
+      def build_account(request, kind)
+        profile = request.profile
+        login = { kind => request.contact }
+        login["phone_number"] = profile.phone_number if profile && kind == "email" && profile.phone_number.present?
+        user = OrganizationAccess::Accounts.build(business_id: request.business_id, login: login)
+        if profile
+          OrganizationAccess::RegistrationProfile.assign_employee_data!(user, profile: profile)
+        else
+          OrganizationAccess::RegistrationProfile.assign!(user, first_name: request.first_name, last_name: request.last_name)
+        end
+        user
+      end
 
       def identifier_taken?(request)
         if request.email.present?

@@ -57,6 +57,14 @@ Rails.application.routes.draw do
       post "registration_requests/resend",    to: "registration_requests#resend"
       post "registration_requests/status",    to: "registration_requests#status"
       post "registration_requests/verify",    to: "registration_requests#verify"
+      # Business discovery + self-service join requests (public; flag registration).
+      get  "business_directory",                    to: "business_directory#index"
+      get  "business_directory/:id/logo",           to: "business_directory#logo", as: :business_directory_logo
+      post "business_join_requests/validate",       to: "business_join_requests#validate"
+      post "business_join_requests",                to: "business_join_requests#create"
+      post "business_join_requests/resend",         to: "business_join_requests#resend"
+      post "business_join_requests/status",         to: "business_join_requests#status"
+      post "business_join_requests/verify",         to: "business_join_requests#verify"
 
       # OTP account activation (public; flag account_activation).
       post "auth/activation",          to: "auth/activations#create"
@@ -294,6 +302,8 @@ Rails.application.routes.draw do
       member do
         post :approve
         post :reject
+        # A directory applicant's ID photo (side=front|back): authorized, never cached.
+        get  :document
       end
     end
     resource :registration_link, only: %i[show] do

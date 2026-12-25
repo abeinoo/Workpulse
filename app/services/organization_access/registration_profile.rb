@@ -13,8 +13,20 @@ module OrganizationAccess
   #   assign!(user, first_name:, last_name:)
   #     — stage the registrant's profile fields on the unsaved account record;
   #       the caller saves it inside its own transaction.
+  #   assign_employee_data!(user, profile:)
+  #     — stage a directory applicant's employee data (a
+  #       RegistrationRequestProfile: names, national ID, dates, address,
+  #       emergency contact) and copies of their ID photos on the unsaved
+  #       account record. Never the login fields (the caller's) and never any
+  #       employment configuration (branch, role, salary, shifts, payroll).
+  #   employee_rule_errors(profile, business_id:)
+  #     — the employee model's errors for that data, as [field, type, options],
+  #       WITHOUT uniqueness errors (an applicant never learns whether an
+  #       account exists, D7).
+  #   verification_checks(profile, today:)
+  #     — the reviewer's advisory consistency checks on that data.
   module RegistrationProfile
-    OPERATIONS = %i[assign!].freeze
+    OPERATIONS = %i[assign! assign_employee_data! employee_rule_errors verification_checks].freeze
 
     class NotRegistered < StandardError; end
 
@@ -32,6 +44,18 @@ module OrganizationAccess
 
       def assign!(user, first_name:, last_name:)
         provider.assign!(user, first_name: first_name, last_name: last_name)
+      end
+
+      def assign_employee_data!(user, profile:)
+        provider.assign_employee_data!(user, profile: profile)
+      end
+
+      def employee_rule_errors(profile, business_id:)
+        provider.employee_rule_errors(profile, business_id: business_id)
+      end
+
+      def verification_checks(profile, today:)
+        provider.verification_checks(profile, today: today)
       end
     end
   end

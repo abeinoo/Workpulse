@@ -727,6 +727,41 @@ components:
         request_id: { type: string }
         message: { type: string, description: Legacy-compatibility copy of error.message. }
         errors: { type: array, items: { type: string }, description: Legacy-compatibility messages. }
+    BusinessDirectoryEntry:
+      type: object
+      description: >-
+        One business in the public directory. Public fields only — nothing about employees, contacts, owners or
+        configuration. id is an opaque signed directory id (not a database id): the only way to name a business in
+        the join-request endpoints.
+      required: [id, name, branch_count, accepting_requests, logo_url]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        branch_count: { type: integer, description: Active branches. }
+        accepting_requests:
+          type: boolean
+          description: Whether the business currently accepts self-service join requests (its registration flow is on).
+        logo_url:
+          type: [string, "null"]
+          description: Same-origin path of the logo (getBusinessDirectoryLogo), or null when there is none.
+    JoinRequestProfile:
+      type: object
+      description: >-
+        The applicant's own employee information — the Employee Add Request fields (same normalization and rules),
+        without job_title. Dates are YYYY-MM-DD. national_id: 14 digits (Arabic-Indic digits accepted).
+        phone_number: when the contact verified is a phone, it must be that number.
+      properties:
+        full_name: { type: string, description: At least a first and a last name. }
+        national_id: { type: string }
+        identity_card_expiry_date: { type: string, format: date }
+        date_of_birth: { type: string, format: date }
+        phone_number: { type: string }
+        address: { type: string }
+        hire_date: { type: string, format: date }
+        emergency_contact_name: { type: string }
+        emergency_contact_phone: { type: string }
+        emergency_contact_relationship: { type: string }
+        applicant_notes: { type: string, maxLength: 2000 }
     Pagination:
       type: object
       properties:
@@ -1174,6 +1209,196 @@ paths:
               properties:
                 challenge_token: { type: string }
                 otp_code: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/StandardOk" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/business_directory:
+    get:
+      operationId: searchBusinessDirectory
+      tags: [Authentication]
+      summary: Search the public business directory by name (business discovery)
+      security: []
+      x-contract: standard
+      description: >-
+        Every active business whose name contains q (case-insensitive), by name; also those not accepting join
+        requests (accepting_requests false). q needs at least 2 characters (422 validation_failed, field q, otherwise).
+        Paginated: page (default 1), per_page (default 20, at most 50); meta.pagination. Cache-Control: no-store.
+        Rate limit: 120 per 15 minutes per IP.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PerPage" }
+      responses:
+        "200":
+          description: One page of directory entries.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/BusinessDirectoryEntry" } }
+                      meta:
+                        type: object
+                        properties:
+                          pagination: { $ref: "#/components/schemas/Pagination" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/business_directory/{id}/logo:
+    get:
+      operationId: getBusinessDirectoryLogo
+      tags: [Authentication]
+      summary: A directory business's logo image (JPEG, PNG or WebP)
+      security: []
+      description: >-
+        The image itself (not an envelope), with a short public cache. 404 when the id is unknown or the business has no
+        raster logo. Rate limit: 600 per 15 minutes per IP.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: A BusinessDirectoryEntry id. }
+      responses:
+        "200":
+          description: The logo.
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/business_join_requests/validate:
+    post:
+      operationId: validateBusinessJoinProfile
+      tags: [Authentication]
+      summary: Check the applicant's employee information before the code step (nothing is stored)
+      security: []
+      description: >-
+        200 {valid:true}, or 422 validation_failed with one detail per invalid field (details[].field is a
+        JoinRequestProfile property, or id_front / id_back when photos are sent). Never reveals whether a phone
+        number or national ID already belongs to an account. 404 for an unknown business id; 422 otp.unavailable when
+        the business does not accept join requests. Rate limit: 30 per 15 minutes per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [business_id, profile]
+              properties:
+                business_id: { type: string, description: A BusinessDirectoryEntry id. }
+                profile: { $ref: "#/components/schemas/JoinRequestProfile" }
+      responses:
+        "200": { $ref: "#/components/responses/StandardOk" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/business_join_requests:
+    post:
+      operationId: createBusinessJoinRequest
+      tags: [Authentication]
+      summary: Start a self-service join request — send a one-time code to the applicant's phone or email
+      security: []
+      description: >-
+        The business is the directory id; it is bound into the returned challenge token and cannot change afterwards.
+        Exactly one of phone_number / email. 404 for an unknown business id; 422 otp.unavailable when the business does
+        not accept join requests. CAPTCHA threshold and rate limits as for registration through a link.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [business_id]
+              properties:
+                business_id: { type: string, description: A BusinessDirectoryEntry id. }
+                phone_number: { type: string }
+                email: { type: string }
+                channel:
+                  type: string
+                  enum: [sms, whatsapp, email]
+                  description: Optional; as for createRegistrationRequest.
+                captcha_token: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/business_join_requests/resend:
+    post:
+      operationId: resendBusinessJoinCode
+      tags: [Authentication]
+      summary: Resend the join-request code, optionally switching channel
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+                channel: { type: string, enum: [sms, whatsapp, email] }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/business_join_requests/status:
+    post:
+      operationId: getBusinessJoinChallengeStatus
+      tags: [Authentication]
+      summary: Current status of the join-request challenge (read-only)
+      description: As getRegistrationChallengeStatus. Rate limit 60 per 15 minutes per IP.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token]
+              properties:
+                challenge_token: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/OtpStatus" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/business_join_requests/verify:
+    post:
+      operationId: verifyBusinessJoinRequest
+      tags: [Authentication]
+      summary: Verify the code and submit the request with the employee information and ID photos — always 202 {status:"submitted"} (D7)
+      security: []
+      description: >-
+        multipart/form-data. The employee information and both ID photos are validated first: 422 validation_failed
+        (details per field, as validateBusinessJoinProfile, now including id_front / id_back) spends no code attempt.
+        Then the code (422 otp.* as for every code step). The request is bound to the business in the challenge token.
+        202 {status:"submitted"} whether or not a new request was created (one open request per contact and business;
+        a rejected contact may apply again after 7 days). No account exists until an administrator approves it.
+        ID photos: JPEG, PNG or WebP, at most 10 MB each. Rate limit: 30 per 15 minutes per IP (with resend).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [challenge_token, otp_code, "profile[id_front]", "profile[id_back]"]
+              properties:
+                challenge_token: { type: string }
+                otp_code: { type: string }
+                "profile[full_name]": { type: string }
+                "profile[national_id]": { type: string }
+                "profile[identity_card_expiry_date]": { type: string, format: date }
+                "profile[date_of_birth]": { type: string, format: date }
+                "profile[phone_number]": { type: string }
+                "profile[address]": { type: string }
+                "profile[hire_date]": { type: string, format: date }
+                "profile[emergency_contact_name]": { type: string }
+                "profile[emergency_contact_phone]": { type: string }
+                "profile[emergency_contact_relationship]": { type: string }
+                "profile[applicant_notes]": { type: string }
+                "profile[id_front]": { type: string, format: binary }
+                "profile[id_back]": { type: string, format: binary }
       responses:
         "202": { $ref: "#/components/responses/StandardOk" }
         "422": { $ref: "#/components/responses/StandardFailure" }
