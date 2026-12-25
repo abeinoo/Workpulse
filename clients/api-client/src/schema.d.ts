@@ -3633,7 +3633,7 @@ export interface components {
             /** @description Same-origin path of the logo (getBusinessDirectoryLogo), or null when there is none. */
             logo_url: string | null;
         };
-        /** @description The applicant's own employee information — the Employee Add Request fields (same normalization and rules), without job_title. Dates are YYYY-MM-DD. national_id: 14 digits (Arabic-Indic digits accepted). phone_number: when the contact verified is a phone, it must be that number. */
+        /** @description The applicant's own employee information — the Employee Add Request fields (same normalization and rules), without job_title and hire_date (both set by the business: the hire date by the reviewer at approval). Dates are YYYY-MM-DD. national_id: 14 digits (Arabic-Indic digits accepted). phone_number: when the contact verified is a phone, it must be that number. */
         JoinRequestProfile: {
             /** @description At least a first and a last name. */
             full_name?: string;
@@ -3644,8 +3644,6 @@ export interface components {
             date_of_birth?: string;
             phone_number?: string;
             address?: string;
-            /** Format: date */
-            hire_date?: string;
             emergency_contact_name?: string;
             emergency_contact_phone?: string;
             emergency_contact_relationship?: string;
@@ -4370,8 +4368,6 @@ export interface operations {
                     "profile[date_of_birth]"?: string;
                     "profile[phone_number]"?: string;
                     "profile[address]"?: string;
-                    /** Format: date */
-                    "profile[hire_date]"?: string;
                     "profile[emergency_contact_name]"?: string;
                     "profile[emergency_contact_phone]"?: string;
                     "profile[emergency_contact_relationship]"?: string;

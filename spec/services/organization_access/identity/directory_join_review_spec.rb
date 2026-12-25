@@ -12,7 +12,9 @@ RSpec.describe "Directory join request review" do
 
   before { seed_job_titles(business) }
 
-  def approve(request, actor: owner) = review.approve(actor: actor, request_id: request.id, activation_url: "https://3asb.example/activate")
+  def approve(request, actor: owner, hire_date: "2026-10-01")
+    review.approve(actor: actor, request_id: request.id, activation_url: "https://3asb.example/activate", hire_date: hire_date)
+  end
 
   it "creates the employee from the applicant's data, with the verified phone as login and copies of the ID photos" do
     request = directory_request_for(business, applicant_notes: "Night shifts preferred")
@@ -33,7 +35,44 @@ RSpec.describe "Directory join request review" do
     expect(user.national_id_front.blob).not_to eq(request.profile.id_front.blob)
     expect(request.reload).to have_attributes(status: "approved", user: user, reviewed_by: owner)
     audit = AuditLog.find_by(action: "registration_approved")
-    expect(audit.metadata).to include("source" => "directory", "employee_data" => true, "user_id" => user.id)
+    expect(audit.metadata).to include("source" => "directory", "employee_data" => true, "user_id" => user.id,
+                                      "hire_date" => "2026-10-01")
+  end
+
+  describe "the hire date, which only the reviewer gives" do
+    it "is required to approve a directory request" do
+      request = directory_request_for(business)
+      expect(request.profile.hire_date).to be_nil
+      expect { @result = approve(request, hire_date: nil) }.not_to change(User, :count)
+      expect(@result.error).to eq(:hire_date_required)
+      expect(request.reload.status).to eq("pending_review")
+      expect(AuditLog.where(action: "registration_approved")).to be_empty
+    end
+
+    it "must be a real date after the applicant's date of birth" do
+      request = directory_request_for(business)
+      expect(approve(request, hire_date: "2026-02-30").error).to eq(:hire_date_invalid)
+      expect(approve(request, hire_date: "not a date").error).to eq(:hire_date_invalid)
+      expect(approve(request, hire_date: "1995-01-01").error).to eq(:hire_date_before_birth)
+      expect(request.reload.status).to eq("pending_review")
+    end
+
+    it "may be in the future (an employee who will start later)" do
+      request = directory_request_for(business)
+      expect(approve(request, hire_date: (Date.current + 30).iso8601).record.hire_date).to eq(Date.current + 30)
+    end
+
+    it "is not asked for an invite-link request, which approves as before" do
+      link = registration_link_for(business, actor: owner)
+      request = RegistrationRequest.create!(
+        business: business, registration_link: link, first_name: "Salma", last_name: "Link",
+        phone_number: "+201001112223", contact_digest: Verification.digest_destination("+201001112223"),
+        verified_channel: "sms", contact_verified_at: Time.current, expires_at: 30.days.from_now
+      )
+      result = approve(request, hire_date: nil)
+      expect(result).to be_ok
+      expect(result.record).to have_attributes(first_name: "Salma", hire_date: nil)
+    end
   end
 
   it "uses the verified email as login and adds the applicant's phone" do

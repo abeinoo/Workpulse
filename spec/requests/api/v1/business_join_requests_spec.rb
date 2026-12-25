@@ -27,8 +27,8 @@ RSpec.describe "API self-service join requests (business directory)", type: :req
            as: :json, headers: { "Accept-Language" => "ar" }
       expect(response).to have_http_status(:unprocessable_content)
       expect(join_json.dig("error", "code")).to eq("validation_failed")
-      expect(error_fields).to include("full_name", "national_id", "date_of_birth", "hire_date", "emergency_contact_phone")
-      expect(error_fields).not_to include("id_front", "id_back")
+      expect(error_fields).to include("full_name", "national_id", "date_of_birth", "emergency_contact_phone")
+      expect(error_fields).not_to include("id_front", "id_back", "hire_date")
     end
 
     it "never reveals that a phone number or national ID already belongs to an account (D7)" do
@@ -99,6 +99,13 @@ RSpec.describe "API self-service join requests (business directory)", type: :req
                                                  job_title: nil)
       expect(request.profile.id_front).to be_attached
       expect(request.profile.id_back).to be_attached
+    end
+
+    it "never takes a hire date from the applicant (the reviewer sets it at approval)" do
+      token = start_join(business, phone_number: "01001234567", channel: "sms")
+      verify_join(token, code_for(phone), profile: join_profile.merge(hire_date: "2026-10-01"))
+      expect(response).to have_http_status(:accepted)
+      expect(RegistrationRequest.sole.profile.hire_date).to be_nil
     end
 
     it "takes the business from the challenge token, never from the client" do

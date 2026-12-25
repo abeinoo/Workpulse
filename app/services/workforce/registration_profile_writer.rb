@@ -15,9 +15,11 @@ module Workforce
       user
     end
 
-    def assign_employee_data!(user, profile:)
+    # hire_date is the reviewer's (an applicant never submits one).
+    def assign_employee_data!(user, profile:, hire_date:)
       # Login fields stay Organization & Access's (OrganizationAccess::Accounts).
       user.assign_attributes(EmployeeDataRequests::EmployeeAttributes.for(profile).except(:phone_number))
+      user.hire_date = hire_date
       EmployeeDataRequests::EmployeeAttributes.copy_documents(profile, user)
       user
     end

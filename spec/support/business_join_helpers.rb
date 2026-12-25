@@ -2,9 +2,10 @@
 module BusinessJoinHelpers
   def directory_id(business) = OrganizationAccess::BusinessDirectory.public_id(business)
 
-  # The applicant's own employee data (an Employee Add Request's fields, no job title).
+  # The applicant's own employee data (an Employee Add Request's fields, no job
+  # title and no hire date: the reviewer sets that at approval).
   def join_profile(**overrides)
-    edr_params(**overrides).except(:job_title, :manager_notes).merge(applicant_notes: overrides[:applicant_notes])
+    edr_params(**overrides).except(:job_title, :hire_date, :manager_notes).merge(applicant_notes: overrides[:applicant_notes])
   end
 
   def join_json = JSON.parse(response.body)

@@ -8,11 +8,11 @@ RSpec.describe RegistrationRequestProfile do
   def build(**overrides) = described_class.new(join_profile(**overrides)).tap { |p| p.business = business }
 
   it "applies the Employee Add Request's rules and messages" do
-    profile = build(full_name: "Mona", national_id: "١٢٣", hire_date: "1990-01-01", date_of_birth: "1995-01-01")
+    profile = build(full_name: "Mona", national_id: "١٢٣", identity_card_expiry_date: "1990-01-01", date_of_birth: "1995-01-01")
     expect(profile).not_to be_valid
     expect(profile.errors.details[:full_name]).to include(error: :needs_two_parts)
     expect(profile.errors[:national_id]).to include(I18n.t("activerecord.errors.models.employee_data_request_revision.attributes.national_id.invalid_national_id"))
-    expect(profile.errors.details[:hire_date]).to include(error: :before_birth)
+    expect(profile.errors.details[:identity_card_expiry_date]).to include(error: :before_birth)
     expect(described_class.human_attribute_name(:national_id)).to eq(EmployeeDataRequestRevision.human_attribute_name(:national_id))
   end
 
@@ -23,6 +23,24 @@ RSpec.describe RegistrationRequestProfile do
   it "does not report the employee model's uniqueness errors to the applicant (D7)" do
     create(:user, business: create(:business), phone_number: "01001234567", identity_card_number: "29501011234567")
     expect(build).to be_valid
+  end
+
+  it "needs no hire date: the reviewer sets it at approval" do
+    expect(join_profile).not_to have_key(:hire_date)
+    expect(build).to be_valid
+    expect(described_class::PERMITTED).not_to include(:hire_date)
+  end
+
+  it "takes no hire date from the applicant" do
+    profile = build.tap { |p| p.hire_date = "2026-10-01" }
+    profile.valid?
+    expect(profile.errors.details[:hire_date]).to include(error: :present)
+  end
+
+  it "keeps the hire date required on a manager's Employee Add Request" do
+    revision = EmployeeDataRequestRevision.new(hire_date: nil)
+    revision.valid?
+    expect(revision.errors.details[:hire_date]).to include(error: :blank)
   end
 
   it "takes no job title from the applicant" do

@@ -36,7 +36,8 @@ class Admin::RegistrationRequestsController < ApplicationController
     request_record = policy_scope(RegistrationRequest).find(params[:id])
     authorize request_record, :approve?
     result = OrganizationAccess::Identity::RegistrationReview.new.approve(
-      actor: current_user, request_id: request_record.id, activation_url: OrganizationAccess::Identity::PublicUrls.activation_url
+      actor: current_user, request_id: request_record.id, activation_url: OrganizationAccess::Identity::PublicUrls.activation_url,
+      hire_date: params[:hire_date].presence
     )
     if result.ok?
       redirect_to admin_registration_request_path(request_record), notice: t("registration.review.approved")

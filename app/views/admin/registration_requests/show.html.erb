@@ -104,8 +104,22 @@
       <% end %>
       <div class="form-actions" style="flex-wrap: wrap;">
         <% if record_policy.approve? && @identifier_available %>
-          <%= button_to t("registration.review.approve"), approve_admin_registration_request_path(@request_record), method: :post,
-                class: "btn btn-primary", form: { data: { turbo_confirm: t("registration.review.approve_confirm") } } %>
+          <% if @request_record.directory? %>
+            <%# The applicant never enters a hire date: the reviewer sets it with the approval. %>
+            <%= form_with url: approve_admin_registration_request_path(@request_record), method: :post, class: "form-card",
+                  data: { turbo_confirm: t("registration.review.approve_confirm") } do |f| %>
+              <div class="form-group">
+                <%= f.label :hire_date, t("registration.review.hire_date"), class: "form-label form-label--required" %>
+                <%= f.date_field :hire_date, required: true, class: "form-control", dir: "ltr",
+                      min: @profile&.date_of_birth&.next_day&.iso8601, aria: { describedby: "reg-hire-date-hint" } %>
+                <p class="form-hint" id="reg-hire-date-hint"><%= t("registration.review.hire_date_hint") %></p>
+              </div>
+              <%= f.submit t("registration.review.approve"), class: "btn btn-primary" %>
+            <% end %>
+          <% else %>
+            <%= button_to t("registration.review.approve"), approve_admin_registration_request_path(@request_record), method: :post,
+                  class: "btn btn-primary", form: { data: { turbo_confirm: t("registration.review.approve_confirm") } } %>
+          <% end %>
         <% end %>
       </div>
       <% if record_policy.reject? %>

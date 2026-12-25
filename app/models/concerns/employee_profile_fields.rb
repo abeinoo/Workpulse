@@ -83,7 +83,10 @@ module EmployeeProfileFields
     normalizes :job_title, :emergency_contact_name, :emergency_contact_relationship,
                with: ->(v) { v.to_s.squish.presence }
 
-    validates(*REQUIRED_FIELDS, presence: true)
+    validates(*(REQUIRED_FIELDS - %i[hire_date]), presence: true)
+    # Required wherever the intake itself carries the hire date; a self-service
+    # applicant doesn't (RegistrationRequestProfile: the reviewer sets it at approval).
+    validates :hire_date, presence: true, if: :hire_date_required?
     # Egyptian national ID: exactly 14 digits (stricter than, and on top of, the
     # employee form's own rules — see #valid_as_employee).
     validates :national_id, format: { with: /\A\d{14}\z/, message: :invalid_national_id }, allow_blank: true
@@ -118,6 +121,9 @@ module EmployeeProfileFields
   end
 
   private
+
+  # Overridden by an intake whose hire date is set elsewhere.
+  def hire_date_required? = true
 
   def profile_today
     raise NotImplementedError, "#{self.class} must define #profile_today"

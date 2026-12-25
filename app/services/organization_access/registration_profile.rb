@@ -13,10 +13,11 @@ module OrganizationAccess
   #   assign!(user, first_name:, last_name:)
   #     — stage the registrant's profile fields on the unsaved account record;
   #       the caller saves it inside its own transaction.
-  #   assign_employee_data!(user, profile:)
+  #   assign_employee_data!(user, profile:, hire_date:)
   #     — stage a directory applicant's employee data (a
   #       RegistrationRequestProfile: names, national ID, dates, address,
-  #       emergency contact) and copies of their ID photos on the unsaved
+  #       emergency contact), the hire date the reviewer entered at approval,
+  #       and copies of their ID photos on the unsaved
   #       account record. Never the login fields (the caller's) and never any
   #       employment configuration (branch, role, salary, shifts, payroll).
   #   employee_rule_errors(profile, business_id:)
@@ -46,8 +47,8 @@ module OrganizationAccess
         provider.assign!(user, first_name: first_name, last_name: last_name)
       end
 
-      def assign_employee_data!(user, profile:)
-        provider.assign_employee_data!(user, profile: profile)
+      def assign_employee_data!(user, profile:, hire_date:)
+        provider.assign_employee_data!(user, profile: profile, hire_date: hire_date)
       end
 
       def employee_rule_errors(profile, business_id:)

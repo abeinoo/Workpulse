@@ -18,9 +18,14 @@ class RegistrationRequestProfile < ApplicationRecord
 
   class ImmutableProfileError < StandardError; end
 
-  # What the applicant may submit. job_title is left out: the business's job
-  # title catalog is internal configuration, set by an administrator after approval.
-  APPLICANT_FIELDS = (DATA_FIELDS - %i[job_title]).freeze
+  # What the applicant may submit. Left out, both set by the business:
+  #   job_title — the job title catalog is internal configuration, set by an
+  #               administrator after approval;
+  #   hire_date — entered by the reviewer at approval
+  #               (OrganizationAccess::Identity::RegistrationReview#approve).
+  # The hire_date column stays (always NULL for an applicant) so the shared
+  # field set needs no migration.
+  APPLICANT_FIELDS = (DATA_FIELDS - %i[job_title hire_date]).freeze
   PERMITTED = (APPLICANT_FIELDS + %i[applicant_notes id_front id_back]).freeze
 
   # Validated before its request exists (the form is checked before the code
@@ -35,7 +40,7 @@ class RegistrationRequestProfile < ApplicationRecord
   # Employee Add Request's, for the same fields).
   normalizes :applicant_notes, with: ->(v) { v.to_s.strip.presence }
   validates :applicant_notes, length: { maximum: 2000 }
-  validates :job_title, absence: true, on: :create
+  validates :job_title, :hire_date, absence: true, on: :create
 
   before_update  { raise ImmutableProfileError, "registration request profiles are immutable" }
   before_destroy(prepend: true) { raise ImmutableProfileError, "registration request profiles are immutable" }
@@ -45,6 +50,8 @@ class RegistrationRequestProfile < ApplicationRecord
   private
 
   def business = @business || registration_request&.business
+
+  def hire_date_required? = false
 
   def profile_today
     business ? BusinessDay.current(context: business) : Date.current

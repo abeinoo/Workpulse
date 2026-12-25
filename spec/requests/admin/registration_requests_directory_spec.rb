@@ -68,17 +68,31 @@ RSpec.describe "Admin review of directory join requests", type: :request do
     end
   end
 
-  it "approves into a full employee, and explains a refusal with the employee form's messages" do
+  it "asks the reviewer for the hire date on the approval form" do
     sign_in owner
-    create(:user, business: create(:business), identity_card_number: "29501011234567")
+    get admin_registration_request_path(request_record)
+    page = Nokogiri::HTML(response.body)
+    form = page.at_css("form[action='#{approve_admin_registration_request_path(request_record)}']")
+    expect(form.at_css("input[type=date][name=hire_date][required]")).to be_present
+    expect(form.at_css("label[for=hire_date]").text).to eq(I18n.t("registration.review.hire_date"))
+  end
+
+  it "approves into a full employee with the reviewer's hire date, and explains a refusal" do
+    sign_in owner
     post approve_admin_registration_request_path(request_record)
+    expect(flash[:alert]).to eq(I18n.t("registration.review.errors.hire_date_required"))
+    expect(request_record.reload.status).to eq("pending_review")
+
+    create(:user, business: create(:business), identity_card_number: "29501011234567")
+    post approve_admin_registration_request_path(request_record), params: { hire_date: "2026-11-15" }
     expect(flash[:alert]).to start_with(I18n.t("registration.review.errors.employee_invalid", errors: "").strip)
     expect(request_record.reload.status).to eq("pending_review")
 
     User.find_by(identity_card_number: "29501011234567").update_columns(identity_card_number: "29912311234567")
-    post approve_admin_registration_request_path(request_record)
+    post approve_admin_registration_request_path(request_record), params: { hire_date: "2026-11-15" }
     expect(flash[:notice]).to eq(I18n.t("registration.review.approved"))
-    expect(request_record.reload.user).to have_attributes(identity_card_number: "29501011234567", business: business)
+    expect(request_record.reload.user).to have_attributes(identity_card_number: "29501011234567", business: business,
+                                                           hire_date: Date.new(2026, 11, 15))
   end
 
   it "rejects with a reason without creating an employee" do

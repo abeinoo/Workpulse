@@ -48,6 +48,8 @@ en:
       employee_data: "Applicant's employee information"
       id_photos: "National ID photos"
       contact_verified: "Verified by %{channel}"
+      hire_date: "Hire date"
+      hire_date_hint: "The applicant doesn't enter this. Set the day they started, or will start, at this business."
       approve: "Approve and create account"
       approve_confirm: "Create an account for this person?"
       reject: "Reject"
@@ -59,6 +61,9 @@ en:
         note_required: "Enter a reason to reject the request."
         invalid: "The account could not be created from this request."
         employee_invalid: "The account could not be created from this request: %{errors}"
+        hire_date_required: "Enter the hire date to approve this request."
+        hire_date_invalid: "Enter a valid hire date."
+        hire_date_before_birth: "The hire date must be after the applicant's date of birth."
     links:
       title: "Registration link"
       subtitle: "Share this link or QR code so new staff can request to join. Rotate or revoke it at any time."
