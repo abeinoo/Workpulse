@@ -61,6 +61,7 @@ Rails.application.routes.draw do
       get  "business_directory",                    to: "business_directory#index"
       get  "business_directory/:id/logo",           to: "business_directory#logo", as: :business_directory_logo
       post "business_join_requests/validate",       to: "business_join_requests#validate"
+      post "business_join_requests/submit",         to: "business_join_requests#submit"
       post "business_join_requests",                to: "business_join_requests#create"
       post "business_join_requests/resend",         to: "business_join_requests#resend"
       post "business_join_requests/status",         to: "business_join_requests#status"

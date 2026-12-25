@@ -20,12 +20,33 @@ module OrganizationAccess
     #                      transaction, the request AND its profile are created
     #                      under the same rules as a link request.
     #
+    # TEMPORARY (2026-12-25, while OTP delivery is not operational):
+    # DIRECTORY_CONTACT_VERIFICATION is false, so the two directory steps above
+    # are switched off and replaced by ONE step —
+    #   submit_directory — the business the directory id named + the
+    #                      applicant's employee data (phone required, email
+    #                      optional) + both ID photos, validated, then the
+    #                      request AND its profile created in one transaction,
+    #                      with NO verified contact (verified_channel and
+    #                      contact_verified_at stay NULL). Duplicates are
+    #                      refused by the applicant's phone, national ID and
+    #                      email (below). Approval never marks such a contact
+    #                      verified; the account's own activation (an OTP to
+    #                      that contact, unchanged) remains the only proof.
+    # Setting it back to true restores the verified route and switches
+    # submit_directory off. The link route is unaffected either way.
+    #
     # Either way the answer is ALWAYS "submitted" (D7), also when no row was
     # created or the identifier already belongs to an account.
     class RegistrationSubmission
       PURPOSE = "registration".freeze
       NAME_MAX = 100
       DIRECTORY_TOKEN_PURPOSE = "otp_challenge:#{PURPOSE}:directory".freeze
+      DIRECTORY_CONTACT_VERIFICATION = false
+      # Serializes the duplicate checks of one business's directory submissions.
+      DIRECTORY_LOCK = "SELECT pg_advisory_xact_lock(hashtext('registration_directory_submission'), ?)".freeze
+
+      def self.directory_contact_verification? = DIRECTORY_CONTACT_VERIFICATION
 
       Result = Struct.new(:ok, :record, :error, :retry_after, keyword_init: true) { def ok? = ok }
 
@@ -44,6 +65,7 @@ module OrganizationAccess
       # `business` comes from OrganizationAccess::BusinessDirectory.find (an
       # active business named by a signed directory id), never from free input.
       def start_directory(business:, identifier:, channel:, locale: I18n.locale)
+        return failure(:unavailable) unless self.class.directory_contact_verification?
         return failure(:unavailable) unless business&.active? && self.class.available?(business)
 
         issue_code(business, identifier, channel, locale)
@@ -83,6 +105,8 @@ module OrganizationAccess
       # business, contact kind and contact digest fixed at start.
       # `profile_params` are the applicant's employee data and ID photos.
       def verify_directory(payload:, otp_code:, profile_params:, ip_address: nil)
+        return failure(:unavailable) unless self.class.directory_contact_verification?
+
         business = Business.find_by(id: payload["business_id"])
         return failure(:not_found) unless business&.active?
 
@@ -105,6 +129,29 @@ module OrganizationAccess
         Result.new(ok: true, record: :submitted)
       rescue Verification::NotConsumable
         failure(:invalid)
+      end
+
+      # The temporary unverified route (see the class comment). `business` comes
+      # from OrganizationAccess::BusinessDirectory.find (a signed directory id of
+      # an active business), never from free input; it is written once, here.
+      def submit_directory(business:, profile_params:, ip_address: nil)
+        return failure(:unavailable) if self.class.directory_contact_verification?
+        return failure(:unavailable) unless business&.active? && self.class.available?(business)
+
+        profile = build_profile(business, profile_params)
+        profile.valid?
+        destination = Destination.canonical(profile.phone_number, business: business) if profile.phone_number.present?
+        if profile.phone_number.present? && !profile.errors.include?(:phone_number) &&
+           (destination.nil? || Destination.kind_of(destination) != :phone)
+          profile.errors.add(:phone_number, :invalid)
+        end
+        return Result.new(ok: false, error: :profile_invalid, record: profile) if profile.errors.any?
+
+        RegistrationRequest.transaction do
+          RegistrationRequest.connection.execute(RegistrationRequest.sanitize_sql_array([ DIRECTORY_LOCK, business.id ]))
+          create_unverified_unless_duplicate(business, destination, profile, ip_address)
+        end
+        Result.new(ok: true, record: :submitted)
       end
 
       # Validates the applicant's employee data and ID photos only — nothing is
@@ -194,6 +241,43 @@ module OrganizationAccess
             profile.registration_request = request
             profile.save!
           end
+        end
+      rescue ActiveRecord::RecordNotUnique
+        nil # a concurrent identical submission won; the answer is the same
+      end
+
+      # Without a verified contact the applicant's identifiers are all that tell
+      # one person from another, so a submission is dropped (still "submitted",
+      # D7) when, in this business, an open request already has the same phone,
+      # national ID or email, or one with the same phone or national ID was
+      # rejected less than REAPPLY_AFTER ago. Runs under DIRECTORY_LOCK; the
+      # one-open-request-per-phone unique index stays the final guard.
+      def create_unverified_unless_duplicate(business, destination, profile, ip_address)
+        digest = Destination.digest(destination)
+        now = Time.current
+        requests = RegistrationRequest.where(business_id: business.id)
+        requests.pending_review.where("expires_at <= ?", now).update_all(status: "expired", updated_at: now)
+
+        open = requests.pending_review
+        return if open.where(contact_digest: digest).exists?
+        return if open.joins(:profile).where(registration_request_profiles: { national_id: profile.national_id }).exists?
+        return if profile.email.present? && open.joins(:profile).where(registration_request_profiles: { email: profile.email }).exists?
+
+        recently_rejected = requests.where(status: "rejected").where("reviewed_at > ?", RegistrationRequest::REAPPLY_AFTER.ago)
+        return if recently_rejected.where(contact_digest: digest).exists?
+        return if recently_rejected.joins(:profile).where(registration_request_profiles: { national_id: profile.national_id }).exists?
+
+        first_name, last_name = profile.name_parts
+        RegistrationRequest.transaction(requires_new: true) do
+          request = RegistrationRequest.create!(
+            business_id: business.id, source: "directory", status: "pending_review",
+            first_name: first_name, last_name: last_name, phone_number: destination,
+            contact_digest: digest, verified_channel: nil, contact_verified_at: nil,
+            submitted_ip_digest: ip_address.presence && Digest::SHA256.hexdigest(ip_address.to_s),
+            expires_at: now + RegistrationRequest::OPEN_TTL
+          )
+          profile.registration_request = request
+          profile.save!
         end
       rescue ActiveRecord::RecordNotUnique
         nil # a concurrent identical submission won; the answer is the same

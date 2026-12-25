@@ -84,6 +84,7 @@ POST /api/v1/registration_requests/verify verifyRegistrationRequest
 GET /api/v1/business_directory searchBusinessDirectory
 GET /api/v1/business_directory/{id}/logo getBusinessDirectoryLogo
 POST /api/v1/business_join_requests/validate validateBusinessJoinProfile
+POST /api/v1/business_join_requests/submit submitBusinessJoinRequest
 POST /api/v1/business_join_requests createBusinessJoinRequest
 POST /api/v1/business_join_requests/resend resendBusinessJoinCode
 POST /api/v1/business_join_requests/status getBusinessJoinChallengeStatus

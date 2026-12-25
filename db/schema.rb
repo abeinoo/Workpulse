@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -2174,6 +2174,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_100000) do
     t.text "applicant_notes"
     t.datetime "redacted_at"
     t.datetime "created_at", null: false
+    t.string "email"
     t.index ["registration_request_id"], name: "index_registration_request_profiles_on_registration_request_id", unique: true
   end
 
@@ -2186,8 +2187,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_100000) do
     t.string "phone_number"
     t.string "email"
     t.string "contact_digest"
-    t.string "verified_channel", null: false
-    t.datetime "contact_verified_at", null: false
+    t.string "verified_channel"
+    t.datetime "contact_verified_at"
     t.string "submitted_ip_digest"
     t.bigint "reviewed_by_id"
     t.datetime "reviewed_at"
@@ -2206,8 +2207,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_100000) do
     t.index ["status", "expires_at"], name: "index_registration_requests_on_status_and_expires_at"
     t.index ["user_id"], name: "index_registration_requests_on_user_id"
     t.check_constraint "redacted_at IS NOT NULL OR first_name IS NOT NULL AND last_name IS NOT NULL AND contact_digest IS NOT NULL", name: "registration_requests_unredacted_complete"
+    t.check_constraint "(verified_channel IS NULL) = (contact_verified_at IS NULL)", name: "registration_requests_verification_complete"
     t.check_constraint "redacted_at IS NOT NULL OR phone_number IS NOT NULL OR email IS NOT NULL", name: "registration_requests_contact_present"
     t.check_constraint "source::text <> 'link'::text OR registration_link_id IS NOT NULL", name: "registration_requests_link_source_has_link"
+    t.check_constraint "source::text <> 'link'::text OR verified_channel IS NOT NULL AND contact_verified_at IS NOT NULL", name: "registration_requests_link_verified"
     t.check_constraint "source::text = ANY (ARRAY['link'::character varying, 'directory'::character varying]::text[])", name: "registration_requests_source_check"
     t.check_constraint "status::text <> 'approved'::text OR user_id IS NOT NULL AND reviewed_by_id IS NOT NULL", name: "registration_requests_approved_has_user"
     t.check_constraint "status::text <> 'rejected'::text OR redacted_at IS NOT NULL OR reviewed_by_id IS NOT NULL AND decision_note IS NOT NULL", name: "registration_requests_rejected_has_note"

@@ -19,6 +19,7 @@ en:
         id_front: ID card front photo
         id_back: ID card back photo
         applicant_notes: Your notes for the business
+        email: Email
     errors:
       models:
         registration_request_profile:

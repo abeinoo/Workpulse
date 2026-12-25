@@ -757,6 +757,7 @@ components:
         identity_card_expiry_date: { type: string, format: date }
         date_of_birth: { type: string, format: date }
         phone_number: { type: string }
+        email: { type: string, description: Optional. Application data; never verified by this request. }
         address: { type: string }
         emergency_contact_name: { type: string }
         emergency_contact_phone: { type: string }
@@ -1292,6 +1293,52 @@ paths:
         "404": { $ref: "#/components/responses/StandardFailure" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/business_join_requests/submit:
+    post:
+      operationId: submitBusinessJoinRequest
+      tags: [Authentication]
+      summary: Submit the request with the employee information and ID photos, without contact verification — always 202 {status:"submitted"} (D7)
+      security: []
+      description: >-
+        TEMPORARY (2026-12-25, while one-time-code delivery is not operational): stands in for
+        createBusinessJoinRequest + verifyBusinessJoinRequest, which answer 404 meanwhile (and this one answers 404
+        once contact verification is back). multipart/form-data. business_id is the directory id from
+        searchBusinessDirectory (404 when unknown, 422 otp.unavailable when the business is not accepting requests).
+        The employee information and both ID photos are validated (422 validation_failed, details per field as
+        validateBusinessJoinProfile, including id_front / id_back; phone_number is required, email optional). The
+        request is created with NO verified contact. 202 {status:"submitted"} whether or not a new request was
+        created: it is not created when, in this business, an open request already has the same phone number,
+        national ID or email, or one with the same phone number or national ID was rejected less than 7 days ago.
+        No account exists until an administrator approves it, and neither contact is marked verified then.
+        ID photos: JPEG, PNG or WebP, at most 10 MB each. Rate limits: 5 per 15 minutes per IP and phone number, and
+        the hourly per-IP budget; above the per-IP CAPTCHA threshold 429 otp.captcha_required.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [business_id, "profile[id_front]", "profile[id_back]"]
+              properties:
+                business_id: { type: string, description: The directory id (BusinessDirectoryEntry.id). }
+                "profile[full_name]": { type: string }
+                "profile[national_id]": { type: string }
+                "profile[identity_card_expiry_date]": { type: string, format: date }
+                "profile[date_of_birth]": { type: string, format: date }
+                "profile[phone_number]": { type: string }
+                "profile[email]": { type: string }
+                "profile[address]": { type: string }
+                "profile[emergency_contact_name]": { type: string }
+                "profile[emergency_contact_phone]": { type: string }
+                "profile[emergency_contact_relationship]": { type: string }
+                "profile[applicant_notes]": { type: string }
+                "profile[id_front]": { type: string, format: binary }
+                "profile[id_back]": { type: string, format: binary }
+      responses:
+        "202": { $ref: "#/components/responses/StandardOk" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/business_join_requests:
     post:
       operationId: createBusinessJoinRequest
@@ -1299,6 +1346,7 @@ paths:
       summary: Start a self-service join request — send a one-time code to the applicant's phone or email
       security: []
       description: >-
+        DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest).
         The business is the directory id; it is bound into the returned challenge token and cannot change afterwards.
         Exactly one of phone_number / email. 404 for an unknown business id; 422 otp.unavailable when the business does
         not accept join requests. CAPTCHA threshold and rate limits as for registration through a link.
@@ -1370,6 +1418,9 @@ paths:
       summary: Verify the code and submit the request with the employee information and ID photos — always 202 {status:"submitted"} (D7)
       security: []
       description: >-
+        DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest).
+        DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest).
+        DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest).
         multipart/form-data. The employee information and both ID photos are validated first: 422 validation_failed
         (details per field, as validateBusinessJoinProfile, now including id_front / id_back) spends no code attempt.
         Then the code (422 otp.* as for every code step). The request is bound to the business in the challenge token.

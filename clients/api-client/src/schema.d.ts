@@ -213,6 +213,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business_join_requests/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit the request with the employee information and ID photos, without contact verification — always 202 {status:"submitted"} (D7)
+         * @description TEMPORARY (2026-12-25, while one-time-code delivery is not operational): stands in for createBusinessJoinRequest + verifyBusinessJoinRequest, which answer 404 meanwhile (and this one answers 404 once contact verification is back). multipart/form-data. business_id is the directory id from searchBusinessDirectory (404 when unknown, 422 otp.unavailable when the business is not accepting requests). The employee information and both ID photos are validated (422 validation_failed, details per field as validateBusinessJoinProfile, including id_front / id_back; phone_number is required, email optional). The request is created with NO verified contact. 202 {status:"submitted"} whether or not a new request was created: it is not created when, in this business, an open request already has the same phone number, national ID or email, or one with the same phone number or national ID was rejected less than 7 days ago. No account exists until an administrator approves it, and neither contact is marked verified then. ID photos: JPEG, PNG or WebP, at most 10 MB each. Rate limits: 5 per 15 minutes per IP and phone number, and the hourly per-IP budget; above the per-IP CAPTCHA threshold 429 otp.captcha_required.
+         */
+        post: operations["submitBusinessJoinRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business_join_requests": {
         parameters: {
             query?: never;
@@ -224,7 +244,7 @@ export interface paths {
         put?: never;
         /**
          * Start a self-service join request — send a one-time code to the applicant's phone or email
-         * @description The business is the directory id; it is bound into the returned challenge token and cannot change afterwards. Exactly one of phone_number / email. 404 for an unknown business id; 422 otp.unavailable when the business does not accept join requests. CAPTCHA threshold and rate limits as for registration through a link.
+         * @description DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest). The business is the directory id; it is bound into the returned challenge token and cannot change afterwards. Exactly one of phone_number / email. 404 for an unknown business id; 422 otp.unavailable when the business does not accept join requests. CAPTCHA threshold and rate limits as for registration through a link.
          */
         post: operations["createBusinessJoinRequest"];
         delete?: never;
@@ -281,7 +301,7 @@ export interface paths {
         put?: never;
         /**
          * Verify the code and submit the request with the employee information and ID photos — always 202 {status:"submitted"} (D7)
-         * @description multipart/form-data. The employee information and both ID photos are validated first: 422 validation_failed (details per field, as validateBusinessJoinProfile, now including id_front / id_back) spends no code attempt. Then the code (422 otp.* as for every code step). The request is bound to the business in the challenge token. 202 {status:"submitted"} whether or not a new request was created (one open request per contact and business; a rejected contact may apply again after 7 days). No account exists until an administrator approves it. ID photos: JPEG, PNG or WebP, at most 10 MB each. Rate limit: 30 per 15 minutes per IP (with resend).
+         * @description DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest). DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest). DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest). multipart/form-data. The employee information and both ID photos are validated first: 422 validation_failed (details per field, as validateBusinessJoinProfile, now including id_front / id_back) spends no code attempt. Then the code (422 otp.* as for every code step). The request is bound to the business in the challenge token. 202 {status:"submitted"} whether or not a new request was created (one open request per contact and business; a rejected contact may apply again after 7 days). No account exists until an administrator approves it. ID photos: JPEG, PNG or WebP, at most 10 MB each. Rate limit: 30 per 15 minutes per IP (with resend).
          */
         post: operations["verifyBusinessJoinRequest"];
         delete?: never;
@@ -3643,6 +3663,8 @@ export interface components {
             /** Format: date */
             date_of_birth?: string;
             phone_number?: string;
+            /** @description Optional. Application data; never verified by this request. */
+            email?: string;
             address?: string;
             emergency_contact_name?: string;
             emergency_contact_phone?: string;
@@ -4271,6 +4293,45 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["StandardOk"];
+            404: components["responses"]["StandardFailure"];
+            422: components["responses"]["StandardFailure"];
+            429: components["responses"]["StandardFailure"];
+        };
+    };
+    submitBusinessJoinRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description The directory id (BusinessDirectoryEntry.id). */
+                    business_id: string;
+                    "profile[full_name]"?: string;
+                    "profile[national_id]"?: string;
+                    /** Format: date */
+                    "profile[identity_card_expiry_date]"?: string;
+                    /** Format: date */
+                    "profile[date_of_birth]"?: string;
+                    "profile[phone_number]"?: string;
+                    "profile[email]"?: string;
+                    "profile[address]"?: string;
+                    "profile[emergency_contact_name]"?: string;
+                    "profile[emergency_contact_phone]"?: string;
+                    "profile[emergency_contact_relationship]"?: string;
+                    "profile[applicant_notes]"?: string;
+                    /** Format: binary */
+                    "profile[id_front]": string;
+                    /** Format: binary */
+                    "profile[id_back]": string;
+                };
+            };
+        };
+        responses: {
+            202: components["responses"]["StandardOk"];
             404: components["responses"]["StandardFailure"];
             422: components["responses"]["StandardFailure"];
             429: components["responses"]["StandardFailure"];

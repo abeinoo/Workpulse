@@ -21,6 +21,12 @@ module BusinessJoinHelpers
          params: { challenge_token: token, otp_code: code, profile: profile }, headers: headers
   end
 
+  # The temporary direct submission (no contact verification).
+  def submit_join(business_or_id, profile: join_profile, headers: {})
+    id = business_or_id.is_a?(Business) ? directory_id(business_or_id) : business_or_id
+    post "/api/v1/business_join_requests/submit", params: { business_id: id, profile: profile }, headers: headers
+  end
+
   # A pending directory request, as RegistrationSubmission creates it.
   def directory_request_for(business, phone: "+201001234567", email: nil, **profile_overrides)
     contact = email || phone

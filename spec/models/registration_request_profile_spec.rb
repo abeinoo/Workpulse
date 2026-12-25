@@ -43,6 +43,12 @@ RSpec.describe RegistrationRequestProfile do
     expect(revision.errors.details[:hire_date]).to include(error: :blank)
   end
 
+  it "takes an optional email, normalized and checked" do
+    expect(build(email: " Mona@Example.TEST ").tap(&:valid?).email).to eq("mona@example.test")
+    expect(build(email: nil)).to be_valid
+    expect(build(email: "not-an-email").tap(&:valid?).errors.details[:email]).to include(hash_including(error: :invalid))
+  end
+
   it "takes no job title from the applicant" do
     profile = build.tap { |p| p.job_title = "كوافير" }
     profile.valid?

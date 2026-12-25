@@ -16,23 +16,35 @@ module Api
     # The business is never read from the client after create: verify takes it
     # from the signed challenge token. Nothing here creates or reveals an
     # account (OrganizationAccess::Identity::RegistrationSubmission).
+    #
+    # TEMPORARY (2026-12-25, while OTP delivery is not operational; see
+    # RegistrationSubmission::DIRECTORY_CONTACT_VERIFICATION): create, resend,
+    # status and verify answer 404, and instead
+    #   submit — the business (a signed directory id) + the employee data +
+    #            both ID photos (multipart) → the request is created for
+    #            review with NO verified contact. Always 202 "submitted" when
+    #            accepted (D7). Same CAPTCHA threshold and budgets as create.
     class BusinessJoinRequestsController < BaseController
       standard_api_contract!
       include Api::V1::Auth::OtpResponses
 
       skip_before_action :authenticate_user!
-      skip_api_authorization_check :validate, :create, :resend, :status, :verify,
+      skip_api_authorization_check :validate, :submit, :create, :resend, :status, :verify,
                                    reason: "public self-service join request: anonymous submission for administrator review; no record access"
 
       otp_status_uncacheable!
 
       SUBMISSION = OrganizationAccess::Identity::RegistrationSubmission
 
-      # The same budgets as registration through a link.
-      rate_limit to: 5, within: 15.minutes, only: :create, name: "api-join-identifier",
+      before_action :require_contact_verification_route, only: %i[create resend status verify]
+      before_action :require_unverified_route, only: :submit
+
+      # The same budgets as registration through a link; submit (which stands
+      # in for create while contact verification is off) has the same ones.
+      rate_limit to: 5, within: 15.minutes, only: %i[create submit], name: "api-join-identifier",
                  by: :identifier_rate_limit_key, with: -> { render_rate_limited(retry_after: 15.minutes) },
                  store: Api::RateLimitStore
-      rate_limit to: OrganizationAccess::Identity::Flags.ip_requests_per_hour, within: 1.hour, only: :create,
+      rate_limit to: OrganizationAccess::Identity::Flags.ip_requests_per_hour, within: 1.hour, only: %i[create submit],
                  name: "api-join-ip", with: -> { render_rate_limited(retry_after: 1.hour) },
                  store: Api::RateLimitStore
       rate_limit to: 30, within: 15.minutes, only: %i[verify resend], name: "api-join-steps-ip",
@@ -48,6 +60,22 @@ module Api
 
         result = submission.validate_profile(business: business, profile_params: profile_params)
         return render_api_success({ valid: true }) if result.ok?
+        return render_validation_errors(result.record) if result.error == :profile_invalid
+
+        render_otp_failure(result)
+      end
+
+      def submit
+        business = OrganizationAccess::BusinessDirectory.find(params.require(:business_id))
+        return render_api_error(:not_found) if business.nil?
+
+        unless OrganizationAccess::Identity::Captcha.allow?(ip: request.remote_ip, identifier: identifier,
+                                                            captcha_token: params[:captcha_token])
+          return render_otp_error(:captcha_required, retry_after: 3600)
+        end
+
+        result = submission.submit_directory(business: business, profile_params: profile_params, ip_address: request.remote_ip)
+        return render_api_success({ status: "submitted" }, status: :accepted) if result.ok?
         return render_validation_errors(result.record) if result.error == :profile_invalid
 
         render_otp_failure(result)
@@ -104,13 +132,25 @@ module Api
 
       def submission = SUBMISSION.new
 
+      def require_contact_verification_route
+        render_api_error(:not_found) unless SUBMISSION.directory_contact_verification?
+      end
+
+      def require_unverified_route
+        render_api_error(:not_found) if SUBMISSION.directory_contact_verification?
+      end
+
       # The applicant's employee data: an explicit whitelist (no job title,
       # no account, employment or business field can be sent).
       def profile_params
         params.fetch(:profile, {}).permit(*RegistrationRequestProfile::PERMITTED)
       end
 
-      def identifier = (params[:phone_number].presence || params[:email].presence).to_s
+      # The contact a step's budgets count: the one to verify, or (submit) the
+      # applicant's own phone number.
+      def identifier
+        (params[:phone_number].presence || params[:email].presence || params.dig(:profile, :phone_number).presence).to_s
+      end
 
       def identifier_rate_limit_key
         typed = identifier.strip.downcase

@@ -26,6 +26,24 @@ RSpec.describe "Admin review of directory join requests", type: :request do
     expect(response.headers["Cache-Control"]).to include("no-store")
   end
 
+  it "says plainly when the applicant's contact was not verified, and shows the applicant's email" do
+    params = ActionController::Parameters.new(join_profile(phone_number: "01007776665", national_id: "29912311234567",
+                                                           email: "mona@example.test")).permit(*RegistrationRequestProfile::PERMITTED)
+    OrganizationAccess::Identity::RegistrationSubmission.new.submit_directory(business: business, profile_params: params)
+    unverified = RegistrationRequest.where(business: business, verified_channel: nil).sole
+
+    sign_in owner
+    get admin_registration_request_path(unverified)
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css('[data-testid="contact-unverified"]').text).to eq(I18n.t("registration.review.contact_unverified"))
+    expect(page.at_css('[data-testid="field-email"]').text.strip).to eq("mona@example.test")
+    verified_badge = I18n.t("registration.review.contact_verified", channel: "").strip
+    expect(page.css(".badge-success").map { |badge| badge.text.strip }).not_to include(a_string_starting_with(verified_badge))
+
+    get admin_registration_request_path(request_record)
+    expect(Nokogiri::HTML(response.body).at_css('[data-testid="contact-unverified"]')).to be_nil
+  end
+
   it "keeps the ID photos from a reviewer without review_employee_requests" do
     sign_in registration_reviewer(business)
     get admin_registration_request_path(request_record)

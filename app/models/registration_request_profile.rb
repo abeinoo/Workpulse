@@ -26,7 +26,10 @@ class RegistrationRequestProfile < ApplicationRecord
   # The hire_date column stays (always NULL for an applicant) so the shared
   # field set needs no migration.
   APPLICANT_FIELDS = (DATA_FIELDS - %i[job_title hire_date]).freeze
-  PERMITTED = (APPLICANT_FIELDS + %i[applicant_notes id_front id_back]).freeze
+  # email: the applicant's own, optional — application data only. It is never
+  # verified here; it becomes an (unverified) second login only when an
+  # administrator approves the request.
+  PERMITTED = (APPLICANT_FIELDS + %i[email applicant_notes id_front id_back]).freeze
 
   # Validated before its request exists (the form is checked before the code
   # is spent); the NOT NULL foreign key still requires it on save.
@@ -39,7 +42,9 @@ class RegistrationRequestProfile < ApplicationRecord
   # Labels and messages: config/locales/registration_profile.*.yml (the
   # Employee Add Request's, for the same fields).
   normalizes :applicant_notes, with: ->(v) { v.to_s.strip.presence }
+  normalizes :email, with: ->(v) { v.to_s.strip.downcase.presence }
   validates :applicant_notes, length: { maximum: 2000 }
+  validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }, length: { maximum: 255 }, allow_blank: true
   validates :job_title, :hire_date, absence: true, on: :create
 
   before_update  { raise ImmutableProfileError, "registration request profiles are immutable" }

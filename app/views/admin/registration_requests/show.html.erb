@@ -14,7 +14,12 @@
       <div class="data-list__item">
         <dt class="data-list__label"><%= t("registration.fields.contact") %></dt>
         <dd class="data-list__value"><span dir="ltr"><%= @request_record.contact || "—" %></span>
-          <span class="badge badge-success badge-xs"><%= t("registration.review.contact_verified", channel: t("otp.channels.#{@request_record.verified_channel}")) %></span></dd>
+          <% if @request_record.contact_verified? %>
+            <span class="badge badge-success badge-xs"><%= t("registration.review.contact_verified", channel: t("otp.channels.#{@request_record.verified_channel}")) %></span>
+          <% else %>
+            <span class="badge badge-warning badge-xs" data-testid="contact-unverified"><%= t("registration.review.contact_unverified") %></span>
+            <p class="form-hint"><%= t("registration.review.contact_unverified_hint") %></p>
+          <% end %></dd>
       </div>
       <div class="data-list__item">
         <dt class="data-list__label"><%= t("registration.fields.submitted_at") %></dt>
@@ -62,6 +67,10 @@
           </div>
         <% end %>
       <% end %>
+      <div class="info-card__row">
+        <span class="info-card__label"><%= t("registration.fields.applicant_email") %></span>
+        <span class="edr-value edr-value--ltr" data-testid="field-email"><bdi><%= @profile.email.presence || "—" %></bdi></span>
+      </div>
       <% if @profile.applicant_notes.present? %>
         <p class="edr-card__group"><%= t("registration.fields.applicant_notes") %></p>
         <p class="edr-notes" data-testid="applicant-notes"><%= @profile.applicant_notes %></p>

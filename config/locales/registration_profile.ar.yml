@@ -19,6 +19,7 @@ ar:
         id_front: صورة البطاقة - الوجه الأمامي
         id_back: صورة البطاقة - الوجه الخلفي
         applicant_notes: ملاحظاتك للنشاط
+        email: البريد الإلكتروني
     errors:
       models:
         registration_request_profile:

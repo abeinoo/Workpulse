@@ -55,10 +55,14 @@ module OrganizationAccess
           kind = request.contact_kind
           user = build_account(request, kind, hired_on)
           user.save!
-          ContactTrust.mark_verified!(user, kind, at: request.contact_verified_at)
+          # Only a contact a one-time code proved is marked verified; an
+          # unverified directory request's contacts stay unverified until the
+          # employee's own activation proves them.
+          ContactTrust.mark_verified!(user, kind, at: request.contact_verified_at) if request.contact_verified?
           request.update!(status: "approved", reviewed_by: actor, reviewed_at: Time.current, user: user)
           log_audit!(actor: actor, auditable: request, action: "registration_approved",
                      metadata: { user_id: user.id, kind: kind, channel: request.verified_channel,
+                                 contact_verified: request.contact_verified?,
                                  source: request.source, employee_data: request.profile.present?,
                                  hire_date: hired_on&.iso8601 }.compact)
         end
@@ -116,6 +120,7 @@ module OrganizationAccess
         profile = request.profile
         login = { kind => request.contact }
         login["phone_number"] = profile.phone_number if profile && kind == "email" && profile.phone_number.present?
+        login["email"] = profile.email if profile && kind == "phone_number" && profile.email.present?
         user = OrganizationAccess::Accounts.build(business_id: request.business_id, login: login)
         if profile
           OrganizationAccess::RegistrationProfile.assign_employee_data!(user, profile: profile, hire_date: hire_date)
@@ -126,6 +131,8 @@ module OrganizationAccess
       end
 
       def identifier_taken?(request)
+        return true if applicant_email_taken?(request)
+
         if request.email.present?
           User.where("LOWER(email) = ?", request.email.downcase).exists?
         else
@@ -134,8 +141,30 @@ module OrganizationAccess
         end
       end
 
+      # The applicant's optional email (a second login on approval) is one more
+      # identifier that must still be free.
+      def applicant_email_taken?(request)
+        email = request.profile&.email
+        email.present? && request.contact_kind == "phone_number" && User.where("LOWER(email) = ?", email.downcase).exists?
+      end
+
+      # A verified request is answered on the channel that verified it; an
+      # unverified one on a live channel for the applicant's own contact (the
+      # email when there is one, else the phone). Only the activation link is
+      # sent: activating still needs a one-time code to that contact.
+      def notice_route(request, user)
+        return [ request.verified_channel, request.contact ] if request.contact_verified?
+        return [ "email", user.email ] if user.email.present? && Messaging.live?("email")
+
+        channel = Destination.channels_for_kind(:phone).find { |name| Messaging.live?(name) }
+        channel && [ channel, request.phone_number ]
+      end
+
       def notify_approved(request, user, activation_url)
-        Messaging.deliver(channel: request.verified_channel, destination: request.contact, template: APPROVED_TEMPLATE,
+        channel, destination = notice_route(request, user)
+        return if channel.nil?
+
+        Messaging.deliver(channel: channel, destination: destination, template: APPROVED_TEMPLATE,
                           category: "notice", business_id: request.business_id,
                           locale: user.business.default_locale.presence || I18n.default_locale,
                           variables: { business: user.business.name, url: activation_url })

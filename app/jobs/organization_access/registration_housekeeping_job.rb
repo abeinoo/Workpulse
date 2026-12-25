@@ -30,7 +30,7 @@ module OrganizationAccess
       profiles.update_all(
         full_name: nil, national_id: nil, identity_card_expiry_date: nil, date_of_birth: nil, phone_number: nil,
         address: nil, job_title: nil, hire_date: nil, emergency_contact_name: nil, emergency_contact_phone: nil,
-        emergency_contact_relationship: nil, applicant_notes: nil, redacted_at: now
+        emergency_contact_relationship: nil, applicant_notes: nil, email: nil, redacted_at: now
       )
     end
   end

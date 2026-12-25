@@ -39,6 +39,51 @@ RSpec.describe "Directory join request review" do
                                       "hire_date" => "2026-10-01")
   end
 
+  describe "an unverified request (submitted while contact verification is off)" do
+    def unverified_request(**profile_overrides)
+      params = ActionController::Parameters.new(join_profile(**profile_overrides)).permit(*RegistrationRequestProfile::PERMITTED)
+      result = OrganizationAccess::Identity::RegistrationSubmission.new.submit_directory(business: business, profile_params: params)
+      expect(result).to be_ok
+      RegistrationRequest.where(business: business).order(:id).last
+    end
+
+    it "creates the employee only on approval, with phone and email as logins that stay unverified" do
+      request = unverified_request(email: "mona@example.test")
+      expect(User.where(identity_card_number: "29501011234567")).to be_empty
+      allow(Messaging).to receive(:deliver).and_call_original
+
+      user = approve(request).record
+      expect(user).to have_attributes(phone_number: "+201001234567", email: "mona@example.test", hire_date: Date.new(2026, 10, 1))
+      expect(user.contact_verified?("phone_number")).to be(false)
+      expect(user.contact_verified?("email")).to be(false)
+      expect(user.pending_activation?).to be(true)
+      expect(AuditLog.find_by(action: "registration_approved").metadata).to include("contact_verified" => false)
+      # Only the activation link is sent, on a live channel to the applicant's own contact.
+      expect(Messaging).to have_received(:deliver).with(hash_including(channel: "email", destination: "mona@example.test"))
+    end
+
+    it "sends the activation link to the phone when there is no email" do
+      request = unverified_request
+      allow(Messaging).to receive(:deliver).and_call_original
+      approve(request)
+      expect(Messaging).to have_received(:deliver).with(hash_including(destination: "+201001234567", channel: satisfy { |c| %w[whatsapp sms].include?(c) }))
+    end
+
+    it "refuses approval when the applicant's email already belongs to an account" do
+      request = unverified_request(email: "taken@example.test")
+      create(:user, business: create(:business), email: "taken@example.test")
+      expect { @result = approve(request) }.not_to change(User, :count)
+      expect(@result.error).to eq(:identifier_unavailable)
+      expect(request.reload.status).to eq("pending_review")
+    end
+
+    it "is rejected as before, never creating an employee" do
+      request = unverified_request
+      expect { review.reject(actor: owner, request_id: request.id, note: "Unknown applicant") }.not_to change(User, :count)
+      expect(request.reload).to have_attributes(status: "rejected", user: nil)
+    end
+  end
+
   describe "the hire date, which only the reviewer gives" do
     it "is required to approve a directory request" do
       request = directory_request_for(business)
