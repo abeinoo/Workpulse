@@ -28,7 +28,10 @@ RSpec.describe "Employee Add Requests: review of invite-link requests, and the l
     get employee_data_requests_join_request_path(request_record)
     expect(response.body).to include(I18n.t("registration.review.errors.identifier_unavailable"))
     expect(response.body).not_to include("Secret Salon", "Hidden", "Person")
-    expect(response.body).not_to include(I18n.t("registration.review.approve"))
+    # The approval stays visible but cannot be submitted, with the reason beside it.
+    approve = Nokogiri::HTML(response.body).at_css('[data-testid="approve-form"] input[type=submit]')
+    expect(approve["value"]).to eq(I18n.t("registration.review.approve"))
+    expect(approve["disabled"]).to be_present
 
     post approve_employee_data_requests_join_request_path(request_record)
     expect(flash[:alert]).to eq(I18n.t("registration.review.errors.identifier_unavailable"))

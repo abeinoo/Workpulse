@@ -120,30 +120,40 @@
 
   <div class="form-card">
     <% if @request_record.open? %>
-      <% if @may_decide && @identifier_available == false %>
-        <%# Q-F2: the limited availability signal — nothing about who or where. %>
-        <div class="alert alert-warning" role="alert"><%= t("registration.review.errors.identifier_unavailable") %></div>
-      <% end %>
-      <div class="form-actions" style="flex-wrap: wrap;">
-        <% if record_policy.approve? && @identifier_available %>
+      <%# The approval card is always shown to a reviewer who may approve. When the
+          applicant's contact already belongs to an account, approving is not
+          possible (RegistrationReview refuses it too): the button stays visible but
+          disabled, with the reason and the next step. Q-F2: only this limited
+          signal, never who or where, and only to reviewers who may decide. %>
+      <% blocked = @identifier_available == false %>
+      <% if record_policy.approve? %>
+        <% approval_url = approve_employee_data_requests_join_request_path(@request_record) %>
+        <%= form_with url: approval_url, method: :post, class: "form-card", data: { testid: "approve-form", turbo_confirm: (t("registration.review.approve_confirm") unless blocked) } do |f| %>
+          <% if blocked %>
+            <div class="alert alert-warning" role="alert" id="reg-approve-blocked" data-testid="approve-blocked">
+              <p><strong><%= t("registration.review.approve_blocked_title") %></strong></p>
+              <p><%= t("registration.review.errors.identifier_unavailable") %></p>
+              <p><%= t("registration.review.approve_blocked_next") %></p>
+            </div>
+          <% end %>
           <% if @request_record.directory? %>
             <%# The applicant never enters a hire date: the reviewer sets it with the approval. %>
-            <%= form_with url: approve_employee_data_requests_join_request_path(@request_record), method: :post, class: "form-card",
-                  data: { turbo_confirm: t("registration.review.approve_confirm") } do |f| %>
-              <div class="form-group">
-                <%= f.label :hire_date, t("registration.review.hire_date"), class: "form-label form-label--required" %>
-                <%= f.date_field :hire_date, required: true, class: "form-control", dir: "ltr",
-                      min: @profile&.date_of_birth&.next_day&.iso8601, aria: { describedby: "reg-hire-date-hint" } %>
-                <p class="form-hint" id="reg-hire-date-hint"><%= t("registration.review.hire_date_hint") %></p>
-              </div>
-              <%= f.submit t("registration.review.approve"), class: "btn btn-primary" %>
-            <% end %>
-          <% else %>
-            <%= button_to t("registration.review.approve"), approve_employee_data_requests_join_request_path(@request_record), method: :post,
-                  class: "btn btn-primary", form: { data: { turbo_confirm: t("registration.review.approve_confirm") } } %>
+            <div class="form-group">
+              <%= f.label :hire_date, t("registration.review.hire_date"), class: "form-label form-label--required" %>
+              <%= f.date_field :hire_date, required: true, class: "form-control", dir: "ltr", disabled: blocked,
+                    min: @profile&.date_of_birth&.next_day&.iso8601, aria: { describedby: "reg-hire-date-hint" } %>
+              <p class="form-hint" id="reg-hire-date-hint"><%= t("registration.review.hire_date_hint") %></p>
+            </div>
           <% end %>
+          <%= f.submit t("registration.review.approve"), class: "btn btn-primary", disabled: blocked,
+                aria: { describedby: ("reg-approve-blocked" if blocked) } %>
         <% end %>
-      </div>
+      <% elsif record_policy.reject? %>
+        <% if blocked %>
+          <div class="alert alert-warning" role="alert" data-testid="approve-blocked"><%= t("registration.review.errors.identifier_unavailable") %></div>
+        <% end %>
+        <p class="form-hint" data-testid="approve-not-permitted"><%= t("registration.review.approve_not_permitted") %></p>
+      <% end %>
       <% if record_policy.reject? %>
         <%= form_with url: reject_employee_data_requests_join_request_path(@request_record), method: :post, class: "form-card", style: "margin-top: var(--space-3);" do |f| %>
           <div class="form-group form-group--full">
