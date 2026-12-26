@@ -52,6 +52,36 @@ RSpec.describe UserPolicy, "employee export" do
     end
   end
 
+  describe "National ID photo export (export_employee_id_documents)" do
+    let(:identity) { %i[view_employees export_employees export_employee_identity] }
+
+    it "is never implied by the data or National ID number export permissions" do
+      expect(policy(user_with(:view_employees, :export_employees)).export_id_documents?).to be false
+      expect(policy(user_with(*identity)).export_id_documents?).to be false
+      expect(policy(user_with(*identity, :export_employee_id_documents)).export_id_documents?).to be true
+      expect(policy(create(:user, :owner, business: business)).export_id_documents?).to be true
+    end
+
+    it "is denied when the Employees page itself is not held, even if the grant is present" do
+      role = business.permission_roles.build(name: "Bad", permissions: %w[export_employee_id_documents])
+      role.save!(validate: false)
+      user = create(:user, business: business).tap { |u| u.update_column(:permission_role_id, role.id) }
+      expect(policy(user).export_id_documents?).to be false
+    end
+
+    it "is catalogued in the employees group, needs the National ID number grant, is unscoped and in no default role" do
+      expect(PermissionRole::PERMISSION_GROUPS[:employees]).to include("export_employee_id_documents")
+      expect(PermissionRole::PERMISSION_DEPENDENCIES["export_employee_id_documents"]).to eq(%w[export_employee_identity])
+      expect(PermissionRole::SCOPABLE_PERMISSIONS).not_to include("export_employee_id_documents")
+      PermissionRole::DEFAULT_PERMISSIONS_BY_ROLE_TYPE.each_value do |permissions|
+        expect(permissions).not_to include("export_employee_id_documents")
+      end
+
+      role = business.permission_roles.build(name: "Bad", permissions: %w[view_employees export_employees export_employee_id_documents])
+      expect(role).not_to be_valid
+    end
+  end
+
   describe "the fields offered (Employee::Export::FieldCatalog)" do
     def keys(*permissions) = Employee::Export::FieldCatalog.permitted_keys(user_with(*permissions))
 

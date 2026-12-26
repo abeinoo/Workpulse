@@ -16,6 +16,7 @@ class Admin::UsersController < Admin::BaseController
              end
     # Employee Data Export dialog: only the fields this viewer may export.
     @export_fields = Employee::Export::FieldCatalog.permitted_fields(current_user) if policy(User).export?
+    @export_id_documents = @export_fields.present? && policy(User).export_id_documents?
   end
 
   # Employee Data Export (Employee::Export::Exporter): the rows, fields and
@@ -34,6 +35,34 @@ class Admin::UsersController < Admin::BaseController
     else
       redirect_to admin_users_path(status: params[:employee_status].presence_in(%w[active inactive])),
                   alert: t("admin.users.export.errors.#{result.error}")
+    end
+  end
+
+  # National ID photo export (Employee::Export::IdDocumentExporter): the rows,
+  # document types, audit and temporary file are the service's. The archive is
+  # streamed in chunks from its private temporary file (ActionController::Live,
+  # as national_id), which is deleted when the response ends — sent, failed or
+  # abandoned by the client. Never an Active Storage URL, never cached.
+  def export_id_documents
+    authorize User, :export_id_documents?
+
+    types  = params[:document_types].is_a?(Array) ? params[:document_types].map(&:to_s).compact_blank : []
+    result = Employee::Export::IdDocumentExporter.new(actor_id: current_user.id, document_types: types,
+                                                      status: params[:employee_status]).call
+    if result.ok?
+      download = result.record
+      begin
+        response.headers["Cache-Control"]          = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        send_stream(filename: download.filename, type: download.content_type) do |stream|
+          download.each_chunk { |chunk| stream.write(chunk) }
+        end
+      ensure
+        download.discard
+      end
+    else
+      redirect_to admin_users_path(status: params[:employee_status].presence_in(%w[active inactive])),
+                  alert: t("admin.users.export.documents.errors.#{result.error}")
     end
   end
 
