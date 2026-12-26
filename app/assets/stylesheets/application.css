@@ -10769,6 +10769,17 @@ dialog.employee-export {
   font-size: var(--text-xs);
 }
 
+/* Employee Documents (National ID photos, ZIP) — below the field list. */
+.employee-export__documents {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+.employee-export__documents .employee-export__group { margin-bottom: var(--space-2); }
+.employee-export__footer { flex-wrap: wrap; }
+.employee-export__footer .btn-primary { order: 1; }
+
 /* Generic utility: fully removed from layout (used for JS-injected hidden forms). */
 .hidden { display: none !important; }
 

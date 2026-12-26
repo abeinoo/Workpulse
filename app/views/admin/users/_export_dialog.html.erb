@@ -4,7 +4,10 @@
   the controller); the server validates every submitted field again and refuses
   the whole request when any is not permitted.
 
-  locals: fields — the permitted Field structs; status — the current tab
+  locals: fields — the permitted Field structs; status — the current tab;
+          id_documents — UserPolicy#export_id_documents? (the Employee Documents
+          section and its ZIP button, posted to export_id_documents with the
+          same employee status; the server checks everything again)
 %>
 <div data-controller="dialog employee-export">
   <button type="button" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="employee-export-dialog"
@@ -22,7 +25,13 @@
                 data-action="click->dialog#close">&times;</button>
       </div>
 
-      <%= form_with url: export_admin_users_path, method: :post, data: { turbo: false, action: "submit->dialog#close" } do %>
+      <%# One form, two actions: with the ID photo button (formaction ->
+          export_id_documents) the form carries the session-wide CSRF token
+          (as the csrf-token meta tag) — a per-form token is bound to
+          /admin/users/export and would be refused (422) on the other action. %>
+      <%= form_with url: export_admin_users_path, method: :post,
+                    authenticity_token: (local_assigns[:id_documents] ? form_authenticity_token : true),
+                    data: { turbo: false, action: "submit->dialog#close" } do %>
         <div class="employee-export__toolbar">
           <div class="permission-search employee-export__search">
             <input type="search" class="form-control form-control--sm permission-search__input"
@@ -70,6 +79,26 @@
           / <%= fields.size %>
         </p>
 
+        <% if local_assigns[:id_documents] %>
+          <fieldset class="employee-export__documents" data-testid="export-documents">
+            <legend class="employee-export__group-title">
+              <%= t("admin.users.export.documents.title") %>
+              <span class="badge badge-warning employee-export__sensitive"><%= t("admin.users.export.sensitive") %></span>
+            </legend>
+            <div class="employee-export__group">
+              <% Employee::Export::IdDocumentExporter::DOCUMENT_TYPES.each do |type| %>
+                <label class="form-check">
+                  <input type="checkbox" name="document_types[]" value="<%= type %>"
+                         data-action="change->employee-export#update" data-employee-export-target="documentCheckbox"
+                         data-testid="export-document-<%= type %>">
+                  <span class="form-check__label"><%= t("admin.users.export.documents.types.#{type}") %></span>
+                </label>
+              <% end %>
+            </div>
+            <p class="form-hint"><%= t("admin.users.export.documents.hint") %></p>
+          </fieldset>
+        <% end %>
+
         <div class="form-group">
           <label class="form-label" for="employee-export-status"><%= t("admin.users.export.scope_label") %></label>
           <select id="employee-export-status" name="employee_status" class="form-control">
@@ -90,10 +119,17 @@
           <% end %>
         </fieldset>
 
-        <div class="dialog-footer">
+        <%# The data Export button comes first in the markup so that Enter keeps
+            submitting the data export; CSS shows it last. %>
+        <div class="dialog-footer employee-export__footer">
           <button type="button" class="btn btn-ghost" data-action="click->dialog#close"><%= t("forms.cancel") %></button>
           <%= button_tag t("admin.users.export.submit"), type: "submit", class: "btn btn-primary",
                          disabled: true, data: { employee_export_target: "submit", testid: "export-submit" } %>
+          <% if local_assigns[:id_documents] %>
+            <%= button_tag t("admin.users.export.documents.submit"), type: "submit", class: "btn btn-secondary",
+                           formaction: export_id_documents_admin_users_path, disabled: true,
+                           data: { employee_export_target: "documentSubmit", testid: "export-documents-submit" } %>
+          <% end %>
         </div>
       <% end %>
     </div>

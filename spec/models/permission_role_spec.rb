@@ -102,9 +102,18 @@ RSpec.describe PermissionRole, type: :model do
           role = build(:permission_role, permissions: [ perm ])
           expect(role).not_to be_valid
           deps.each do |dep|
-            # Collect transitive deps one level deep so the role_with_dep set is
-            # actually satisfiable (e.g. manage_adjustments also requires view_adjustments).
-            transitive = PermissionRole::PERMISSION_DEPENDENCIES.fetch(dep, [])
+            # Collect dep's transitive deps to the end of the chain so the
+            # role_with_dep set is actually satisfiable (e.g. manage_adjustments
+            # also requires view_adjustments; export_employee_id_documents →
+            # export_employee_identity → export_employees → view_employees).
+            transitive = []
+            queue = PermissionRole::PERMISSION_DEPENDENCIES.fetch(dep, []).dup
+            while (next_dep = queue.shift)
+              next if transitive.include?(next_dep)
+
+              transitive << next_dep
+              queue.concat(PermissionRole::PERMISSION_DEPENDENCIES.fetch(next_dep, []))
+            end
             candidate_perms = ([ perm, dep ] + transitive).uniq
             role_with_dep = build(:permission_role, permissions: candidate_perms, permission_scopes: warehouse_scopes_for(candidate_perms))
             # Only valid once ALL of perm's direct deps are present in the candidate set.
@@ -126,7 +135,7 @@ RSpec.describe PermissionRole, type: :model do
     it "has 158 total permissions (manage_branch_access retired; 9 stock transfer permissions added)" do
       # Retired (never valid, dropped on save): access_all_warehouses,
       # manage_warehouse_access, manage_stock_receipts, manage_stock_issues.
-      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(161) # +4 catalogue, +4 views, -2 pending retirement (2026-11-29), +1 self_approve_stock_transfers (DEC-1)
+      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(162) # +4 catalogue, +4 views, -2 pending retirement (2026-11-29), +1 self_approve_stock_transfers (DEC-1), +1 export_employee_id_documents
     end
 
     # Stock Issue & Quick Issue authorization: one permission per operation.
