@@ -132,12 +132,12 @@ RSpec.describe "Email one-time-code sign-in API", type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it "offers activation only when the account's business has one-time-code activation on, and never renders the account" do
+    it "never offers self-service activation (retired 2026-12-27: invitation only), even with the old switch on, and never renders the account" do
       enable_otp_flow(business, :account_activation)
       user.update_column(:encrypted_password, "")
       request_code
       verify_session(challenge_token, otp_code_sent_to(email))
-      expect(json.dig("error", "details", 0, "next_steps")).to eq([ { "action" => "activate_account", "available" => true } ])
+      expect(json.dig("error", "details", 0, "next_steps")).to eq([ { "action" => "activate_account", "available" => false } ])
       expect(response.body).not_to include(user.first_name, user.business.name, "\"id\":#{user.id}")
     end
   end

@@ -1006,6 +1006,21 @@ components:
     StandardFailure:
       description: Standard error envelope (see error.code).
       content: { application/json: { schema: { $ref: "#/components/schemas/StandardError" } } }
+    InvitationActivationGrant:
+      description: The stored email is proven; a single-use 10-minute activation token for POST /api/v1/auth/invitation/activate.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/StandardSuccess"
+              - properties:
+                  data:
+                    type: object
+                    required: [activation_token, expires_at, verification_method]
+                    properties:
+                      activation_token: { type: string }
+                      expires_at: { type: string, format: date-time }
+                      verification_method: { type: string, enum: [email_code, google] }
     OtpChallenge:
       description: One-time code requested (standard envelope; data is an OtpChallengeData). Never a code.
       content:
@@ -1457,101 +1472,75 @@ paths:
     post:
       operationId: startActivation
       tags: [Authentication]
-      summary: Start first-time activation — send a one-time code (OTP)
-      security: []
+      deprecated: true
+      summary: RETIRED 2026-12-27 — one-time-code activation (always 404)
       description: >-
-        Standard envelope. Always 202 with the same shape whether or not an eligible pending account exists (no
-        enumeration); codes reach only an eligible account's stored contact. 422 only for account-independent problems
-        (otp.invalid_destination, otp.invalid_channel, otp.channel_unavailable). Rate limited per IP and per IP +
-        identifier; above the per-IP CAPTCHA threshold 429 otp.captcha_required (no provider configured yet).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [identifier]
-              properties:
-                identifier: { type: string, description: Phone number or email. }
-                channel:
-                  type: string
-                  enum: [sms, whatsapp, email]
-                  description: >-
-                    Optional. Omitted — phone: WhatsApp (SMS when WhatsApp is unavailable), email: email. whatsapp —
-                    WhatsApp, or SMS when WhatsApp is unavailable. sms / email — that channel only.
-                captcha_token: { type: string }
+        Retired by owner decision on 2026-12-27: accounts are activated through an administrator's account invitation
+        (see /api/v1/auth/invitation/…). Answers 404 (standard envelope, Cache-Control no-store) without reading the request.
+      security: []
       responses:
-        "202": { $ref: "#/components/responses/OtpChallenge" }
-        "422": { $ref: "#/components/responses/StandardFailure" }
-        "429": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation/resend:
     post:
       operationId: resendActivationCode
       tags: [Authentication]
-      summary: Resend the activation code, optionally switching channel
+      deprecated: true
+      summary: RETIRED 2026-12-27 — one-time-code activation (always 404)
+      description: >-
+        Retired by owner decision on 2026-12-27: accounts are activated through an administrator's account invitation
+        (see /api/v1/auth/invitation/…). Answers 404 (standard envelope, Cache-Control no-store) without reading the request.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [challenge_token]
-              properties:
-                challenge_token: { type: string }
-                channel: { type: string, enum: [sms, whatsapp, email] }
       responses:
-        "202": { $ref: "#/components/responses/OtpChallenge" }
-        "422": { $ref: "#/components/responses/StandardFailure" }
-        "429": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation/status:
     post:
       operationId: getActivationChallengeStatus
       tags: [Authentication]
-      summary: Current status of the activation challenge (read-only; same answer for unknown identifiers)
+      deprecated: true
+      summary: RETIRED 2026-12-27 — one-time-code activation (always 404)
       description: >-
-        Read-only (no code, delivery, resend or state change; nothing is extended; no new token is minted) — see
-        OtpStatus. POST so the challenge token never appears in a URL or an access log. Cache-Control: no-store on every answer, errors included.
-        Rate limit: 60 per 15 minutes (per IP), separate from the other steps.
+        Retired by owner decision on 2026-12-27: accounts are activated through an administrator's account invitation
+        (see /api/v1/auth/invitation/…). Answers 404 (standard envelope, Cache-Control no-store) without reading the request.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [challenge_token]
-              properties:
-                challenge_token: { type: string }
       responses:
-        "200": { $ref: "#/components/responses/OtpStatus" }
-        "422": { $ref: "#/components/responses/StandardFailure" }
-        "429": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation/verify:
     post:
       operationId: verifyActivationCode
       tags: [Authentication]
-      summary: Verify the activation code — returns a single-use 10-minute activation_token
+      deprecated: true
+      summary: RETIRED 2026-12-27 — one-time-code activation (always 404)
+      description: >-
+        Retired by owner decision on 2026-12-27: accounts are activated through an administrator's account invitation
+        (see /api/v1/auth/invitation/…). Answers 404 (standard envelope, Cache-Control no-store) without reading the request.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [challenge_token, otp_code]
-              properties:
-                challenge_token: { type: string }
-                otp_code: { type: string }
       responses:
-        "200": { $ref: "#/components/responses/StandardOk" }
-        "422": { $ref: "#/components/responses/StandardFailure" }
-        "429": { $ref: "#/components/responses/StandardFailure" }
+        "404": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/auth/activation/complete:
     post:
       operationId: completeActivation
       tags: [Authentication]
-      summary: Set the password and sign in (sets the Devise session cookie)
+      deprecated: true
+      summary: RETIRED 2026-12-27 — one-time-code activation (always 404)
+      description: >-
+        Retired by owner decision on 2026-12-27: accounts are activated through an administrator's account invitation
+        (see /api/v1/auth/invitation/…). Answers 404 (standard envelope, Cache-Control no-store) without reading the request.
+      security: []
+      responses:
+        "404": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/invitation/open:
+    post:
+      operationId: openAccountInvitation
+      tags: [Authentication]
+      summary: Open an account invitation — what the activation page may show (never activates)
+      description: >-
+        Standard envelope, Cache-Control no-store. The invitation token comes from the administrator's link
+        (<3asb>/activate?invitation=<token>); the page removes it from the address bar after reading it and sends it
+        only in JSON bodies. Records the first opening; never verifies or activates. Every invitation problem
+        (unknown, expired, used, revoked, superseded, contact changed, account deactivated or no longer pending) is one
+        answer: 422 with detail code invitation.invalid. Contacts are masked; the full email or phone is never returned.
+        phone_verification is "unavailable" when the account has a phone (phone verification is not offered yet); a
+        phone-only account therefore has no method and stays pending. Rate limit: 30 per 15 minutes per IP.
       security: []
       requestBody:
         required: true
@@ -1559,13 +1548,183 @@ paths:
           application/json:
             schema:
               type: object
-              required: [activation_token, password]
+              required: [invitation_token]
               properties:
-                activation_token: { type: string }
-                password: { type: string }
-                password_confirmation: { type: string }
+                invitation_token: { type: string }
       responses:
-        "200": { $ref: "#/components/responses/StandardOk" }
+        "200":
+          description: What the activation page may show.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: object
+                        required: [invitation]
+                        properties:
+                          invitation:
+                            type: object
+                            required: [business_name, first_name, expires_at, methods, contact_verified]
+                            properties:
+                              business_name: { type: string }
+                              first_name: { type: string }
+                              expires_at: { type: string, format: date-time }
+                              email_hint: { type: [string, "null"], description: "Masked stored email, e.g. m•••@gmail.com." }
+                              phone_hint: { type: [string, "null"], description: "Masked stored phone (last two digits)." }
+                              methods:
+                                type: object
+                                required: [email_code, google]
+                                properties:
+                                  email_code: { type: boolean, description: A code to the stored email can be sent now. }
+                                  google: { type: boolean, description: Google with the stored email can be used now. }
+                              phone_verification: { type: [string, "null"], enum: [unavailable, null] }
+                              contact_verified: { type: boolean, description: The stored email was already proven for this invitation. }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/invitation/email_code:
+    post:
+      operationId: startInvitationEmailCode
+      tags: [Authentication]
+      summary: Send a one-time code to the email stored on the invited account
+      description: >-
+        The code goes only to the email stored on the account when the invitation was issued; no address is read from
+        the request. 422 invitation.invalid / invitation.method_unavailable (no stored email, email sign-in off), or an
+        otp.* code. The challenge_token is for this flow only. Rate limits: 5 per 15 minutes per IP + invitation,
+        30 per 15 minutes per IP across the steps.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitation_token]
+              properties:
+                invitation_token: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/invitation/email_code/resend:
+    post:
+      operationId: resendInvitationEmailCode
+      tags: [Authentication]
+      summary: Resend the invitation's email code (the Verification resend rules apply)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitation_token, challenge_token]
+              properties:
+                invitation_token: { type: string }
+                challenge_token: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/OtpChallenge" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/invitation/email_code/verify:
+    post:
+      operationId: verifyInvitationEmailCode
+      tags: [Authentication]
+      summary: Verify the code — the stored email becomes verified; returns a 10-minute activation token
+      description: >-
+        Only the challenge started for this invitation verifies it. On success the stored email is marked verified
+        and a single-use activation_token (10 minutes, bound to this invitation, account and business) is returned.
+        The account is NOT activated yet.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitation_token, challenge_token, otp_code]
+              properties:
+                invitation_token: { type: string }
+                challenge_token: { type: string }
+                otp_code: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/InvitationActivationGrant" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/invitation/google:
+    post:
+      operationId: verifyInvitationGoogle
+      tags: [Authentication]
+      summary: Prove the stored email with Google — returns a 10-minute activation token
+      description: >-
+        A Google ID token and a sign_in nonce (POST /api/v1/auth/google/nonce). Google's email must be verified,
+        Google must be authoritative for it (gmail.com, or a Workspace hd equal to the domain) and it must equal the
+        stored email exactly; the Google account must not be linked to another account. No Google link is created
+        here: the next Google sign-in links it (existing auto-linking). 401 invitation.google_invalid (token or
+        nonce), 422 invitation.google_mismatch, 503 invitation.google_unavailable (Retry-After).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitation_token, id_token, nonce]
+              properties:
+                invitation_token: { type: string }
+                id_token: { type: string }
+                nonce: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/InvitationActivationGrant" }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "401": { $ref: "#/components/responses/StandardFailure" }
+        "422": { $ref: "#/components/responses/StandardFailure" }
+        "429": { $ref: "#/components/responses/StandardFailure" }
+        "503": { $ref: "#/components/responses/StandardFailure" }
+  /api/v1/auth/invitation/activate:
+    post:
+      operationId: activateAccountInvitation
+      tags: [Authentication]
+      summary: Activate the invited account (single use), then sign in (sets the Devise session cookie)
+      description: >-
+        Re-checks every rule under the account and invitation row locks, uses the invitation (single use) and
+        activates the existing account; never creates an account and never sets a password. Then, as a separate step,
+        signs in with the existing cookie session when the account may sign in by the ordinary rules (signed_in).
+        A browser needs its session's CSRF token, exactly as for POST /api/v1/auth/login (403 otherwise).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitation_token, activation_token]
+              properties:
+                invitation_token: { type: string }
+                activation_token: { type: string }
+      responses:
+        "200":
+          description: Activated (and signed in when signed_in is true).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/StandardSuccess"
+                  - properties:
+                      data:
+                        type: object
+                        required: [activated, signed_in]
+                        properties:
+                          activated: { type: boolean }
+                          signed_in: { type: boolean }
+                          user: { type: [object, "null"], description: The login payload of POST /api/v1/auth/login when signed in. }
+        "400": { $ref: "#/components/responses/StandardFailure" }
+        "403": { $ref: "#/components/responses/StandardFailure" }
         "422": { $ref: "#/components/responses/StandardFailure" }
         "429": { $ref: "#/components/responses/StandardFailure" }
   /api/v1/me:

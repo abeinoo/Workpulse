@@ -72,6 +72,8 @@ class Admin::UsersController < Admin::BaseController
     end
 
     load_shift_timeline
+    # Account invitation box (pending accounts only): the open invitation, if any.
+    @open_invitation = OrganizationAccess::Identity::AccountInvitations.open_for(@user) if @user.pending_activation?
   end
 
   def edit

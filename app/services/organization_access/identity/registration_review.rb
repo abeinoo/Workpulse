@@ -30,7 +30,7 @@ module OrganizationAccess
 
       # hire_date: the reviewer's, required for a directory request (whose
       # applicant never enters one); ignored for a link request, unchanged.
-      def approve(actor:, request_id:, activation_url:, hire_date: nil)
+      def approve(actor:, request_id:, hire_date: nil)
         user = nil
         request = nil
         refused = false
@@ -71,7 +71,7 @@ module OrganizationAccess
         return failure(:identifier_unavailable) if refused
         return failure(:not_open) if user.nil?
 
-        notify_approved(request, user, activation_url)
+        notify_approved(request, user)
         Result.new(ok: true, record: user)
       rescue ActiveRecord::RecordNotUnique
         failure(:identifier_unavailable)
@@ -150,8 +150,9 @@ module OrganizationAccess
 
       # A verified request is answered on the channel that verified it; an
       # unverified one on a live channel for the applicant's own contact (the
-      # email when there is one, else the phone). Only the activation link is
-      # sent: activating still needs a one-time code to that contact.
+      # email when there is one, else the phone). The notice carries no link:
+      # the new account is activated through an administrator's invitation
+      # (account invitations, 2026-12-27), never by a link in this message.
       def notice_route(request, user)
         return [ request.verified_channel, request.contact ] if request.contact_verified?
         return [ "email", user.email ] if user.email.present? && Messaging.live?("email")
@@ -160,14 +161,14 @@ module OrganizationAccess
         channel && [ channel, request.phone_number ]
       end
 
-      def notify_approved(request, user, activation_url)
+      def notify_approved(request, user)
         channel, destination = notice_route(request, user)
         return if channel.nil?
 
         Messaging.deliver(channel: channel, destination: destination, template: APPROVED_TEMPLATE,
                           category: "notice", business_id: request.business_id,
                           locale: user.business.default_locale.presence || I18n.default_locale,
-                          variables: { business: user.business.name, url: activation_url })
+                          variables: { business: user.business.name })
       rescue StandardError => e
         Rails.error.report(e.class.new("registration approval notice failed"), handled: true,
                                                                                 context: { registration_request_id: request.id })

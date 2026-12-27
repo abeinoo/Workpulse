@@ -1,0 +1,38 @@
+<%# Account invitation (2026-12-27): issue / revoke the activation link of a
+    pending account. The link itself is shown once, on the issue response. %>
+<div class="data-list__item" id="account-invitation">
+  <dt class="data-list__label"><%= t("account_invitations.admin.box_title") %></dt>
+  <dd class="data-list__value">
+    <% if invitation %>
+      <p>
+        <span class="badge <%= invitation.contact_verified? ? 'badge-accent' : 'badge-warning' %>">
+          <%= t(invitation.contact_verified? ? "account_invitations.admin.state.contact_verified" :
+                (invitation.opened? ? "account_invitations.admin.state.opened" : "account_invitations.admin.state.issued")) %>
+        </span>
+      </p>
+      <p class="form-hint">
+        <%= t("account_invitations.admin.issued_by", name: invitation.created_by.full_name, time: l(invitation.created_at, format: :long)) %>
+        <%= t("account_invitations.admin.expires", time: l(invitation.expires_at, format: :long)) %>
+      </p>
+    <% else %>
+      <p class="form-hint"><%= t("account_invitations.admin.none") %></p>
+    <% end %>
+    <% if invitation && policy(user).invite? %>
+      <p class="form-hint"><%= t("account_invitations.admin.reissue_hint") %></p>
+    <% end %>
+    <% if user.email.blank? %>
+      <p class="form-hint"><%= t("account_invitations.admin.phone_only") %></p>
+    <% end %>
+    <div class="form-actions" style="margin-top: var(--space-2); flex-wrap: wrap;">
+      <% if policy(user).invite? %>
+        <%= button_to t(invitation ? "account_invitations.admin.reissue" : "account_invitations.admin.issue"),
+              admin_user_account_invitation_path(user), method: :post, class: "btn btn-primary btn-sm",
+              form: { data: { turbo: false } } %>
+      <% end %>
+      <% if invitation && policy(user).revoke_invitation? %>
+        <%= button_to t("account_invitations.admin.revoke"), admin_user_account_invitation_path(user), method: :delete,
+              class: "btn btn-danger btn-sm", form: { data: { turbo_confirm: t("account_invitations.admin.revoke_confirm") } } %>
+      <% end %>
+    </div>
+  </dd>
+</div>

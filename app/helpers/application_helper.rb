@@ -55,14 +55,14 @@ module ApplicationHelper
   end
 
   # Registration status badge — distinct from active/inactive. Indicates whether
-  # the employee has completed account registration (set a password). Mirrors the
-  # `encrypted_password` check already used on the employee show page. The column
-  # is already loaded by the index scope, so this introduces no N+1 query.
+  # the employee has activated their account (User#pending_activation?: neither
+  # an invitation activation nor a password). Both columns are already loaded by
+  # the index scope, so this introduces no N+1 query.
   def registration_status_badge(user)
-    if user.encrypted_password.present?
-      content_tag(:span, t("admin.users.registered"), class: "badge badge-success")
-    else
+    if user.pending_activation?
       content_tag(:span, t("admin.users.pending_registration"), class: "badge badge-warning")
+    else
+      content_tag(:span, t("admin.users.registered"), class: "badge badge-success")
     end
   end
 

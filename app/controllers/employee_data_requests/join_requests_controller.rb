@@ -32,7 +32,7 @@ class EmployeeDataRequests::JoinRequestsController < ApplicationController
   def approve
     request_record = find_request(:approve?)
     result = OrganizationAccess::Identity::RegistrationReview.new.approve(
-      actor: current_user, request_id: request_record.id, activation_url: OrganizationAccess::Identity::PublicUrls.activation_url,
+      actor: current_user, request_id: request_record.id,
       hire_date: params[:hire_date].presence
     )
     if result.ok?

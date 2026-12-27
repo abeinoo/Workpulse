@@ -62,7 +62,7 @@ RSpec.describe User, "contact trust and OTP grants" do
   end
 
   describe "OTP grants (generates_token_for, §5.8)" do
-    %i[password_recovery account_activation].each do |purpose|
+    %i[password_recovery].each do |purpose|
       context purpose.to_s do
         let(:token) { user.generate_token_for(purpose) }
 
@@ -74,8 +74,9 @@ RSpec.describe User, "contact trust and OTP grants" do
         end
 
         it "is purpose-bound" do
-          other = purpose == :password_recovery ? :account_activation : :password_recovery
-          expect(User.find_by_token_for(other, token)).to be_nil
+          # The only other grant purpose (account_activation) was retired on
+          # 2026-12-27; a retired or unknown purpose never resolves a token.
+          expect { User.find_by_token_for(:account_activation, token) }.to raise_error(KeyError)
         end
 
         it "dies when the password changes (single use)" do

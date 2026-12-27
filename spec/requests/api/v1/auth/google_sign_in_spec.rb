@@ -150,12 +150,12 @@ RSpec.describe "Google Sign-In API", type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it "offers activation for a pending account only when its business has one-time-code activation on" do
+    it "never offers self-service activation for a pending account (retired 2026-12-27: invitation only)" do
       pending = create(:user, business: enable_otp_flow(business, :account_activation))
       pending.update_column(:encrypted_password, "")
       link_google!(pending, sub: "pending-sub")
       google_session(sub: "pending-sub")
-      expect(json.dig("error", "details", 0, "next_steps")).to eq([ { "action" => "activate_account", "available" => true } ])
+      expect(json.dig("error", "details", 0, "next_steps")).to eq([ { "action" => "activate_account", "available" => false } ])
     end
 
     it "answers 503 with Retry-After when Google's keys are unreachable" do

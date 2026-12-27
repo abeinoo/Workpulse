@@ -45,38 +45,6 @@ RSpec.describe OrganizationAccess::Identity::Flags do
     expect(business.reload.otp_flow_overrides).to eq("registration" => true)
   end
 
-  # The anonymous Work Pulse sign-in / registration pages (2026-12-21): a live
-  # channel alone (the email channel for 3asb email sign-in) must not offer activation.
-  describe ".activation_offered?" do
-    before { allow(described_class).to receive(:global).and_call_original }
-
-    it "is false without a live channel, whatever the switches" do
-      allow(described_class).to receive(:live_channels).and_return([])
-      allow(described_class).to receive(:global).with(:account_activation).and_return(true)
-      expect(described_class.activation_offered?).to be(false)
-    end
-
-    it "is false with a live channel while activation is off globally and for every business" do
-      allow(described_class).to receive(:live_channels).and_return(%w[email])
-      described_class.set!(business: business, flow: :registration, value: true, actor: owner) # another flow only
-      expect(described_class.activation_offered?).to be(false)
-    end
-
-    it "is true with a live channel and activation switched on globally" do
-      allow(described_class).to receive(:live_channels).and_return(%w[email])
-      allow(described_class).to receive(:global).with(:account_activation).and_return(true)
-      expect(described_class.activation_offered?).to be(true)
-    end
-
-    it "is true with a live channel and activation switched on for one business" do
-      allow(described_class).to receive(:live_channels).and_return(%w[email])
-      described_class.set!(business: business, flow: :account_activation, value: true, actor: owner)
-      expect(described_class.activation_offered?).to be(true)
-      described_class.set!(business: business.reload, flow: :account_activation, value: false, actor: owner)
-      expect(described_class.activation_offered?).to be(false)
-    end
-  end
-
   # Phone sign-in: the global default is the database switch
   # (docs/architecture/phone_otp_sign_in.md §7).
   describe "phone_sign_in" do

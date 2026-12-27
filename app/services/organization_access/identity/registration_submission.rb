@@ -50,6 +50,9 @@ module OrganizationAccess
 
       Result = Struct.new(:ok, :record, :error, :retry_after, keyword_init: true) { def ok? = ok }
 
+      # Unchanged on 2026-12-27: account_activation still gates registration,
+      # although approved applicants are now activated through an account
+      # invitation (the switch no longer enables any activation step).
       def self.available?(business)
         Flags.enabled?(:registration, business: business) && Flags.enabled?(:account_activation, business: business)
       end

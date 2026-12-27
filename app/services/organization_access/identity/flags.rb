@@ -69,22 +69,11 @@ module OrganizationAccess
 
       def live_channels = Messaging::CHANNELS.select { |channel| Messaging.live?(channel) }
 
-      # Whether the anonymous sign-in and registration pages may offer account
-      # activation: a live channel AND the activation flow switched on, globally
-      # or for at least one business. A channel going live for another purpose
-      # (email sign-in for 3asb, 2026-12-21) must not add the link to these
-      # pages while activation itself is off.
-      def activation_offered?
-        return false if live_channels.empty?
-        return true if global(:account_activation)
-
-        overridden_on_somewhere?("account_activation")
-      end
-
-      def overridden_on_somewhere?(flow)
-        Business.where("settings LIKE ?", "%#{flow}%").select(:id, :settings)
-                .any? { |business| business.otp_flow_overrides[flow] == true }
-      end
+      # The one-time-code activation pages and endpoints were retired on
+      # 2026-12-27 (accounts are activated through account invitations). The
+      # account_activation switch still gates self-registration
+      # (RegistrationSubmission.available?) exactly as before; it no longer
+      # enables any activation step.
 
       # Channels a flow may offer for an identifier kind right now.
       def channels_for(kind)

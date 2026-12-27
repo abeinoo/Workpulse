@@ -123,13 +123,13 @@ module ArchitectureTools
 
       # Organization & Access (§4).
       [ %r{\Aapp/models/organization_access/}, OA ],
-      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|registration_request_profile|api_session|api_access_token|api_refresh_token|external_identity|external_identity_nonce)\.rb\z}, OA ],
+      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|registration_request_profile|api_session|api_access_token|api_refresh_token|external_identity|external_identity_nonce|account_invitation)\.rb\z}, OA ],
       [ %r{\Aapp/services/(organization_access|users|approvals)/}, OA ],
       [ %r{\Aapp/jobs/organization_access/}, OA ],
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
       [ %r{\Aapp/controllers/(users|profile)/}, OA ],
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
-      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|activation_invites|api_sessions)_controller\.rb\z}, OA ],
+      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|account_invitations|api_sessions)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/(sessions_controller|login_payload)\.rb\z}, OA ],
       # GET /api/v1/me — the caller's own context (identity, business, effective access).
       [ %r{\Aapp/(controllers/api/v1/me_controller|serializers/api/v1/me_serializer)\.rb\z}, OA ],
@@ -145,12 +145,14 @@ module ArchitectureTools
       # UI lives in Employee Add Requests (Workforce, consolidated 2026-12-25).
       [ %r{\Aapp/controllers/admin/registration_links_controller\.rb\z}, OA ],
       [ %r{\Aapp/views/admin/registration_links/}, OA ],
+      [ %r{\Aapp/views/admin/account_invitations/}, OA ], # one-time invitation link page (2026-12-27)
       [ %r{\Aapp/controllers/api/v1/registration_(links|requests)_controller\.rb\z}, OA ],
       # Business discovery + self-service join requests (2026-12-25): public directory and join endpoints.
       [ %r{\Aapp/controllers/api/v1/business_(directory|join_requests)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/permission_roles_controller\.rb\z}, OA ], # /api/v1 role administration
       [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
       [ %r{\Aapp/helpers/contact_trust_helper\.rb\z}, OA ], # OTP contact trust badges (TQ-1)
+      [ %r{\Aapp/helpers/account_invitations_helper\.rb\z}, OA ], # account invitation sharing aids (2026-12-27)
 
       # Attendance & Payroll (§6) — before Workforce, for services/employee/performance_scorer.rb (§10.1).
       [ %r{\Aapp/services/employee/performance_scorer\.rb\z}, AP ],
@@ -212,7 +214,7 @@ module ArchitectureTools
     MODEL_OWNERS = {
       OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope BusinessRegistrationLink
                RegistrationRequest RegistrationRequestProfile ApiSession ApiAccessToken ApiRefreshToken ExternalIdentity ExternalIdentityNonce
-               PhoneSignInSwitch],
+               PhoneSignInSwitch AccountInvitation],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest
                EvaluationTemplate EvaluationCriterion PerformanceReview PerformanceReviewScore PerformanceObservation

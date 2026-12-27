@@ -223,24 +223,14 @@ RSpec.describe "Web sign-in: identifier step", type: :request do
       expect(html.at_css(".auth-card form")).to be_nil
     end
 
-    it "offers OTP activation only while a channel is live AND activation is switched on (the same for every identifier)" do
-      allow(OrganizationAccess::Identity::Flags).to receive(:live_channels).and_return([])
+    # The one-time-code activation link is gone (retired 2026-12-27): accounts are
+    # activated through an administrator's invitation, whatever the switches.
+    it "never offers one-time-code activation, even with a live channel and the old switch on" do
+      allow(OrganizationAccess::Identity::Flags).to receive(:live_channels).and_return(%w[sms email])
       allow(OrganizationAccess::Identity::Flags).to receive(:global).and_call_original
       allow(OrganizationAccess::Identity::Flags).to receive(:global).with(:account_activation).and_return(true)
       screen_for("01099999999")
-      expect(response.body).not_to include(new_users_activation_path)
-
-      allow(OrganizationAccess::Identity::Flags).to receive(:live_channels).and_return(%w[sms])
-      screen_for("01099999999")
-      expect(html.css("a").map { _1["href"] }).to include(new_users_activation_path)
-    end
-
-    # 3asb email sign-in (2026-12-21): the email channel going live must not add
-    # the activation link to the Work Pulse page while activation itself is off.
-    it "does not offer activation when a channel is live but activation is off" do
-      allow(OrganizationAccess::Identity::Flags).to receive(:live_channels).and_return(%w[email])
-      screen_for("01099999999")
-      expect(response.body).not_to include(new_users_activation_path)
+      expect(response.body).not_to include("/users/activation")
     end
 
     it "lets a deactivated account neither sign in nor claim a second identity" do

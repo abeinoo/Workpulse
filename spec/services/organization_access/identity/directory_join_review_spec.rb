@@ -13,7 +13,7 @@ RSpec.describe "Directory join request review" do
   before { seed_job_titles(business) }
 
   def approve(request, actor: owner, hire_date: "2026-10-01")
-    review.approve(actor: actor, request_id: request.id, activation_url: "https://3asb.example/activate", hire_date: hire_date)
+    review.approve(actor: actor, request_id: request.id, hire_date: hire_date)
   end
 
   it "creates the employee from the applicant's data, with the verified phone as login and copies of the ID photos" do
@@ -58,11 +58,12 @@ RSpec.describe "Directory join request review" do
       expect(user.contact_verified?("email")).to be(false)
       expect(user.pending_activation?).to be(true)
       expect(AuditLog.find_by(action: "registration_approved").metadata).to include("contact_verified" => false)
-      # Only the activation link is sent, on a live channel to the applicant's own contact.
+      # Only a notice is sent (no link: an administrator sends the account
+      # invitation), on a live channel to the applicant's own contact.
       expect(Messaging).to have_received(:deliver).with(hash_including(channel: "email", destination: "mona@example.test"))
     end
 
-    it "sends the activation link to the phone when there is no email" do
+    it "sends the approval notice to the phone when there is no email" do
       request = unverified_request
       allow(Messaging).to receive(:deliver).and_call_original
       approve(request)

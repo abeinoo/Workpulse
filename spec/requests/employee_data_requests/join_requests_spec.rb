@@ -111,7 +111,9 @@ RSpec.describe "Employee Add Requests: review of invite-link requests, and the l
     expect(response.body).not_to include("evil.example.net/join")
     post approve_employee_data_requests_join_request_path(request_record), headers: { "Host" => "evil.example.net" }
     notice = Messaging::Adapters::Fake.last_to("+201012345678").body
-    expect(notice).to include("http://example.com/users/activation/new")
+    # The approval notice carries no link (one-time-code activation retired
+    # 2026-12-27; the administrator sends an account invitation).
+    expect(notice).not_to include("http")
     expect(notice).not_to include("evil.example.net")
   end
 

@@ -3,8 +3,10 @@ Rails.application.routes.draw do
     sessions: "users/sessions"
   }, skip: [ :passwords, :registrations ]
 
-  # Self-service registration is sign-up only (activating a pre-created account
-  # by its mobile number). Devise's account edit / update / destroy / cancel
+  # /users/sign_up no longer claims accounts (retired 2026-12-27: an existing
+  # account was claimable by its mobile number alone). It explains that an
+  # administrator's invitation activates an account; joining a business is
+  # /join (registration link / QR) and the 3asb directory. Devise's account edit / update / destroy / cancel
   # routes are not drawn: account fields change only through
   # OrganizationAccess::Accounts and deletion only through
   # OrganizationAccess::DeleteUser (BUG-051).
@@ -28,7 +30,9 @@ Rails.application.routes.draw do
   post "join/resend",    to: "users/registration_requests#resend",    as: :resend_join
   get  "join/submitted", to: "users/registration_requests#submitted", as: :join_submitted
 
-  # OTP account activation (flag account_activation; anonymous, session-held state).
+  # Retired 2026-12-27: the one-time-code account activation pages. Every
+  # action redirects to sign-in with a notice; accounts are activated through
+  # an administrator's invitation link (3asb /activate?invitation=…).
   scope "users", module: "users", as: "users" do
     resource :activation, only: %i[new create] do
       get   :verify
@@ -67,7 +71,18 @@ Rails.application.routes.draw do
       post "business_join_requests/status",         to: "business_join_requests#status"
       post "business_join_requests/verify",         to: "business_join_requests#verify"
 
-      # OTP account activation (public; flag account_activation).
+      # Account invitation activation (public; 2026-12-27;
+      # docs/architecture/account_invitations.md). Open → verify a stored
+      # contact (email code / Google) → activate → signed in.
+      post "auth/invitation/open",              to: "auth/invitations#open"
+      post "auth/invitation/email_code",        to: "auth/invitations#start_email_code"
+      post "auth/invitation/email_code/resend", to: "auth/invitations#resend_email_code"
+      post "auth/invitation/email_code/verify", to: "auth/invitations#verify_email_code"
+      post "auth/invitation/google",            to: "auth/invitations#verify_google"
+      post "auth/invitation/activate",          to: "auth/invitations#activate"
+
+      # Retired 2026-12-27 (one-time-code activation that set a password):
+      # every action answers 404; accounts are activated by invitation.
       post "auth/activation",          to: "auth/activations#create"
       post "auth/activation/resend",   to: "auth/activations#resend"
       post "auth/activation/status",   to: "auth/activations#status"
@@ -316,8 +331,10 @@ Rails.application.routes.draw do
       post :rotate
       post :revoke
     end
-    # OTP activation invite for a pending employee (D5; flag account_activation).
-    post "users/:user_id/activation_invite", to: "activation_invites#create", as: :user_activation_invite
+    # Account invitation for an existing, pending employee (2026-12-27; replaces
+    # the one-time-code activation invite). create shows the link once.
+    post   "users/:user_id/account_invitation", to: "account_invitations#create",  as: :user_account_invitation
+    delete "users/:user_id/account_invitation", to: "account_invitations#destroy"
     root to: "dashboard#index"
 
     resource :settings, only: [ :show, :update ]
