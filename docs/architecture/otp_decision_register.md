@@ -14,7 +14,7 @@ decision.
 | D1 | Replace the phone-only claim with OTP activation only after live SMS or WhatsApp delivery exists; feature flags; gradual per-business cutover | §9.1 cutover, §16 |
 | D2 | Existing accounts can recover through a stored (legacy) contact; a successful OTP verifies that contact; lost-contact recovery is administrator-reviewed; a new contact never proves ownership of an old account | §5.4, §6, §9.2 |
 | D3 | Business-specific, rotatable, revocable registration link and QR; branch links deferred | §5.7, §9.5 |
-| D4 | Reuse `review_employee_requests` / `approve_employee_requests`; registration is its own aggregate and workflow | §5.6, §9.5 |
+| D4 | Reuse `review_employee_requests` / `approve_employee_requests`; registration is its own aggregate and workflow. 2026-12-25: reviewed inside the one Employee Add Requests interface (separate tables and workflows kept, no migration) | §5.6, §9.5 |
 | D5 | An administrator sends the activation invite | §9.1 step 1 |
 | D6 | Forgot password on a passwordless pending account routes to activation | §9.2 step 1 |
 | D7 | Duplicate identifier: generic "submitted"; a reviewer cannot approve an unavailable identifier | §9.5 steps 3–4 |

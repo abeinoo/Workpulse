@@ -10,9 +10,46 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_100100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "account_invitations", force: :cascade do |t|
+    t.bigint "business_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "created_by_id", null: false
+    t.string "token_digest", null: false
+    t.string "email_digest"
+    t.string "phone_digest"
+    t.datetime "expires_at", null: false
+    t.datetime "opened_at"
+    t.string "email_challenge_digest"
+    t.datetime "contact_verified_at"
+    t.string "verification_method"
+    t.string "grant_digest"
+    t.datetime "grant_expires_at"
+    t.datetime "used_at"
+    t.datetime "revoked_at"
+    t.string "revoke_reason"
+    t.bigint "revoked_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["business_id"], name: "index_account_invitations_on_business_id"
+    t.index ["created_by_id"], name: "index_account_invitations_on_created_by_id"
+    t.index ["revoked_by_id"], name: "index_account_invitations_on_revoked_by_id"
+    t.index ["token_digest"], name: "index_account_invitations_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_account_invitations_on_user_id"
+    t.index ["user_id"], name: "index_account_invitations_one_open_per_user", unique: true, where: "((used_at IS NULL) AND (revoked_at IS NULL))"
+    t.index ["user_id"], name: "index_account_invitations_one_used_per_user", unique: true, where: "(used_at IS NOT NULL)"
+    t.check_constraint "(contact_verified_at IS NULL) = (verification_method IS NULL)", name: "account_invitations_verified_has_method"
+    t.check_constraint "(revoked_at IS NULL) = (revoke_reason IS NULL)", name: "account_invitations_revoked_has_reason"
+    t.check_constraint "expires_at > created_at", name: "account_invitations_expiry_after_creation"
+    t.check_constraint "grant_digest IS NULL OR contact_verified_at IS NOT NULL AND grant_expires_at IS NOT NULL", name: "account_invitations_grant_needs_verification"
+    t.check_constraint "revoke_reason IS NULL OR (revoke_reason::text = ANY (ARRAY['superseded'::character varying, 'revoked'::character varying, 'deactivated'::character varying, 'contact_changed'::character varying]::text[]))", name: "account_invitations_revoke_reason_check"
+    t.check_constraint "used_at IS NULL OR contact_verified_at IS NOT NULL", name: "account_invitations_used_needs_verification"
+    t.check_constraint "used_at IS NULL OR revoked_at IS NULL", name: "account_invitations_used_or_revoked"
+    t.check_constraint "verification_method IS NULL OR (verification_method::text = ANY (ARRAY['email_code'::character varying, 'google'::character varying]::text[]))", name: "account_invitations_verification_method_check"
+  end
 
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
@@ -2158,17 +2195,37 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
     t.index ["expense_type_id"], name: "index_recurring_expenses_on_expense_type_id"
   end
 
+  create_table "registration_request_profiles", force: :cascade do |t|
+    t.bigint "registration_request_id", null: false
+    t.string "full_name"
+    t.string "national_id"
+    t.date "identity_card_expiry_date"
+    t.date "date_of_birth"
+    t.string "phone_number"
+    t.text "address"
+    t.string "job_title"
+    t.date "hire_date"
+    t.string "emergency_contact_name"
+    t.string "emergency_contact_phone"
+    t.string "emergency_contact_relationship"
+    t.text "applicant_notes"
+    t.datetime "redacted_at"
+    t.datetime "created_at", null: false
+    t.string "email"
+    t.index ["registration_request_id"], name: "index_registration_request_profiles_on_registration_request_id", unique: true
+  end
+
   create_table "registration_requests", force: :cascade do |t|
     t.bigint "business_id", null: false
-    t.bigint "registration_link_id", null: false
+    t.bigint "registration_link_id"
     t.string "status", default: "pending_review", null: false
     t.string "first_name"
     t.string "last_name"
     t.string "phone_number"
     t.string "email"
     t.string "contact_digest"
-    t.string "verified_channel", null: false
-    t.datetime "contact_verified_at", null: false
+    t.string "verified_channel"
+    t.datetime "contact_verified_at"
     t.string "submitted_ip_digest"
     t.bigint "reviewed_by_id"
     t.datetime "reviewed_at"
@@ -2178,6 +2235,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
     t.datetime "redacted_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "source", default: "link", null: false
     t.index ["business_id", "contact_digest", "reviewed_at"], name: "index_registration_requests_on_reapply_lookup"
     t.index ["business_id", "contact_digest"], name: "index_registration_requests_one_open_per_contact", unique: true, where: "((status)::text = 'pending_review'::text)"
     t.index ["business_id", "status", "created_at"], name: "idx_on_business_id_status_created_at_e1016f1bc1"
@@ -2186,7 +2244,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
     t.index ["status", "expires_at"], name: "index_registration_requests_on_status_and_expires_at"
     t.index ["user_id"], name: "index_registration_requests_on_user_id"
     t.check_constraint "redacted_at IS NOT NULL OR first_name IS NOT NULL AND last_name IS NOT NULL AND contact_digest IS NOT NULL", name: "registration_requests_unredacted_complete"
+    t.check_constraint "(verified_channel IS NULL) = (contact_verified_at IS NULL)", name: "registration_requests_verification_complete"
     t.check_constraint "redacted_at IS NOT NULL OR phone_number IS NOT NULL OR email IS NOT NULL", name: "registration_requests_contact_present"
+    t.check_constraint "source::text <> 'link'::text OR registration_link_id IS NOT NULL", name: "registration_requests_link_source_has_link"
+    t.check_constraint "source::text <> 'link'::text OR verified_channel IS NOT NULL AND contact_verified_at IS NOT NULL", name: "registration_requests_link_verified"
+    t.check_constraint "source::text = ANY (ARRAY['link'::character varying, 'directory'::character varying]::text[])", name: "registration_requests_source_check"
     t.check_constraint "status::text <> 'approved'::text OR user_id IS NOT NULL AND reviewed_by_id IS NOT NULL", name: "registration_requests_approved_has_user"
     t.check_constraint "status::text <> 'rejected'::text OR redacted_at IS NOT NULL OR reviewed_by_id IS NOT NULL AND decision_note IS NOT NULL", name: "registration_requests_rejected_has_note"
     t.check_constraint "status::text = ANY (ARRAY['pending_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'expired'::character varying]::text[])", name: "registration_requests_status_check"
@@ -3235,6 +3297,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
     t.datetime "phone_number_verified_at"
     t.datetime "email_verified_at"
     t.bigint "phone_session_generation", default: 1, null: false
+    t.datetime "activated_at"
     t.index "business_id, lower((employee_code)::text)", name: "index_users_on_business_id_and_lower_employee_code", unique: true, where: "((employee_code IS NOT NULL) AND ((employee_code)::text <> ''::text))"
     t.index ["business_id", "department"], name: "index_users_on_business_id_and_department"
     t.index ["business_id"], name: "index_users_on_business_id"
@@ -3353,6 +3416,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
     t.check_constraint "kind::text IS DISTINCT FROM 'transit'::text OR status::text = 'active'::text", name: "warehouses_transit_always_active"
   end
 
+  add_foreign_key "account_invitations", "businesses"
+  add_foreign_key "account_invitations", "users"
+  add_foreign_key "account_invitations", "users", column: "created_by_id"
+  add_foreign_key "account_invitations", "users", column: "revoked_by_id"
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "advances", "employee_requests"
@@ -3671,6 +3738,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_100000) do
   add_foreign_key "recurring_expenses", "expense_categories"
   add_foreign_key "recurring_expenses", "expense_types"
   add_foreign_key "recurring_expenses", "users", column: "created_by_id"
+  add_foreign_key "registration_request_profiles", "registration_requests"
   add_foreign_key "registration_requests", "business_registration_links", column: "registration_link_id"
   add_foreign_key "registration_requests", "businesses"
   add_foreign_key "registration_requests", "users"

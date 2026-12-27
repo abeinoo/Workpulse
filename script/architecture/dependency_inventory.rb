@@ -123,13 +123,13 @@ module ArchitectureTools
 
       # Organization & Access (§4).
       [ %r{\Aapp/models/organization_access/}, OA ],
-      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|api_session|api_access_token|api_refresh_token|external_identity|external_identity_nonce)\.rb\z}, OA ],
+      [ %r{\Aapp/models/(business|branch|user|user_audit_log|business_registration_link|registration_request|registration_request_profile|api_session|api_access_token|api_refresh_token|external_identity|external_identity_nonce|account_invitation)\.rb\z}, OA ],
       [ %r{\Aapp/services/(organization_access|users|approvals)/}, OA ],
       [ %r{\Aapp/jobs/organization_access/}, OA ],
       [ %r{\Aapp/services/(employee_scope|branch_scope)\.rb\z}, OA ],
       [ %r{\Aapp/controllers/(users|profile)/}, OA ],
       [ %r{\Aapp/controllers/(preferences|locale)_controller\.rb\z}, OA ],
-      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|activation_invites|api_sessions)_controller\.rb\z}, OA ],
+      [ %r{\Aapp/controllers/admin/(branches|settings|permission_roles|user_passwords|account_invitations|api_sessions)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/(sessions_controller|login_payload)\.rb\z}, OA ],
       # GET /api/v1/me — the caller's own context (identity, business, effective access).
       [ %r{\Aapp/(controllers/api/v1/me_controller|serializers/api/v1/me_serializer)\.rb\z}, OA ],
@@ -141,13 +141,18 @@ module ArchitectureTools
       [ %r{\Aapp/views/(users|profile)/}, OA ],
       [ %r{\Aapp/views/admin/(branches|settings|permission_roles|user_passwords)/}, OA ],
       [ %r{\Aapp/policies/(branch|permission_role|registration_request)_policy\.rb\z}, OA ],
-      # OTP self-registration (P6): public /join, admin review and link management.
-      [ %r{\Aapp/controllers/admin/registration_(requests|links)_controller\.rb\z}, OA ],
-      [ %r{\Aapp/views/admin/registration_(requests|links)/}, OA ],
+      # OTP self-registration (P6): public /join and link management. The review
+      # UI lives in Employee Add Requests (Workforce, consolidated 2026-12-25).
+      [ %r{\Aapp/controllers/admin/registration_links_controller\.rb\z}, OA ],
+      [ %r{\Aapp/views/admin/registration_links/}, OA ],
+      [ %r{\Aapp/views/admin/account_invitations/}, OA ], # one-time invitation link page (2026-12-27)
       [ %r{\Aapp/controllers/api/v1/registration_(links|requests)_controller\.rb\z}, OA ],
+      # Business discovery + self-service join requests (2026-12-25): public directory and join endpoints.
+      [ %r{\Aapp/controllers/api/v1/business_(directory|join_requests)_controller\.rb\z}, OA ],
       [ %r{\Aapp/controllers/api/v1/permission_roles_controller\.rb\z}, OA ], # /api/v1 role administration
       [ %r{\Aapp/helpers/permission_roles_helper\.rb\z}, OA ], # role screens' display helpers (2026-11-28)
       [ %r{\Aapp/helpers/contact_trust_helper\.rb\z}, OA ], # OTP contact trust badges (TQ-1)
+      [ %r{\Aapp/helpers/account_invitations_helper\.rb\z}, OA ], # account invitation sharing aids (2026-12-27)
 
       # Attendance & Payroll (§6) — before Workforce, for services/employee/performance_scorer.rb (§10.1).
       [ %r{\Aapp/services/employee/performance_scorer\.rb\z}, AP ],
@@ -167,6 +172,8 @@ module ArchitectureTools
       [ %r{\Aapp/services/(employee_data_requests|employee|shifts|scheduling|requests|performance|workforce)/}, WF ],
       [ %r{\Aapp/services/(branch_membership\.rb|dashboard/birthdays\.rb)\z}, WF ],
       [ %r{\Aapp/controllers/(shifts|shift_assignments|employee_requests|employee_data_requests|birthday_celebrations|holidays)_controller\.rb\z}, WF ],
+      # Self-service join / invite-link review inside Employee Add Requests (WF → OA services).
+      [ %r{\Aapp/controllers/employee_data_requests/}, WF ],
       [ %r{\Aapp/controllers/performance/}, WF ],
       [ %r{\Aapp/controllers/admin/(users|employee_insurance_profiles|departments|job_titles|evaluation_templates|shifts|shift_templates|shift_rule_profiles)_controller\.rb\z}, WF ],
       # /api/v1 business reference data (departments, job titles, holiday calendar).
@@ -206,8 +213,8 @@ module ArchitectureTools
     # (constants, not files: a model file maps through its constant).
     MODEL_OWNERS = {
       OA => %w[Business Branch User UserAuditLog PermissionRole PermissionRoleBranchScope BusinessRegistrationLink
-               RegistrationRequest ApiSession ApiAccessToken ApiRefreshToken ExternalIdentity ExternalIdentityNonce
-               PhoneSignInSwitch],
+               RegistrationRequest RegistrationRequestProfile ApiSession ApiAccessToken ApiRefreshToken ExternalIdentity ExternalIdentityNonce
+               PhoneSignInSwitch AccountInvitation],
       WF => %w[EmployeeDataRequest EmployeeDataRequestEvent EmployeeDataRequestRevision EmployeeInsuranceProfile Department
                JobTitle Shift ShiftAssignment ShiftTemplate ShiftTemplateEntry ShiftRuleProfile EmployeeRequest
                EvaluationTemplate EvaluationCriterion PerformanceReview PerformanceReviewScore PerformanceObservation

@@ -151,7 +151,7 @@ RSpec.describe "OTP self-registration services" do
     let(:request_record) { RegistrationRequest.last }
 
     it "approves: account through Accounts + the Workforce contract, contact verified, applicant notified" do
-      result = review.approve(actor: owner, request_id: request_record.id, activation_url: "https://app.example.com/users/activation/new")
+      result = review.approve(actor: owner, request_id: request_record.id)
       expect(result).to be_ok
       user = result.record
       expect(user).to have_attributes(business: business, first_name: "Mona", last_name: "Ali",
@@ -160,14 +160,17 @@ RSpec.describe "OTP self-registration services" do
       expect(request_record.reload).to have_attributes(status: "approved", user: user, reviewed_by: owner)
       notice = Messaging::Adapters::Fake.last_to("+201012345678")
       expect(notice.template).to eq("registration_approved")
-      expect(notice.body).to include("https://app.example.com/users/activation/new")
+      # No link (2026-12-27): the administrator sends an account invitation.
+      expect(notice.body).to include(I18n.t("messaging.templates.registration_approved.sms.body", business: business.name, locale: :en)
+                                       .split(". ").last.delete_suffix("."))
+      expect(notice.body).not_to include("http")
       expect(AuditLog.find_by(action: "registration_approved").actor).to eq(owner)
     end
 
     it "refuses an identifier taken in ANOTHER business with the limited signal only (Q-F2)" do
       other = create(:business, name: "Secret Salon")
       create(:user, business: other, first_name: "Hidden", phone_number: "01012345678")
-      result = review.approve(actor: owner, request_id: request_record.id, activation_url: "x")
+      result = review.approve(actor: owner, request_id: request_record.id)
       expect(result.error).to eq(:identifier_unavailable)
       expect(request_record.reload.status).to eq("pending_review")
       audit = AuditLog.find_by(action: "registration_approval_refused")
@@ -186,13 +189,13 @@ RSpec.describe "OTP self-registration services" do
 
     it "cannot decide another business's request" do
       outsider = create(:user, :owner, business: create(:business))
-      expect { review.approve(actor: outsider, request_id: request_record.id, activation_url: "x") }
+      expect { review.approve(actor: outsider, request_id: request_record.id) }
         .to raise_error(ActiveRecord::RecordNotFound)
     end
 
     it "does not decide an expired request" do
       travel 31.days do
-        expect(review.approve(actor: owner, request_id: request_record.id, activation_url: "x").error).to eq(:not_open)
+        expect(review.approve(actor: owner, request_id: request_record.id).error).to eq(:not_open)
       end
     end
   end

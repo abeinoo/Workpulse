@@ -199,18 +199,8 @@ module EmployeeDataRequests
     # the guarantee that no employment configuration leaks in from the request.
     def build_employee(request, revision)
       employee = EmployeeAttributes.build_user(revision, business_id: request.business_id)
-      # Independent copies, not shared blobs: the employee's documents follow
-      # the employee's lifecycle (an admin may replace/purge them) while the
-      # request history keeps the originals exactly as submitted.
-      copy_document(revision.id_front, employee.national_id_front)
-      copy_document(revision.id_back,  employee.national_id_back)
+      EmployeeAttributes.copy_documents(revision, employee)
       employee
-    end
-
-    def copy_document(source, target)
-      blob = source.blob
-      target.attach(io: StringIO.new(blob.download), filename: blob.filename.to_s,
-                    content_type: blob.content_type, identify: false)
     end
   end
 end

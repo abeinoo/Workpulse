@@ -1,0 +1,14 @@
+# Account invitations (owner-approved 2026-12-27; docs/architecture/account_invitations.md).
+#
+# activation_origin — the web origin of the activation page an invitation link
+#   opens: <origin>/activate?invitation=<token>. Production: the 3asb web app
+#   (https://3asb.com), where employees sign in; it is NOT APP_HOST (the Work
+#   Pulse backend host). A literal here, never read from the request.
+development:
+  activation_origin: <%= ENV.fetch("ACCOUNT_INVITATION_ORIGIN", "http://localhost:5173") %>
+
+test:
+  activation_origin: "http://app.test"
+
+production:
+  activation_origin: https://3asb.com

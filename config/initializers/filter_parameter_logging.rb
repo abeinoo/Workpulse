@@ -15,5 +15,8 @@ Rails.application.config.filter_parameters += [
   # hide employee_code, country_code, … and change model #inspect output).
   /\Acode\z/i,
   # Google Sign-In: the single-use OIDC nonce (the ID token is covered by :token).
-  :nonce
+  :nonce,
+  # Account invitations: the link's ?invitation=<token> parameter, should it ever
+  # reach Rails (the API's invitation_token / activation_token are covered by :token).
+  /\Ainvitation\z/i
 ]

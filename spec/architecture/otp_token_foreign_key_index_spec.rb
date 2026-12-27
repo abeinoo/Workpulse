@@ -5,7 +5,7 @@ require "rails_helper"
 # PostgreSQL does not index the referencing side; without one, deleting or
 # re-keying a referenced row scans the referencing table.
 RSpec.describe "OTP and API token foreign keys are indexed" do
-  tables = %w[messaging_deliveries verification_challenges business_registration_links registration_requests
+  tables = %w[messaging_deliveries verification_challenges business_registration_links registration_requests registration_request_profiles
               api_sessions api_access_tokens api_refresh_tokens]
   connection = ActiveRecord::Base.connection
 

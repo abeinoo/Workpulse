@@ -44,5 +44,38 @@ module EmployeeDataRequests
       user.assign_attributes(attributes)
       user
     end
+
+    # The employee (User) model's errors for the employee this intake would
+    # create, mapped back onto intake fields: [[field, type, options], …].
+    # include_uniqueness: false leaves out "already registered" errors (for an
+    # anonymous applicant, who must never learn whether an account exists).
+    def employee_rule_errors(intake, business_id:, include_uniqueness: true)
+      user = build_user(intake, business_id: business_id)
+      return [] if user.valid?
+
+      user.errors.filter_map do |error|
+        next if error.type == :taken && !include_uniqueness
+
+        field = USER_TO_REVISION[error.attribute]
+        [ field, error.type, error.options.slice(:count) ] if field
+      end.uniq
+    end
+
+    # Independent copies of the intake's ID photos onto the employee, not
+    # shared blobs: the employee's documents follow the employee's lifecycle
+    # (an admin may replace/purge them) while the request history keeps the
+    # originals exactly as submitted.
+    def copy_documents(source, employee)
+      copy_document(source.id_front, employee.national_id_front)
+      copy_document(source.id_back,  employee.national_id_back)
+    end
+
+    def copy_document(source, target)
+      return unless source.attached?
+
+      blob = source.blob
+      target.attach(io: StringIO.new(blob.download), filename: blob.filename.to_s,
+                    content_type: blob.content_type, identify: false)
+    end
   end
 end

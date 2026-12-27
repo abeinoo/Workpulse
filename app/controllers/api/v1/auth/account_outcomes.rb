@@ -22,7 +22,10 @@ module Api
             { action: "join_workspace", available: true, requires: "registration_link" },
             { action: "create_workspace", available: false }
           ],
-          account_pending_activation: [ { action: "activate_account" } ], # available: per business (below)
+          # Self-service activation was retired 2026-12-27: a pending account is
+          # activated only through an administrator's invitation link, so the
+          # step is announced as unavailable (clients show "ask your administrator").
+          account_pending_activation: [ { action: "activate_account", available: false } ],
           account_inactive: [ { action: "contact_administrator", available: true } ],
           account_unavailable: [ { action: "contact_administrator", available: true } ]
         }.freeze
@@ -31,23 +34,13 @@ module Api
 
         def account_outcome?(error) = ACCOUNT_OUTCOMES.include?(error)
 
-        # account: the account the outcome concerns (nil for no_account). It is
-        # used only to tell whether one-time-code activation is available for
-        # its business right now (ActivationFlow.eligible?: the business's
-        # account_activation flow switched on and a live channel); nothing of it
-        # is rendered.
+        # account: the account the outcome concerns (nil for no_account). Not
+        # rendered and no longer consulted (the next steps are the same for
+        # every account); kept so callers need not change.
         def render_account_outcome(error, account: nil)
           render_api_error(:business_rule_violation,
                            message: I18n.t("sign_in_methods.errors.#{error}"),
-                           details: [ { code: "auth.#{error}", next_steps: next_steps_for(error, account) } ])
-        end
-
-        def next_steps_for(error, account)
-          NEXT_STEPS.fetch(error).map do |step|
-            next step unless step[:action] == "activate_account"
-
-            step.merge(available: OrganizationAccess::Identity::ActivationFlow.eligible?(account))
-          end
+                           details: [ { code: "auth.#{error}", next_steps: NEXT_STEPS.fetch(error) } ])
         end
       end
     end

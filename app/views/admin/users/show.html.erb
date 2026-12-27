@@ -102,14 +102,16 @@
       <div class="data-list__item">
         <dt class="data-list__label"><%= t("admin.users.status") %></dt>
         <dd class="data-list__value">
-          <% if @user.encrypted_password.present? %>
-            <span class="badge badge-accent"><%= t("admin.users.registered") %></span>
-          <% else %>
+          <% if @user.pending_activation? %>
             <span class="badge badge-warning"><%= t("admin.users.pending_registration") %></span>
-            <%= render "admin/users/activation_invite", user: @user %>
+          <% else %>
+            <span class="badge badge-accent"><%= t("admin.users.registered") %></span>
           <% end %>
         </dd>
       </div>
+      <% if @user.pending_activation? && (policy(@user).invite? || policy(@user).revoke_invitation?) %>
+        <%= render "admin/users/account_invitation", user: @user, invitation: @open_invitation %>
+      <% end %>
       <div class="data-list__item">
         <dt class="data-list__label"><%= t("admin.users.identity_card") %></dt>
         <dd class="data-list__value"><%= @user.identity_card_number.presence || "—" %></dd>

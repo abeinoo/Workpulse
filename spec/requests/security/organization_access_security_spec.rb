@@ -321,68 +321,48 @@ RSpec.describe "Organization & Access security", type: :request do
     end
   end
 
-  # ── OA-S6: account claim by mobile number (reverted 2026-11-15) ─────────
-  # Product decision 2026-11-15: a pending account is claimed with its mobile
-  # number alone — an ACCEPTED RISK (no OTP or other proof of possession). What
-  # stays enforced: one generic answer (no enumeration), only the matching
-  # account in its own business is activated, and nothing but the password is
-  # written. Full coverage: spec/services/users/registration_service_spec.rb and
-  # spec/requests/users/registrations_spec.rb.
-  describe "OA-S6 account claim (phone-only, accepted risk)" do
+  # ── OA-S6: account claim (2026-12-27) ───────────────────────────────────
+  # The phone-only claim at /users/sign_up (an accepted risk since 2026-11-15)
+  # is retired: an existing account is never claimable by knowing its mobile
+  # number. It is activated only through an administrator's invitation, after
+  # its holder proves the stored email (docs/architecture/account_invitations.md).
+  # Full coverage: spec/requests/users/registrations_spec.rb and the
+  # account-invitation service, request and concurrency specs.
+  describe "OA-S6 account claim (retired: invitation only)" do
     let!(:pending) { create(:user, :phone_only, :unregistered, business: business_a, phone_number: "+966507777777") }
-    let(:cashier_role_b) { inventory_role!(business_b, name: "Cashier B", permissions: %w[view_attendance]) }
 
-    def claim(phone:, password: "claim12345")
+    def claim(phone:, password: "claim12345", **extra)
       post user_registration_path,
-           params: { user: { phone_number: phone, password: password, password_confirmation: password } }
+           params: { user: { phone_number: phone, password: password, password_confirmation: password, **extra } }
     end
 
-    it "activates the pending account with its mobile number alone (the accepted risk, pinned)" do
-      claim(phone: "+966507777777")
-      expect(response).to redirect_to(root_path)
-      expect(pending.reload.valid_password?("claim12345")).to be(true)
+    it "never activates a pending account by its mobile number, whatever is submitted" do
+      claim(phone: "+966507777777", business_id: business_b.id, permission_role_id: full_role_a.id, active: "1")
+      expect(response).to have_http_status(:gone)
+      pending.reload
+      expect(pending.encrypted_password).to be_blank
+      expect(pending).to be_pending_activation
+      expect([ pending.business_id, pending.permission_role_id ]).to eq([ business_a.id, nil ])
     end
 
-    it "gives the same answer for unknown, registered and inactive accounts (no enumeration)" do
+    it "gives the same answer for pending, unknown, registered and inactive accounts (no enumeration)" do
       inactive = create(:user, :phone_only, :unregistered, business: business_b, phone_number: "+966507777778", active: false)
       registered = create(:user, :phone_only, business: business_b, phone_number: "+966507777779")
-      expected = ERB::Util.html_escape(I18n.t("auth.register.not_available"))
-      [ "+966500000001", inactive.phone_number, registered.phone_number, owner_a.email ].each do |phone|
+      answers = [ "+966507777777", "+966500000001", inactive.phone_number, registered.phone_number ].map do |phone|
         claim(phone: phone)
-        expect(response).to have_http_status(:unprocessable_content)
-        expect(response.body).to include(expected)
-        expect(response.body).not_to include("No account found", "already been registered")
+        [ response.status, response.body.gsub(/name="csrf-token" content="[^"]*"/, "") ]
       end
-      expect(inactive.reload.encrypted_password).to be_blank
+      expect(answers.uniq.size).to eq(1)
       expect(registered.reload.valid_password?("password123")).to be(true)
     end
 
-    it "activates only the matching account in its own business and grants nothing" do
-      pending_b = create(:user, :phone_only, :unregistered, business: business_b, phone_number: "+966507777780")
-      pending_b.update_column(:permission_role_id, cashier_role_b.id)
+    it "lets only an authorized administrator of the same business issue an invitation" do
+      sign_in owner_b
+      post admin_user_account_invitation_path(pending)
+      expect(AccountInvitation.count).to eq(0)
 
-      claim(phone: "+966507777780")
-      pending_b.reload
-      expect(pending_b.business).to eq(business_b)
-      expect(pending_b.permission_role).to eq(cashier_role_b)
-      expect(pending_b.can?(:manage_settings)).to be(false)
-      expect(pending.reload.encrypted_password).to be_blank
-    end
-
-    it "ignores a submitted business, role or owner flag" do
-      post user_registration_path, params: { user: { phone_number: "+966507777777", password: "claim12345",
-                                                     password_confirmation: "claim12345", business_id: business_b.id,
-                                                     permission_role_id: full_role_a.id, active: "1" } }
-      expect(response).to redirect_to(root_path)
-      pending.reload
-      expect([ pending.business_id, pending.permission_role_id ]).to eq([ business_a.id, nil ])
-      expect(business_a.reload.owner_id).not_to eq(pending.id)
-    end
-
-    it "shows no invitation link on the admin employee page" do
       sign_in hr_user
       get admin_user_path(pending)
-      expect(response).to have_http_status(:ok)
       expect(response.body).not_to include("invitation=")
       expect(response.body).to include(ERB::Util.html_escape(I18n.t("admin.users.pending_registration")))
     end

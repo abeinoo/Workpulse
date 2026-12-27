@@ -16,12 +16,18 @@ en:
       last_name: "Last name"
       identifier_hint: "Your mobile number or email — at least one is required."
       name: "Name"
-      contact: "Verified contact"
+      contact: "Contact"
       submitted_at: "Submitted"
       expires_at: "Expires"
       status: "Status"
       reviewed: "Reviewed by"
       decision_note: "Reason"
+      source: "Submitted through"
+      applicant_email: "Applicant's email"
+      applicant_notes: "Applicant's notes"
+    sources:
+      link: "Registration link"
+      directory: "Business search"
     errors:
       link_invalid: "The registration link is no longer active."
       names_required: "Enter your first and last name."
@@ -32,17 +38,19 @@ en:
       rejected: "Rejected"
       expired: "Expired"
     review:
-      index_title: "Registration requests"
-      index_subtitle: "People who registered through your business link. Approving creates their account; they activate it with a one-time code."
-      show_title: "Registration request"
-      pending_alert:
-        one: "1 registration request is waiting for review"
-        other: "%{count} registration requests are waiting for review"
-      empty: "No registration requests here."
       redacted: "Redacted request"
+      employee_data: "Applicant's employee information"
+      id_photos: "National ID photos"
+      contact_unverified: "Not verified"
+      contact_unverified_hint: "This applicant's phone number and email were not confirmed with a code. Check them, and the ID photos, before approving. The account can only be activated with a code sent to that contact."
       contact_verified: "Verified by %{channel}"
+      hire_date: "Hire date"
+      hire_date_hint: "The applicant doesn't enter this. Set the day they started, or will start, at this business."
       approve: "Approve and create account"
       approve_confirm: "Create an account for this person?"
+      approve_blocked_title: "This request can't be approved as it is"
+      approve_blocked_next: "Reject it with a reason. The applicant can apply again with a phone number or email that no other account uses."
+      approve_not_permitted: "You can reject this request. Approving it needs the “Approve Employee Add Requests” permission."
       reject: "Reject"
       approved: "Request approved. The applicant was sent the activation link."
       rejected: "Request rejected."
@@ -51,6 +59,10 @@ en:
         not_open: "This request is no longer open."
         note_required: "Enter a reason to reject the request."
         invalid: "The account could not be created from this request."
+        employee_invalid: "The account could not be created from this request: %{errors}"
+        hire_date_required: "Enter the hire date to approve this request."
+        hire_date_invalid: "Enter a valid hire date."
+        hire_date_before_birth: "The hire date must be after the applicant's date of birth."
     links:
       title: "Registration link"
       subtitle: "Share this link or QR code so new staff can request to join. Rotate or revoke it at any time."
@@ -68,5 +80,8 @@ en:
       revoked: "The registration link was revoked."
       encryption_unavailable: "Registration links cannot be created until encryption is configured for this installation. Ask your system administrator."
       unavailable: "Self-registration is not enabled for this business yet. The link can be prepared, but requests cannot be sent until it is enabled."
-  nav:
-    registration_requests: "Registration Requests"
+  api:
+    business_directory:
+      query_too_short:
+        one: "Type at least %{count} character to search."
+        other: "Type at least %{count} characters to search."

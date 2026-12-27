@@ -36,6 +36,14 @@ class UserPolicy < ApplicationPolicy
   def reset_password? = controls_account?
   def transfer_ownership? = user.owner? && record != user
   def toggle_active?  = controls_account? && !own_record?
+  # Account invitations (2026-12-27): issuing an activation link for an
+  # existing, active, still-pending account, and revoking the open one. The
+  # same authority as activating / deactivating the account (manage_employees
+  # within the management scope, privilege hierarchy), never one's own record,
+  # and never an account of another business (checked here too, not only by
+  # the scoped lookup and the service).
+  def invite?            = revoke_invitation? && record.active? && record.pending_activation?
+  def revoke_invitation? = toggle_active? && record.persisted? && record.business_id == user.business_id
   # Changing an employee's attendance requirement (R3.2, attendance plan §6.1):
   # manage_employees within the management scope, never on one's own record —
   # the owner included.

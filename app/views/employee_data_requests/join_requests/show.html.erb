@@ -1,0 +1,168 @@
+<% content_for :title, "#{t('employee_data_requests.join_request.title')} — WorkPulse" %>
+<% record_policy = policy(@request_record) %>
+<%# A self-service join / invite-link request (RegistrationRequest) in the one
+    Employee Add Requests experience: its own workflow and policy, the same
+    page layout as an Employee Add Request. %>
+<div class="admin-page edr-page edr-show">
+  <%= link_to employee_data_requests_path, class: "back-link" do %>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    <%= t("employee_data_requests.back_to_list") %>
+  <% end %>
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title"><%= t("employee_data_requests.join_request.title") %></h1>
+      <p class="page-subtitle edr-show__name"><%= @request_record.full_name.presence || t("registration.review.redacted") %></p>
+    </div>
+    <div class="edr-show__badges">
+      <%= edr_source_badge(@request_record.source) %>
+      <%= edr_status_badge(@request_record) %>
+    </div>
+  </div>
+
+  <% if @request_record.pending_review? %>
+    <div class="alert <%= @may_decide ? 'alert-warning' : 'alert-info' %> edr-status-note" data-testid="status-note">
+      <%= @may_decide ? t("employee_data_requests.join_request.pending_reviewer") : t("employee_data_requests.join_request.pending_viewer") %>
+    </div>
+  <% end %>
+
+  <div class="form-card">
+    <dl class="data-list">
+      <div class="data-list__item">
+        <dt class="data-list__label"><%= t("registration.fields.contact") %></dt>
+        <dd class="data-list__value"><span dir="ltr"><%= @request_record.contact || "—" %></span>
+          <% if @request_record.contact_verified? %>
+            <span class="badge badge-success badge-xs"><%= t("registration.review.contact_verified", channel: t("otp.channels.#{@request_record.verified_channel}")) %></span>
+          <% else %>
+            <span class="badge badge-warning badge-xs" data-testid="contact-unverified"><%= t("registration.review.contact_unverified") %></span>
+            <p class="form-hint"><%= t("registration.review.contact_unverified_hint") %></p>
+          <% end %></dd>
+      </div>
+      <div class="data-list__item">
+        <dt class="data-list__label"><%= t("registration.fields.submitted_at") %></dt>
+        <dd class="data-list__value"><%= l(@request_record.created_at, format: :long) %></dd>
+      </div>
+      <% if @request_record.pending_review? %>
+        <div class="data-list__item">
+          <dt class="data-list__label"><%= t("registration.fields.expires_at") %></dt>
+          <dd class="data-list__value"><%= l(@request_record.expires_at, format: :long) %></dd>
+        </div>
+      <% end %>
+      <% if @request_record.reviewed_at %>
+        <div class="data-list__item">
+          <dt class="data-list__label"><%= t("registration.fields.reviewed") %></dt>
+          <dd class="data-list__value"><%= @request_record.reviewed_by&.full_name %> · <%= l(@request_record.reviewed_at, format: :long) %></dd>
+        </div>
+      <% end %>
+      <% if @request_record.decision_note.present? %>
+        <div class="data-list__item">
+          <dt class="data-list__label"><%= t("registration.fields.decision_note") %></dt>
+          <dd class="data-list__value"><%= @request_record.decision_note %></dd>
+        </div>
+      <% end %>
+    </dl>
+  </div>
+
+  <% if @profile %>
+    <section class="info-card edr-card" aria-labelledby="reg-employee-data" data-testid="applicant-employee-data">
+      <h2 class="info-card__section-title" id="reg-employee-data"><%= t("registration.review.employee_data") %></h2>
+      <% RegistrationRequestProfile::FIELD_GROUPS.each do |group, fields| %>
+        <% fields = fields & RegistrationRequestProfile::APPLICANT_FIELDS %>
+        <% next if fields.empty? %>
+        <p class="edr-card__group"><%= t("employee_data_requests.form.sections.#{group}") %></p>
+        <% fields.each do |field| %>
+          <% value = @profile.public_send(field) %>
+          <div class="info-card__row">
+            <span class="info-card__label"><%= t("employee_data_requests.fields.#{field}") %></span>
+            <span class="edr-value <%= 'edr-value--ltr' if field.in?(RegistrationRequestProfile::LTR_FIELDS) %>" data-testid="field-<%= field %>">
+              <bdi><%= value.is_a?(Date) ? local_date(value) : (value.presence || "—") %></bdi>
+            </span>
+          </div>
+        <% end %>
+      <% end %>
+      <div class="info-card__row">
+        <span class="info-card__label"><%= t("registration.fields.applicant_email") %></span>
+        <span class="edr-value edr-value--ltr" data-testid="field-email"><bdi><%= @profile.email.presence || "—" %></bdi></span>
+      </div>
+      <% if @profile.applicant_notes.present? %>
+        <p class="edr-card__group"><%= t("registration.fields.applicant_notes") %></p>
+        <p class="edr-notes" data-testid="applicant-notes"><%= @profile.applicant_notes %></p>
+      <% end %>
+    </section>
+
+    <% if @may_review_documents %>
+      <% if @verification_checks.present? %>
+        <section class="info-card edr-card edr-checks" aria-labelledby="reg-checks" data-testid="verification-checks">
+          <h2 class="info-card__section-title" id="reg-checks"><%= t("employee_data_requests.checks.title") %></h2>
+          <ul class="edr-checks__list">
+            <% @verification_checks.each do |check| %>
+              <% params = check.params.transform_values { |v| v.is_a?(Date) ? local_date(v) : v } %>
+              <li class="edr-checks__item edr-checks__item--<%= check.status %>" data-testid="check-<%= check.key %>">
+                <span class="edr-checks__icon" aria-hidden="true"><%= check.ok? ? "✓" : "!" %></span>
+                <span><%= t("employee_data_requests.checks.#{check.key}", **params) %></span>
+              </li>
+            <% end %>
+          </ul>
+          <p class="edr-notes__hint"><%= t("employee_data_requests.checks.advisory") %></p>
+        </section>
+      <% end %>
+      <section class="info-card edr-card" aria-labelledby="reg-photos" data-testid="applicant-id-photos">
+        <h2 class="info-card__section-title" id="reg-photos"><%= t("registration.review.id_photos") %></h2>
+        <div class="edr-photos">
+          <% %i[front back].each do |side| %>
+            <%= render "employee_data_requests/id_photo", side: side,
+                       src: document_employee_data_requests_join_request_path(@request_record, side: side) %>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+  <% end %>
+
+  <div class="form-card">
+    <% if @request_record.open? %>
+      <%# The approval card is always shown to a reviewer who may approve. When the
+          applicant's contact already belongs to an account, approving is not
+          possible (RegistrationReview refuses it too): the button stays visible but
+          disabled, with the reason and the next step. Q-F2: only this limited
+          signal, never who or where, and only to reviewers who may decide. %>
+      <% blocked = @identifier_available == false %>
+      <% if record_policy.approve? %>
+        <% approval_url = approve_employee_data_requests_join_request_path(@request_record) %>
+        <%= form_with url: approval_url, method: :post, class: "form-card", data: { testid: "approve-form", turbo_confirm: (t("registration.review.approve_confirm") unless blocked) } do |f| %>
+          <% if blocked %>
+            <div class="alert alert-warning" role="alert" id="reg-approve-blocked" data-testid="approve-blocked">
+              <p><strong><%= t("registration.review.approve_blocked_title") %></strong></p>
+              <p><%= t("registration.review.errors.identifier_unavailable") %></p>
+              <p><%= t("registration.review.approve_blocked_next") %></p>
+            </div>
+          <% end %>
+          <% if @request_record.directory? %>
+            <%# The applicant never enters a hire date: the reviewer sets it with the approval. %>
+            <div class="form-group">
+              <%= f.label :hire_date, t("registration.review.hire_date"), class: "form-label form-label--required" %>
+              <%= f.date_field :hire_date, required: true, class: "form-control", dir: "ltr", disabled: blocked,
+                    min: @profile&.date_of_birth&.next_day&.iso8601, aria: { describedby: "reg-hire-date-hint" } %>
+              <p class="form-hint" id="reg-hire-date-hint"><%= t("registration.review.hire_date_hint") %></p>
+            </div>
+          <% end %>
+          <%= f.submit t("registration.review.approve"), class: "btn btn-primary", disabled: blocked,
+                aria: { describedby: ("reg-approve-blocked" if blocked) } %>
+        <% end %>
+      <% elsif record_policy.reject? %>
+        <% if blocked %>
+          <div class="alert alert-warning" role="alert" data-testid="approve-blocked"><%= t("registration.review.errors.identifier_unavailable") %></div>
+        <% end %>
+        <p class="form-hint" data-testid="approve-not-permitted"><%= t("registration.review.approve_not_permitted") %></p>
+      <% end %>
+      <% if record_policy.reject? %>
+        <%= form_with url: reject_employee_data_requests_join_request_path(@request_record), method: :post, class: "form-card", style: "margin-top: var(--space-3);" do |f| %>
+          <div class="form-group form-group--full">
+            <%= f.label :decision_note, t("registration.fields.decision_note"), class: "form-label form-label--required" %>
+            <%= f.text_area :decision_note, required: true, rows: 3, class: "form-control" %>
+          </div>
+          <%= f.submit t("registration.review.reject"), class: "btn btn-danger" %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+</div>

@@ -219,11 +219,11 @@ RSpec.describe "API OTP challenge status", type: :request do
     end
 
     it "answers 429 past 60 reads per IP and keeps the token out of the cache keys" do
-      token = OrganizationAccess::Identity::ChallengeToken.generate(SecureRandom.uuid, purpose: "account_activation")
-      60.times { post "/api/v1/auth/activation/status", params: { challenge_token: token }, as: :json }
-      expect(error_code).to eq("otp.not_found")
+      token = OrganizationAccess::Identity::ChallengeToken.generate(SecureRandom.uuid, purpose: "registration")
+      60.times { post "/api/v1/registration_requests/status", params: { challenge_token: token }, as: :json }
+      expect(response).not_to have_http_status(:too_many_requests)
 
-      post "/api/v1/auth/activation/status", params: { challenge_token: token }, as: :json
+      post "/api/v1/registration_requests/status", params: { challenge_token: token }, as: :json
       expect(response).to have_http_status(:too_many_requests)
       expect(Rails.cache.instance_variable_get(:@data).keys.join).not_to include(token)
     end
@@ -283,78 +283,18 @@ RSpec.describe "API OTP challenge status", type: :request do
   # unknown identifier (decoy) get byte-identical status answers (but for the
   # token and the masked hint, which echo what was typed), whatever happened to
   # the real delivery.
-  describe "account activation (anonymous; account existence never disclosed)" do
-    let(:business) { enable_otp_flow(create(:business, phone_country: "EG"), :account_activation) }
-    let(:unknown)  { "+201099999999" }
-
-    before { create(:user, :unregistered, business: business, phone_number: "01012345678", email: nil) }
-
-    def start(identifier)
-      perform_enqueued_jobs { post "/api/v1/auth/activation", params: { identifier: identifier }, as: :json }
-      expect(response).to have_http_status(:accepted)
-      json["data"]
-    end
-
-    def status_answer(token)
-      post "/api/v1/auth/activation/status", params: { challenge_token: token }, as: :json
-      [ response.status, response.headers["Cache-Control"], json["data"]&.except("challenge_token", "destination_hint"),
-        json.dig("error", "details", 0, "code") ]
-    end
-
-    def comparable(data) = data.except("challenge_token", "destination_hint")
-
-    it "answers identically for real and unknown identifiers, with an expiry never later than the real code's" do
-      real  = start(phone)
-      decoy = start(unknown)
-      expect(comparable(real)).to eq(comparable(decoy))
-      expect(comparable(real)).to include("channel" => "whatsapp", "delivery_channel" => "whatsapp",
-                                          "delivery_state" => "queued", "expires_at" => the_instant(Time.current + 5.minutes))
-
-      real_answer = status_answer(real["challenge_token"])
-      expect(real_answer).to eq(status_answer(decoy["challenge_token"]))
-      expect(real_answer.first(2)).to eq([ 200, "no-store" ])
-      expect(Time.zone.parse(real_answer[2]["expires_at"]))
-        .to be <= challenge_for(real["challenge_token"], "account_activation").code_expires_at
-    end
-
-    it "stays identical after the real WhatsApp delivery fails late and SMS replaces the code" do
-      real  = start(phone)
-      decoy = start(unknown)
-      travel(1.minute)
-      whatsapp_callback(status: "failed")
-      expect(fake.last_to(phone).channel).to eq("sms") # the real account got a replacement SMS code
-
-      real_answer = status_answer(real["challenge_token"])
-      expect(real_answer).to eq(status_answer(decoy["challenge_token"]))
-      expect(real_answer[2]).to include("delivery_state" => "queued", "delivery_channel" => "whatsapp")
-      expect(Time.zone.parse(real_answer[2]["expires_at"]))
-        .to be <= challenge_for(real["challenge_token"], "account_activation").code_expires_at
-    end
-
-    it "gives the same errors for real and unknown identifiers (superseded, locked, past the lifetime)" do
-      outcomes = [ phone, unknown ].map do |identifier|
-        older = start(identifier)["challenge_token"]
-        travel(1.second)
-        newer = start(identifier)["challenge_token"]
-        superseded = status_answer(older)
-        Verification::Policy::MAX_ATTEMPTS.times do
-          post "/api/v1/auth/activation/verify", params: { challenge_token: newer, otp_code: "999999" }, as: :json
-        end
-        locked = status_answer(newer)
-        fresh = start(identifier)["challenge_token"]
-        expired = travel(Verification::Policy::CHALLENGE_LIFETIME + 1.second) { status_answer(fresh) }
-        [ superseded, locked, expired ]
-      end
-
-      expect(outcomes.first.map(&:last)).to eq(%w[otp.not_found otp.locked otp.not_found])
-      expect(outcomes.last).to eq(outcomes.first)
+  describe "account activation (retired 2026-12-27)" do
+    it "answers 404 with no-store and reads nothing" do
+      post "/api/v1/auth/activation/status", params: { challenge_token: "anything" }, as: :json
+      expect(response).to have_http_status(:not_found)
+      expect(response.headers["Cache-Control"]).to eq("no-store")
     end
   end
 
   # Every status answer is uncacheable, not only the 200 and OTP errors: a bad
   # or missing token, an unauthenticated call and a rate-limited one too.
   describe "never cached, whatever the outcome" do
-    status_paths = %w[/api/v1/auth/activation/status /api/v1/registration_requests/status
+    status_paths = %w[/api/v1/registration_requests/status
                       /api/v1/me/contact_verifications/status /api/v1/me/contact_changes/status]
 
     status_paths.each do |status_path|

@@ -1,0 +1,44 @@
+<% content_for :title, "#{t('account_invitations.admin.title')} — WorkPulse" %>
+<div class="admin-page">
+  <%= link_to t("forms.back"), admin_user_path(@user), class: "back-link" %>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title"><%= t("account_invitations.admin.title") %></h1>
+      <p class="page-subtitle"><%= t("account_invitations.admin.issued_for", name: @user.full_name) %></p>
+    </div>
+  </div>
+
+  <div class="alert alert-warning" role="status"><%= t("account_invitations.admin.shown_once") %></div>
+
+  <div class="form-card" data-controller="clipboard"
+       data-clipboard-copied-value="<%= t('account_invitations.admin.copied') %>"
+       data-clipboard-failed-value="<%= t('account_invitations.admin.copy_failed') %>">
+    <div class="form-group form-group--full">
+      <label class="form-label" for="account-invitation-link"><%= t("account_invitations.admin.link") %></label>
+      <input id="account-invitation-link" type="text" class="form-control" value="<%= @link %>" readonly dir="ltr"
+             autocomplete="off" data-clipboard-target="source">
+      <p class="form-hint"><%= t("account_invitations.admin.validity", time: l(@invitation.expires_at, format: :long)) %></p>
+    </div>
+    <div class="form-actions" style="flex-wrap: wrap;">
+      <button type="button" class="btn btn-primary" data-action="clipboard#copy"><%= t("account_invitations.admin.copy") %></button>
+      <% if @share.whatsapp_url %>
+        <%= link_to t("account_invitations.admin.whatsapp"), @share.whatsapp_url, class: "btn btn-secondary",
+              target: "_blank", rel: "noopener noreferrer" %>
+      <% end %>
+    </div>
+    <p class="form-hint" role="status" aria-live="polite" data-clipboard-target="status"></p>
+
+    <div class="form-group form-group--full">
+      <label class="form-label" for="account-invitation-message"><%= t("account_invitations.admin.message_label") %></label>
+      <textarea id="account-invitation-message" class="form-control" rows="4" readonly
+                dir="<%= @share.locale == 'ar' ? 'rtl' : 'ltr' %>" lang="<%= @share.locale %>"><%= @share.message %></textarea>
+      <p class="form-hint">
+        <%= @share.whatsapp_url ? t("account_invitations.admin.whatsapp_hint") : t("account_invitations.admin.whatsapp_unavailable") %>
+      </p>
+    </div>
+
+    <% if @user.email.blank? %>
+      <div class="alert alert-info" role="status"><%= t("account_invitations.admin.phone_only") %></div>
+    <% end %>
+  </div>
+</div>

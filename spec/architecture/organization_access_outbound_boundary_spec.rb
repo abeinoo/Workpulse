@@ -47,7 +47,7 @@ module ArchitectureSpecs
     # Owning domain of every model an Organization & Access model associates
     # with (module-boundaries.md §10).
     DOMAIN_OF = {
-      organization_access: %w[Branch User PermissionRole],
+      organization_access: %w[Branch User PermissionRole AccountInvitation],
       workforce: %w[Shift ShiftAssignment EmployeeRequest Department JobTitle EvaluationTemplate PerformanceReview
                     PerformanceObservation EmployeeInsuranceProfile],
       attendance_payroll: %w[AttendanceRecord PayrollPeriod PayrollEntry SalaryProfile Advance EmployeeObligation

@@ -58,6 +58,9 @@ module OrganizationAccess
       refuse!("the owner's account status cannot change") if attributes.key?("active") && user.persisted? && user.owner?
 
       user.assign_attributes(attributes)
+      # The acting administrator for the save hooks' audit entries (API session
+      # and account-invitation revocation on deactivation / contact change).
+      user.api_revocation_actor = actor if user.persisted?
       user
     end
 

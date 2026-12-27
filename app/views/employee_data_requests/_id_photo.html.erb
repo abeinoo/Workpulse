@@ -1,9 +1,10 @@
 <%# One ID card photo, streamed through the authorized document action (never a
     public Active Storage URL). Tapping opens a full-screen viewer with zoom and
     rotate so the card's text can be inspected on a phone.
-    locals: request, revision, side (:front / :back) %>
+    locals: side (:front / :back), and either src (the authorized document
+    URL) or request + revision (an Employee Add Request's revision) %>
 <% label = t("employee_data_requests.fields.id_#{side}") %>
-<% src   = document_employee_data_request_path(request, side: side, revision_id: revision.id) %>
+<% src   = local_assigns[:src] || document_employee_data_request_path(request, side: side, revision_id: revision.id) %>
 <figure class="edr-photo" data-controller="id-photo-viewer">
   <button type="button" class="edr-photo__thumb" data-action="id-photo-viewer#open"
           aria-label="<%= t("employee_data_requests.show.enlarge", label: label) %>">

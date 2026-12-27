@@ -420,7 +420,9 @@ The old value stays active until confirmation. Confirmation follows the order in
    - create the `registration_request` (`pending_review`, `expires_at` = now + 30 days).
 
    The answer is always **"Request submitted"** (D7), including when no row was created.
-4. **Review** (separate UI, `Admin::RegistrationRequestsController`, TQ-3):
+4. **Review** (`EmployeeDataRequests::JoinRequestsController` at `/employee_data_requests/join_requests/:id`, inside
+   the one Employee Add Requests list since 2026-12-25; the separate `/admin/registration_requests` page is gone and its
+   GET links redirect; TQ-3):
    - **Visibility:** the owner, or holders of `view_all_employee_requests` whose scope for it is `all_branches`.
    - **Approve** (`approve_employee_requests`):
      1. Lock the request.
@@ -434,8 +436,13 @@ The old value stays active until confirmation. Confirmation follows the order in
 5. **Jobs:** a daily job moves `pending_review` requests to `expired` after 30 days (D14).
 6. The new account finishes through §9.1.
 
-**Isolation from `EmployeeDataRequest` (D4).** Nothing in the EDR models, policies, services, controllers or views
-changes. Only the permission codes are reused.
+**Isolation from `EmployeeDataRequest` (D4).** The two remain separate aggregates, tables, policies and services; only
+the permission codes are reused. Since 2026-12-25 they share **one interface**: the Employee Add Requests list
+(`/employee_data_requests`) shows manager, self-service join and invite-link requests together through
+`EmployeeDataRequests::UnifiedList`, a read-only union of the two relations, each already scoped by its own policy
+(`EmployeeDataRequestPolicy::Scope`, `RegistrationRequestPolicy::Scope`). It never authorizes, approves or rejects: a
+registration request is still decided only by `RegistrationReview` under `RegistrationRequestPolicy`. Workforce →
+Organization & Access is the allowed direction; the identity workflows still never reach Workforce.
 
 ## 10. Invalidation (D16)
 
@@ -547,7 +554,7 @@ POST /api/v1/me/contact_changes/confirm       {challenge_token, otp_code}       
 | `Users::PasswordRecoveriesController` | `/users/password_recovery` |
 | `Users::RegistrationRequestsController` | `/join` |
 | `Profile::ContactsController` | `/profile/contacts` |
-| `Admin::RegistrationRequestsController` | Registration review |
+| `EmployeeDataRequests::JoinRequestsController` | Registration review (in Employee Add Requests) |
 | `Admin::RegistrationLinksController` | Registration link management |
 | `admin/users` | The `send_activation_invite` action |
 

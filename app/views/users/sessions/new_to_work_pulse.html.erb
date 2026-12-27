@@ -15,9 +15,6 @@
       <div class="auth-choice__actions">
         <%= link_to t("auth.new_to_work_pulse.join.set_up_account"), new_user_registration_path,
               class: "btn btn-secondary btn-block" %>
-        <% if @activation_available %>
-          <%= link_to t("otp.activation.link"), new_users_activation_path, class: "btn btn-ghost btn-block" %>
-        <% end %>
       </div>
     </section>
 

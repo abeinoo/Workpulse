@@ -11,22 +11,14 @@ en:
         email:
           subject: "Your 3asb verification code"
           body: "Your 3asb verification code is %{code}.\n\nIt is valid for %{minutes} minutes. If you did not request this code, you can safely ignore this email. Never share this code with anyone, including 3asb staff."
-      activation_invite:
-        sms:
-          body: "%{business} invited you to Work Pulse. Activate your account: %{url}"
-        whatsapp:
-          body: "%{business} invited you to Work Pulse. Activate your account here: %{url}"
-        email:
-          subject: "Activate your Work Pulse account"
-          body: "%{business} invited you to Work Pulse.\n\nActivate your account here: %{url}\n\nYou will receive a one-time code to confirm it is you."
       registration_approved:
         sms:
-          body: "%{business} approved your Work Pulse registration. Activate your account: %{url}"
+          body: "%{business} approved your Work Pulse registration. Your administrator will send you a link to activate your account."
         whatsapp:
-          body: "%{business} approved your Work Pulse registration. Activate your account here: %{url}"
+          body: "%{business} approved your Work Pulse registration. Your administrator will send you a link to activate your account."
         email:
           subject: "Your Work Pulse registration was approved"
-          body: "%{business} approved your registration.\n\nActivate your account here: %{url}\n\nYou will receive a one-time code to confirm it is you."
+          body: "%{business} approved your registration.\n\nYour administrator will send you a link to activate your account. When you open it, you will confirm your email address with a one-time code."
       contact_changed_notice:
         sms:
           body: "Your Work Pulse %{kind} was just changed. If this was not you, contact your administrator immediately."

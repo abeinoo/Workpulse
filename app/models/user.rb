@@ -157,6 +157,16 @@ class User < ApplicationRecord
   attr_accessor :api_revocation_actor
   after_save :revoke_api_sessions_on_account_change, unless: :previously_new_record?
 
+  # Account invitations: a deactivation or a change of the stored email or
+  # phone revokes every unfinished invitation in the saving transaction (an
+  # invitation is bound to the contacts stored when it was issued; the check
+  # at every use refuses anyway, this keeps the record and the admin view true).
+  # No `dependent:`: an invitation is security history, so its foreign key
+  # refuses deleting the user (DeleteUser answers :linked_records) — it is not
+  # one of the F-A5 employee-history associations.
+  has_many :account_invitations
+  after_save :revoke_account_invitations_on_account_change, unless: :previously_new_record?
+
   # Arbitrary, app-wide namespace key for the employee_code advisory lock, so it
   # never clashes with locks taken elsewhere. Paired with business_id below.
   EMPLOYEE_CODE_LOCK_NAMESPACE = 0x4543
@@ -218,9 +228,12 @@ class User < ApplicationRecord
   # D2: only a legacy (pre-OTP) or verified contact may recover an account.
   def contact_recoverable?(kind) = RECOVERABLE_CONTACT_STATES.include?(contact_status(kind))
 
-  # Pending registration: an account an administrator created without a
-  # password (activated by the employee; see Users::RegistrationService).
-  def pending_activation? = encrypted_password.blank?
+  # Pending activation: an account an administrator created (or a join
+  # request approval created) that its holder has not activated yet. Two ways
+  # out: an account invitation completed after the holder proved a stored
+  # contact (activated_at; OrganizationAccess::Identity::InvitationActivation),
+  # or a password set earlier (legacy registration, administrator reset).
+  def pending_activation? = activated_at.nil? && encrypted_password.blank?
 
   # For OrganizationAccess::Identity only: stage a contact value that a
   # one-time code has just proved (contact change), so this save stores it as
@@ -238,12 +251,10 @@ class User < ApplicationRecord
   # One-time grants (OTP §5.8): purpose-bound, 10 minutes, and bound to the
   # password hash, account status and contacts — so completing the grant (which
   # sets a password), a password change, deactivation or a contact change makes
-  # every outstanding grant invalid at once (single use, D16).
+  # every outstanding grant invalid at once (single use, D16). (The one-time-code
+  # activation grant was retired with that flow on 2026-12-27: accounts are
+  # activated through AccountInvitation.)
   generates_token_for :password_recovery, expires_in: 10.minutes do
-    [ encrypted_password.to_s, active, phone_number.to_s, email.to_s ]
-  end
-
-  generates_token_for :account_activation, expires_in: 10.minutes do
     [ encrypted_password.to_s, active, phone_number.to_s, email.to_s ]
   end
 
@@ -384,6 +395,20 @@ class User < ApplicationRecord
     return unless reason
 
     OrganizationAccess::ApiTokens::Revoker.revoke_all!(user_id: id, reason: reason, actor: api_revocation_actor || self)
+  end
+
+  def revoke_account_invitations_on_account_change
+    reason = :deactivated if saved_change_to_active? && !active?
+    reason ||= :contact_changed if CONTACT_KINDS.any? { |kind| saved_change_to_attribute?(kind) }
+    return unless reason
+
+    actor = api_revocation_actor
+    revoked = AccountInvitation.revoke_unfinished_for!(self, reason: reason, actor: actor)
+    return if revoked.empty?
+
+    # Fail-closed: the revocation commits only together with its audit entry.
+    OrganizationAccess::Identity::AccountInvitations.audit_revocation!(user: self, invitation_ids: revoked,
+                                                                       reason: reason, actor: actor || self)
   end
 
   def reset_changed_contact_trust

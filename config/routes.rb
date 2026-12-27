@@ -3,8 +3,10 @@ Rails.application.routes.draw do
     sessions: "users/sessions"
   }, skip: [ :passwords, :registrations ]
 
-  # Self-service registration is sign-up only (activating a pre-created account
-  # by its mobile number). Devise's account edit / update / destroy / cancel
+  # /users/sign_up no longer claims accounts (retired 2026-12-27: an existing
+  # account was claimable by its mobile number alone). It explains that an
+  # administrator's invitation activates an account; joining a business is
+  # /join (registration link / QR) and the 3asb directory. Devise's account edit / update / destroy / cancel
   # routes are not drawn: account fields change only through
   # OrganizationAccess::Accounts and deletion only through
   # OrganizationAccess::DeleteUser (BUG-051).
@@ -28,7 +30,9 @@ Rails.application.routes.draw do
   post "join/resend",    to: "users/registration_requests#resend",    as: :resend_join
   get  "join/submitted", to: "users/registration_requests#submitted", as: :join_submitted
 
-  # OTP account activation (flag account_activation; anonymous, session-held state).
+  # Retired 2026-12-27: the one-time-code account activation pages. Every
+  # action redirects to sign-in with a notice; accounts are activated through
+  # an administrator's invitation link (3asb /activate?invitation=…).
   scope "users", module: "users", as: "users" do
     resource :activation, only: %i[new create] do
       get   :verify
@@ -57,8 +61,28 @@ Rails.application.routes.draw do
       post "registration_requests/resend",    to: "registration_requests#resend"
       post "registration_requests/status",    to: "registration_requests#status"
       post "registration_requests/verify",    to: "registration_requests#verify"
+      # Business discovery + self-service join requests (public; flag registration).
+      get  "business_directory",                    to: "business_directory#index"
+      get  "business_directory/:id/logo",           to: "business_directory#logo", as: :business_directory_logo
+      post "business_join_requests/validate",       to: "business_join_requests#validate"
+      post "business_join_requests/submit",         to: "business_join_requests#submit"
+      post "business_join_requests",                to: "business_join_requests#create"
+      post "business_join_requests/resend",         to: "business_join_requests#resend"
+      post "business_join_requests/status",         to: "business_join_requests#status"
+      post "business_join_requests/verify",         to: "business_join_requests#verify"
 
-      # OTP account activation (public; flag account_activation).
+      # Account invitation activation (public; 2026-12-27;
+      # docs/architecture/account_invitations.md). Open → verify a stored
+      # contact (email code / Google) → activate → signed in.
+      post "auth/invitation/open",              to: "auth/invitations#open"
+      post "auth/invitation/email_code",        to: "auth/invitations#start_email_code"
+      post "auth/invitation/email_code/resend", to: "auth/invitations#resend_email_code"
+      post "auth/invitation/email_code/verify", to: "auth/invitations#verify_email_code"
+      post "auth/invitation/google",            to: "auth/invitations#verify_google"
+      post "auth/invitation/activate",          to: "auth/invitations#activate"
+
+      # Retired 2026-12-27 (one-time-code activation that set a password):
+      # every action answers 404; accounts are activated by invitation.
       post "auth/activation",          to: "auth/activations#create"
       post "auth/activation/resend",   to: "auth/activations#resend"
       post "auth/activation/status",   to: "auth/activations#status"
@@ -289,19 +313,28 @@ Rails.application.routes.draw do
 
   # ── Super Admin ───────────────────────────────────────────────────────────
   namespace :admin do
-    # OTP self-registration review and link / QR management (D3, D4, TQ-3).
-    resources :registration_requests, only: %i[index show] do
-      member do
-        post :approve
-        post :reject
-      end
-    end
+    # Self-registration review moved into Employee Add Requests (2026-12-25):
+    # old GET links (bookmarks, history) land on the unified list or the
+    # request's new page. Approve / reject exist only on the new page.
+    get "registration_requests", as: nil, to: redirect(status: 302) { |_params, request|
+      status = request.query_parameters["status"].presence_in(RegistrationRequest::STATUSES) || "pending_review"
+      "/employee_data_requests?#{{ status: status }.to_query}"
+    }
+    get "registration_requests/:id", as: nil, constraints: { id: /\d+/ },
+                                     to: redirect("/employee_data_requests/join_requests/%{id}", status: 302)
+    get "registration_requests/:id/document", as: nil, constraints: { id: /\d+/ }, to: redirect(status: 302) { |params, request|
+      side = request.query_parameters["side"].presence_in(%w[front back])
+      "/employee_data_requests/join_requests/#{params[:id]}/document#{"?side=#{side}" if side}"
+    }
+    # OTP self-registration link / QR management (D3) — opened from Employee Add Requests.
     resource :registration_link, only: %i[show] do
       post :rotate
       post :revoke
     end
-    # OTP activation invite for a pending employee (D5; flag account_activation).
-    post "users/:user_id/activation_invite", to: "activation_invites#create", as: :user_activation_invite
+    # Account invitation for an existing, pending employee (2026-12-27; replaces
+    # the one-time-code activation invite). create shows the link once.
+    post   "users/:user_id/account_invitation", to: "account_invitations#create",  as: :user_account_invitation
+    delete "users/:user_id/account_invitation", to: "account_invitations#destroy"
     root to: "dashboard#index"
 
     resource :settings, only: [ :show, :update ]
@@ -464,6 +497,19 @@ Rails.application.routes.draw do
 
   # Employee data submission ("طلب إضافة موظف") — personal data + ID photos
   # only; employment configuration happens on the employee after approval.
+  # Self-service join and invite-link requests (RegistrationRequest), reviewed
+  # inside the same experience; their own workflow and policy. Declared first so
+  # /employee_data_requests/join_requests/... never reaches the member routes below.
+  scope "employee_data_requests", module: "employee_data_requests", as: "employee_data_requests" do
+    resources :join_requests, only: :show, constraints: { id: /\d+/ } do
+      member do
+        post :approve
+        post :reject
+        # A directory applicant's ID photo (side=front|back): authorized, never cached.
+        get  :document
+      end
+    end
+  end
   resources :employee_data_requests, only: [ :index, :new, :create, :show, :edit, :update ] do
     member do
       patch :correct

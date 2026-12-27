@@ -51,10 +51,13 @@ module Api
       "auth/google_sessions"  => %w[create],
       "auth/google_tokens"    => %w[create],
       "auth/google_nonces"    => %w[create], # purpose=sign_in only, see #public_api_action?
-      "auth/activations"      => %w[create resend status verify complete],
+      "auth/activations"      => %w[create resend status verify complete], # retired: always 404
+      "auth/invitations"      => %w[open start_email_code resend_email_code verify_email_code verify_google activate],
       "auth/csrf_tokens"      => %w[show],
       "registration_links"    => %w[resolve],
-      "registration_requests" => %w[create resend status verify]
+      "registration_requests" => %w[create resend status verify],
+      "business_directory"    => %w[index logo],
+      "business_join_requests" => %w[validate submit create resend status verify]
     }.freeze
 
     # The phone sign-in endpoints, always in the realm, and what each one needs:

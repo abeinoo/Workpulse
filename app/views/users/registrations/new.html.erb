@@ -10,50 +10,14 @@
     <p class="auth-logo__tagline"><%= t("app_tagline") %></p>
   </div>
 
-  <div class="auth-card">
+  <div class="auth-card" id="account-activation-by-invitation">
     <h1 class="auth-card__title"><%= t("auth.register.title") %></h1>
     <p class="auth-card__subtitle"><%= t("auth.register.subtitle") %></p>
-
-    <%= render "users/shared/error_messages", resource: resource %>
-
-    <%= form_for(resource, as: resource_name, url: user_registration_path) do |f| %>
-
-      <div class="form-group">
-        <%= f.label :phone_number, t("auth.fields.mobile_number"), class: "form-label" %>
-        <%= f.telephone_field :phone_number,
-              value: @phone_number,
-              autofocus: true,
-              autocomplete: "tel",
-              inputmode: "tel",
-              class: "form-control",
-              placeholder: t("auth.fields.mobile_number_placeholder") %>
-      </div>
-
-      <div class="form-group">
-        <%= f.label :password, t("auth.fields.password"), class: "form-label" %>
-        <%= f.password_field :password,
-              autocomplete: "new-password",
-              class: "form-control",
-              placeholder: t("auth.fields.password_new_placeholder") %>
-      </div>
-
-      <div class="form-group">
-        <%= f.label :password_confirmation, t("auth.fields.password_confirmation"), class: "form-label" %>
-        <%= f.password_field :password_confirmation,
-              autocomplete: "new-password",
-              class: "form-control",
-              placeholder: t("auth.fields.password_confirmation_placeholder") %>
-      </div>
-
-      <%= f.submit t("auth.register.submit"), class: "btn btn-primary btn-lg btn-block" %>
-
-    <% end %>
+    <p><%= t("auth.register.invitation") %></p>
+    <p class="auth-choice__text--muted"><%= t("auth.register.join") %></p>
 
     <div class="auth-links">
-      <%= render "users/shared/links" %>
-      <% if OrganizationAccess::Identity::Flags.activation_offered? %>
-        <%= link_to t("otp.activation.link"), new_users_activation_path %>
-      <% end %>
+      <%= link_to t("auth.links.sign_in"), new_user_session_path %>
     </div>
   </div>
 
