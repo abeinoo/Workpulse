@@ -7,7 +7,7 @@
     <div class="page-header__actions">
       <%# Employee Data Export — UserPolicy#export? (export_employees). %>
       <% if @export_fields.present? %>
-        <%= render "export_dialog", fields: @export_fields, status: @status_filter %>
+        <%= render "export_dialog", fields: @export_fields, status: @status_filter, id_documents: @export_id_documents %>
       <% end %>
       <%# Direct employee creation — UserPolicy#create? (manage_employees), never
           the Employee Add Request permissions. %>

@@ -315,6 +315,8 @@ Rails.application.routes.draw do
       resources :api_sessions, only: [ :destroy ]
       collection do
         post :export
+        # National ID photos as one ZIP (UserPolicy#export_id_documents?).
+        post :export_id_documents
       end
       member do
         patch :transfer_ownership

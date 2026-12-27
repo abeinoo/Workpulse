@@ -34,6 +34,10 @@ gem "roo-xls"
 # Write .xlsx workbooks for report exports
 gem "caxlsx"
 
+# Write ZIP archives (National ID photo export, Employee::Export::IdDocumentExporter).
+# Already in the bundle through caxlsx / roo; declared directly because the app uses it.
+gem "rubyzip", "~> 3.0", require: "zip"
+
 # Render HTML views to PDF via headless Chrome, for report exports
 gem "grover"
 

@@ -74,6 +74,9 @@ RSpec.describe "Role Edit — permission group All toggle", type: :system do
     expect(all_toggle("employees")).not_to be_checked
 
     find("[data-testid='group-select-all-employees']").click
+    # 2026-12-24: with export_employee_id_documents the area enables 10 permissions
+    # (its 9 + View Payroll, required by View Salary History) — the 10+ confirmation.
+    accept_role_confirm
     expect(checked("employees")).to match_array(PermissionRole::PERMISSION_GROUPS[:employees])
     find("[data-testid='group-deselect-all-employees']").click
     expect(checked("employees")).to be_empty

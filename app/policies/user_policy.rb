@@ -48,6 +48,11 @@ class UserPolicy < ApplicationPolicy
 
   def export?          = can?(:export_employees) && index?
   def export_identity? = export? && can?(:export_employee_identity)
+  # National ID photo export (Employee::Export::IdDocumentExporter) — a
+  # collection gate, same rows as the data export. Its own grant, never implied
+  # by export_employees: the photos show the National ID number, so the number
+  # grant is required too (PERMISSION_DEPENDENCIES, re-checked here).
+  def export_id_documents? = export_identity? && can?(:export_employee_id_documents)
 
   def permitted_attributes
     attributes = PROFILE_ATTRIBUTES.dup

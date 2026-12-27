@@ -2305,3 +2305,24 @@ here only so its stable ID and history are kept.
   (BUG-086)": SMS enabled but not live (immediate rejection, and transient retries exhausted) and SMS breaker open.
   The three examples failed 3/3 against the previous job and pass after the fix; the fallback, job and cap-race specs
   pass (37 examples, 0 failures).
+
+## BUG-087 — Signed-out request to `/admin/users` answers 500 instead of redirecting to sign-in
+
+* **Source:** dev end-to-end verification of the National ID photo export. **Discovered:** 2026-12-24.
+  **Status:** Open. **Priority:** Low. **Evidence:** Confirmed (development server).
+* **Domain / files:** Organization & Access / Workforce — `app/controllers/admin/users_controller.rb`
+  (`include ActiveStorage::Streaming`, which includes `ActionController::Live`).
+* **Observed:** `curl http://localhost:3000/admin/users` without a session → `500`, log
+  `UncaughtThrowError (uncaught throw :warden)`. `/admin/branches` (no Live) → `302` to `/users/sign_in`.
+* **Expected vs actual:** every admin page redirects a signed-out visitor to sign-in; this controller's actions run in
+  Live's own thread, so Devise's `throw :warden` from `authenticate_user!` cannot reach Warden's `catch` in the
+  middleware.
+* **Impact:** fails closed — nothing is shown or exported — but a signed-out user (expired session) sees an error page
+  instead of the sign-in screen on Employees, Employee pages and the exports. Predates the photo export; the request
+  specs do not reproduce it (Live does not use a separate thread in the test environment).
+* **Deferral reason:** not part of the photo-export change; changing how the Employees controller streams affects
+  every action of it.
+* **Recommended fix:** keep Live only where streaming is needed — move `national_id` and `export_id_documents` to a
+  small dedicated controller that includes `ActiveStorage::Streaming`, or authenticate before Live spawns its thread.
+* **Regression test:** a development/production-like request (Live threading on) to `/admin/users` signed out →
+  redirect to sign-in.

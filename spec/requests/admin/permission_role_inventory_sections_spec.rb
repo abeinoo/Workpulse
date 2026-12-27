@@ -49,7 +49,7 @@ RSpec.describe "Role Edit — inventory display sections (P6.1)", type: :request
       expect(PermissionRole::PERMISSION_GROUPS.keys).to include(:inventory, :stock_issues, :stock_transfers)
       expect(catalogue.size).to eq(41)
       expect(catalogue - PermissionRole::ALL_PERMISSIONS).to be_empty
-      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(161) # + self_approve_stock_transfers (DEC-1)
+      expect(PermissionRole::ALL_PERMISSIONS.size).to eq(162) # + self_approve_stock_transfers (DEC-1), + export_employee_id_documents
     end
 
     it "keeps manage_stock_transfers last in Stock Transfers" do

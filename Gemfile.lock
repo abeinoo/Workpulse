@@ -524,6 +524,7 @@ DEPENDENCIES
   rspec-rails
   rubocop-rails-omakase
   ruby-vips (~> 2.3)
+  rubyzip (~> 3.0)
   selenium-webdriver
   shoulda-matchers
   solid_cable
