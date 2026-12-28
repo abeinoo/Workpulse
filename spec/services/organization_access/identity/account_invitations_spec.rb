@@ -57,6 +57,15 @@ RSpec.describe OrganizationAccess::Identity::AccountInvitations do
       .to eq([ first.invitation.id ])
   end
 
+  it "reports how many invitations a new one replaced (none for the first), never a token of the old one" do
+    first = service.issue!(actor: admin, user_id: pending.id).record
+    second = service.issue!(actor: admin, user_id: pending.id).record
+    expect(first.replaced_count).to eq(0)
+    expect(second.replaced_count).to eq(1)
+    expect(second.to_h.keys).to contain_exactly(:invitation, :token, :replaced_count)
+    expect(second.token).not_to eq(first.token)
+  end
+
   it "refuses registered, activated, inactive and own accounts, and accounts of another business" do
     registered = create(:user, business: business, password: "secret-pass-1", password_confirmation: "secret-pass-1")
     activated = create(:user, :unregistered, business: business).tap { |u| u.update_column(:activated_at, Time.current) }

@@ -1,5 +1,8 @@
 <%# Account invitation (2026-12-27): issue / revoke the activation link of a
-    pending account. The link itself is shown once, on the issue response. %>
+    pending account. The link itself is shown once, on the issue response; it
+    is never stored, so an open invitation shows its state and expiry and the
+    only way to get a copyable link again is "Generate a new link & Copy",
+    which cancels the current one. %>
 <div class="data-list__item" id="account-invitation">
   <dt class="data-list__label"><%= t("account_invitations.admin.box_title") %></dt>
   <dd class="data-list__value">

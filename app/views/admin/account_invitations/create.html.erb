@@ -8,9 +8,12 @@
     </div>
   </div>
 
+  <% if @replaced_previous %>
+    <div class="alert alert-info" role="status" id="account-invitation-replaced"><%= t("account_invitations.admin.previous_revoked") %></div>
+  <% end %>
   <div class="alert alert-warning" role="status"><%= t("account_invitations.admin.shown_once") %></div>
 
-  <div class="form-card" data-controller="clipboard"
+  <div class="form-card" data-controller="clipboard" data-clipboard-auto-value="true"
        data-clipboard-copied-value="<%= t('account_invitations.admin.copied') %>"
        data-clipboard-failed-value="<%= t('account_invitations.admin.copy_failed') %>">
     <div class="form-group form-group--full">

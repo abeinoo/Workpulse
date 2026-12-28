@@ -11,12 +11,15 @@ module OrganizationAccess
     # bound to the contacts stored right now, and a fail-closed audit entry.
     #
     # The plain token exists only in the returned Issued value: the caller
-    # shows it once and never stores, logs or redirects with it.
+    # shows it once and never stores, logs or redirects with it. Issued also
+    # says how many unfinished invitations the new one replaced (revoked as
+    # superseded), so the caller can tell the administrator the old link no
+    # longer works — an issued link can never be shown again.
     class AccountInvitations
       include AuditLoggable
 
       Result = Struct.new(:ok, :record, :error, keyword_init: true) { def ok? = ok }
-      Issued = Data.define(:invitation, :token)
+      Issued = Data.define(:invitation, :token, :replaced_count)
 
       TOKEN_BYTES = 32
 
@@ -36,6 +39,7 @@ module OrganizationAccess
       def issue!(actor:, user_id:, now: Time.current)
         token = SecureRandom.urlsafe_base64(TOKEN_BYTES)
         invitation = nil
+        replaced_count = 0
         User.transaction do
           user = User.where(business_id: actor.business_id).lock.find(user_id)
           return failure(:not_eligible) unless issuable?(actor, user)
@@ -56,8 +60,9 @@ module OrganizationAccess
                      metadata: { user_id: user.id, expires_at: invitation.expires_at.iso8601,
                                  contacts: User::CONTACT_KINDS.select { |kind| user.public_send(kind).present? },
                                  superseded_invitation_ids: superseded.map(&:id) }.compact_blank)
+          replaced_count = superseded.size
         end
-        Result.new(ok: true, record: Issued.new(invitation: invitation, token: token))
+        Result.new(ok: true, record: Issued.new(invitation: invitation, token: token, replaced_count: replaced_count))
       rescue ActiveRecord::RecordNotFound
         failure(:not_eligible)
       rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid, AuditLoggable::AuditWriteFailed

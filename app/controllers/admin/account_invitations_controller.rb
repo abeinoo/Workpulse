@@ -3,7 +3,10 @@
 #
 #   POST   /admin/users/:user_id/account_invitation — issue a new link (supersedes
 #          the open one) and show it ONCE on this response, with a copy button
-#          and a WhatsApp message the administrator sends by hand;
+#          (the page also tries to copy it at once) and a WhatsApp message the
+#          administrator sends by hand; when it replaced a link, the page says
+#          the previous one no longer works (a link is never shown again, so
+#          "Generate a new link & Copy" is the way to get a copyable link);
 #   DELETE /admin/users/:user_id/account_invitation — revoke the open link.
 #
 # The link is never stored, flashed, logged or put in a redirect: the page is
@@ -23,6 +26,7 @@ class Admin::AccountInvitationsController < Admin::BaseController
     return redirect_to(admin_user_path(@user), alert: t("account_invitations.admin.errors.#{result.error}")) unless result.ok?
 
     @invitation = result.record.invitation
+    @replaced_previous = result.record.replaced_count.positive?
     @link = OrganizationAccess::Identity::PublicUrls.invitation_url(result.record.token)
     @share = AccountInvitationsHelper::Share.for(user: @user, link: @link)
     render :create
