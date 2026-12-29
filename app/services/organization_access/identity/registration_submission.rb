@@ -67,9 +67,12 @@ module OrganizationAccess
 
       # `business` comes from OrganizationAccess::BusinessDirectory.find (an
       # active business named by a signed directory id), never from free input.
+      # Every directory step asks OrganizationAccess::JoinRequestIntake.accepting?
+      # (the business's own decision + the platform's prerequisites); a business
+      # that does not accept requests is refused as :not_accepting.
       def start_directory(business:, identifier:, channel:, locale: I18n.locale)
         return failure(:unavailable) unless self.class.directory_contact_verification?
-        return failure(:unavailable) unless business&.active? && self.class.available?(business)
+        return failure(:not_accepting) unless JoinRequestIntake.accepting?(business)
 
         issue_code(business, identifier, channel, locale)
       end
@@ -112,6 +115,8 @@ module OrganizationAccess
 
         business = Business.find_by(id: payload["business_id"])
         return failure(:not_found) unless business&.active?
+        # Switched off after the code was sent: no new request.
+        return failure(:not_accepting) unless JoinRequestIntake.accepting?(business)
 
         profile = build_profile(business, profile_params)
         return Result.new(ok: false, error: :profile_invalid, record: profile) unless profile_matches_contact?(profile, business, payload)
@@ -139,7 +144,7 @@ module OrganizationAccess
       # an active business), never from free input; it is written once, here.
       def submit_directory(business:, profile_params:, ip_address: nil)
         return failure(:unavailable) if self.class.directory_contact_verification?
-        return failure(:unavailable) unless business&.active? && self.class.available?(business)
+        return failure(:not_accepting) unless JoinRequestIntake.accepting?(business)
 
         profile = build_profile(business, profile_params)
         profile.valid?
@@ -150,10 +155,19 @@ module OrganizationAccess
         end
         return Result.new(ok: false, error: :profile_invalid, record: profile) if profile.errors.any?
 
+        accepted = false
         RegistrationRequest.transaction do
+          # Read the decision again under a share lock of the business row, so
+          # a request is never created after a concurrent "off" has committed
+          # (JoinRequestIntakeSetting writes under the row lock).
+          raise ActiveRecord::Rollback unless JoinRequestIntake.accepting?(Business.lock("FOR SHARE").find_by(id: business.id))
+
+          accepted = true
           RegistrationRequest.connection.execute(RegistrationRequest.sanitize_sql_array([ DIRECTORY_LOCK, business.id ]))
           create_unverified_unless_duplicate(business, destination, profile, ip_address)
         end
+        return failure(:not_accepting) unless accepted
+
         Result.new(ok: true, record: :submitted)
       end
 
@@ -161,7 +175,7 @@ module OrganizationAccess
       # stored and no code is involved. Lets the form report field errors
       # before the applicant reaches the code step.
       def validate_profile(business:, profile_params:)
-        return failure(:unavailable) unless business&.active? && self.class.available?(business)
+        return failure(:not_accepting) unless JoinRequestIntake.accepting?(business)
 
         profile = build_profile(business, profile_params)
         # The ID photos are uploaded once, with the code; this step checks

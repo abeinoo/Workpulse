@@ -18983,3 +18983,10 @@ body:has(.role-editor-page) .pwa-banner { display: none; }
 .app-menu__row-icon { display: inline-flex; flex-shrink: 0; color: var(--text-2); }
 .app-menu__row-label { flex: 1 1 auto; min-width: 0; }
 .app-menu__row-chevron { display: inline-flex; flex-shrink: 0; color: var(--text-3); }
+
+/* Employee Join Requests setting (admin/join_request_settings/_card): its own
+   card below the Settings form and on the registration link page. */
+.join-request-setting { margin-top: var(--space-6); }
+.join-request-setting__switch { margin-top: var(--space-3); gap: var(--space-3); font-size: var(--text-base); color: var(--text-1); }
+.join-request-setting__label { font-weight: 600; }
+.join-request-setting__status { margin: var(--space-2) 0 0; }

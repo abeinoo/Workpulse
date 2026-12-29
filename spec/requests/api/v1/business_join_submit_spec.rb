@@ -93,7 +93,7 @@ RSpec.describe "API direct join request without contact verification", type: :re
     closed = create(:business, name: "Closed")
     submit_join(closed)
     expect(response).to have_http_status(:unprocessable_content)
-    expect(join_json.dig("error", "details", 0, "code")).to eq("otp.unavailable")
+    expect(join_json.dig("error", "details", 0, "code")).to eq("join_request.not_accepting")
     expect(RegistrationRequest.count).to eq(0)
   end
 

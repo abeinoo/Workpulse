@@ -17,6 +17,12 @@ class RegistrationRequestPolicy < ApplicationPolicy
   # Registration link / QR management: who may approve may invite applicants.
   def manage_links? = reviewer? && can?(:approve_employee_requests)
 
+  # Whether the business accepts employee join requests from the 3asb
+  # directory (Business#accepts_join_requests?): the owner, or an
+  # administrator explicitly given the same rights as for the registration
+  # link — the people who decide the requests decide whether they may arrive.
+  def manage_intake? = manage_links?
+
   class Scope < Scope
     def resolve
       return scope.none unless RegistrationRequestPolicy.new(user, RegistrationRequest).index?

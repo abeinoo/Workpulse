@@ -331,6 +331,9 @@ Rails.application.routes.draw do
       post :rotate
       post :revoke
     end
+    # "Accept Employee Join Requests" (2026-12-28): the business's own decision
+    # for the 3asb directory; shown on Settings and on the registration link page.
+    resource :join_request_setting, only: %i[update]
     # Account invitation for an existing, pending employee (2026-12-27; replaces
     # the one-time-code activation invite). create shows the link once.
     post   "users/:user_id/account_invitation", to: "account_invitations#create",  as: :user_account_invitation

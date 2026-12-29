@@ -1,0 +1,17 @@
+en:
+  # "Accept Employee Join Requests" (2026-12-28): the business's own decision for the 3asb directory.
+  join_request_settings:
+    title: "Employee Join Requests"
+    description: "Control whether employees can find your business and submit requests to join your team."
+    toggle: "Accept Employee Join Requests"
+    status_on: "Accepting requests"
+    status_off: "Not accepting requests"
+    hint: "When this is off, your business still appears in the 3asb directory as “Not accepting requests” and no new request can be sent. Requests already sent stay in Employee Add Requests for review."
+    save: "Save"
+    saved_on: "Employee join requests are on. Employees can now send your business a join request from 3asb."
+    saved_off: "Employee join requests are off. No new requests can be sent; requests already sent are unchanged."
+    failed: "The setting could not be saved, so nothing was changed. Try again; if it keeps failing, contact support."
+    not_ready: "Your business accepts requests, but 3asb can't take them right now because of a system configuration that is not yours to change. Contact support."
+  api:
+    business_join_requests:
+      not_accepting: "This business isn't accepting join requests right now."

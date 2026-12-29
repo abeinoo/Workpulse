@@ -1,0 +1,31 @@
+<%# "Accept Employee Join Requests" (2026-12-28). Locals: business, return_to ("settings" | "registration_link").
+    Rendered only for those RegistrationRequestPolicy#manage_intake? allows. The business's own decision only:
+    no OTP switch or messaging setting is shown or changed here. %>
+<% on = business.accepts_join_requests? %>
+<section class="form-card join-request-setting" aria-labelledby="join-request-setting-title" data-testid="join-request-setting">
+  <h2 class="section-title" id="join-request-setting-title"><%= t("join_request_settings.title") %></h2>
+  <p class="form-hint"><%= t("join_request_settings.description") %></p>
+
+  <%= form_with url: admin_join_request_setting_path, scope: :join_request_setting, method: :patch, data: { turbo: false } do |f| %>
+    <%= hidden_field_tag :return_to, return_to %>
+    <div class="form-group">
+      <label class="role-switch join-request-setting__switch" for="join_request_setting_accepting">
+        <%= f.check_box :accepting, { checked: on, role: "switch", class: "role-switch__input", id: "join_request_setting_accepting",
+                                      aria: { describedby: "join-request-setting-status join-request-setting-hint" } }, "1", "0" %>
+        <span class="join-request-setting__label"><%= t("join_request_settings.toggle") %></span>
+      </label>
+      <p class="join-request-setting__status" id="join-request-setting-status" data-testid="join-request-setting-status">
+        <span class="badge <%= on ? 'badge-success' : 'badge-neutral' %>"><%= t(on ? "join_request_settings.status_on" : "join_request_settings.status_off") %></span>
+      </p>
+      <p class="form-hint" id="join-request-setting-hint"><%= t("join_request_settings.hint") %></p>
+    </div>
+
+    <% if on && !OrganizationAccess::JoinRequestIntake.technically_ready?(business) %>
+      <div class="alert alert-info" role="status" data-testid="join-request-setting-not-ready"><%= t("join_request_settings.not_ready") %></div>
+    <% end %>
+
+    <div class="form-actions">
+      <%= f.submit t("join_request_settings.save"), class: "btn btn-primary", data: { testid: "join-request-setting-save" } %>
+    </div>
+  <% end %>
+</section>

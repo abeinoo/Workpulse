@@ -8,6 +8,8 @@
     </div>
   </div>
 
+  <%= render "admin/join_request_settings/card", business: current_user.business, return_to: "registration_link" %>
+
   <% unless @available %>
     <div class="alert alert-info" role="status"><%= t("registration.links.unavailable") %></div>
   <% end %>

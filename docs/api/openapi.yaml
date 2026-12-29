@@ -740,7 +740,10 @@ components:
         branch_count: { type: integer, description: Active branches. }
         accepting_requests:
           type: boolean
-          description: Whether the business currently accepts self-service join requests (its registration flow is on).
+          description: >-
+            Whether the business currently accepts join requests from the directory: its own "Accept Employee Join
+            Requests" setting, and the platform prerequisites (none while contact verification is off). validate,
+            submit and the code route refuse the same businesses (422 join_request.not_accepting).
         logo_url:
           type: [string, "null"]
           description: Same-origin path of the logo (getBusinessDirectoryLogo), or null when there is none.
@@ -1291,8 +1294,8 @@ paths:
       description: >-
         200 {valid:true}, or 422 validation_failed with one detail per invalid field (details[].field is a
         JoinRequestProfile property, or id_front / id_back when photos are sent). Never reveals whether a phone
-        number or national ID already belongs to an account. 404 for an unknown business id; 422 otp.unavailable when
-        the business does not accept join requests. Rate limit: 30 per 15 minutes per IP.
+        number or national ID already belongs to an account. 404 for an unknown business id; 422 business_rule_violation
+        with details[].code join_request.not_accepting when the business does not accept join requests. Rate limit: 30 per 15 minutes per IP.
       requestBody:
         required: true
         content:
@@ -1318,7 +1321,8 @@ paths:
         TEMPORARY (2026-12-25, while one-time-code delivery is not operational): stands in for
         createBusinessJoinRequest + verifyBusinessJoinRequest, which answer 404 meanwhile (and this one answers 404
         once contact verification is back). multipart/form-data. business_id is the directory id from
-        searchBusinessDirectory (404 when unknown, 422 otp.unavailable when the business is not accepting requests).
+        searchBusinessDirectory (404 when unknown; 422 join_request.not_accepting when the business is not accepting requests, also when it
+        was switched off after the search).
         The employee information and both ID photos are validated (422 validation_failed, details per field as
         validateBusinessJoinProfile, including id_front / id_back; phone_number is required, email optional). The
         request is created with NO verified contact. 202 {status:"submitted"} whether or not a new request was
@@ -1363,8 +1367,8 @@ paths:
       description: >-
         DISABLED (404) while contact verification is off (2026-12-25; see submitBusinessJoinRequest).
         The business is the directory id; it is bound into the returned challenge token and cannot change afterwards.
-        Exactly one of phone_number / email. 404 for an unknown business id; 422 otp.unavailable when the business does
-        not accept join requests. CAPTCHA threshold and rate limits as for registration through a link.
+        Exactly one of phone_number / email. 404 for an unknown business id; 422 join_request.not_accepting when the
+        business does not accept join requests. CAPTCHA threshold and rate limits as for registration through a link.
       requestBody:
         required: true
         content:

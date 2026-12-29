@@ -3,7 +3,8 @@ module OrganizationAccess
   # finds it without an invite link (business discovery, 2026-12-25).
   #
   # Every active business is listed, also those not accepting join requests
-  # (`accepting_requests` says which). Only these public fields leave this
+  # (`accepting_requests` says which: JoinRequestIntake.accepting?, the same
+  # rule validate and submit enforce). Only these public fields leave this
   # module: an opaque business id, the display name, whether a logo exists,
   # the number of active branches, and accepting_requests. Nothing about
   # employees, contacts, owners or configuration.
@@ -47,7 +48,7 @@ module OrganizationAccess
       businesses.map do |business|
         Entry.new(public_id: public_id(business), name: business.name,
                   logo: public_logo?(business), branch_count: counts.fetch(business.id, 0),
-                  accepting_requests: Identity::RegistrationSubmission.available?(business))
+                  accepting_requests: JoinRequestIntake.accepting?(business))
       end
     end
 

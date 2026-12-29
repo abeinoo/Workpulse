@@ -145,6 +145,9 @@ module ArchitectureTools
       # UI lives in Employee Add Requests (Workforce, consolidated 2026-12-25).
       [ %r{\Aapp/controllers/admin/registration_links_controller\.rb\z}, OA ],
       [ %r{\Aapp/views/admin/registration_links/}, OA ],
+      # "Accept Employee Join Requests" (2026-12-28): the business's own directory decision.
+      [ %r{\Aapp/controllers/admin/join_request_settings_controller\.rb\z}, OA ],
+      [ %r{\Aapp/views/admin/join_request_settings/}, OA ],
       [ %r{\Aapp/views/admin/account_invitations/}, OA ], # one-time invitation link page (2026-12-27)
       [ %r{\Aapp/controllers/api/v1/registration_(links|requests)_controller\.rb\z}, OA ],
       # Business discovery + self-service join requests (2026-12-25): public directory and join endpoints.

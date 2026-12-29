@@ -62,7 +62,7 @@ module Api
         return render_api_success({ valid: true }) if result.ok?
         return render_validation_errors(result.record) if result.error == :profile_invalid
 
-        render_otp_failure(result)
+        render_join_failure(result)
       end
 
       def submit
@@ -78,7 +78,7 @@ module Api
         return render_api_success({ status: "submitted" }, status: :accepted) if result.ok?
         return render_validation_errors(result.record) if result.error == :profile_invalid
 
-        render_otp_failure(result)
+        render_join_failure(result)
       end
 
       def create
@@ -92,7 +92,7 @@ module Api
 
         result = submission.start_directory(business: business, identifier: identifier,
                                             channel: params[:channel].presence, locale: I18n.locale)
-        return render_otp_failure(result) unless result.ok?
+        return render_join_failure(result) unless result.ok?
 
         token = SUBMISSION.directory_token(handle: result.record, business: business, identifier: identifier)
         render_api_success(otp_handle_payload(result.record, challenge_token: token), status: :accepted)
@@ -125,12 +125,22 @@ module Api
         return render_api_success({ status: "submitted" }, status: :accepted) if result.ok?
         return render_validation_errors(result.record) if result.error == :profile_invalid
 
-        render_otp_failure(result)
+        render_join_failure(result)
       end
 
       private
 
       def submission = SUBMISSION.new
+
+      # The business does not accept join requests (its own setting,
+      # OrganizationAccess::JoinRequestIntake): a business-rule refusal with its
+      # own detail code, never an OTP reason. Everything else as before.
+      def render_join_failure(result)
+        return render_otp_failure(result) unless result.error == :not_accepting
+
+        render_api_error(:business_rule_violation, message: I18n.t("api.business_join_requests.not_accepting"),
+                                                   details: [ { code: "join_request.not_accepting" } ])
+      end
 
       def require_contact_verification_route
         render_api_error(:not_found) unless SUBMISSION.directory_contact_verification?

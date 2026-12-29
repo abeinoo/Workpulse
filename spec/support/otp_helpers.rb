@@ -29,9 +29,19 @@ end
 
 # Self-registration fixtures (OTP P6).
 module OtpRegistrationHelpers
+  # A business accepting requests by both routes: the registration link (OTP
+  # switches) and the 3asb directory (its own "Accept Employee Join Requests").
   def registration_business(**attrs)
     business = create(:business, phone_country: "EG", **attrs)
     enable_otp_flow(business, :registration, :account_activation)
+    accept_join_requests(business)
+  end
+
+  # The business's own directory decision only (no OTP switch).
+  def accept_join_requests(business, value = true)
+    business.assign_join_requests_setting(value)
+    business.save!
+    business
   end
 
   def registration_reviewer(business, *extra, scope: "all_branches")

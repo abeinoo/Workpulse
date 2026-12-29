@@ -42,7 +42,7 @@ RSpec.describe "API self-service join requests (business directory)", type: :req
     it "refuses a business that is not accepting join requests, and an unknown id" do
       closed = create(:business, phone_country: "EG")
       post "/api/v1/business_join_requests/validate", params: { business_id: directory_id(closed), profile: { full_name: "A B" } }, as: :json
-      expect(join_json.dig("error", "details", 0, "code")).to eq("otp.unavailable")
+      expect(join_json.dig("error", "details", 0, "code")).to eq("join_request.not_accepting")
 
       post "/api/v1/business_join_requests/validate", params: { business_id: business.id.to_s, profile: {} }, as: :json
       expect(response).to have_http_status(:not_found)
@@ -73,7 +73,7 @@ RSpec.describe "API self-service join requests (business directory)", type: :req
         closed = create(:business, phone_country: "EG")
         start_join(closed, phone_number: "01001234567")
         expect(response).to have_http_status(:unprocessable_content)
-        expect(join_json.dig("error", "details", 0, "code")).to eq("otp.unavailable")
+        expect(join_json.dig("error", "details", 0, "code")).to eq("join_request.not_accepting")
       end
 
       it "uses the same answer whether or not the contact already has an account" do

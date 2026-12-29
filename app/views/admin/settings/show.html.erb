@@ -389,4 +389,9 @@
 
   <% end %>
 
+  <%# ── Employee Join Requests (its own form and audited writer) ───── %>
+  <% if policy(RegistrationRequest).manage_intake? %>
+    <%= render "admin/join_request_settings/card", business: @business, return_to: "settings" %>
+  <% end %>
+
 </div>

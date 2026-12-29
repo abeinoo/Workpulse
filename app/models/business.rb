@@ -286,6 +286,24 @@ class Business < ApplicationRecord
                                            QUICK_ISSUE_ENABLED_SETTING => quick_issue_enabled)
   end
 
+  # Employee join requests (2026-12-28): the business's own decision whether
+  # employees may send it a join request through the 3asb business directory.
+  # A business operational preference, independent of the OTP flow switches
+  # (otp_flows) and of messaging. Off unless a stored JSON true (no existing
+  # business is switched on implicitly). Written only through the audited
+  # OrganizationAccess::JoinRequestIntakeSetting, protected from every other
+  # settings save like the keys above. OrganizationAccess::JoinRequestIntake
+  # is the one reader that decides whether the business accepts requests.
+  JOIN_REQUESTS_SETTING = "accept_join_requests".freeze
+
+  def accepts_join_requests? = (settings || {})[JOIN_REQUESTS_SETTING] == true
+
+  # For OrganizationAccess::JoinRequestIntakeSetting only.
+  def assign_join_requests_setting(accepting)
+    @join_requests_write = true
+    self.settings = (settings || {}).merge(JOIN_REQUESTS_SETTING => (accepting == true))
+  end
+
 private
 
 # Applies only the settings keys THIS copy changed onto the stored hash, read
@@ -308,6 +326,9 @@ def merge_settings_onto_stored
   unless @otp_flows_write
     stored.key?(OTP_FLOWS_SETTING) ? merged[OTP_FLOWS_SETTING] = stored[OTP_FLOWS_SETTING] : merged.delete(OTP_FLOWS_SETTING)
   end
+  unless @join_requests_write
+    stored.key?(JOIN_REQUESTS_SETTING) ? merged[JOIN_REQUESTS_SETTING] = stored[JOIN_REQUESTS_SETTING] : merged.delete(JOIN_REQUESTS_SETTING)
+  end
   self.settings = merged
 end
 
@@ -318,11 +339,13 @@ def drop_unauthorized_workflow_settings
 
   self.settings = settings.except(*STOCK_ISSUE_WORKFLOW_SETTINGS) unless @stock_issue_workflow_write
   self.settings = settings.except(OTP_FLOWS_SETTING) unless @otp_flows_write
+  self.settings = settings.except(JOIN_REQUESTS_SETTING) unless @join_requests_write
 end
 
 def finish_workflow_settings_write
   @stock_issue_workflow_write = false
   @otp_flows_write = false
+  @join_requests_write = false
 end
 
 def attendance_setting(key)
