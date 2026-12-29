@@ -109,6 +109,39 @@ RSpec.describe Deployment::WhatsappReadiness do
     expect(checks["meta template ar expiry"].status).to eq(:warn)
   end
 
+  it "checks a separate approved template per locale, one request per template name" do
+    configured!
+    allow(Messaging::Config).to receive(:provider).with("meta_whatsapp").and_return(
+      api_version: "v27.0",
+      templates: { verification_code: { languages: { en: { name: "workpulse_login_otp", language: "en" },
+                                                     ar: { name: "workpulse_ar_login_otp", language: "ar" } } } }
+    )
+    expiry = [ { "type" => "FOOTER", "code_expiration_minutes" => 10 } ]
+    templates = [
+      { "name" => "workpulse_login_otp", "language" => "en", "status" => "APPROVED", "category" => "AUTHENTICATION",
+        "components" => expiry },
+      { "name" => "workpulse_ar_login_otp", "language" => "ar", "status" => "APPROVED", "category" => "AUTHENTICATION",
+        "components" => expiry },
+      { "name" => "workpulse_login_otp", "language" => "ar", "status" => "REJECTED", "category" => "AUTHENTICATION",
+        "components" => expiry }
+    ]
+    names = []
+    meta = graph(templates: templates)
+    recording = lambda do |request|
+      names << Rack::Utils.parse_query(request.uri.query)["name"] if request.uri.path.end_with?("/message_templates")
+      meta.call(request)
+    end
+    checks = by_name(adapter.with_transport(recording) { described_class.report(remote: true) })
+
+    expect(names).to eq(%w[workpulse_login_otp workpulse_ar_login_otp])
+    expect(checks["template verification_code"]).to have_attributes(
+      status: :pass, detail: "en→workpulse_login_otp (en), ar→workpulse_ar_login_otp (ar)"
+    )
+    expect(checks["meta template en (en)"].status).to eq(:pass)
+    expect(checks["meta template ar (ar)"].status).to eq(:pass)
+    expect(checks["meta template ar expiry"]).to have_attributes(status: :pass, detail: "10 minutes")
+  end
+
   it "makes no remote request outside production" do
     configured!
     allow(adapter).to receive(:network_allowed?).and_return(false)

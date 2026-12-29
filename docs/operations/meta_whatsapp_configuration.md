@@ -51,15 +51,20 @@ shared:
       api_version:                        # e.g. "v27.0" — to be approved
       templates:
         verification_code:
-          name: workpulse_verification_code   # approved AUTHENTICATION template (copy-code button), 2026-12-21
-          languages:                          # application locale → Meta language code; every locale required
-            en: en_US
-            ar: ar
+          languages:                          # application locale → its own approved template; every locale required
+            en:
+              name: workpulse_login_otp       # AUTHENTICATION, copy code, 10 minutes (owner, 2026-12-29)
+              language: en
+            ar:
+              name: workpulse_ar_login_otp    # AUTHENTICATION, copy code, 10 minutes (owner, 2026-12-29)
+              language: ar
 ```
 
-The template name and languages must come from a template Meta has **approved**; they are not to be guessed. The
-adapter picks the language from the message's locale (the user's locale; an unknown locale uses the default, `en`)
-and stays not live-capable unless every application locale has a language. It sends the code as the template's body
+Each name and language must come from a template Meta has **approved** in the WhatsApp Business Account the
+credentials belong to (approval does not carry over to another account); they are not to be guessed. The adapter
+(`MetaWhatsapp.template_for`) picks the template from the message's locale (the user's locale; an unknown locale uses
+the default, `en`) and stays not live-capable unless every application locale has a name and a language. The earlier
+form, one shared `name` with a bare language code per locale (`en: en_US`), is still accepted. It sends the code as the template's body
 parameter and as the copy-code URL-button parameter (`type: button`, `sub_type: url`, `index: "0"`), so the template
 must be an authentication template with a copy-code button.
 

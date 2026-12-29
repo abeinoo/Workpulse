@@ -113,7 +113,7 @@ sessions exist; restore the §1 dump instead (data written after it is lost).
 2. Webhook fields: subscribe **messages** (statuses arrive in it).
 3. Subscribe the app to the WhatsApp Business Account (B2) — WhatsApp Manager
    or `POST /<WABA_ID>/subscribed_apps` with the System User token.
-4. Check: template `workpulse_verification_code` APPROVED in `en_US` and `ar`
+4. Check: templates `workpulse_login_otp` (`en`) and `workpulse_ar_login_otp` (`ar`) APPROVED
    (category AUTHENTICATION, copy-code button); optional Arabic expiry footer.
 5. Check: phone number CONNECTED, quality GREEN/UNKNOWN, display name approved;
    payment method attached to the WhatsApp Business Account (authentication

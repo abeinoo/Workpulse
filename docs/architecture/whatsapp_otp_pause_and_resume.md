@@ -5,6 +5,16 @@ decisions, tests and configuration listed here are kept. Do not continue the Wha
 the owner writes exactly: **"Resume WhatsApp OTP implementation for 3asb."** Unrelated requests (deployments, bug fixes,
 authentication discussions) do not resume it, and nothing here is activated without the owner's explicit authorization.
 
+**Resumed 2026-12-29 (owner), development only.** Scope approved that day, nothing else:
+1. A separate Meta authentication template per language: `en` → `workpulse_login_otp` (language `en`), `ar` →
+   `workpulse_ar_login_otp` (language `ar`), AUTHENTICATION, copy code, 10 minutes. They replace
+   `workpulse_verification_code` in `config/messaging.yml` (`templates.verification_code.languages.<locale>` =
+   `{ name:, language: }`; the earlier shared-name form is still accepted). Code validity (10 minutes), 6 digits,
+   5 attempts and 3 resends are unchanged.
+2. 3asb: a phone sign-in whose valid code ends in `auth.no_account` goes to `/welcome` (3asb decision log).
+Production is unchanged: `api_version` blank, no channel selects `meta_whatsapp`, phone sign-in OFF. The development
+test WABA still needs a new token and both templates approved in it (§13 step 4); §13 steps 5–6 keep their approvals.
+
 **Paused state (owner strategy change, 2026-12-24): `main` is the single source of truth.**
 
 - The WhatsApp OTP implementation is **consolidated into `main`** (one PR from branch
@@ -259,8 +269,8 @@ Only after the owner writes **"Resume WhatsApp OTP implementation for 3asb."**:
 2. `git fetch`; work from `main`, which already holds all of this (the consolidation PR). Branch from `main` for new
    work. The old branches (§6) are history only; never merge the archive branch.
 3. Confirm with the owner the Meta state: business verification, app published, WABA restriction lifted.
-4. Development test: the owner creates `workpulse_verification_code` (AUTHENTICATION, copy-code, 10 minutes, `en_US` +
-   `ar`) in the test WABA and gets it approved, issues a new token, enters it with
+4. Development test: the owner creates `workpulse_login_otp` (`en`) and `workpulse_ar_login_otp` (`ar`)
+   (AUTHENTICATION, copy-code, 10 minutes; since 2026-12-29) in the test WABA and gets it approved, issues a new token, enters it with
    `bin/rails credentials:edit --environment development` in the worktree, and confirms the recipient in API Setup.
 5. Start the isolated cluster (`pg_ctl -D tmp/whatsapp-dev-test/pg5499 -o "-p 5499 -c listen_addresses=127.0.0.1" start`),
    `source tmp/whatsapp-dev-test/env.sh && wa_dev_test_guard && wa_cluster_guard`, run `0_verify_isolation.rb`,
@@ -279,7 +289,7 @@ Only after the owner writes **"Resume WhatsApp OTP implementation for 3asb."**:
 - [ ] Puma 11663 and other users' servers identified and left alone.
 - [ ] Isolated cluster starts and passes both guards; the isolated switch is still OFF.
 - [ ] Development token replaced (old one expired); `5_meta_get_checks.rb` shows a valid token, the test number
-      CONNECTED and the template APPROVED in `en_US` (and `ar`).
+      CONNECTED and both templates APPROVED (`workpulse_login_otp` `en`, `workpulse_ar_login_otp` `ar`).
 - [x] Decisions taken 2026-12-24: D1 (BUG-086), D2 (`131030` global), D3, D4 (global switch is the master), D5 (§3a).
 - [ ] Production Meta status re-read with GET only: verification, restriction, `subscribed_apps`, templates, number.
 - [ ] B1–B7 re-checked; nothing on Production changed without per-step approval.

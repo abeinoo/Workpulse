@@ -62,16 +62,21 @@ module Deployment
       end
     end
 
+    # Every application locale needs its own approved template name and Meta
+    # language code (Messaging::Adapters::MetaWhatsapp.template_for).
     def template_check
-      entry = meta_settings.dig(:templates, :verification_code) || {}
-      languages = entry[:languages].is_a?(Hash) ? entry[:languages].transform_keys(&:to_s) : {}
-      missing = I18n.available_locales.map(&:to_s).reject do |locale|
-        languages[locale].to_s.match?(Messaging::Adapters::MetaWhatsapp::LANGUAGE_FORMAT)
-      end
-      return failed("template verification_code", "no name") if entry[:name].to_s.empty?
-      return failed("template verification_code", "no language for #{missing.join(', ')}") if missing.any?
+      templates = configured_templates
+      missing = templates.select { |_locale, template| template.nil? }.keys
+      return failed("template verification_code", "no name or language for #{missing.join(', ')}") if missing.any?
 
-      passed("template verification_code", "#{entry[:name]} (#{languages.map { |l, c| "#{l}→#{c}" }.join(', ')})")
+      passed("template verification_code",
+             templates.map { |locale, t| "#{locale}→#{t[:name]} (#{t[:language]})" }.join(", "))
+    end
+
+    def configured_templates
+      I18n.available_locales.map(&:to_s).index_with do |locale|
+        Messaging::Adapters::MetaWhatsapp.template_for("verification_code", locale)
+      end
     end
 
     def validity_check
@@ -158,19 +163,22 @@ module Deployment
       ]
     end
 
+    # One GET per distinct template name (each locale may use its own).
     def template_status_checks(adapter, waba)
-      entry = meta_settings.dig(:templates, :verification_code) || {}
-      name = entry[:name].to_s
-      return [ failed("meta template", "no template name configured") ] if name.empty?
+      templates = configured_templates.compact
+      return [ failed("meta template", "no template name configured") ] if templates.empty?
 
-      body = adapter.graph_get("#{waba}/message_templates", name: name, fields: "name,language,status,category,components")
-      return [ failed("meta template", body["error"]) ] if body["error"]
+      found = {}
+      templates.values.map { |t| t[:name] }.uniq.each do |name|
+        body = adapter.graph_get("#{waba}/message_templates", name: name, fields: "name,language,status,category,components")
+        return [ failed("meta template #{name}", body["error"]) ] if body["error"]
 
-      found = Array(body["data"]).select { |t| t["name"] == name }
-      languages = (entry[:languages] || {}).transform_keys(&:to_s)
-      languages.flat_map do |locale, code|
-        template = found.find { |t| t["language"] == code.to_s }
-        next [ failed("meta template #{locale} (#{code})", "not found") ] unless template
+        found[name] = Array(body["data"]).select { |t| t["name"] == name }
+      end
+      templates.flat_map do |locale, configured|
+        code = configured[:language]
+        template = found[configured[:name]].find { |t| t["language"] == code }
+        next [ failed("meta template #{locale} (#{configured[:name]}, #{code})", "not found") ] unless template
 
         minutes = expiry_minutes(template)
         [
