@@ -102,8 +102,9 @@ RSpec.describe Messaging::Config do
       expect(settings.dig(:channels, :sms)).to include(adapter: "fake", live: false, allowed_countries: every_country)
       expect(every_country).to include("EG", "SA", "US")
       expect(settings.dig(:providers, :meta_whatsapp)).to include(api_version: "v27.0")
-      expect(settings.dig(:providers, :meta_whatsapp, :templates, :verification_code, :name))
-        .to eq("workpulse_verification_code")
+      expect(settings.dig(:providers, :meta_whatsapp, :templates, :verification_code, :languages)).to eq(
+        en: { name: "workpulse_login_otp", language: "en" }, ar: { name: "workpulse_ar_login_otp", language: "ar" }
+      )
       expect(described_class.validate!(settings)).to be(true)
     end
 

@@ -11,9 +11,9 @@ module Messaging
     #    default: the adapter is live-capable only when every credential
     #    (messaging.meta_whatsapp.access_token / .phone_number_id) and the
     #    template configuration (config/messaging.yml providers.meta_whatsapp:
-    #    api_version, templates.<template>.name and one approved language code
-    #    per application locale in templates.<template>.languages) are present.
-    #    The template language follows the message's locale (Arabic user → the
+    #    api_version and, for EVERY application locale, an approved template
+    #    name and Meta language code in templates.<template>.languages) are
+    #    present. The template follows the message's locale (Arabic user → the
     #    Arabic template); the expiry under the code is fixed in the approved
     #    template (code_expiration_minutes), so Verification::Policy's WhatsApp
     #    validity must equal it.
@@ -95,7 +95,7 @@ module Messaging
             return failure(:recipient, "meta:invalid_destination")
           end
 
-          template = template_config(message.template, message.locale)
+          template = template_for(message.template, message.locale)
           return failure(:provider, "meta:template_not_configured") unless template
 
           code = message.variables.to_h.with_indifferent_access[:code].to_s
@@ -186,6 +186,25 @@ module Messaging
         # Test hook: a correctly signed header set for a raw body.
         def signed_headers(raw_body, secret: app_secret)
           { SIGNATURE_HEADER => "sha256=#{OpenSSL::HMAC.hexdigest('SHA256', secret.to_s, raw_body.to_s)}" }
+        end
+
+        # The approved authentication template for a Messaging template in a
+        # locale (an unknown or blank locale → the default locale): { name:,
+        # language: }, or nil until both are configured. Each locale's entry in
+        # templates.<template>.languages is either { name:, language: } (a
+        # separate Meta template per language) or, the earlier form, a bare
+        # language code that uses templates.<template>.name. The readiness
+        # checks read the same answer (Deployment::WhatsappReadiness).
+        def template_for(messaging_template, locale)
+          entry = settings.dig(:templates, messaging_template.to_s.to_sym) || {}
+          languages = entry[:languages].is_a?(Hash) ? entry[:languages].transform_keys(&:to_s) : {}
+          value = languages[template_locale(locale)]
+          value = value.transform_keys(&:to_sym) if value.is_a?(Hash)
+          name = (value.is_a?(Hash) ? value[:name].presence || entry[:name] : entry[:name]).to_s
+          language = (value.is_a?(Hash) ? value[:language] : value).to_s
+          return nil if name.empty? || !language.match?(LANGUAGE_FORMAT)
+
+          { name: name, language: language }
         end
 
         private
@@ -328,20 +347,7 @@ module Messaging
         # Complete only with a name and an approved language for EVERY
         # application locale, so no user ever gets another language silently.
         def template_configured?(messaging_template)
-          I18n.available_locales.all? { |locale| template_config(messaging_template, locale).present? }
-        end
-
-        # The approved authentication template for a Messaging template in the
-        # message's locale (an unknown or blank locale → the default locale), or
-        # nil until its name and that locale's language code are configured.
-        def template_config(messaging_template, locale)
-          entry = settings.dig(:templates, messaging_template.to_s.to_sym) || {}
-          name = entry[:name].to_s
-          languages = entry[:languages].is_a?(Hash) ? entry[:languages].transform_keys(&:to_s) : {}
-          language = languages[template_locale(locale)].to_s
-          return nil if name.empty? || !language.match?(LANGUAGE_FORMAT)
-
-          { name: name, language: language }
+          I18n.available_locales.all? { |locale| template_for(messaging_template, locale).present? }
         end
 
         def template_locale(locale)

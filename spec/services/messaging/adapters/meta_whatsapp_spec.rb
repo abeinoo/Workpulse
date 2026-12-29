@@ -28,12 +28,15 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       expect(described_class.status_callbacks?).to be(false)
     end
 
-    it "ships the approved bilingual template but no API version, so it cannot send" do
+    it "ships the approved template of each language but no API version, so it cannot send" do
       settings = Messaging::Config.provider("meta_whatsapp")
       expect(settings[:api_version]).to be_nil
       expect(settings.dig(:templates, :verification_code)).to eq(
-        name: "workpulse_verification_code", languages: { en: "en_US", ar: "ar" }
+        languages: { en: { name: "workpulse_login_otp", language: "en" },
+                     ar: { name: "workpulse_ar_login_otp", language: "ar" } }
       )
+      expect(described_class.template_for("verification_code", "ar")).to eq(name: "workpulse_ar_login_otp", language: "ar")
+      expect(described_class.template_for("verification_code", "en")).to eq(name: "workpulse_login_otp", language: "en")
       expect(described_class.live_capable?).to be(false)
     end
 
@@ -62,6 +65,16 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       expect(described_class.live_capable?).to be(false)
       stub_meta_sending_configuration(languages: { en: "English (US)", ar: "ar" })
       expect(described_class.live_capable?).to be(false)
+      # One template per locale: each needs its own name (or the shared one) and a language.
+      stub_meta_sending_configuration(template_name: nil, languages: { en: { name: "a_en", language: "en" },
+                                                                       ar: { language: "ar" } })
+      expect(described_class.live_capable?).to be(false)
+      stub_meta_sending_configuration(template_name: nil, languages: { en: { name: "a_en", language: "en" },
+                                                                       ar: { name: "a_ar" } })
+      expect(described_class.live_capable?).to be(false)
+      stub_meta_sending_configuration(template_name: nil, languages: { en: { name: "a_en", language: "en" },
+                                                                       ar: { name: "a_ar", language: "ar" } })
+      expect(described_class.live_capable?).to be(true)
       stub_meta_sending_configuration
       expect(described_class.live_capable?).to be(true)
     end
@@ -274,7 +287,13 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
   end
 
   describe "#deliver in both approved languages (transport stubbed)" do
-    before { stub_meta_sending_configuration(template_name: "workpulse_verification_code") }
+    # The shape of config/messaging.yml: a separate approved template per locale.
+    before do
+      stub_meta_sending_configuration(template_name: nil, languages: {
+                                        en: { name: "workpulse_login_otp", language: "en" },
+                                        ar: { name: "workpulse_ar_login_otp", language: "ar" }
+                                      })
+    end
 
     def sent_template(locale)
       msg = Messaging::Templates.render(template: "verification_code", channel: "whatsapp", locale: locale,
@@ -293,23 +312,29 @@ RSpec.describe Messaging::Adapters::MetaWhatsapp do
       ]
     end
 
-    it "sends the same template in Arabic to an Arabic-locale user" do
-      expect(sent_template("ar")).to eq("name" => "workpulse_verification_code", "language" => { "code" => "ar" },
+    it "sends the Arabic template in Arabic to an Arabic-locale user" do
+      expect(sent_template("ar")).to eq("name" => "workpulse_ar_login_otp", "language" => { "code" => "ar" },
                                         "components" => copy_code_components("482913"))
     end
 
-    it "sends the same template in English (US) to an English-locale user" do
-      expect(sent_template("en")).to eq("name" => "workpulse_verification_code", "language" => { "code" => "en_US" },
+    it "sends the English template in English to an English-locale user" do
+      expect(sent_template("en")).to eq("name" => "workpulse_login_otp", "language" => { "code" => "en" },
                                         "components" => copy_code_components("482913"))
     end
 
-    it "uses the default locale's language for an unknown or missing locale" do
-      expect(sent_template("fr").dig("language", "code")).to eq("en_US")
+    it "still accepts the earlier form: one shared name and a language code per locale" do
+      stub_meta_sending_configuration(template_name: "workpulse_verification_code")
+      expect(sent_template("ar")).to include("name" => "workpulse_verification_code", "language" => { "code" => "ar" })
+      expect(sent_template("en")).to include("name" => "workpulse_verification_code", "language" => { "code" => "en_US" })
+    end
+
+    it "uses the default locale's template for an unknown or missing locale" do
+      expect(sent_template("fr")).to include("name" => "workpulse_login_otp", "language" => { "code" => "en" })
 
       hand_built = Messaging::Templates::Message.new(template: "verification_code", subject: nil, body: "x",
                                                      variables: { code: "482913" })
       deliver_with(respond_with(200, { "messages" => [ { "id" => "wamid.x" } ] }), msg: hand_built)
-      expect(JSON.parse(requests.last.body).dig("template", "language", "code")).to eq("en_US")
+      expect(JSON.parse(requests.last.body).dig("template", "language", "code")).to eq("en")
     end
 
     it "never sends the expiry: it is fixed in the approved template, which the policy matches" do
