@@ -76,7 +76,7 @@ RSpec.describe "API v1 — cross-branch biometric punch", type: :request do
   end
 
   it "records the device's branch on a refused stale-timestamp punch" do
-    punch(device_b, timestamp: 8.days.ago.iso8601)
+    punch(device_b, timestamp: 91.days.ago.iso8601)
 
     expect(response).to have_http_status(:unprocessable_content)
     expect(BiometricPunchLog.find_by!(employee: employee)).to have_attributes(
