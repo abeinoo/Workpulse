@@ -2,7 +2,7 @@ require "rails_helper"
 
 # SEC-P12-1 — POST /api/v1/attendance/punch timestamp window and locked payroll
 # periods (decisions D-T1 … D-T4):
-# * a device timestamp may be at most 7 × 24 hours (elapsed) older and at most
+# * a device timestamp may be at most PAST_WINDOW (elapsed) older and at most
 #   5 minutes newer than the server's receive time — else 422 stale_timestamp,
 #   logged rejected_stale_timestamp, nothing recorded;
 # * a punch whose work date falls in a finalized / paid payroll period is refused
@@ -10,6 +10,10 @@ require "rails_helper"
 #   rejected_payroll_locked, nothing recorded; draft / under-review periods (and
 #   no period yet) accept it.
 # Time is frozen, so every boundary is exact.
+#
+# TEMPORARY (2027-01-02): PAST_WINDOW is widened from 168 h (7 × 24) to 2160 h
+# (90 × 24) for the historical ZKTeco backfill; these examples follow it. Restore
+# this file together with the controller constant when the window goes back.
 RSpec.describe "API: biometric punch timestamp window and locked payroll (SEC-P12-1)", type: :request do
   around { |example| travel_to(Time.zone.parse("2026-05-20 07:00:00 UTC")) { example.run } } # 10:00 in Riyadh
 
@@ -20,7 +24,7 @@ RSpec.describe "API: biometric punch timestamp window and locked payroll (SEC-P1
   let(:employee) { create(:user, business: business, employee_code: "E-100", allow_biometric_attendance: true) }
 
   before do
-    create(:shift_assignment, user: employee, branch: branch, shift: shift, effective_from: Date.new(2026, 4, 1))
+    create(:shift_assignment, user: employee, branch: branch, shift: shift, effective_from: Date.new(2026, 1, 1))
   end
 
   def punch(timestamp)
@@ -44,15 +48,38 @@ RSpec.describe "API: biometric punch timestamp window and locked payroll (SEC-P1
   end
 
   describe "the window (measured against the server's receive time)" do
-    it "accepts exactly 7 × 24 hours old" do
-      punch((Time.current - 168.hours).iso8601)
+    it "accepts a punch within the last 30 days" do
+      punch((Time.current - 29.days).iso8601)
 
       expect(response).to have_http_status(:ok)
       expect(last_log.action).to eq("check_in")
     end
 
-    it "refuses one second older (422, logged as a rejection, no attendance)" do
-      expect { punch((Time.current - 168.hours - 1.second).iso8601) }.not_to change(AttendanceRecord, :count)
+    it "accepts a punch older than 30 days but within 90 days" do
+      punch((Time.current - 31.days).iso8601)
+      expect(response).to have_http_status(:ok)
+      expect(last_log.action).to eq("check_in")
+
+      punch((Time.current - 60.days).iso8601)
+      expect(response).to have_http_status(:ok)
+      expect(last_log.action).to eq("check_in")
+    end
+
+    it "accepts exactly 90 × 24 hours old" do
+      punch((Time.current - 2160.hours).iso8601)
+
+      expect(response).to have_http_status(:ok)
+      expect(last_log.action).to eq("check_in")
+    end
+
+    it "refuses one second older than 90 × 24 hours (422, logged as a rejection, no attendance)" do
+      expect { punch((Time.current - 2160.hours - 1.second).iso8601) }.not_to change(AttendanceRecord, :count)
+
+      expect_stale_refusal
+    end
+
+    it "refuses a punch 91 days old" do
+      expect { punch((Time.current - 91.days).iso8601) }.not_to change(AttendanceRecord, :count)
 
       expect_stale_refusal
     end
@@ -77,27 +104,27 @@ RSpec.describe "API: biometric punch timestamp window and locked payroll (SEC-P1
       expect_stale_refusal
     end
 
-    it "measures 168 hours of elapsed time, not seven calendar days" do
-      expect(Api::V1::PunchesController::PAST_WINDOW).to eq(168.hours)
+    it "measures 2160 hours of elapsed time, not ninety calendar days" do
+      expect(Api::V1::PunchesController::PAST_WINDOW).to eq(2160.hours)
       expect(Api::V1::PunchesController::FUTURE_SKEW).to eq(5.minutes)
     end
   end
 
   describe "parsing and time zones (unchanged parser)" do
     it "applies the window to an explicit offset" do
-      punch("2026-05-13T10:00:00+03:00") # exactly 168 h before 2026-05-20 07:00 UTC
+      punch("2026-02-19T10:00:00+03:00") # exactly 2160 h before 2026-05-20 07:00 UTC
       expect(response).to have_http_status(:ok)
 
-      punch("2026-05-13T09:59:59+03:00")
+      punch("2026-02-19T09:59:59+03:00")
       expect_stale_refusal
     end
 
     it "reads a timestamp without an offset as business-local time" do
-      punch("2026-05-13 10:00:00") # Riyadh = 07:00 UTC, exactly 168 h
+      punch("2026-02-19 10:00:00") # Riyadh = 07:00 UTC, exactly 2160 h
       expect(response).to have_http_status(:ok)
-      expect(last_log.punched_at).to eq(Time.utc(2026, 5, 13, 7, 0, 0))
+      expect(last_log.punched_at).to eq(Time.utc(2026, 2, 19, 7, 0, 0))
 
-      punch("2026-05-13 09:59:59")
+      punch("2026-02-19 09:59:59")
       expect_stale_refusal
     end
 
@@ -133,7 +160,7 @@ RSpec.describe "API: biometric punch timestamp window and locked payroll (SEC-P1
       punch("2026-05-20 09:30:00")
       before = attendance
 
-      punch("2026-05-12 08:00:00") # eight days old
+      punch("2026-02-18 08:00:00") # ninety-one days old
       expect_stale_refusal
       punch((Time.current + 10.minutes).iso8601) # a later check-out, but beyond the tolerance
       expect_stale_refusal
@@ -144,7 +171,7 @@ RSpec.describe "API: biometric punch timestamp window and locked payroll (SEC-P1
     it "still updates the device's last_seen_at on a refused request" do
       device.update_column(:last_seen_at, nil)
 
-      punch((Time.current - 8.days).iso8601)
+      punch((Time.current - 91.days).iso8601)
 
       expect(device.reload.last_seen_at).to eq(Time.current)
     end
@@ -197,7 +224,7 @@ RSpec.describe "API: biometric punch timestamp window and locked payroll (SEC-P1
 
     it "uses the work date's period: a locked May blocks a late-May punch received in June, not a June punch" do
       travel_back
-      travel_to(Time.zone.parse("2026-06-02 07:00:00 UTC")) # both dates inside the 7-day window
+      travel_to(Time.zone.parse("2026-06-02 07:00:00 UTC")) # both dates inside the window
       create(:payroll_period, business: business, period_year: 2026, period_month: 5).update_columns(status: "finalized")
 
       punch("2026-06-02 09:00:00")
@@ -235,14 +262,14 @@ RSpec.describe "API: biometric punch timestamp window and locked payroll (SEC-P1
 
   describe "audit of refused punches" do
     it "stores the request payload but never the device token" do
-      punch((Time.current - 8.days).iso8601)
+      punch((Time.current - 91.days).iso8601)
 
       expect(last_log.raw_payload).to include("E-100")
       expect(last_log.raw_payload).not_to include(device.token)
     end
 
     it "keeps refused-punch logs under the SEC-M2-8 punch-log policy" do
-      punch((Time.current - 8.days).iso8601)
+      punch((Time.current - 91.days).iso8601)
       log = last_log
 
       sign_in api_user_with(business, :view_employees)

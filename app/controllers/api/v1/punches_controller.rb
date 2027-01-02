@@ -16,9 +16,13 @@ module Api
     #   X-Device-Token: <device_token>
     class PunchesController < BiometricBaseController
       # Accepted device timestamps, measured against the server's receive time
-      # (SEC-P12-1, D-T1 / D-T2): at most 7 × 24 hours of elapsed time in the past
+      # (SEC-P12-1, D-T1 / D-T2): at most PAST_WINDOW of elapsed time in the past
       # (hours, not calendar days — no DST shift) and at most 5 minutes ahead.
-      PAST_WINDOW = 168.hours
+      #
+      # TEMPORARY (2027-01-02): widened from 168.hours (7 × 24 h) to 90 × 24 h so
+      # the historical ZKTeco backfill is accepted. Restore 168.hours (and
+      # spec/requests/api/v1/punch_timestamp_window_spec.rb) once it is done.
+      PAST_WINDOW = 2160.hours
       FUTURE_SKEW = 5.minutes
 
       def create
